@@ -1,0 +1,54 @@
+{
+  "resourceIdentity": {
+    "context": "production-eu",
+    "group": "apps",
+    "version": "v1",
+    "resource": "deployments",
+    "namespace": "payments",
+    "name": "ledger-api",
+    "uid": "a1b2c3d4",
+    "resourceVersion": "8675309"
+  },
+  "resourceKind": {
+    "group": "apps",
+    "version": "v1",
+    "resource": "deployments",
+    "kind": "Deployment",
+    "label": "Deployments",
+    "namespaced": true
+  },
+  "resourceSummary": {
+    "identity": {
+      "context": "production-eu",
+      "group": "apps",
+      "version": "v1",
+      "resource": "deployments",
+      "namespace": "payments",
+      "name": "ledger-api",
+      "uid": "a1b2c3d4",
+      "resourceVersion": "8675309"
+    },
+    "kind": {
+      "group": "apps",
+      "version": "v1",
+      "resource": "deployments",
+      "kind": "Deployment",
+      "label": "Deployments",
+      "namespaced": true
+    },
+    "createdAt": "2026-09-16T10:00:00Z",
+    "status": "Available",
+    "ready": {"ready": 3, "total": 3},
+    "restarts": 2
+  },
+  "apiError": {"code": "stale_resource", "message": "Resource has changed", "retryable": true},
+  "sessionInfo": {
+    "id": "session-contract-id",
+    "label": "Operator phone",
+    "browser": "Mobile Safari",
+    "pairedAt": "2026-09-16T10:01:00Z",
+    "lastSeen": "2026-09-16T10:02:00Z",
+    "initialContext": "production-eu",
+    "csrfToken": "contract-shape-only"
+  }
+}

@@ -38,6 +38,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        companion: path.resolve(__dirname, 'companion/index.html'),
+      },
       output: {
         // Function form so shared deps are assigned deliberately. With the
         // object form React ended up inside the flow chunk, which made the
