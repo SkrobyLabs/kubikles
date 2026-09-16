@@ -32,6 +32,55 @@ export interface ResourceSummary {
   restarts?: number
 }
 
+export interface OwnerReference {
+  kind: string
+  name: string
+  uid: string
+  controller: boolean
+}
+
+export interface ResourceMetadata {
+  name: string
+  namespace?: string
+  uid: string
+  resourceVersion: string
+  creationTimestamp: string
+  deletionTimestamp?: string
+  labels?: Record<string, string>
+  annotations?: Record<string, string>
+  ownerReferences?: OwnerReference[]
+  finalizers?: string[]
+}
+
+export interface PodContainer {
+  name: string
+  image: string
+  init: boolean
+  ready: boolean
+  restarts: number
+  state?: unknown
+  lastState?: unknown
+}
+
+export interface PodView {
+  phase: string
+  ready: Readiness
+  restarts: number
+  node?: string
+  owner?: OwnerReference
+  containers: PodContainer[]
+}
+
+export interface ResourceDetail {
+  identity: ResourceIdentity
+  kind: ResourceKind
+  metadata: ResourceMetadata
+  spec?: unknown
+  status?: unknown
+  object?: Record<string, unknown>
+  pod?: PodView
+}
+
 export interface APIError {
   code: string
   message: string

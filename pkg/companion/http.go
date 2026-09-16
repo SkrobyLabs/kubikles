@@ -22,6 +22,7 @@ func (e *serviceEpoch) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("/companion/api/v1/session", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleSession)))
 	mux.Handle("/companion/api/v1/logout", e.authenticated(http.MethodPost, http.HandlerFunc(e.handleLogout)))
 	mux.Handle("/companion/api/v1/events", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleEvents)))
+	e.registerResourceRoutes(mux)
 	mux.HandleFunc("/companion/api/v1/", e.handleAPINotFound)
 	mux.HandleFunc("/assets/", e.handleAsset)
 	mux.HandleFunc("/companion/", e.handleShell)
