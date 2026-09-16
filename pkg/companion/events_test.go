@@ -125,8 +125,15 @@ func TestEventsAndLogoutTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.registry.revoke(sessionA.ID)
-	if _, err := io.ReadAll(stream.Body); err != nil {
-		t.Fatalf("revoked event stream read: %v", err)
+	remaining, readErr := io.ReadAll(stream.Body)
+	if len(remaining) != 0 {
+		t.Fatalf("revoked event stream received a new frame: %q", remaining)
+	}
+	if readErr != nil {
+		// A forced write deadline may terminate the TLS transport before it can
+		// send a clean HTTP EOF. The security boundary is prompt interruption
+		// with no further application frame, not a particular TLS close signal.
+		t.Logf("revoked event stream ended with transport error: %v", readErr)
 	}
 	stream.Body.Close()
 	probe, err := clientB.Get(server.URL + "/companion/api/v1/session")
