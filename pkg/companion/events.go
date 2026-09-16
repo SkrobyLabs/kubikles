@@ -1,0 +1,59 @@
+package companion
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+)
+
+func (e *serviceEpoch) handleEvents(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	release, err := acquireStream(r.Context())
+	if err != nil {
+		writeAPIError(w, http.StatusTooManyRequests, "capacity", "stream capacity is reached", true)
+		return
+	}
+	defer release()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "keep-alive")
+	controller := http.NewResponseController(w)
+	if err := writeSSE(w, r.Context(), controller, ": connected\n\n"); err != nil {
+		return
+	}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			e.registry.touch(sessionFromContext(r.Context()).session)
+			if err := writeSSE(w, r.Context(), controller, fmt.Sprintf(": heartbeat %d\n\n", time.Now().Unix())); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// writeSSE writes one bounded session-owned SSE frame and refuses output after
+// cancellation. Route owners use it for future event and log streams.
+func writeSSE(w http.ResponseWriter, ctx context.Context, controller *http.ResponseController, frame string) error {
+	if scope := sessionFromContext(ctx); scope != nil && !scope.alive() {
+		return context.Canceled
+	}
+	if len(frame) > 64<<10 {
+		return fmt.Errorf("SSE frame exceeds limit")
+	}
+	if err := controller.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprint(w, frame); err != nil {
+		return err
+	}
+	return controller.Flush()
+}

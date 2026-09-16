@@ -1,0 +1,242 @@
+package companion
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"sync"
+	"time"
+
+	"kubikles/pkg/k8s"
+)
+
+const (
+	cookieName       = "__Host-kubikles-companion"
+	invitationTTL    = 5 * time.Minute
+	maxSessions      = 16
+	maxStreams       = 4
+	maxRequestBody   = 16 << 10
+	shutdownDeadline = 5 * time.Second
+)
+
+// Config is the desktop-only configuration for the direct TLS companion listener.
+// Certificate material is always read from the configured local file paths.
+type Config struct {
+	BindAddress      string `json:"bindAddress"`
+	AdvertisedOrigin string `json:"advertisedOrigin"`
+	CertificatePath  string `json:"certificatePath"`
+	PrivateKeyPath   string `json:"privateKeyPath"`
+}
+
+// Status is a non-secret projection of the companion service state.
+type Status struct {
+	Enabled          bool   `json:"enabled"`
+	BindAddress      string `json:"bindAddress"`
+	AdvertisedOrigin string `json:"advertisedOrigin"`
+}
+
+// Invitation is returned once to the native desktop UI. Its URL contains the
+// short-lived pairing secret only in a fragment, which browsers do not send.
+type Invitation struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// SessionSummary is the non-secret management projection used by desktop UI.
+type SessionSummary struct {
+	ID       string    `json:"id"`
+	Label    string    `json:"label"`
+	Browser  string    `json:"browser"`
+	PairedAt time.Time `json:"pairedAt"`
+	LastSeen time.Time `json:"lastSeen"`
+}
+
+// Service owns a separately enabled companion HTTPS listener. NewService is
+// deliberately inert; only Enable can bind a socket.
+type Service struct {
+	mu         sync.Mutex
+	assets     fs.FS
+	kubeClient *k8s.Client
+	now        func() time.Time
+	entropy    io.Reader
+	active     *serviceEpoch
+}
+
+type serviceEpoch struct {
+	service  *Service
+	config   Config
+	origin   *url.URL
+	listener net.Listener
+	server   *http.Server
+	registry *sessionRegistry
+	cancel   context.CancelFunc
+	done     chan struct{}
+
+	connectionsMu sync.Mutex
+	connections   map[net.Conn]struct{}
+}
+
+// NewService creates a disabled companion service. assets must be rooted at a
+// distribution containing companion/index.html and assets/. It does not bind,
+// start goroutines, or expose an HTTP administration endpoint.
+func NewService(assets fs.FS, kubeClient *k8s.Client) *Service {
+	return &Service{assets: assets, kubeClient: kubeClient, now: time.Now, entropy: rand.Reader}
+}
+
+// Enable validates all TLS and origin inputs before publishing a new active
+// epoch. A service already enabled must be explicitly disabled first.
+func (s *Service) Enable(ctx context.Context, config Config) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active != nil {
+		return errors.New("companion service is already enabled")
+	}
+	origin, tlsConfig, err := validateTLSConfig(config, s.now())
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", config.BindAddress)
+	if err != nil {
+		return fmt.Errorf("unable to bind companion listener: %w", err)
+	}
+	epochCtx, cancel := context.WithCancel(context.Background())
+	e := &serviceEpoch{
+		service: s, config: config, origin: origin, listener: listener,
+		registry: newSessionRegistry(s.now, s.entropy, s.kubeClient, epochCtx), cancel: cancel,
+		done: make(chan struct{}), connections: make(map[net.Conn]struct{}),
+	}
+	mux := http.NewServeMux()
+	e.registerRoutes(mux)
+	e.server = &http.Server{
+		Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10,
+		ConnState: e.connectionState,
+	}
+	s.active = e
+	go e.serve(tlsConfig)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = s.Disable(context.Background())
+		case <-e.done:
+		}
+	}()
+	return nil
+}
+
+// Disable atomically prevents new admission, invalidates all browser sessions,
+// and joins the listener shutdown within five seconds.
+func (s *Service) Disable(ctx context.Context) error {
+	s.mu.Lock()
+	e := s.active
+	if e == nil {
+		s.mu.Unlock()
+		return nil
+	}
+	s.active = nil
+	s.mu.Unlock()
+	return e.stop(ctx)
+}
+
+// Status returns only safe desktop administration state.
+func (s *Service) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil {
+		return Status{}
+	}
+	return Status{Enabled: true, BindAddress: s.active.config.BindAddress, AdvertisedOrigin: s.active.origin.String()}
+}
+
+// CreateInvitation replaces any prior invitation and returns the new pairing URL.
+func (s *Service) CreateInvitation() (Invitation, error) {
+	s.mu.Lock()
+	e := s.active
+	s.mu.Unlock()
+	if e == nil {
+		return Invitation{}, errors.New("companion service is disabled")
+	}
+	return e.registry.createInvitation(e.origin)
+}
+
+// ListSessions returns revocable sessions, including currently disconnected browsers.
+func (s *Service) ListSessions() []SessionSummary {
+	s.mu.Lock()
+	e := s.active
+	s.mu.Unlock()
+	if e == nil {
+		return nil
+	}
+	return e.registry.listSessions()
+}
+
+// RevokeSession invalidates one browser session. Revoking an absent ID is safe.
+func (s *Service) RevokeSession(id string) error {
+	s.mu.Lock()
+	e := s.active
+	s.mu.Unlock()
+	if e == nil {
+		return nil
+	}
+	e.registry.revoke(id)
+	return nil
+}
+
+func (e *serviceEpoch) serve(tlsConfig *tls.Config) {
+	err := e.server.Serve(tls.NewListener(e.listener, tlsConfig))
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		e.registry.invalidateAll()
+		e.cancel()
+		e.service.mu.Lock()
+		if e.service.active == e {
+			e.service.active = nil
+		}
+		e.service.mu.Unlock()
+	}
+	close(e.done)
+}
+
+func (e *serviceEpoch) stop(caller context.Context) error {
+	e.registry.invalidateAll()
+	e.cancel()
+	e.connectionsMu.Lock()
+	for conn := range e.connections {
+		_ = conn.Close()
+	}
+	e.connectionsMu.Unlock()
+	deadline := time.Now().Add(shutdownDeadline)
+	if d, ok := caller.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	shutdownCtx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	err := e.server.Shutdown(shutdownCtx)
+	if err != nil {
+		_ = e.server.Close()
+	}
+	select {
+	case <-e.done:
+	case <-shutdownCtx.Done():
+		if err == nil {
+			err = shutdownCtx.Err()
+		}
+	}
+	return err
+}
+
+func (e *serviceEpoch) connectionState(conn net.Conn, state http.ConnState) {
+	e.connectionsMu.Lock()
+	defer e.connectionsMu.Unlock()
+	if state == http.StateNew || state == http.StateActive || state == http.StateIdle {
+		e.connections[conn] = struct{}{}
+	} else {
+		delete(e.connections, conn)
+	}
+}
