@@ -222,24 +222,22 @@ func (e *serviceEpoch) stop(caller context.Context) error {
 		_ = conn.Close()
 	}
 	e.connectionsMu.Unlock()
+	// Close also interrupts connections that are still in the TLS handshake and
+	// therefore have not reached ConnState. Session admission is already closed,
+	// so force-closing here preserves the bounded Disable contract.
+	_ = e.server.Close()
 	deadline := time.Now().Add(shutdownDeadline)
 	if d, ok := caller.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
 	shutdownCtx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
-	err := e.server.Shutdown(shutdownCtx)
-	if err != nil {
-		_ = e.server.Close()
-	}
 	select {
 	case <-e.done:
 	case <-shutdownCtx.Done():
-		if err == nil {
-			err = shutdownCtx.Err()
-		}
+		return shutdownCtx.Err()
 	}
-	return err
+	return nil
 }
 
 func (e *serviceEpoch) connectionState(conn net.Conn, state http.ConnState) {
