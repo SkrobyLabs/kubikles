@@ -106,6 +106,13 @@ select:focus-visible {
 .companion-details dd { margin: 0; overflow-wrap: anywhere; }
 .companion-details h2 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
 .companion-details pre { box-sizing: border-box; max-width: 100%; padding: .75rem; overflow-wrap: anywhere; white-space: pre-wrap; word-break: break-word; background: #172238; border: 1px solid #31435f; border-radius: .5rem; }
+.companion-detail-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.companion-logs { min-height: 100vh; padding: 1rem; box-sizing: border-box; }
+.companion-logs header { display: flex; align-items: start; gap: .75rem; }
+.companion-logs h1 { margin: 0; }
+.companion-logs header p { margin: .25rem 0 1rem; overflow-wrap: anywhere; }
+.companion-logs label { display: grid; gap: .25rem; color: #c4d3e9; }
+.companion-log-output { box-sizing: border-box; width: 100%; min-height: 55vh; max-height: 65vh; margin: 1rem 0; padding: .75rem; overflow: auto; white-space: pre; overflow-wrap: normal; word-break: normal; color: #e5edf9; background: #080d17; border: 1px solid #31435f; border-radius: .5rem; }
 
 @media (max-width: 359px) {
   .companion-header { grid-template-columns: auto 1fr; }

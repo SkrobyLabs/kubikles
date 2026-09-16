@@ -7,7 +7,7 @@ import { formatAge } from '../utils/formatting'
 export type DetailExtension = (scope: Pick<ViewScope, 'identity' | 'signal' | 'isCurrent'>) => React.ReactNode
 type DetailProps = { detail: ResourceDetail; scope: ViewScope; api: CompanionAPI; onOpenLogs: () => void; onRefresh: () => void; renderExtension?: DetailExtension }
 
-export function PodDetailView({ detail, scope, api: _api, onOpenLogs: _onOpenLogs, onRefresh, renderExtension }: DetailProps) {
+export function PodDetailView({ detail, scope, api: _api, onOpenLogs, onRefresh, renderExtension }: DetailProps) {
   const pod = detail.pod
   if (!pod) return null
   return <section aria-label="Pod details" className="companion-details">
@@ -15,7 +15,7 @@ export function PodDetailView({ detail, scope, api: _api, onOpenLogs: _onOpenLog
     <Metadata detail={detail} />
     <h2>Containers</h2>
     <ul className="companion-container-list">{(pod.containers || []).map(container => <li key={`${container.init}/${container.name}`}><strong>{container.name || 'Unnamed container'}</strong><span>{container.init ? 'Init container' : 'Container'} · {container.image || 'Image unavailable'}</span><span>{container.state ? JSON.stringify(container.state) : container.ready ? 'Ready' : 'State unavailable'} · {container.restarts ?? 0} restarts</span></li>)}</ul>
-    <button type="button" onClick={() => scope.isCurrent() && onRefresh()}>Refresh details</button>{scope.isCurrent() ? renderExtension?.(scope) : null}
+    <div className="companion-detail-actions"><button type="button" onClick={() => scope.isCurrent() && onOpenLogs()}>Logs</button><button type="button" onClick={() => scope.isCurrent() && onRefresh()}>Refresh details</button></div>{scope.isCurrent() ? renderExtension?.(scope) : null}
   </section>
 }
 

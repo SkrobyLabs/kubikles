@@ -30,7 +30,7 @@ export function parseRoute(search: string, kinds: ResourceKind[] = []): Companio
   const view = q.get('view') || 'list'
   if (view !== 'list' && view !== 'detail' && view !== 'logs') return null
   const route: CompanionRoute = {
-    view: view === 'logs' ? 'detail' : view,
+    view,
     context: safe(q.get('context'), true) || '',
     group: safe(q.get('group')) ?? '',
     version: safe(q.get('version'), true) || '',
@@ -39,7 +39,7 @@ export function parseRoute(search: string, kinds: ResourceKind[] = []): Companio
     name: safe(q.get('name')) || undefined,
     uid: safe(q.get('uid')) || undefined,
   }
-  if (!route.context || !route.version || !route.resource || (route.view === 'detail' && !route.name)) return null
+  if (!route.context || !route.version || !route.resource || ((route.view === 'detail' || route.view === 'logs') && !route.name)) return null
   if (kinds.length && !kinds.some(k => k.group === route.group && k.version === route.version && k.resource === route.resource)) return null
   return route
 }

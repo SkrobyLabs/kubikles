@@ -87,6 +87,21 @@ export interface APIError {
   retryable: boolean
 }
 
+export interface PodLogHistory {
+  text: string
+  truncated: boolean
+}
+
+export interface PodLogFrame {
+  text: string
+  truncated: boolean
+}
+
+export interface PodLogStatus {
+  state: 'streaming' | 'ended'
+  message: string
+}
+
 // ID is a management identifier, never a bearer credential. CSRFToken is only
 // supplied to same-origin authenticated code by the future companion service.
 export interface SessionInfo {

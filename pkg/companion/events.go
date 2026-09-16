@@ -46,7 +46,9 @@ func writeSSE(w http.ResponseWriter, ctx context.Context, controller *http.Respo
 	if scope := sessionFromContext(ctx); scope != nil && !scope.alive() {
 		return context.Canceled
 	}
-	if len(frame) > 64<<10 {
+	// A 64KiB log line can expand while JSON escaping; LOG's parser caps the
+	// corresponding complete frame at 512KiB before it reaches the browser.
+	if len(frame) > 512<<10 {
 		return fmt.Errorf("SSE frame exceeds limit")
 	}
 	scope := sessionFromContext(ctx)

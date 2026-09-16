@@ -104,6 +104,27 @@ type APIError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// PodLogHistory is a deliberately bounded snapshot of one container's recent
+// output. Truncated is conservative: it means the companion applied one of its
+// safety bounds, not that Kubernetes proved more output exists.
+type PodLogHistory struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+}
+
+// PodLogFrame is the JSON payload carried by an SSE log event. Text is one
+// logical line and is encoded as JSON so workload output cannot forge frames.
+type PodLogFrame struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+}
+
+// PodLogStatus is the JSON payload carried by an SSE status event.
+type PodLogStatus struct {
+	State   string `json:"state"`
+	Message string `json:"message"`
+}
+
 // SessionInfo is authenticated session metadata. ID is a management identifier,
 // not a bearer credential. No bearer session token is represented in UI data.
 type SessionInfo struct {

@@ -1,0 +1,123 @@
+import { CompanionAPI, CompanionAPIError, type FetchLike } from './api'
+import { LogSSEParser } from './logStream'
+import type { APIError, PodContainer, PodLogHistory, ResourceDetail } from './types'
+import type { ViewScope } from './navigation'
+
+const maxLines = 2000
+const maxBytes = 2 * 1024 * 1024
+
+export type RetainedLogLine = { id: number; text: string; truncated: boolean }
+export type LogState = { container?: string; lines: RetainedLogLine[]; trimmed: number; phase: 'idle' | 'loading' | 'following' | 'ended' | 'error'; message?: string; following: boolean; gap: boolean; error?: APIError }
+export type LogPorts = { fetcher?: FetchLike; validateSession?: () => Promise<boolean> }
+
+/** Owns one viewer's operation generation and bounded in-memory text. */
+export class LogController {
+  private state: LogState = { lines: [], trimmed: 0, phase: 'idle', following: false, gap: false }
+  private listeners = new Set<(state: LogState) => void>()
+  private operation = 0
+  private abort?: AbortController
+  private scope?: ViewScope
+  private detail?: ResourceDetail
+  private nextID = 1
+  private readonly fetcher: FetchLike
+  private readonly validateSession: () => Promise<boolean>
+
+  constructor(private readonly api: CompanionAPI, ports: LogPorts = {}) {
+    this.fetcher = ports.fetcher || fetch
+    this.validateSession = ports.validateSession || (async () => false)
+  }
+  subscribe(listener: (state: LogState) => void) { this.listeners.add(listener); listener(this.state); return () => { this.listeners.delete(listener) } }
+  snapshot() { return this.state }
+
+  open(detail: ResourceDetail, scope: ViewScope) {
+    this.detail = detail; this.scope = scope
+    const container = defaultContainer(detail.pod?.containers || [])
+    this.replace({ container, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
+    if (container) void this.history(container)
+    else this.replace({ phase: 'error', message: 'No container logs are available for this pod.', error: { code: 'container_unavailable', message: 'No container logs are available for this pod.', retryable: false } })
+  }
+  select(container: string) {
+    if (!this.detail || !this.scope || !this.available(container)) return
+    this.cancel()
+    this.replace({ container, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
+    void this.history(container)
+  }
+  start() {
+    const container = this.state.container
+    if (!container || !this.detail || !this.scope) return
+    this.cancel()
+    this.replace({ lines: [], trimmed: 0, phase: 'loading', following: true, gap: true, message: 'Live logs can have gaps or overlap after a restart.', error: undefined })
+    void this.follow(container)
+  }
+  stop() { this.cancel(); if (this.state.following) this.replace({ following: false, phase: 'idle', message: 'Live follow stopped.' }) }
+  clear() { this.cancel(); this.detail = undefined; this.scope = undefined; this.nextID = 1; this.replace({ container: undefined, lines: [], trimmed: 0, phase: 'idle', following: false, gap: false, message: undefined, error: undefined }) }
+  dispose() { this.clear(); this.listeners.clear() }
+
+  private async history(container: string) {
+    const operation = this.begin()
+    try {
+      const data = await this.api.request<PodLogHistory>('GET', '/companion/api/v1/pods/logs', { query: this.query(container), signal: this.abort!.signal })
+      if (!this.current(operation)) return
+      this.addText(data.text, data.truncated)
+      this.replace({ phase: 'idle', following: false, gap: data.truncated, message: data.truncated ? 'Showing bounded recent history.' : undefined })
+    } catch (error) { this.fail(operation, error) }
+  }
+  private async follow(container: string) {
+    const operation = this.begin()
+    try {
+      const response = await this.fetcher(`/companion/api/v1/pods/logs?${new URLSearchParams({ ...this.query(container), follow: 'true' }).toString()}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: this.abort!.signal, headers: { Accept: 'text/event-stream' } })
+      if (!this.current(operation)) return
+      if (response.status === 401) { await this.validateSession(); return }
+      if (!response.ok || !response.body) throw new CompanionAPIError(response.status, { code: 'cluster_unavailable', message: 'Log stream is unavailable', retryable: response.status >= 500 })
+      this.replace({ phase: 'following', following: true })
+      const reader = response.body.getReader()
+      const parser = new LogSSEParser()
+      for (;;) {
+        const item = await reader.read()
+        if (!this.current(operation)) { await reader.cancel(); return }
+        if (item.done) break
+        for (const event of parser.push(item.value)) {
+          if (!this.current(operation)) return
+          if (event.type === 'log') this.add(event.data.text, event.data.truncated)
+          else if (event.type === 'status') this.replace({ phase: event.data.state === 'ended' ? 'ended' : 'following', following: event.data.state !== 'ended', message: event.data.message })
+          else this.replace({ phase: 'error', following: false, error: event.data, message: event.data.message })
+        }
+      }
+      if (this.current(operation) && this.state.phase === 'following') this.replace({ phase: 'ended', following: false, message: 'The log stream ended. Start again to refresh.' })
+    } catch (error) { this.fail(operation, error) }
+  }
+  private query(container: string): Record<string, string> {
+    const identity = this.scope!.identity
+    return { context: identity.context, namespace: identity.namespace, name: identity.name, uid: identity.uid, container, follow: 'false' }
+  }
+  private begin() {
+    this.cancel()
+    const controller = new AbortController()
+    this.abort = controller
+    const parent = this.scope!.signal
+    const abort = () => controller.abort()
+    parent.addEventListener('abort', abort, { once: true })
+    return ++this.operation
+  }
+  private cancel() { this.operation++; this.abort?.abort(); this.abort = undefined }
+  private current(operation: number) { return operation === this.operation && !this.abort?.signal.aborted && !!this.scope?.isCurrent() }
+  private available(name: string) { return this.detail?.pod?.containers.some(container => container.name === name) || false }
+  private fail(operation: number, error: unknown) {
+    if (!this.current(operation) || (error instanceof DOMException && error.name === 'AbortError')) return
+    const apiError = error instanceof CompanionAPIError ? error : { code: 'transport_error', message: 'Log stream cannot be reached.', retryable: true }
+    this.replace({ phase: 'error', following: false, error: apiError, message: apiError.message })
+  }
+  private addText(text: string, truncated: boolean) { this.addLines(text.split('\n'), truncated) }
+  private add(text: string, truncated: boolean) { this.addLines([text], truncated) }
+  private addLines(values: string[], truncated: boolean) {
+    const lines = [...this.state.lines, ...values.map(text => ({ id: this.nextID++, text: text.length > 64 * 1024 ? `${text.slice(0, 64 * 1024)} [line truncated]` : text, truncated }))]
+    const encoder = new TextEncoder()
+    let bytes = lines.reduce((total, line) => total + encoder.encode(`${line.text}\n`).byteLength, 0)
+    let trimmed = this.state.trimmed
+    while (lines.length > maxLines || bytes > maxBytes) { const line = lines.shift()!; bytes -= encoder.encode(`${line.text}\n`).byteLength; trimmed++ }
+    this.replace({ lines, trimmed, gap: this.state.gap || truncated })
+  }
+  private replace(update: Partial<LogState>) { this.state = { ...this.state, ...update }; this.listeners.forEach(listener => listener(this.state)) }
+}
+
+export function defaultContainer(containers: PodContainer[]) { return containers.find(container => !container.init)?.name || containers[0]?.name }
