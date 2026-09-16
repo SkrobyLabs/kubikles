@@ -2,7 +2,9 @@ package companion
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -34,6 +36,63 @@ func TestEvictionStoreExpirySessionsAndReplay(t *testing.T) {
 	now = now.Add(10 * time.Minute)
 	if _, _, _, err := store.reserve("one", preview.PreviewToken, "request"); err != errPreviewUnavailable {
 		t.Fatalf("expired tombstone err=%v", err)
+	}
+}
+
+func TestEvictionStoreBoundariesConflictsAndRecordCapacity(t *testing.T) {
+	now := time.Date(2026, 9, 16, 12, 0, 0, 0, time.UTC)
+	entropy := make([]byte, 32*300)
+	for block := 0; block < len(entropy)/32; block++ {
+		entropy[block*32], entropy[block*32+1] = byte(block), byte(block>>8)
+	}
+	store := newEvictionStore(func() time.Time { return now }, bytes.NewReader(entropy))
+	expiring, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(evictionPreviewTTL)
+	if _, _, _, err := store.reserve("one", expiring.PreviewToken, "expired"); err != errPreviewUnavailable {
+		t.Fatalf("exact expiry err=%v", err)
+	}
+	first, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, record, replay, err := store.reserve("one", first.PreviewToken, "same")
+	if err != nil || record == nil || replay != nil {
+		t.Fatalf("initial reservation record=%v replay=%v err=%v", record, replay, err)
+	}
+	if _, active, _, err := store.reserve("one", first.PreviewToken, "same"); err != errActionInProgress || active != record {
+		t.Fatalf("in-flight record=%v err=%v", active, err)
+	}
+	if _, _, _, err := store.reserve("one", second.PreviewToken, "same"); err != errRequestConflict {
+		t.Fatalf("request id reused with a different token err=%v", err)
+	}
+	store.complete(record, evictionResult{status: http.StatusOK, body: "done"})
+	for i := 1; i < maxEvictionRecords; i++ {
+		preview, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, record, _, err := store.reserve("one", preview.PreviewToken, "record-"+strconv.Itoa(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		store.complete(record, evictionResult{status: http.StatusOK})
+	}
+	blocked, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := store.reserve("one", blocked.PreviewToken, "over-capacity"); err != errActionLimit {
+		t.Fatalf("record capacity err=%v", err)
+	}
+	if stored := store.previews[sha256.Sum256([]byte(blocked.PreviewToken))]; stored == nil || stored.consumed {
+		t.Fatalf("capacity rejection consumed preview: %#v", stored)
 	}
 }
 
@@ -99,5 +158,50 @@ func TestEvictionStoreConcurrentReservationIsSingleUse(t *testing.T) {
 	wg.Wait()
 	if accepted != 1 {
 		t.Fatalf("reservations=%d", accepted)
+	}
+}
+
+func TestEvictionStoreConcurrentSameAndDifferentRequestIDs(t *testing.T) {
+	entropy := make([]byte, 16384)
+	for block := 0; block < len(entropy)/32; block++ {
+		entropy[block*32], entropy[block*32+1] = byte(block), byte(block>>8)
+	}
+	store := newEvictionStore(time.Now, bytes.NewReader(entropy))
+	for _, test := range []struct {
+		name      string
+		requestID func(int) string
+		want      error
+	}{
+		{"same request id", func(int) string { return "same" }, errActionInProgress},
+		{"different request ids", func(i int) string { return "different-" + strconv.Itoa(i) }, errPreviewConsumed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			preview, err := store.create("one", EvictionPreview{Allowed: true}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			var mu sync.Mutex
+			successes := 0
+			errors := map[error]int{}
+			for i := 0; i < 24; i++ {
+				wg.Add(1)
+				go func(i int) {
+					defer wg.Done()
+					_, _, _, err := store.reserve("one", preview.PreviewToken, test.requestID(i))
+					mu.Lock()
+					defer mu.Unlock()
+					if err == nil {
+						successes++
+					} else {
+						errors[err]++
+					}
+				}(i)
+			}
+			wg.Wait()
+			if successes != 1 || errors[test.want] != 23 {
+				t.Fatalf("successes=%d errors=%v", successes, errors)
+			}
+		})
 	}
 }

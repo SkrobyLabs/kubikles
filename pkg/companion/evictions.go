@@ -194,6 +194,9 @@ func (e *serviceEpoch) handleEviction(w http.ResponseWriter, r *http.Request) {
 	}
 	preview, record, replay, err := e.actions.reserve(sessionFromContext(r.Context()).ID(), input.PreviewToken, input.RequestID)
 	if replay != nil {
+		if replay.retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(replay.retryAfter))
+		}
 		writeJSON(w, r.Context(), replay.status, replay.body)
 		return
 	}
