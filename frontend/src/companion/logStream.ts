@@ -21,6 +21,7 @@ export class LogSSEParser {
       if (end < 0) break
       const frame = this.text.slice(0, end)
       this.text = this.text.slice(end + (this.text[end] === '\r' ? 4 : 2))
+      if (frame.length > maxFrame) throw new Error('log stream frame is too large')
       const event = parseFrame(frame)
       if (event) events.push(event)
     }

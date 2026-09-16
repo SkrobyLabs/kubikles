@@ -4,7 +4,7 @@ import type { ViewScope } from './navigation'
 
 export type ActionPhase = 'loading' | 'unavailable' | 'ready' | 'confirming' | 'submitting' | 'terminal' | 'idle'
 export type ActionState = { phase: ActionPhase; preview?: EvictionPreview; message?: string }
-export type ActionPorts = { now?: () => number; requestID?: () => string; onRefresh?: () => void; onTerminal?: (message: string) => void }
+export type ActionPorts = { now?: () => number; requestID?: () => string; onRefresh?: () => void; onTerminal?: (message: string) => void; onUncertain?: () => void }
 
 const sameIdentity = (a: ResourceIdentity, b: ResourceIdentity) => a.context === b.context && a.group === b.group && a.version === b.version && a.resource === b.resource && a.namespace === b.namespace && a.name === b.name && a.uid === b.uid && a.resourceVersion === b.resourceVersion
 
@@ -62,7 +62,17 @@ export class ActionController {
     this.ports.onTerminal?.(message)
     this.ports.onRefresh?.()
   }
-  private begin() { this.cancelRequest(); this.abort = new AbortController(); this.scope!.signal.addEventListener('abort', () => this.abort?.abort(), { once: true }); return ++this.operation }
+  private begin() {
+    this.cancelRequest()
+    const controller = new AbortController()
+    this.abort = controller
+    this.scope!.signal.addEventListener('abort', () => {
+      if (this.abort !== controller) return
+      if (this.state.phase === 'submitting') this.ports.onUncertain?.()
+      controller.abort()
+    }, { once: true })
+    return ++this.operation
+  }
   private cancelRequest() { this.operation++; this.abort?.abort(); this.abort = undefined }
   private current(operation: number) { return operation === this.operation && !this.abort?.signal.aborted && !!this.scope?.isCurrent() }
   private validPreview() { const preview = this.state.preview; return !!preview && this.scope?.isCurrent() && preview.previewToken !== '' && Date.parse(preview.expiresAt) > this.now() }

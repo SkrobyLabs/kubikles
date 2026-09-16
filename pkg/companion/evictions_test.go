@@ -2,16 +2,48 @@ package companion
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	"kubikles/pkg/k8s"
 )
+
+func TestEvictionResultMappingsKeepTerminalErrorsNonRetryable(t *testing.T) {
+	type expected struct {
+		status     int
+		code       string
+		retryAfter int
+	}
+	for name, test := range map[string]struct {
+		result evictionResult
+		want   expected
+	}{
+		"forbidden":             {dispatchEvictionResult(apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "pod", errors.New("denied"))), expected{403, "cluster_forbidden", 0}},
+		"pdb retry-after":       {dispatchEvictionResult(apierrors.NewTooManyRequests("PDB", 9)), expected{429, "eviction_refused", 9}},
+		"conflict":              {dispatchEvictionResult(apierrors.NewConflict(schema.GroupResource{Resource: "pods"}, "pod", errors.New("changed"))), expected{409, "stale_resource", 0}},
+		"not found":             {dispatchEvictionResult(apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "pod")), expected{409, "stale_resource", 0}},
+		"bad request":           {dispatchEvictionResult(apierrors.NewBadRequest("rejected")), expected{400, "eviction_rejected", 0}},
+		"connection closed":     {dispatchEvictionResult(errors.New("connection closed after body")), expected{503, "eviction_outcome_unknown", 0}},
+		"timeout":               {dispatchEvictionResult(context.DeadlineExceeded), expected{503, "eviction_outcome_unknown", 0}},
+		"server error":          {dispatchEvictionResult(errors.New("server 500")), expected{503, "eviction_outcome_unknown", 0}},
+		"preflight unavailable": {preflightEvictionResult(errors.New("connection refused")), expected{503, "cluster_unavailable", 0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := test.result.body.(map[string]APIError)["error"]
+			if test.result.status != test.want.status || got.Code != test.want.code || got.Retryable || test.result.retryAfter != test.want.retryAfter {
+				t.Fatalf("result=%+v error=%+v want=%+v", test.result, got, test.want)
+			}
+		})
+	}
+}
 
 func controllerOwner(kind, name, uid string) metav1.OwnerReference {
 	yes := true

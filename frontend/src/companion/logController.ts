@@ -64,13 +64,14 @@ export class LogController {
   }
   private async follow(container: string) {
     const operation = this.begin()
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     try {
       const response = await this.fetcher(`/companion/api/v1/pods/logs?${new URLSearchParams({ ...this.query(container), follow: 'true' }).toString()}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: this.abort!.signal, headers: { Accept: 'text/event-stream' } })
       if (!this.current(operation)) return
       if (response.status === 401) { await this.validateSession(); return }
       if (!response.ok || !response.body) throw new CompanionAPIError(response.status, { code: 'cluster_unavailable', message: 'Log stream is unavailable', retryable: response.status >= 500 })
       this.replace({ phase: 'following', following: true })
-      const reader = response.body.getReader()
+      reader = response.body.getReader()
       const parser = new LogSSEParser()
       for (;;) {
         const item = await reader.read()
@@ -84,7 +85,18 @@ export class LogController {
         }
       }
       if (this.current(operation) && this.state.phase === 'following') this.replace({ phase: 'ended', following: false, message: 'The log stream ended. Start again to refresh.' })
-    } catch (error) { this.fail(operation, error) }
+    } catch (error) {
+      if (reader && this.current(operation)) {
+        try { await reader.cancel() } catch { /* the request abort below still releases the stream */ }
+        this.abort?.abort()
+        if (operation === this.operation && this.scope?.isCurrent()) {
+          const apiError = error instanceof CompanionAPIError ? error : { code: 'transport_error', message: 'Log stream cannot be reached.', retryable: true }
+          this.replace({ phase: 'error', following: false, error: apiError, message: apiError.message })
+        }
+        return
+      }
+      this.fail(operation, error)
+    }
   }
   private query(container: string): Record<string, string> {
     const identity = this.scope!.identity

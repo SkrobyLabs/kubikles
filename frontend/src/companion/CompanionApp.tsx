@@ -6,17 +6,23 @@ import { ResourceListView } from './ResourceListView'
 import { LogsView } from './LogsView'
 import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeFromIdentity, routeURL, ScopeManager, type CompanionRoute, type HistoryMemory, type ListMemory, type ViewScope } from './navigation'
 import { SessionController, type SessionState } from './sessionController'
-import type { ResourceSummary } from './types'
+import type { ResourceIdentity, ResourceSummary } from './types'
 
 const rootURL = () => '/companion/'
 const browserEvents = () => new EventSource('/companion/api/v1/events')
+type ActionNotice = { message: string; sessionGeneration: number; identity: ResourceIdentity }
+
+export function actionNoticeMatches(notice: ActionNotice | undefined, sessionGeneration: number, identity: ResourceIdentity | undefined) {
+  return !!notice && !!identity && notice.sessionGeneration === sessionGeneration && notice.identity.context === identity.context && notice.identity.group === identity.group && notice.identity.version === identity.version && notice.identity.resource === identity.resource && notice.identity.namespace === identity.namespace && notice.identity.name === identity.name && notice.identity.uid === identity.uid
+}
 
 export default function CompanionApp() {
   const scope = useMemo(() => new ScopeManager(), [])
   const history = useMemo(() => new CompanionHistory(window.history), [])
   const api = useMemo(() => new CompanionAPI(), [])
   const reads = useMemo(() => new ReadController(api), [api])
-  const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { reads.clear(); scope.invalidate() } }), [api, reads, scope])
+  const [actionNotice, setActionNotice] = useState<ActionNotice | undefined>()
+  const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { setActionNotice(undefined); reads.clear(); scope.invalidate() } }), [api, reads, scope])
   const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
   const [readState, setReadState] = useState<ReadState>(reads.snapshot())
   const [menuOpen, setMenuOpen] = useState(false)
@@ -24,7 +30,6 @@ export default function CompanionApp() {
   const [detailUID, setDetailUID] = useState<string | undefined>()
   const [logsOpen, setLogsOpen] = useState(false)
   const [scopeNonce, setScopeNonce] = useState(0)
-	const [actionNotice, setActionNotice] = useState<string | undefined>()
   const scroll = useRef(0)
   const [restoreScroll, setRestoreScroll] = useState<number | undefined>()
   const initializedGeneration = useRef(-1)
@@ -42,6 +47,7 @@ export default function CompanionApp() {
       void reads.initialize(sessionState.session?.initialContext || '')
     }
   }, [reads, sessionState.phase, sessionState.connected, sessionState.generation, sessionState.session?.initialContext])
+  useEffect(() => { if (sessionState.phase !== 'authenticated' || !sessionState.connected) setActionNotice(undefined) }, [sessionState.connected, sessionState.generation, sessionState.phase])
   useEffect(() => {
     if (sessionState.phase !== 'authenticated' || !sessionState.connected || !readState.kinds.length || routedGeneration.current === sessionState.generation) return
     routedGeneration.current = sessionState.generation
@@ -63,6 +69,7 @@ export default function CompanionApp() {
       if (!route || route.view === 'list') {
         scope.invalidate()
         setScopeNonce(value => value + 1)
+        setActionNotice(undefined)
         setLogsOpen(false)
         setDetailName(undefined); setDetailUID(undefined)
         void restoreListAfterPop(route, memory, () => session.resume(), restored => reads.loadListRoute(restored), list => {
@@ -72,6 +79,7 @@ export default function CompanionApp() {
       }
       scope.invalidate()
       setScopeNonce(value => value + 1)
+      setActionNotice(undefined)
       setLogsOpen(route.view === 'logs')
       setDetailName(route.name); setDetailUID(route.uid)
       void session.resume().then(ok => { if (ok) void reads.loadDetailRoute(route) })
@@ -117,7 +125,7 @@ export default function CompanionApp() {
   return <main className="companion-app">
     <header className="companion-header"><button type="button" aria-label="Open navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>Menu</button><div><strong>Kubikles</strong><small>{readState.context || 'Choose a context'}{readState.namespace ? ` · ${readState.namespace}` : ' · All namespaces'}</small></div><button type="button" onClick={() => void session.logout()}>Log out</button></header>
     {menuOpen ? <nav className="companion-menu" aria-label="Resource navigation"><h2>Resources</h2>{readState.kinds.map(kind => <button type="button" key={`${kind.group}/${kind.version}/${kind.resource}`} onClick={() => { setMenuOpen(false); void reads.selectKind(kind) }}>{kind.label}</button>)}</nav> : null}
-    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNotice ? <p className="companion-warning" role="status">{actionNotice}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={setActionNotice} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
+    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNoticeMatches(actionNotice, sessionState.generation, detail?.identity) ? <p className="companion-warning" role="status">{actionNotice?.message}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setActionNotice(undefined); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={message => setActionNotice({ message, sessionGeneration: sessionState.generation, identity: detail.identity })} onActionUncertain={() => setActionNotice({ message: 'Outcome unknown; refresh before deciding whether to try again.', sessionGeneration: sessionState.generation, identity: detail.identity })} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
   </main>
 }
 

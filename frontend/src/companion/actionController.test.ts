@@ -54,4 +54,21 @@ describe('companion action controller', () => {
     expect(controller.snapshot().phase).not.toBe('ready')
     expect(refreshed).not.toHaveBeenCalled()
   })
+
+  it('records an unknown outcome before a hidden submitting view aborts', async () => {
+    let resolvePost!: (value: Response) => void
+    const uncertain = vi.fn()
+    const api = new CompanionAPI(async (_input, init) => init?.method === 'POST' ? new Promise<Response>(resolve => { resolvePost = resolve }) : response(preview))
+    const scopes = new ScopeManager()
+    const controller = new ActionController(api, { now: () => 0, onUncertain: uncertain })
+    controller.open(scopes.replace(1, identity))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    controller.ask(); void controller.confirm()
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('submitting'))
+    scopes.invalidate()
+    expect(uncertain).toHaveBeenCalledTimes(1)
+    resolvePost(response({ outcome: 'accepted', identity }))
+    await Promise.resolve()
+    expect(controller.snapshot().phase).toBe('submitting')
+  })
 })

@@ -3,10 +3,10 @@ import { ActionController, type ActionState } from './actionController'
 import type { CompanionAPI } from './api'
 import type { ViewScope } from './navigation'
 
-type Props = { scope: ViewScope; api: CompanionAPI; onRefresh: () => void; onTerminal?: (message: string) => void }
+type Props = { scope: ViewScope; api: CompanionAPI; onRefresh: () => void; onTerminal?: (message: string) => void; onUncertain?: () => void }
 
-export function PodActions({ scope, api, onRefresh, onTerminal }: Props) {
-  const controller = useMemo(() => new ActionController(api, { onRefresh, onTerminal }), [api, onRefresh, onTerminal])
+export function PodActions({ scope, api, onRefresh, onTerminal, onUncertain }: Props) {
+  const controller = useMemo(() => new ActionController(api, { onRefresh, onTerminal, onUncertain }), [api, onRefresh, onTerminal, onUncertain])
   const [state, setState] = useState<ActionState>(controller.snapshot())
   useEffect(() => controller.subscribe(setState), [controller])
   useEffect(() => { controller.open(scope); return () => controller.close() }, [controller, scope])

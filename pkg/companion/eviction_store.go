@@ -34,8 +34,9 @@ type storedEvictionPreview struct {
 }
 
 type evictionResult struct {
-	status int
-	body   any
+	status     int
+	body       any
+	retryAfter int
 }
 
 type evictionRecord struct {

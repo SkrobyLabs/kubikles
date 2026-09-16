@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CompanionAPI } from './api'
 import { defaultContainer, LogController } from './logController'
 import { ScopeManager } from './navigation'
@@ -57,6 +57,26 @@ describe('companion log controller', () => {
     await tick()
     expect(validations).toBe(1)
     expect(controller.snapshot().lines).toEqual([])
+  })
+
+  it.each([
+    ['malformed', 'event: log\ndata: nope\n\n'],
+    ['oversized', `event: log\ndata: ${'x'.repeat(512 * 1024 + 1)}\n\n`],
+  ])('cancels and aborts a live stream after a %s frame', async (_name, frame) => {
+    let source!: ReadableStreamDefaultController<Uint8Array>
+    let cancelled = 0
+    let signal!: AbortSignal
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { source = controller }, cancel() { cancelled++ } })
+    const api = new CompanionAPI(async () => response({ text: '', truncated: false }))
+    const controller = new LogController(api, { fetcher: async (_input, init) => { signal = init!.signal as AbortSignal; return new Response(stream) } })
+    controller.open(detail, new ScopeManager().replace(1, detail.identity))
+    await tick()
+    controller.start()
+    await tick()
+    source.enqueue(new TextEncoder().encode(frame))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('error'))
+    expect(cancelled).toBe(1)
+    expect(signal.aborted).toBe(true)
   })
 })
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -202,6 +203,9 @@ func (e *serviceEpoch) handleEviction(w http.ResponseWriter, r *http.Request) {
 	}
 	result := e.performEviction(r.Context(), preview)
 	e.actions.complete(record, result)
+	if result.retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(result.retryAfter))
+	}
 	writeJSON(w, r.Context(), result.status, result.body)
 }
 
@@ -292,7 +296,10 @@ func dispatchEvictionResult(err error) evictionResult {
 	case apierrors.IsForbidden(err):
 		return evictionError(http.StatusForbidden, "cluster_forbidden", "cluster permissions do not allow this action")
 	case apierrors.IsTooManyRequests(err):
-		return evictionError(http.StatusTooManyRequests, "eviction_refused", "eviction was refused by disruption budget or cluster throttling")
+		delay, _ := apierrors.SuggestsClientDelay(err)
+		result := evictionError(http.StatusTooManyRequests, "eviction_refused", "eviction was refused by disruption budget or cluster throttling")
+		result.retryAfter = delay
+		return result
 	case apierrors.IsConflict(err) || apierrors.IsNotFound(err):
 		return evictionError(http.StatusConflict, "stale_resource", "resource has changed")
 	case apierrors.IsBadRequest(err):
