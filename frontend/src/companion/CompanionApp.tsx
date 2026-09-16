@@ -24,6 +24,7 @@ export default function CompanionApp() {
   const [detailUID, setDetailUID] = useState<string | undefined>()
   const [logsOpen, setLogsOpen] = useState(false)
   const [scopeNonce, setScopeNonce] = useState(0)
+	const [actionNotice, setActionNotice] = useState<string | undefined>()
   const scroll = useRef(0)
   const [restoreScroll, setRestoreScroll] = useState<number | undefined>()
   const initializedGeneration = useRef(-1)
@@ -90,12 +91,12 @@ export default function CompanionApp() {
     scroll.current = window.scrollY
     const route: CompanionRoute = { view: 'detail', context: item.identity.context, group: item.identity.group, version: item.identity.version, resource: item.identity.resource, namespace: item.identity.namespace, name: item.identity.name, uid: item.identity.uid }
     history.openDetail(route, listFallback(route), { search: readState.search, scroll: scroll.current })
-    setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setMenuOpen(false); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(item.identity.name, item.identity.uid)
+    setActionNotice(undefined); setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setMenuOpen(false); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(item.identity.name, item.identity.uid)
   }
   const back = () => {
     scope.invalidate()
     setScopeNonce(value => value + 1)
-    setLogsOpen(false)
+    setActionNotice(undefined); setLogsOpen(false)
     setDetailName(undefined); setDetailUID(undefined)
     const fallback = detail ? listFallback({ view: 'detail', context: detail.identity.context, group: detail.identity.group, version: detail.identity.version, resource: detail.identity.resource, namespace: detail.identity.namespace, name: detail.identity.name, uid: detail.identity.uid }) : undefined
     if (window.history.state?.route) history.screenBack(fallback || { view: 'list', context: '', group: '', version: '', resource: '', namespace: '' })
@@ -116,7 +117,7 @@ export default function CompanionApp() {
   return <main className="companion-app">
     <header className="companion-header"><button type="button" aria-label="Open navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>Menu</button><div><strong>Kubikles</strong><small>{readState.context || 'Choose a context'}{readState.namespace ? ` · ${readState.namespace}` : ' · All namespaces'}</small></div><button type="button" onClick={() => void session.logout()}>Log out</button></header>
     {menuOpen ? <nav className="companion-menu" aria-label="Resource navigation"><h2>Resources</h2>{readState.kinds.map(kind => <button type="button" key={`${kind.group}/${kind.version}/${kind.resource}`} onClick={() => { setMenuOpen(false); void reads.selectKind(kind) }}>{kind.label}</button>)}</nav> : null}
-    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
+    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNotice ? <p className="companion-warning" role="status">{actionNotice}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={setActionNotice} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
   </main>
 }
 

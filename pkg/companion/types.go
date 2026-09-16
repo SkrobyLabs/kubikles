@@ -125,6 +125,35 @@ type PodLogStatus struct {
 	Message string `json:"message"`
 }
 
+// EvictionOwner is the reviewed controller identity displayed before a pod
+// eviction is requested. It is not a mutable desktop selection.
+type EvictionOwner struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	UID  string `json:"uid"`
+}
+
+// EvictionPreview is a short lived, session-bound approval for one immutable
+// pod identity. A denied preview deliberately has no token or expiry.
+type EvictionPreview struct {
+	Identity     ResourceIdentity `json:"identity"`
+	Category     string           `json:"category"`
+	Action       string           `json:"action"`
+	Owner        *EvictionOwner   `json:"owner,omitempty"`
+	Allowed      bool             `json:"allowed"`
+	Reason       string           `json:"reason,omitempty"`
+	PreviewToken string           `json:"previewToken"`
+	ExpiresAt    string           `json:"expiresAt"`
+}
+
+// EvictionOutcome is the safe terminal result retained for idempotent
+// request-id replay. Accepted means the API accepted a request, not that the
+// pod has terminated.
+type EvictionOutcome struct {
+	Outcome  string           `json:"outcome"`
+	Identity ResourceIdentity `json:"identity,omitempty"`
+}
+
 // SessionInfo is authenticated session metadata. ID is a management identifier,
 // not a bearer credential. No bearer session token is represented in UI data.
 type SessionInfo struct {

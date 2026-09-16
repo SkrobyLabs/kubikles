@@ -102,6 +102,28 @@ export interface PodLogStatus {
   message: string
 }
 
+export interface EvictionOwner {
+  kind: string
+  name: string
+  uid: string
+}
+
+export interface EvictionPreview {
+  identity: ResourceIdentity
+  category: 'killable' | 'reschedulable' | 'daemon'
+  action: 'Kill' | 'Evict'
+  owner?: EvictionOwner
+  allowed: boolean
+  reason?: string
+  previewToken: string
+  expiresAt: string
+}
+
+export interface EvictionOutcome {
+  outcome: 'accepted'
+  identity?: ResourceIdentity
+}
+
 // ID is a management identifier, never a bearer credential. CSRFToken is only
 // supplied to same-origin authenticated code by the future companion service.
 export interface SessionInfo {

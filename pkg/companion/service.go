@@ -76,6 +76,7 @@ type serviceEpoch struct {
 	listener net.Listener
 	server   *http.Server
 	registry *sessionRegistry
+	actions  *evictionStore
 	cancel   context.CancelFunc
 	done     chan struct{}
 
@@ -112,6 +113,8 @@ func (s *Service) Enable(ctx context.Context, config Config) error {
 		registry: newSessionRegistry(s.now, s.entropy, s.kubeClient, epochCtx), cancel: cancel,
 		done: make(chan struct{}), connections: make(map[net.Conn]struct{}),
 	}
+	e.actions = newEvictionStore(s.now, s.entropy)
+	e.registry.actions = e.actions
 	mux := http.NewServeMux()
 	e.registerRoutes(mux)
 	e.server = &http.Server{

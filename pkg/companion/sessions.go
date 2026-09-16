@@ -31,6 +31,7 @@ type sessionRegistry struct {
 	sessions   map[string]*companionSession
 	byToken    map[[32]byte]*companionSession
 	limits     map[string]pairLimit
+	actions    *evictionStore
 }
 
 type storedInvitation struct {
@@ -203,16 +204,26 @@ func (r *sessionRegistry) revoke(id string) {
 	}
 	r.mu.Unlock()
 	stopOutputs(outputs)
+	if r.actions != nil {
+		r.actions.removeSession(id)
+	}
 }
 func (r *sessionRegistry) invalidateAll() {
 	r.mu.Lock()
 	r.invitation = nil
 	var outputs []*outputFence
+	ids := make([]string, 0, len(r.sessions))
 	for _, s := range r.sessions {
+		ids = append(ids, s.id)
 		outputs = append(outputs, r.invalidateLocked(s)...)
 	}
 	r.mu.Unlock()
 	stopOutputs(outputs)
+	if r.actions != nil {
+		for _, id := range ids {
+			r.actions.removeSession(id)
+		}
+	}
 }
 func (r *sessionRegistry) invalidateLocked(s *companionSession) []*outputFence {
 	if s.revoked {

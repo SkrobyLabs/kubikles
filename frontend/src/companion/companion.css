@@ -107,6 +107,11 @@ select:focus-visible {
 .companion-details h2 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
 .companion-details pre { box-sizing: border-box; max-width: 100%; padding: .75rem; overflow-wrap: anywhere; white-space: pre-wrap; word-break: break-word; background: #172238; border: 1px solid #31435f; border-radius: .5rem; }
 .companion-detail-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.companion-action-confirmation { margin: 1rem 0; padding: .85rem; border: 1px solid #7dd3fc; border-radius: .5rem; background: #172238; overflow-wrap: anywhere; }
+.companion-action-confirmation h2 { margin-top: 0; }
+.companion-action-confirmation dl { display: grid; grid-template-columns: minmax(6rem, 35%) 1fr; gap: .35rem .75rem; }
+.companion-action-confirmation dt { color: #c4d3e9; }
+.companion-action-confirmation dd { margin: 0; overflow-wrap: anywhere; }
 .companion-logs { min-height: 100vh; padding: 1rem; box-sizing: border-box; }
 .companion-logs header { display: flex; align-items: start; gap: .75rem; }
 .companion-logs h1 { margin: 0; }
