@@ -1,0 +1,98 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CompanionAPI } from './api'
+import { ResourceDetailView } from './PodDetailView'
+import { ReadController, type ReadState } from './readController'
+import { ResourceListView } from './ResourceListView'
+import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeURL, ScopeManager, type CompanionRoute, type ViewScope } from './navigation'
+import { SessionController, type SessionState } from './sessionController'
+import type { ResourceSummary } from './types'
+
+const rootURL = () => '/companion/'
+const browserEvents = () => new EventSource('/companion/api/v1/events')
+
+export default function CompanionApp() {
+  const scope = useMemo(() => new ScopeManager(), [])
+  const history = useMemo(() => new CompanionHistory(window.history), [])
+  const api = useMemo(() => new CompanionAPI(), [])
+  const reads = useMemo(() => new ReadController(api), [api])
+  const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { reads.clear(); scope.invalidate() } }), [api, reads, scope])
+  const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
+  const [readState, setReadState] = useState<ReadState>(reads.snapshot())
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [detailName, setDetailName] = useState<string | undefined>()
+  const [detailUID, setDetailUID] = useState<string | undefined>()
+  const scroll = useRef(0)
+  const restoreScroll = useRef<number | undefined>()
+  const initializedGeneration = useRef(-1)
+  const routedGeneration = useRef(-1)
+
+  useEffect(() => {
+    const unsubSession = session.subscribe(setSessionState)
+    const unsubRead = reads.subscribe(setReadState)
+    void session.bootstrap()
+    return () => { unsubSession(); unsubRead(); session.dispose(); reads.dispose() }
+  }, [reads, session])
+  useEffect(() => {
+    if (sessionState.phase === 'authenticated' && sessionState.connected && initializedGeneration.current !== sessionState.generation) {
+      initializedGeneration.current = sessionState.generation
+      void reads.initialize(sessionState.session?.initialContext || '')
+    }
+  }, [reads, sessionState.phase, sessionState.connected, sessionState.generation, sessionState.session?.initialContext])
+  useEffect(() => {
+    if (sessionState.phase !== 'authenticated' || !sessionState.connected || !readState.kinds.length || routedGeneration.current === sessionState.generation) return
+    routedGeneration.current = sessionState.generation
+    const route = parseRoute(window.location.search, readState.kinds)
+    if (route?.view === 'detail') {
+      setDetailName(route.name); setDetailUID(route.uid)
+      void reads.loadDetailRoute(route)
+    }
+  }, [readState.kinds, reads, sessionState.connected, sessionState.generation, sessionState.phase])
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') { reads.cancel(); scope.invalidate(); session.suspend(); return }
+      void session.resume().then(ok => { if (ok) { if (detailName) void reads.loadDetail(detailName, detailUID); else void reads.loadList() } })
+    }
+    const onPop = () => {
+      const route = routeFromLocation(readState.kinds)
+      const memory = history.restore(window.history.state)
+      if (!route || route.view === 'list') { setDetailName(undefined); setDetailUID(undefined); if (memory?.list?.search !== undefined) reads.setSearch(memory.list.search); restoreScroll.current = memory?.list?.scroll; return }
+      setDetailName(route.name); setDetailUID(route.uid); void reads.loadDetailRoute(route)
+    }
+    window.addEventListener('pageshow', onVisible); document.addEventListener('visibilitychange', onVisible); window.addEventListener('popstate', onPop)
+    return () => { window.removeEventListener('pageshow', onVisible); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('popstate', onPop) }
+  }, [detailName, detailUID, history, readState.kinds, reads, scope, session])
+  useEffect(() => {
+    if (detailName || restoreScroll.current === undefined || readState.phase !== 'complete') return
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    window.scrollTo(0, clampRestoredScroll(restoreScroll.current, max))
+    restoreScroll.current = undefined
+  }, [detailName, readState.phase, readState.items.length])
+  useEffect(() => { reads.startPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, !detailName); return () => reads.stopPolling() }, [detailName, reads, sessionState.connected, sessionState.phase])
+
+  const open = (item: ResourceSummary) => {
+    scroll.current = window.scrollY
+    const route: CompanionRoute = { view: 'detail', context: item.identity.context, group: item.identity.group, version: item.identity.version, resource: item.identity.resource, namespace: item.identity.namespace, name: item.identity.name, uid: item.identity.uid }
+    history.openDetail(route, listFallback(route), { search: readState.search, scroll: scroll.current })
+    setDetailName(item.identity.name); setDetailUID(item.identity.uid); setMenuOpen(false); scope.invalidate(); void reads.loadDetail(item.identity.name, item.identity.uid)
+  }
+  const back = () => {
+    scope.invalidate()
+    setDetailName(undefined); setDetailUID(undefined)
+    const fallback = detail ? listFallback({ view: 'detail', context: detail.identity.context, group: detail.identity.group, version: detail.identity.version, resource: detail.identity.resource, namespace: detail.identity.namespace, name: detail.identity.name, uid: detail.identity.uid }) : undefined
+    if (window.history.state?.route) history.screenBack(fallback || { view: 'list', context: '', group: '', version: '', resource: '', namespace: '' })
+    else window.history.replaceState({}, '', fallback ? routeURL(fallback) : rootURL())
+  }
+  const detail = readState.detail
+  const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail?.identity.uid, detail?.identity.resourceVersion, scope, sessionState.generation])
+  const allowed = sessionState.phase === 'authenticated' && sessionState.connected
+
+  if (!allowed) return <Gate state={sessionState} onRetry={() => void (sessionState.phase === 'logoutPending' ? session.retryLogout() : session.bootstrap())} />
+  return <main className="companion-app">
+    <header className="companion-header"><button type="button" aria-label="Open navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>Menu</button><div><strong>Kubikles</strong><small>{readState.context || 'Choose a context'}{readState.namespace ? ` · ${readState.namespace}` : ' · All namespaces'}</small></div><button type="button" onClick={() => void session.logout()}>Log out</button></header>
+    {menuOpen ? <nav className="companion-menu" aria-label="Resource navigation"><h2>Resources</h2>{readState.kinds.map(kind => <button type="button" key={`${kind.group}/${kind.version}/${kind.resource}`} onClick={() => { setMenuOpen(false); void reads.selectKind(kind) }}>{kind.label}</button>)}</nav> : null}
+    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => undefined} onRefresh={() => { scope.invalidate(); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
+  </main>
+}
+
+function Gate({ state, onRetry }: { state: SessionState; onRetry: () => void }) { return <main className="companion-gate"><h1>Kubikles Companion</h1><p role={state.phase === 'unauthenticated' ? 'alert' : 'status'}>{state.message || 'Checking your companion session…'}</p>{state.phase !== 'booting' && state.phase !== 'pairing' ? <button type="button" onClick={onRetry}>Retry</button> : null}</main> }
+function routeFromLocation(kinds: ReadState['kinds']) { return parseRoute(window.location.search, kinds) || { view: 'list' as const } }

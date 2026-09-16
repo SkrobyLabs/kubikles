@@ -1,0 +1,160 @@
+import { CompanionAPI, CompanionAPIError } from './api'
+import type { CompanionRoute } from './navigation'
+import type { ResourceDetail, ResourceKind, ResourceSummary } from './types'
+
+export type ReadPhase = 'idle' | 'loading' | 'refreshing' | 'complete' | 'error' | 'incomplete'
+export type ContextItem = { name: string }
+export type NamespaceItem = { name: string }
+export type ReadState = {
+  phase: ReadPhase
+  contexts: string[]
+  kinds: ResourceKind[]
+  namespaces: string[]
+  warnings: string[]
+  context: string
+  namespace: string
+  kind?: ResourceKind
+  items: ResourceSummary[]
+  search: string
+  complete: boolean
+  error?: CompanionAPIError
+  detail?: ResourceDetail
+}
+
+type Page = { items: ResourceSummary[]; continue?: string }
+type Kinds = { kinds: ResourceKind[]; warnings?: string[] }
+
+const identityKey = (item: ResourceSummary) => {
+  const i = item.identity
+  return [i.context, i.group, i.version, i.resource, i.namespace, i.name, i.uid].join('\u0000')
+}
+
+/** Session-local resource reader. It never changes the desktop context. */
+export class ReadController {
+  private readonly api: CompanionAPI
+  private state: ReadState = { phase: 'idle', contexts: [], kinds: [], namespaces: [], warnings: [], context: '', namespace: '', items: [], search: '', complete: false }
+  private listeners = new Set<(state: ReadState) => void>()
+  private work?: AbortController
+  private generation = 0
+  private refreshTimer?: ReturnType<typeof setInterval>
+
+  constructor(api: CompanionAPI) { this.api = api }
+  subscribe(listener: (state: ReadState) => void) { this.listeners.add(listener); listener(this.state); return () => this.listeners.delete(listener) }
+  snapshot() { return this.state }
+  private publish(next: Partial<ReadState>) { this.state = { ...this.state, ...next }; this.listeners.forEach(listener => listener(this.state)) }
+
+  async initialize(initialContext: string) {
+    const generation = ++this.generation
+    this.cancel()
+    this.publish({ phase: 'loading', error: undefined, items: [], complete: false, detail: undefined })
+    try {
+      const result = await this.api.request<{ contexts: ContextItem[]; initialContext: string }>('GET', '/companion/api/v1/contexts')
+      if (generation !== this.generation) return
+      const contexts = result.contexts.map(item => item.name)
+      const context = contexts.includes(initialContext) ? initialContext : ''
+      this.publish({ contexts, context, phase: context ? 'idle' : 'complete', warnings: context ? [] : [initialContext ? 'The paired context is not available. Select a context to continue.' : 'Select a context to begin browsing.'] })
+      if (context) await this.selectContext(context)
+    } catch (error) { if (generation === this.generation) this.fail(error) }
+  }
+
+  async selectContext(context: string) {
+    const generation = ++this.generation
+    this.cancel()
+    this.publish({ context, namespace: '', kind: undefined, namespaces: [], kinds: [], items: [], search: '', detail: undefined, complete: false, phase: 'loading', error: undefined, warnings: [] })
+    try {
+      const [kindsResult, namespacesResult] = await Promise.allSettled([
+        this.api.request<Kinds>('GET', '/companion/api/v1/kinds', { query: { context } }),
+        this.api.request<{ namespaces: NamespaceItem[] }>('GET', '/companion/api/v1/namespaces', { query: { context } }),
+      ])
+      if (generation !== this.generation) return
+      if (kindsResult.status === 'rejected') throw kindsResult.reason
+      const kinds = [...kindsResult.value.kinds].sort((a, b) => a.label.localeCompare(b.label))
+      const warnings = [...(kindsResult.value.warnings || [])]
+      const namespaces = namespacesResult.status === 'fulfilled' ? namespacesResult.value.namespaces.map(item => item.name) : []
+      if (namespacesResult.status === 'rejected') warnings.push('Namespaces could not be listed. You can use All namespaces or enter a namespace.')
+      const pod = kinds.find(kind => kind.group === '' && kind.version === 'v1' && kind.resource === 'pods')
+      this.publish({ kinds, namespaces, warnings, kind: pod, phase: 'idle' })
+      if (pod) await this.loadList(pod, '')
+    } catch (error) { if (generation === this.generation) this.fail(error) }
+  }
+
+  async selectKind(kind: ResourceKind) {
+    this.publish({ kind, namespace: kind.namespaced ? this.state.namespace : '', items: [], search: '', detail: undefined, complete: false })
+    await this.loadList(kind, kind.namespaced ? this.state.namespace : '')
+  }
+  async selectNamespace(namespace: string) {
+    if (!this.state.kind?.namespaced) return
+    this.publish({ namespace, items: [], search: '', detail: undefined, complete: false })
+    await this.loadList(this.state.kind, namespace)
+  }
+  setSearch(search: string) { this.publish({ search }) }
+  get filteredItems() { const term = this.state.search.trim().toLocaleLowerCase(); return term ? this.state.items.filter(item => item.identity.name.toLocaleLowerCase().includes(term)) : this.state.items }
+
+  async loadList(kind = this.state.kind, namespace = this.state.namespace, restarted = false): Promise<void> {
+    if (!kind || !this.state.context) return
+    const generation = ++this.generation
+    this.cancel()
+    const abort = new AbortController(); this.work = abort
+    this.publish({ phase: this.state.items.length ? 'refreshing' : 'loading', items: [], complete: false, error: undefined, detail: undefined })
+    let continuation: string | undefined
+    const seen = new Set<string>()
+    const values = new Map<string, ResourceSummary>()
+    try {
+      do {
+        const page = await this.api.request<Page>('GET', '/companion/api/v1/resources', { query: { context: this.state.context, group: kind.group, version: kind.version, resource: kind.resource, namespace, continue: continuation }, signal: abort.signal })
+        if (generation !== this.generation || abort.signal.aborted) return
+        page.items.forEach(item => values.set(identityKey(item), item))
+        if (page.continue && seen.has(page.continue)) throw new CompanionAPIError(0, { code: 'pagination_loop', message: 'The resource list could not be completed. Refresh to try again.', retryable: true })
+        if (page.continue) seen.add(page.continue)
+        continuation = page.continue
+        this.publish({ items: [...values.values()], complete: !continuation, phase: continuation ? 'loading' : 'complete' })
+      } while (continuation)
+    } catch (error) {
+      if (generation !== this.generation || abort.signal.aborted) return
+      if (error instanceof CompanionAPIError && error.status === 409 && error.code === 'pagination_expired' && !restarted) {
+        return this.loadList(kind, namespace, true)
+      }
+      this.publish({ items: [...values.values()], complete: false, phase: values.size ? 'incomplete' : 'error', error: this.asError(error) })
+    } finally {
+      if (generation === this.generation && this.work === abort) this.work = undefined
+    }
+  }
+
+  async loadDetail(name: string, uid?: string) {
+    const kind = this.state.kind
+    if (!kind || !this.state.context) return
+    const generation = ++this.generation
+    this.cancel()
+    const abort = new AbortController(); this.work = abort
+    this.publish({ phase: 'loading', detail: undefined, error: undefined })
+    try {
+      const detail = await this.api.request<ResourceDetail>('GET', '/companion/api/v1/resource', { query: { context: this.state.context, group: kind.group, version: kind.version, resource: kind.resource, namespace: kind.namespaced ? this.state.namespace : '', name, uid }, signal: abort.signal })
+      if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'complete', detail })
+    } catch (error) { if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'error', error: this.asError(error) }) }
+    finally { if (generation === this.generation && this.work === abort) this.work = undefined }
+  }
+
+  async loadDetailRoute(route: CompanionRoute) {
+    if (route.view !== 'detail' || !route.name) return
+    if (this.state.context !== route.context || !this.state.kinds.length) await this.selectContext(route.context)
+    const kind = this.state.kinds.find(value => value.group === route.group && value.version === route.version && value.resource === route.resource)
+    if (!kind) {
+      this.fail(new CompanionAPIError(0, { code: 'unsupported_resource', message: 'This resource is not available in the current companion catalog.' }))
+      return
+    }
+    this.publish({ kind, namespace: kind.namespaced ? route.namespace : '', detail: undefined })
+    await this.loadDetail(route.name, route.uid)
+  }
+
+  startPolling(visible: boolean, activeList: boolean) {
+    this.stopPolling()
+    if (!visible || !activeList) return
+    this.refreshTimer = setInterval(() => { if (!this.work && this.state.phase !== 'loading') void this.loadList() }, 15_000)
+  }
+  stopPolling() { if (this.refreshTimer !== undefined) clearInterval(this.refreshTimer); this.refreshTimer = undefined }
+  cancel() { this.work?.abort(); this.work = undefined }
+  clear() { ++this.generation; this.cancel(); this.stopPolling(); this.publish({ phase: 'idle', contexts: [], kinds: [], namespaces: [], warnings: [], context: '', namespace: '', kind: undefined, items: [], search: '', complete: false, detail: undefined, error: undefined }) }
+  dispose() { this.clear(); this.listeners.clear() }
+  private asError(error: unknown) { return error instanceof CompanionAPIError ? error : new CompanionAPIError(0, { code: 'transport_error', message: 'Companion cannot be reached', retryable: true }) }
+  private fail(error: unknown) { this.publish({ phase: 'error', error: this.asError(error) }) }
+}
