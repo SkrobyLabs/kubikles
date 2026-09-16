@@ -22,4 +22,13 @@ describe('companion API', () => {
     await expect(old).rejects.toBeInstanceOf(CompanionAPIError)
     expect(invalidations).toEqual([1])
   })
+  it('calls a supplied fetcher without the API instance as its receiver', async () => {
+    let receiver: unknown
+    const fetcher = function (this: unknown) {
+      receiver = this
+      return Promise.resolve(new Response(JSON.stringify({ data: { ok: true } }), { headers: { 'Content-Type': 'application/json' } }))
+    }
+    await new CompanionAPI(fetcher).request('GET', '/companion/api/v1/session')
+    expect(receiver).toBeUndefined()
+  })
 })

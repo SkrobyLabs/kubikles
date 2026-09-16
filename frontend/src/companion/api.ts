@@ -68,7 +68,10 @@ export class CompanionAPI {
     const requestURL = endpoint(path, options.query)
     let response: Response
     try {
-      response = await this.fetcher(requestURL, {
+      // Keep the fetcher detached from this API instance. Native browser fetch
+      // rejects an arbitrary receiver in mobile-emulation WebViews.
+      const fetcher = this.fetcher
+      response = await fetcher(requestURL, {
         method,
         headers,
         credentials: 'same-origin',
