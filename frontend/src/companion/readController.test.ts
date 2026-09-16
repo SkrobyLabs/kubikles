@@ -121,6 +121,20 @@ describe('companion resource reader', () => {
     expect(calls.some(value => value.includes('/resource?context=linked-context') && value.includes('namespace=ns') && value.includes('uid=old'))).toBe(true)
     expect(reader.snapshot()).toMatchObject({ phase: 'error', error: expect.objectContaining({ code: 'stale_resource' }) })
   })
+  it('reloads a saved list route before restoring its Back navigation state', async () => {
+    let listVersion = 0
+    const api = new CompanionAPI(async input => {
+      const url = String(input)
+      if (url.includes('/kinds')) return json({ kinds: [kind] })
+      if (url.includes('/namespaces')) return json({ namespaces: [{ name: 'ns' }] })
+      return json({ items: [item(listVersion ? 'after-back' : 'before-detail')] })
+    })
+    const reader = new ReadController(api)
+    await reader.selectContext('ctx')
+    listVersion++
+    await reader.loadListRoute({ view: 'list', context: 'ctx', group: '', version: 'v1', resource: 'pods', namespace: 'ns' })
+    expect(reader.snapshot().items.map(value => value.identity.name)).toEqual(['after-back'])
+  })
   it('refreshes the active list at fifteen-second intervals without overlapping work', async () => {
     vi.useFakeTimers()
     let lists = 0

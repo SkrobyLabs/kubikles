@@ -174,6 +174,29 @@ describe('companion session lifecycle', () => {
     expect(limited.snapshot()).toMatchObject({ phase: 'logoutPending', connected: false })
     expect(limited.snapshot().message).toContain('Keep this page open')
   })
+  it('keeps a storage-failed logout closed to resume and fresh pairing until server logout succeeds', async () => {
+    let hash = ''
+    const calls: string[] = []
+    const api = new CompanionAPI(async input => {
+      const path = String(input)
+      calls.push(path)
+      if (path.endsWith('/logout')) throw new TypeError('offline')
+      return response(session)
+    })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => {}, storage: new ThrowingStorage() })
+    await controller.bootstrap()
+    await controller.logout()
+    hash = '#pair=abcdefghijklmnop'
+    await controller.resume()
+    await controller.bootstrap()
+    expect(calls).toEqual([
+      '/companion/api/v1/session',
+      '/companion/api/v1/logout',
+      '/companion/api/v1/session',
+      '/companion/api/v1/logout',
+    ])
+    expect(controller.snapshot()).toMatchObject({ phase: 'logoutPending', connected: false })
+  })
 })
 
 class MapStorage {

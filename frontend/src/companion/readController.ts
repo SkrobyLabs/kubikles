@@ -146,6 +146,19 @@ export class ReadController {
     await this.loadDetail(route.name, route.uid)
   }
 
+  async loadListRoute(route: CompanionRoute) {
+    if (route.view !== 'list' || !route.context) return
+    if (this.state.context !== route.context || !this.state.kinds.length) await this.selectContext(route.context)
+    const kind = this.state.kinds.find(value => value.group === route.group && value.version === route.version && value.resource === route.resource)
+    if (!kind) {
+      this.fail(new CompanionAPIError(0, { code: 'unsupported_resource', message: 'This resource is not available in the current companion catalog.' }))
+      return
+    }
+    const namespace = kind.namespaced ? route.namespace : ''
+    this.publish({ kind, namespace, search: '', detail: undefined })
+    await this.loadList(kind, namespace)
+  }
+
   startPolling(visible: boolean, activeList: boolean) {
     this.stopPolling()
     if (!visible || !activeList) return

@@ -3,7 +3,7 @@ import { CompanionAPI } from './api'
 import { ResourceDetailView } from './PodDetailView'
 import { ReadController, type ReadState } from './readController'
 import { ResourceListView } from './ResourceListView'
-import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeURL, ScopeManager, type CompanionRoute, type ViewScope } from './navigation'
+import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeURL, ScopeManager, type CompanionRoute, type HistoryMemory, type ListMemory, type ViewScope } from './navigation'
 import { SessionController, type SessionState } from './sessionController'
 import type { ResourceSummary } from './types'
 
@@ -22,7 +22,7 @@ export default function CompanionApp() {
   const [detailName, setDetailName] = useState<string | undefined>()
   const [detailUID, setDetailUID] = useState<string | undefined>()
   const scroll = useRef(0)
-  const restoreScroll = useRef<number | undefined>()
+  const [restoreScroll, setRestoreScroll] = useState<number | undefined>()
   const initializedGeneration = useRef(-1)
   const routedGeneration = useRef(-1)
 
@@ -55,18 +55,27 @@ export default function CompanionApp() {
     const onPop = () => {
       const route = routeFromLocation(readState.kinds)
       const memory = history.restore(window.history.state)
-      if (!route || route.view === 'list') { setDetailName(undefined); setDetailUID(undefined); if (memory?.list?.search !== undefined) reads.setSearch(memory.list.search); restoreScroll.current = memory?.list?.scroll; return }
-      setDetailName(route.name); setDetailUID(route.uid); void reads.loadDetailRoute(route)
+      if (!route || route.view === 'list') {
+        scope.invalidate()
+        setDetailName(undefined); setDetailUID(undefined)
+        void restoreListAfterPop(route, memory, () => session.resume(), restored => reads.loadListRoute(restored), list => {
+          if (list) { reads.setSearch(list.search); setRestoreScroll(list.scroll) }
+        })
+        return
+      }
+      scope.invalidate()
+      setDetailName(route.name); setDetailUID(route.uid)
+      void session.resume().then(ok => { if (ok) void reads.loadDetailRoute(route) })
     }
     window.addEventListener('pageshow', onVisible); document.addEventListener('visibilitychange', onVisible); window.addEventListener('popstate', onPop)
     return () => { window.removeEventListener('pageshow', onVisible); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('popstate', onPop) }
   }, [detailName, detailUID, history, readState.kinds, reads, scope, session])
   useEffect(() => {
-    if (detailName || restoreScroll.current === undefined || readState.phase !== 'complete') return
+    if (detailName || restoreScroll === undefined || readState.phase !== 'complete') return
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-    window.scrollTo(0, clampRestoredScroll(restoreScroll.current, max))
-    restoreScroll.current = undefined
-  }, [detailName, readState.phase, readState.items.length])
+    window.scrollTo(0, clampRestoredScroll(restoreScroll, max))
+    setRestoreScroll(undefined)
+  }, [detailName, readState.phase, readState.items.length, restoreScroll])
   useEffect(() => { reads.startPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, !detailName); return () => reads.stopPolling() }, [detailName, reads, sessionState.connected, sessionState.phase])
 
   const open = (item: ResourceSummary) => {
@@ -95,4 +104,16 @@ export default function CompanionApp() {
 }
 
 function Gate({ state, onRetry }: { state: SessionState; onRetry: () => void }) { return <main className="companion-gate"><h1>Kubikles Companion</h1><p role={state.phase === 'unauthenticated' ? 'alert' : 'status'}>{state.message || 'Checking your companion session…'}</p>{state.phase !== 'booting' && state.phase !== 'pairing' ? <button type="button" onClick={onRetry}>Retry</button> : null}</main> }
-function routeFromLocation(kinds: ReadState['kinds']) { return parseRoute(window.location.search, kinds) || { view: 'list' as const } }
+function routeFromLocation(kinds: ReadState['kinds']): CompanionRoute { return parseRoute(window.location.search, kinds) || { view: 'list', context: '', group: '', version: '', resource: '', namespace: '' } }
+
+export async function restoreListAfterPop(
+  route: CompanionRoute,
+  memory: HistoryMemory | undefined,
+  resume: () => Promise<boolean>,
+  loadListRoute: (route: CompanionRoute) => Promise<void>,
+  restore: (list: ListMemory | undefined) => void,
+) {
+  if (!await resume()) return
+  await loadListRoute(route)
+  restore(memory?.list)
+}

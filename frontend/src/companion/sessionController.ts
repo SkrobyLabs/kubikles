@@ -34,6 +34,7 @@ export class SessionController {
   private reconnectAttempt = 0
   private paired = false
   private destroyed = false
+  private memoryLatch?: boolean
 
   constructor(ports: SessionPorts = {}) {
     this.ports = ports
@@ -58,9 +59,11 @@ export class SessionController {
   }
 
   private hasLatch(): boolean {
+    if (this.memoryLatch !== undefined) return this.memoryLatch
     try { return this.ports.storage?.getItem(logoutLatch) === '1' } catch { return false }
   }
   private setLatch(value: boolean): boolean {
+    this.memoryLatch = value
     try {
       if (value) this.ports.storage?.setItem(logoutLatch, '1')
       else this.ports.storage?.removeItem(logoutLatch)
@@ -99,7 +102,7 @@ export class SessionController {
   }
 
   private async pair(token: string): Promise<void> {
-    if (this.paired || this.destroyed) return
+    if (this.paired || this.destroyed || this.hasLatch()) return
     this.paired = true
     this.publish({ phase: 'pairing', connected: false, message: undefined })
     try {
@@ -116,13 +119,14 @@ export class SessionController {
         const restored = await this.validateSession()
         if (restored) return
       }
+      if (this.hasLatch()) return
       const unavailable = error instanceof CompanionAPIError && error.status === 410
       this.publish({ phase: 'unauthenticated', connected: false, message: unavailable ? 'This pairing link is unavailable. Create a fresh invitation in Kubikles.' : 'Pairing could not be completed. Check the link and try a fresh invitation.' })
     }
   }
 
   private authenticate(session: SessionInfo) {
-    if (this.destroyed) return
+    if (this.destroyed || this.hasLatch()) return
     const generation = this.state.generation + 1
     this.api.setSession(session.csrfToken, generation)
     this.publish({ phase: 'authenticated', session: publicSession(session), generation, connected: true, message: undefined })
@@ -130,12 +134,13 @@ export class SessionController {
   }
 
   async validateSession(reconnecting = false): Promise<boolean> {
+    if (this.hasLatch()) return false
     if (this.probe) return this.probe
     const expected = this.state.generation
     this.publish({ phase: this.state.phase === 'authenticated' ? 'reconnecting' : this.state.phase, connected: false })
     this.probe = this.api.request<SessionInfo>('GET', '/companion/api/v1/session')
       .then(session => {
-        if (!this.destroyed && expected === this.state.generation) {
+        if (!this.destroyed && !this.hasLatch() && expected === this.state.generation) {
           this.clearReconnect()
           if (this.state.session) {
             this.api.setSession(session.csrfToken, expected)
@@ -143,7 +148,7 @@ export class SessionController {
             this.openEvents(expected)
           } else this.authenticate(session)
         }
-        return true
+        return !this.hasLatch()
       })
       .catch(error => {
         if (error instanceof CompanionAPIError && error.status === 401) this.invalidate(expected, 'Your session has ended. Pair again from Kubikles.')
@@ -160,6 +165,7 @@ export class SessionController {
   }
 
   private openEvents(generation: number) {
+    if (this.hasLatch()) return
     this.events?.close()
     const events = this.ports.eventSource?.()
     if (!events) return
@@ -194,6 +200,7 @@ export class SessionController {
     const previous = this.state.generation
     const persisted = this.setLatch(true)
     this.events?.close()
+    this.clearReconnect()
     this.ports.onClear?.()
     this.publish({ phase: 'logoutPending', session: undefined, connected: false, message: persisted ? 'Ending this session…' : 'Visible data was cleared. Keep this page open until logout succeeds.' })
     try {
@@ -231,6 +238,10 @@ export class SessionController {
     if (generation !== this.state.generation) return
     this.events?.close()
     this.clearReconnect()
+    if (this.hasLatch()) {
+      this.finishLogout()
+      return
+    }
     this.ports.onClear?.()
     this.api.setSession(undefined, generation + 1)
     this.publish({ phase: 'unauthenticated', session: undefined, generation: generation + 1, connected: false, message })
