@@ -49,8 +49,22 @@ func writeSSE(w http.ResponseWriter, ctx context.Context, controller *http.Respo
 	if len(frame) > 64<<10 {
 		return fmt.Errorf("SSE frame exceeds limit")
 	}
+	scope := sessionFromContext(ctx)
+	var output *outputFence
+	release := func() {}
+	if registry := registryFromContext(ctx); registry != nil {
+		var ok bool
+		output, release, ok = registry.beginOutput(scope, controller)
+		if !ok {
+			return context.Canceled
+		}
+		defer release()
+	}
 	if err := controller.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return err
+	}
+	if !outputAllowed(scope, output) {
+		return context.Canceled
 	}
 	if _, err := fmt.Fprint(w, frame); err != nil {
 		return err

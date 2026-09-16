@@ -8,10 +8,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -51,12 +53,23 @@ type companionSession struct {
 	cancel                         context.CancelFunc
 	streams                        int
 	revoked                        bool
+	outputStopped                  atomic.Bool
+	outputsMu                      sync.Mutex
+	outputs                        map[*outputFence]struct{}
+}
+
+// outputFence is registered before a session-owned response or stream writes.
+// It lets revocation force any blocked writer to observe an immediate deadline.
+type outputFence struct {
+	controller *http.ResponseController
+	stopped    atomic.Bool
 }
 
 type requestScope struct {
-	session *companionSession
-	ctx     context.Context
-	stop    func()
+	session  *companionSession
+	ctx      context.Context
+	stop     func()
+	registry *sessionRegistry
 }
 type sessionContextKey struct{}
 
@@ -116,7 +129,7 @@ func (r *sessionRegistry) exchange(token, label, browser string) (*companionSess
 		initialContext = r.kubeClient.GetCurrentContext()
 	}
 	ctx, cancel := context.WithCancel(r.epochCtx)
-	s := &companionSession{id: id, tokenHash: credentialHash, csrfHash: csrfHash, csrfToken: csrf, label: sanitizeDisplay(label), browser: sanitizeDisplay(browser), initialContext: initialContext, pairedAt: now, lastSeen: now, ctx: ctx, cancel: cancel}
+	s := &companionSession{id: id, tokenHash: credentialHash, csrfHash: csrfHash, csrfToken: csrf, label: sanitizeDisplay(label), browser: sanitizeDisplay(browser), initialContext: initialContext, pairedAt: now, lastSeen: now, ctx: ctx, cancel: cancel, outputs: make(map[*outputFence]struct{})}
 	if s.label == "" {
 		s.label = "Companion browser"
 	}
@@ -184,27 +197,48 @@ func (r *sessionRegistry) listSessions() []SessionSummary {
 
 func (r *sessionRegistry) revoke(id string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	var outputs []*outputFence
 	if s := r.sessions[id]; s != nil {
-		r.invalidateLocked(s)
+		outputs = append(outputs, r.invalidateLocked(s)...)
 	}
+	r.mu.Unlock()
+	stopOutputs(outputs)
 }
 func (r *sessionRegistry) invalidateAll() {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.invitation = nil
+	var outputs []*outputFence
 	for _, s := range r.sessions {
-		r.invalidateLocked(s)
+		outputs = append(outputs, r.invalidateLocked(s)...)
 	}
+	r.mu.Unlock()
+	stopOutputs(outputs)
 }
-func (r *sessionRegistry) invalidateLocked(s *companionSession) {
+func (r *sessionRegistry) invalidateLocked(s *companionSession) []*outputFence {
 	if s.revoked {
-		return
+		return nil
 	}
 	s.revoked = true
+	s.outputStopped.Store(true)
 	delete(r.sessions, s.id)
 	delete(r.byToken, s.tokenHash)
 	s.cancel()
+	s.outputsMu.Lock()
+	outputs := make([]*outputFence, 0, len(s.outputs))
+	for output := range s.outputs {
+		outputs = append(outputs, output)
+	}
+	s.outputsMu.Unlock()
+	return outputs
+}
+
+func stopOutputs(outputs []*outputFence) {
+	for _, output := range outputs {
+		output.stopped.Store(true)
+		// ResponseController interrupts blocked writes after registry admission is
+		// closed; no registry mutex is held during this I/O operation.
+		_ = output.controller.SetWriteDeadline(time.Now())
+	}
 }
 
 func (r *sessionRegistry) admitPair(remote string) error {
@@ -263,7 +297,7 @@ func (s *requestScope) InitialContext() string {
 	return s.session.initialContext
 }
 func (s *requestScope) alive() bool {
-	if s == nil {
+	if s == nil || s.session == nil || s.session.outputStopped.Load() {
 		return false
 	}
 	select {
@@ -272,6 +306,36 @@ func (s *requestScope) alive() bool {
 	default:
 		return true
 	}
+}
+
+func (r *sessionRegistry) beginOutput(scope *requestScope, controller *http.ResponseController) (*outputFence, func(), bool) {
+	if scope == nil || scope.session == nil {
+		return nil, func() {}, true
+	}
+	r.mu.Lock()
+	if scope.session.revoked || scope.session.outputStopped.Load() || !scope.alive() {
+		r.mu.Unlock()
+		return nil, nil, false
+	}
+	output := &outputFence{controller: controller}
+	scope.session.outputsMu.Lock()
+	if scope.session.outputStopped.Load() {
+		scope.session.outputsMu.Unlock()
+		r.mu.Unlock()
+		return nil, nil, false
+	}
+	scope.session.outputs[output] = struct{}{}
+	scope.session.outputsMu.Unlock()
+	r.mu.Unlock()
+	return output, func() {
+		scope.session.outputsMu.Lock()
+		delete(scope.session.outputs, output)
+		scope.session.outputsMu.Unlock()
+	}, true
+}
+
+func outputAllowed(scope *requestScope, output *outputFence) bool {
+	return (scope == nil || scope.alive()) && (output == nil || !output.stopped.Load())
 }
 
 // acquireStream reserves one of the session's bounded stream slots. Calling the

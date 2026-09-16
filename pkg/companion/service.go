@@ -124,7 +124,7 @@ func (s *Service) Enable(ctx context.Context, config Config) error {
 	go func() {
 		select {
 		case <-ctx.Done():
-			_ = s.Disable(context.Background())
+			_ = s.disableEpoch(e, context.Background())
 		case <-e.done:
 		}
 	}()
@@ -136,7 +136,18 @@ func (s *Service) Enable(ctx context.Context, config Config) error {
 func (s *Service) Disable(ctx context.Context) error {
 	s.mu.Lock()
 	e := s.active
+	s.mu.Unlock()
+	return s.disableEpoch(e, ctx)
+}
+
+// disableEpoch only stops e when it is still the active listener. A cancelled
+// Enable caller from an old epoch must never tear down a newer listener.
+func (s *Service) disableEpoch(e *serviceEpoch, ctx context.Context) error {
 	if e == nil {
+		return nil
+	}
+	s.mu.Lock()
+	if s.active != e {
 		s.mu.Unlock()
 		return nil
 	}

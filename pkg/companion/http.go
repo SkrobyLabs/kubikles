@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -18,9 +19,9 @@ func (e *serviceEpoch) registerRoutes(mux *http.ServeMux) {
 	// registerRoutes is deliberately package-local. Later companion owners extend
 	// this fixed mux only with documented A3 endpoints and protected wrappers.
 	mux.HandleFunc("/companion/api/v1/pair", e.handlePair)
-	mux.Handle("/companion/api/v1/session", e.authenticated(http.HandlerFunc(e.handleSession)))
-	mux.Handle("/companion/api/v1/logout", e.authenticated(http.HandlerFunc(e.handleLogout)))
-	mux.Handle("/companion/api/v1/events", e.authenticated(http.HandlerFunc(e.handleEvents)))
+	mux.Handle("/companion/api/v1/session", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleSession)))
+	mux.Handle("/companion/api/v1/logout", e.authenticated(http.MethodPost, http.HandlerFunc(e.handleLogout)))
+	mux.Handle("/companion/api/v1/events", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleEvents)))
 	mux.HandleFunc("/companion/api/v1/", e.handleAPINotFound)
 	mux.HandleFunc("/assets/", e.handleAsset)
 	mux.HandleFunc("/companion/", e.handleShell)
@@ -55,7 +56,10 @@ func (e *serviceEpoch) handlePair(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusForbidden, "origin_denied", "request origin is not allowed", false)
 		return
 	}
-	if token, ok := singleCookie(r, cookieName); ok && e.registry.authenticate(token) != nil {
+	if token, present, valid := companionCookie(r, cookieName); !valid {
+		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request credentials are ambiguous", false)
+		return
+	} else if present && e.registry.authenticate(token) != nil {
 		writeAPIError(w, http.StatusConflict, "already_paired", "browser already has a companion session", false)
 		return
 	}
@@ -69,13 +73,13 @@ func (e *serviceEpoch) handlePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Token string `json:"token"`
-		Label string `json:"label"`
+		Invitation string
+		Label      string
 	}
-	if !decodeJSON(w, r, &input) {
+	if !decodePairJSON(w, r, &input) {
 		return
 	}
-	session, credential, err := e.registry.exchange(input.Token, input.Label, r.UserAgent())
+	session, credential, err := e.registry.exchange(input.Invitation, input.Label, r.UserAgent())
 	if err != nil {
 		switch {
 		case errors.Is(err, errCapacity):
@@ -91,11 +95,15 @@ func (e *serviceEpoch) handlePair(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r.Context(), http.StatusOK, map[string]SessionInfo{"data": e.registry.sessionInfo(session)})
 }
 
-func (e *serviceEpoch) authenticated(next http.Handler) http.Handler {
+func (e *serviceEpoch) authenticated(allowedMethod string, next http.Handler) http.Handler {
 	// authenticated is the only request boundary for session-owned future data
 	// routes. It attaches a cancellation-aware, non-secret request scope.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !e.base(w, r) {
+			return
+		}
+		if r.Method != allowedMethod {
+			methodNotAllowed(w, allowedMethod)
 			return
 		}
 		if r.Header.Get("Authorization") != "" {
@@ -106,8 +114,8 @@ func (e *serviceEpoch) authenticated(next http.Handler) http.Handler {
 			writeAPIError(w, http.StatusForbidden, "origin_denied", "request origin is not allowed", false)
 			return
 		}
-		token, ok := singleCookie(r, cookieName)
-		if !ok {
+		token, present, valid := companionCookie(r, cookieName)
+		if !present || !valid {
 			if r.URL.Path == "/companion/api/v1/logout" {
 				clearSessionCookie(w)
 			}
@@ -127,7 +135,7 @@ func (e *serviceEpoch) authenticated(next http.Handler) http.Handler {
 			return
 		}
 		ctx, cancel := mergeContexts(r.Context(), session.ctx)
-		scope := &requestScope{session: session, ctx: ctx, stop: cancel}
+		scope := &requestScope{session: session, ctx: ctx, stop: cancel, registry: e.registry}
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(context.WithValue(context.WithValue(ctx, sessionContextKey{}, scope), registryContextKey{}, e.registry)))
 	})
@@ -208,6 +216,66 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
+func decodePairJSON(w http.ResponseWriter, r *http.Request, target *struct {
+	Invitation string
+	Label      string
+}) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeAPIError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "JSON content is required", false)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+	decoder := json.NewDecoder(r.Body)
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request JSON is invalid", false)
+		return false
+	}
+	seen := make(map[string]bool, 2)
+	for decoder.More() {
+		name, tokenErr := decoder.Token()
+		if tokenErr != nil {
+			err = tokenErr
+			break
+		}
+		field, ok := name.(string)
+		if !ok || seen[field] {
+			writeAPIError(w, http.StatusBadRequest, "invalid_input", "request JSON is invalid", false)
+			return false
+		}
+		seen[field] = true
+		switch field {
+		case "invitation":
+			err = decoder.Decode(&target.Invitation)
+		case "label":
+			err = decoder.Decode(&target.Label)
+		default:
+			writeAPIError(w, http.StatusBadRequest, "invalid_input", "request JSON is invalid", false)
+			return false
+		}
+		if err != nil {
+			break
+		}
+	}
+	if err == nil {
+		_, err = decoder.Token()
+	}
+	if err == nil {
+		var extra any
+		err = decoder.Decode(&extra)
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	if strings.Contains(fmt.Sprint(err), "http: request body too large") {
+		writeAPIError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "request is too large", false)
+	} else {
+		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request JSON is invalid", false)
+	}
+	return false
+}
+
 func writeJSON(w http.ResponseWriter, ctx context.Context, status int, body any) {
 	select {
 	case <-ctx.Done():
@@ -216,8 +284,26 @@ func writeJSON(w http.ResponseWriter, ctx context.Context, status int, body any)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	controller := http.NewResponseController(w)
+	scope := sessionFromContext(ctx)
+	registry := registryFromContext(ctx)
+	var output *outputFence
+	release := func() {}
+	if registry != nil {
+		var ok bool
+		output, release, ok = registry.beginOutput(scope, controller)
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	if !outputAllowed(scope, output) {
+		return
+	}
 	w.WriteHeader(status)
+	if !outputAllowed(scope, output) {
+		return
+	}
 	_ = json.NewEncoder(w).Encode(body)
 }
 
@@ -229,8 +315,7 @@ func methodNotAllowed(w http.ResponseWriter, allowed string) {
 	writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method is not allowed", false)
 }
 
-func singleCookie(r *http.Request, name string) (string, bool) {
-	value := ""
+func companionCookie(r *http.Request, name string) (value string, present, valid bool) {
 	count := 0
 	for _, c := range r.Cookies() {
 		if c.Name == name {
@@ -238,7 +323,10 @@ func singleCookie(r *http.Request, name string) (string, bool) {
 			count++
 		}
 	}
-	return value, count == 1 && value != ""
+	if count == 0 {
+		return "", false, true
+	}
+	return value, true, count == 1 && value != ""
 }
 func clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0)})

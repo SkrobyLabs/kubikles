@@ -43,7 +43,7 @@ func TestCompanionPairingAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := invitation.URL[len("https://phone.example:8443/companion/#pair="):]
-	pair := httptest.NewRequest(http.MethodPost, "https://phone.example:8443/companion/api/v1/pair", strings.NewReader(`{"token":"`+token+`"}`))
+	pair := httptest.NewRequest(http.MethodPost, "https://phone.example:8443/companion/api/v1/pair", strings.NewReader(`{"invitation":"`+token+`"}`))
 	pair.Host = origin.Host
 	pair.Header.Set("Origin", origin.String())
 	pair.Header.Set("Content-Type", "application/json")
