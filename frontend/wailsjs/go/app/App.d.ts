@@ -50,6 +50,8 @@ export function CollectIngressHostnames(arg1:Array<string>):Promise<Array<string
 
 export function ConfirmDialog(arg1:string,arg2:string):Promise<boolean>;
 
+export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
+
 export function CreateNodeDebugPod(arg1:string,arg2:string):Promise<app.NodeDebugPodResult>;
 
 export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
@@ -148,11 +150,15 @@ export function DetectPrometheus():Promise<k8s.PrometheusInfo>;
 
 export function DiffResources(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:Array<string>):Promise<k8s.DiffResult>;
 
+export function DisableCompanion():Promise<void>;
+
 export function DownloadPodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function DownloadPodFiles(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>):Promise<void>;
 
 export function DownloadPodFolder(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+
+export function EnableCompanion(arg1:app.CompanionConfig):Promise<void>;
 
 export function EvictPod(arg1:string,arg2:string):Promise<void>;
 
@@ -223,6 +229,8 @@ export function GetCertificateInfo(arg1:string):Promise<app.CertificateInfo>;
 export function GetClusterRoleBindingYaml(arg1:string):Promise<string>;
 
 export function GetClusterRoleYaml(arg1:string):Promise<string>;
+
+export function GetCompanionStatus():Promise<app.CompanionStatus>;
 
 export function GetConfigMapData(arg1:string,arg2:string):Promise<Array<k8s.DataEntry>>;
 
@@ -446,6 +454,8 @@ export function ListClusterRoleBindings(arg1:string):Promise<Array<v1.ClusterRol
 
 export function ListClusterRoles(arg1:string):Promise<Array<v1.ClusterRole>>;
 
+export function ListCompanionSessions():Promise<Array<app.CompanionSession>>;
+
 export function ListConfigMaps(arg1:string,arg2:string):Promise<Array<v1.ConfigMap>>;
 
 export function ListContexts():Promise<Array<string>>;
@@ -589,6 +599,8 @@ export function RestartDeployment(arg1:string,arg2:string):Promise<void>;
 export function RestartStatefulSet(arg1:string,arg2:string):Promise<void>;
 
 export function RestoreAISession(arg1:string,arg2:Array<Record<string, string>>):Promise<string>;
+
+export function RevokeCompanionSession(arg1:string):Promise<void>;
 
 export function RollbackHelmRelease(arg1:string,arg2:string,arg3:number):Promise<void>;
 

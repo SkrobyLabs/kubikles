@@ -19,6 +19,10 @@ import { isBulkMethod } from '../../../bulk/bulkMethods';
 import { setBulkInfoLoader, tryBulkCall } from '../../../bulk/transport';
 
 const isServerMode = () => typeof window.go === 'undefined';
+const nativeOnlyMethods = new Set([
+    'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
+    'CreateCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
+]);
 
 // HTTP API caller for server mode
 const API_TIMEOUT_MS = 60_000; // 60 seconds
@@ -69,6 +73,9 @@ const handler = {
                 if (bulk.used) return bulk.value;
             }
             if (isServerMode()) {
+                if (nativeOnlyMethods.has(prop)) {
+                    throw new Error(`${String(prop)} is available only in the desktop application`);
+                }
                 return callAPI(prop, ...args);
             } else {
                 // Use Wails bindings
@@ -113,6 +120,7 @@ export function CloseAISession(...args) { return AppProxy.CloseAISession(...args
 export function CloseTerminalSession(...args) { return AppProxy.CloseTerminalSession(...args); }
 export function CollectIngressHostnames(...args) { return AppProxy.CollectIngressHostnames(...args); }
 export function ConfirmDialog(...args) { return AppProxy.ConfirmDialog(...args); }
+export function CreateCompanionInvitation(...args) { return AppProxy.CreateCompanionInvitation(...args); }
 export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod(...args); }
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
@@ -161,12 +169,14 @@ export function DeleteStorageClass(...args) { return AppProxy.DeleteStorageClass
 export function DeleteValidatingWebhookConfiguration(...args) { return AppProxy.DeleteValidatingWebhookConfiguration(...args); }
 export function DetectIngressController(...args) { return AppProxy.DetectIngressController(...args); }
 export function DetectPrometheus(...args) { return AppProxy.DetectPrometheus(...args); }
+export function DisableCompanion(...args) { return AppProxy.DisableCompanion(...args); }
 export function DiffResources(...args) { return AppProxy.DiffResources(...args); }
 export function DownloadPodFile(...args) { return AppProxy.DownloadPodFile(...args); }
 export function DownloadPodFiles(...args) { return AppProxy.DownloadPodFiles(...args); }
 export function DownloadPodFolder(...args) { return AppProxy.DownloadPodFolder(...args); }
 export function EvictPod(...args) { return AppProxy.EvictPod(...args); }
 export function EvictPodWithUID(...args) { return AppProxy.EvictPodWithUID(...args); }
+export function EnableCompanion(...args) { return AppProxy.EnableCompanion(...args); }
 export function ExpandDependencyNode(...args) { return AppProxy.ExpandDependencyNode(...args); }
 export function FindContextByClusterUID(...args) { return AppProxy.FindContextByClusterUID(...args); }
 export function ForceDeletePod(...args) { return AppProxy.ForceDeletePod(...args); }
@@ -208,6 +218,7 @@ export function GetControllerMetricsHistoryRange(...args) { return AppProxy.GetC
 export function GetCrashLogPath(...args) { return AppProxy.GetCrashLogPath(...args); }
 export function GetCronJobYaml(...args) { return AppProxy.GetCronJobYaml(...args); }
 export function GetCurrentContext(...args) { return AppProxy.GetCurrentContext(...args); }
+export function GetCompanionStatus(...args) { return AppProxy.GetCompanionStatus(...args); }
 export function GetCurrentTheme(...args) { return AppProxy.GetCurrentTheme(...args); }
 export function GetCustomResourceEvents(...args) { return AppProxy.GetCustomResourceEvents(...args); }
 export function GetCustomResourceYaml(...args) { return AppProxy.GetCustomResourceYaml(...args); }
@@ -320,6 +331,7 @@ export function ListIngresses(...args) { return AppProxy.ListIngresses(...args);
 export function ListIssueRules(...args) { return AppProxy.ListIssueRules(...args); }
 export function ListJobs(...args) { return AppProxy.ListJobs(...args); }
 export function ListLeases(...args) { return AppProxy.ListLeases(...args); }
+export function ListCompanionSessions(...args) { return AppProxy.ListCompanionSessions(...args); }
 export function ListLimitRanges(...args) { return AppProxy.ListLimitRanges(...args); }
 export function ListMutatingWebhookConfigurations(...args) { return AppProxy.ListMutatingWebhookConfigurations(...args); }
 export function ListNamespaces(...args) { return AppProxy.ListNamespaces(...args); }
@@ -371,6 +383,7 @@ export function ResizeTerminal(...args) { return AppProxy.ResizeTerminal(...args
 export function RestartDaemonSet(...args) { return AppProxy.RestartDaemonSet(...args); }
 export function RestartDeployment(...args) { return AppProxy.RestartDeployment(...args); }
 export function RestartStatefulSet(...args) { return AppProxy.RestartStatefulSet(...args); }
+export function RevokeCompanionSession(...args) { return AppProxy.RevokeCompanionSession(...args); }
 export function RollbackHelmRelease(...args) { return AppProxy.RollbackHelmRelease(...args); }
 export function RunIssueScan(...args) { return AppProxy.RunIssueScan(...args); }
 export function SaveDebugLogs(...args) { return AppProxy.SaveDebugLogs(...args); }

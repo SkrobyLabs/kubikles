@@ -8,6 +8,15 @@ import (
 // TestStruct is a test struct for method calling tests
 type TestStruct struct{}
 
+type nativeOnlyReflectTarget struct{ called bool }
+
+func (t *nativeOnlyReflectTarget) GetCompanionStatus() { t.called = true }
+func (t *nativeOnlyReflectTarget) EnableCompanion() { t.called = true }
+func (t *nativeOnlyReflectTarget) DisableCompanion() { t.called = true }
+func (t *nativeOnlyReflectTarget) CreateCompanionInvitation() { t.called = true }
+func (t *nativeOnlyReflectTarget) ListCompanionSessions() { t.called = true }
+func (t *nativeOnlyReflectTarget) RevokeCompanionSession() { t.called = true }
+
 func (t *TestStruct) NoArgs() string {
 	return "no args"
 }
@@ -201,5 +210,29 @@ func TestReflectMethodCaller_ListMethods(t *testing.T) {
 
 	for m := range expected {
 		t.Errorf("missing method: %s", m)
+	}
+}
+
+func TestReflectMethodCaller_DeniesNativeOnlyCompanionMethods(t *testing.T) {
+	target := &nativeOnlyReflectTarget{}
+	caller := NewReflectMethodCaller(target)
+	for _, method := range []string{
+		"GetCompanionStatus", "EnableCompanion", "DisableCompanion",
+		"CreateCompanionInvitation", "ListCompanionSessions", "RevokeCompanionSession",
+	} {
+		if caller.HasMethod(method) {
+			t.Errorf("%s must not be advertised", method)
+		}
+		if _, err := caller.CallMethod(method, nil); err == nil {
+			t.Errorf("%s must be denied", method)
+		}
+	}
+	if target.called {
+		t.Fatal("native-only method executed through reflection")
+	}
+	for _, method := range caller.ListMethods() {
+		if isNativeOnlyMethod(method) {
+			t.Errorf("%s leaked through ListMethods", method)
+		}
 	}
 }

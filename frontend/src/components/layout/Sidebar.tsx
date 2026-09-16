@@ -14,6 +14,7 @@ import {
     WrenchScrewdriverIcon,
     MagnifyingGlassIcon,
     XMarkIcon,
+    DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline';
 import ContextManager from './ContextManager';
 import { useConfig, useK8s } from '~/context';
@@ -34,6 +35,7 @@ import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
 import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
+import LinkPhoneDialog from '../companion/LinkPhoneDialog';
 
 interface VersionInfo {
     version?: string;
@@ -77,6 +79,7 @@ export default function Sidebar({
     const [isMac, setIsMac] = useState(() => isMacPlatform());
     const [debugClusterEnabled, setDebugClusterEnabled] = useState(false);
     const [showContextManager, setShowContextManager] = useState(false);
+    const [showLinkPhone, setShowLinkPhone] = useState(false);
     const [menuSearch, setMenuSearch] = useState('');
 
     useEffect(() => {
@@ -532,6 +535,15 @@ export default function Sidebar({
                     >
                         <ChartBarIcon className="w-4 h-4" />
                     </button>
+                    {!isServerMode && (
+                        <button
+                            onClick={() => setShowLinkPhone(true)}
+                            className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
+                            title="Link phone"
+                        >
+                            <DevicePhoneMobileIcon className="w-4 h-4" />
+                        </button>
+                    )}
                     {config?.debug?.showDebugIcon && (
                         <button
                             onClick={toggleDebug}
@@ -563,6 +575,7 @@ export default function Sidebar({
                     onContextsChanged={() => onContextSelectorOpen?.()}
                 />
             )}
+            {!isServerMode && <LinkPhoneDialog open={showLinkPhone} onClose={() => setShowLinkPhone(false)} />}
         </div>
     );
 }

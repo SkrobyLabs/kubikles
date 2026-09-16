@@ -44,6 +44,11 @@ type resultInfo struct {
 	TypeStr string
 }
 
+var nativeOnlyMethods = map[string]bool{
+	"GetCompanionStatus": true, "EnableCompanion": true, "DisableCompanion": true,
+	"CreateCompanionInvitation": true, "ListCompanionSessions": true, "RevokeCompanionSession": true,
+}
+
 func main() {
 	// The directory of the package that holds the App struct.
 	rootDir := "."
@@ -130,6 +135,9 @@ func parseAppMethods(fset *token.FileSet, dir string) ([]methodInfo, string) {
 			methodName := funcDecl.Name.Name
 			// Only exported methods
 			if !unicode.IsUpper(rune(methodName[0])) {
+				continue
+			}
+			if nativeOnlyMethods[methodName] {
 				continue
 			}
 

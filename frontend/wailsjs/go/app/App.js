@@ -78,6 +78,10 @@ export function ConfirmDialog(arg1, arg2) {
   return window['go']['app']['App']['ConfirmDialog'](arg1, arg2);
 }
 
+export function CreateCompanionInvitation() {
+  return window['go']['app']['App']['CreateCompanionInvitation']();
+}
+
 export function CreateNodeDebugPod(arg1, arg2) {
   return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2);
 }
@@ -274,6 +278,10 @@ export function DiffResources(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, ar
   return window['go']['app']['App']['DiffResources'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
 
+export function DisableCompanion() {
+  return window['go']['app']['App']['DisableCompanion']();
+}
+
 export function DownloadPodFile(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['DownloadPodFile'](arg1, arg2, arg3, arg4);
 }
@@ -284,6 +292,10 @@ export function DownloadPodFiles(arg1, arg2, arg3, arg4, arg5) {
 
 export function DownloadPodFolder(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['DownloadPodFolder'](arg1, arg2, arg3, arg4);
+}
+
+export function EnableCompanion(arg1) {
+  return window['go']['app']['App']['EnableCompanion'](arg1);
 }
 
 export function EvictPod(arg1, arg2) {
@@ -424,6 +436,10 @@ export function GetClusterRoleBindingYaml(arg1) {
 
 export function GetClusterRoleYaml(arg1) {
   return window['go']['app']['App']['GetClusterRoleYaml'](arg1);
+}
+
+export function GetCompanionStatus() {
+  return window['go']['app']['App']['GetCompanionStatus']();
 }
 
 export function GetConfigMapData(arg1, arg2) {
@@ -870,6 +886,10 @@ export function ListClusterRoles(arg1) {
   return window['go']['app']['App']['ListClusterRoles'](arg1);
 }
 
+export function ListCompanionSessions() {
+  return window['go']['app']['App']['ListCompanionSessions']();
+}
+
 export function ListConfigMaps(arg1, arg2) {
   return window['go']['app']['App']['ListConfigMaps'](arg1, arg2);
 }
@@ -1156,6 +1176,10 @@ export function RestartStatefulSet(arg1, arg2) {
 
 export function RestoreAISession(arg1, arg2) {
   return window['go']['app']['App']['RestoreAISession'](arg1, arg2);
+}
+
+export function RevokeCompanionSession(arg1) {
+  return window['go']['app']['App']['RevokeCompanionSession'](arg1);
 }
 
 export function RollbackHelmRelease(arg1, arg2, arg3) {
