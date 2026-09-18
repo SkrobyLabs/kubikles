@@ -85,6 +85,7 @@ type App struct {
 	// leaves it nil so remote callers cannot administer the phone listener.
 	companionMu      sync.Mutex
 	companionService *companion.Service
+	companionTrust   *companion.TrustStore
 	companionClosing bool
 }
 
@@ -365,6 +366,12 @@ func (a *App) initializeCompanion(assets fs.FS) {
 	}
 	a.companionMu.Lock()
 	a.companionService = companion.NewService(companionAssets, a.k8sClient)
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		crashlog.LogError("Companion trust path unavailable: %v", err)
+	} else {
+		a.companionTrust = companion.DefaultTrustStore(configDir)
+	}
 	a.companionClosing = false
 	a.companionMu.Unlock()
 }

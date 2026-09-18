@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const methods = [
     'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
     'CreateCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
+    'GetCompanionSetupInfo', 'PrepareCompanionTrust', 'ExportCompanionTrust', 'ResetCompanionTrust',
 ];
 
 describe('native-only companion adapter methods', () => {
@@ -35,12 +36,20 @@ describe('native-only companion adapter methods', () => {
         await app.CreateCompanionInvitation();
         await app.ListCompanionSessions();
         await app.RevokeCompanionSession('session');
+        await app.GetCompanionSetupInfo();
+        await app.PrepareCompanionTrust('192.168.1.2');
+        await app.ExportCompanionTrust('cer');
+        await app.ResetCompanionTrust();
         expect(calls.get('GetCompanionStatus')).toHaveBeenCalledWith();
         expect(calls.get('EnableCompanion')).toHaveBeenCalledWith({ bindAddress: '0.0.0.0:8443' });
         expect(calls.get('DisableCompanion')).toHaveBeenCalledWith();
         expect(calls.get('CreateCompanionInvitation')).toHaveBeenCalledWith();
         expect(calls.get('ListCompanionSessions')).toHaveBeenCalledWith();
         expect(calls.get('RevokeCompanionSession')).toHaveBeenCalledWith('session');
+        expect(calls.get('GetCompanionSetupInfo')).toHaveBeenCalledWith();
+        expect(calls.get('PrepareCompanionTrust')).toHaveBeenCalledWith('192.168.1.2');
+        expect(calls.get('ExportCompanionTrust')).toHaveBeenCalledWith('cer');
+        expect(calls.get('ResetCompanionTrust')).toHaveBeenCalledWith();
         vi.unstubAllGlobals();
     });
 });

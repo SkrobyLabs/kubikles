@@ -11,12 +11,15 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"testing/fstest"
 
 	"kubikles/pkg/companion"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func TestCompanionManagementMethodsAreAbsentFromServerDispatcher(t *testing.T) {
@@ -24,6 +27,7 @@ func TestCompanionManagementMethodsAreAbsentFromServerDispatcher(t *testing.T) {
 	for _, method := range []string{
 		"GetCompanionStatus", "EnableCompanion", "DisableCompanion",
 		"CreateCompanionInvitation", "ListCompanionSessions", "RevokeCompanionSession",
+		"GetCompanionSetupInfo", "PrepareCompanionTrust", "ExportCompanionTrust", "ResetCompanionTrust",
 	} {
 		if _, err := caller.CallMethod(method, nil); err == nil {
 			t.Errorf("%s was exposed by the server dispatcher", method)
@@ -40,6 +44,10 @@ func TestCompanionManagementMethodsFailClosedOutsideDesktopStartup(t *testing.T)
 		"CreateCompanionInvitation": func() error { _, err := app.CreateCompanionInvitation(); return err },
 		"ListCompanionSessions":     func() error { _, err := app.ListCompanionSessions(); return err },
 		"RevokeCompanionSession":    func() error { return app.RevokeCompanionSession("session") },
+		"GetCompanionSetupInfo":     func() error { _, err := app.GetCompanionSetupInfo(); return err },
+		"PrepareCompanionTrust":     func() error { _, err := app.PrepareCompanionTrust("192.168.1.2"); return err },
+		"ExportCompanionTrust":      func() error { return app.ExportCompanionTrust("cer") },
+		"ResetCompanionTrust":       func() error { return app.ResetCompanionTrust() },
 	}
 	for name, check := range checks {
 		if err := check(); err == nil {
@@ -80,6 +88,123 @@ func TestCompanionShutdownCannotLeaveConcurrentEnableActive(t *testing.T) {
 	<-done
 	if app.companionService.Status().Enabled {
 		t.Fatal("concurrent enable remained active after shutdown")
+	}
+}
+
+func TestCompanionManagedTrustRequiresDisabledLifecycle(t *testing.T) {
+	app := companionTestApp()
+	trustDir := t.TempDir() + "/trust"
+	app.companionTrust = companion.NewTrustStore(trustDir)
+	if _, err := app.PrepareCompanionTrust("192.168.1.2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.EnableCompanion(companionTestConfig(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ResetCompanionTrust(); err == nil {
+		t.Fatal("reset while enabled succeeded")
+	}
+	if err := app.DisableCompanion(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ResetCompanionTrust(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManagedEnableWhileActiveDoesNotMutateTrust(t *testing.T) {
+	app := companionTestApp()
+	trustDir := filepath.Join(t.TempDir(), "trust")
+	app.companionTrust = companion.NewTrustStore(trustDir)
+	if _, err := app.PrepareCompanionTrust("192.168.1.2"); err != nil {
+		t.Fatal(err)
+	}
+	beforeMetadata, err := app.companionTrust.Metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeLeaf, err := os.ReadFile(filepath.Join(trustDir, "leaf-cert.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeKey, err := os.ReadFile(filepath.Join(trustDir, "leaf-key.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeHost, err := os.ReadFile(filepath.Join(trustDir, "leaf-host"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.EnableCompanion(companionTestConfig(t)); err != nil {
+		t.Fatal(err)
+	}
+	defer app.DisableCompanion()
+
+	if err := app.EnableCompanion(CompanionConfig{CertificateMode: "managed", AdvertisedOrigin: "192.168.1.3"}); err == nil {
+		t.Fatal("managed enable while active succeeded")
+	}
+	afterMetadata, err := app.companionTrust.Metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string][]byte{
+		"leaf-cert.pem": beforeLeaf,
+		"leaf-key.pem":  beforeKey,
+		"leaf-host":     beforeHost,
+	} {
+		got, err := os.ReadFile(filepath.Join(trustDir, name))
+		if err != nil || string(got) != string(want) {
+			t.Fatalf("%s changed after rejected managed enable: %v", name, err)
+		}
+	}
+	if afterMetadata != beforeMetadata {
+		t.Fatalf("trust metadata changed after rejected managed enable: before=%+v after=%+v", beforeMetadata, afterMetadata)
+	}
+}
+
+func TestCompanionTrustExportCancelWriteFailureAndPrivateDestination(t *testing.T) {
+	app := companionTestApp()
+	trustDir := t.TempDir() + "/trust"
+	app.companionTrust = companion.NewTrustStore(trustDir)
+	if _, err := app.PrepareCompanionTrust("192.168.1.2"); err != nil {
+		t.Fatal(err)
+	}
+	original := saveCompanionTrustFileDialog
+	defer func() { saveCompanionTrustFileDialog = original }()
+	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	if err := app.ExportCompanionTrust("cer"); err != nil {
+		t.Fatalf("cancel = %v", err)
+	}
+	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+		return t.TempDir() + "/missing/export.cer", nil
+	}
+	if err := app.ExportCompanionTrust("cer"); err == nil {
+		t.Fatal("write failure succeeded")
+	}
+	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+		return filepath.Join(trustDir, "export.cer"), nil
+	}
+	if err := app.ExportCompanionTrust("cer"); err == nil {
+		t.Fatal("private destination succeeded")
+	}
+	privateKey := filepath.Join(trustDir, "root-key.pem")
+	before, err := os.ReadFile(privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "trust-alias")
+	if err := os.Symlink(trustDir, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+		return filepath.Join(alias, "root-key.pem"), nil
+	}
+	if err := app.ExportCompanionTrust("cer"); err == nil {
+		t.Fatal("symlink alias to private destination succeeded")
+	}
+	after, err := os.ReadFile(privateKey)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("private key changed through symlink alias: %v", err)
 	}
 }
 

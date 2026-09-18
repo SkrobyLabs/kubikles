@@ -9,6 +9,7 @@ import {v1} from '../models';
 import {tools} from '../models';
 import {v2} from '../models';
 import {issuedetector} from '../models';
+import {companion} from '../models';
 import {events} from '../models';
 import {terminal} from '../models';
 
@@ -168,6 +169,8 @@ export function ExecuteResourceAction(arg1:resourceactions.Plan):Promise<Array<r
 
 export function ExpandDependencyNode(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<k8s.DependencyGraph>;
 
+export function ExportCompanionTrust(arg1:string):Promise<void>;
+
 export function FindContextByClusterUID(arg1:string,arg2:Array<string>):Promise<k8s.ClusterSearchResult>;
 
 export function ForceDeletePod(arg1:string,arg2:string):Promise<void>;
@@ -229,6 +232,8 @@ export function GetCertificateInfo(arg1:string):Promise<app.CertificateInfo>;
 export function GetClusterRoleBindingYaml(arg1:string):Promise<string>;
 
 export function GetClusterRoleYaml(arg1:string):Promise<string>;
+
+export function GetCompanionSetupInfo():Promise<app.CompanionSetupInfo>;
 
 export function GetCompanionStatus():Promise<app.CompanionStatus>;
 
@@ -566,6 +571,8 @@ export function OpenThemesDir():Promise<void>;
 
 export function OpenView(arg1:rows.ViewSpec):Promise<rows.ViewOpenResult>;
 
+export function PrepareCompanionTrust(arg1:string):Promise<companion.TrustMetadata>;
+
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
@@ -583,6 +590,8 @@ export function RemoveOCIRegistry(arg1:string):Promise<void>;
 export function RenameContext(arg1:string,arg2:string):Promise<void>;
 
 export function ReportBulkProbe(arg1:Record<string, any>):Promise<void>;
+
+export function ResetCompanionTrust():Promise<void>;
 
 export function ResetDebugCluster():Promise<void>;
 

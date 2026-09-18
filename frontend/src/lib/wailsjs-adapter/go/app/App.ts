@@ -22,6 +22,7 @@ const isServerMode = () => typeof window.go === 'undefined';
 const nativeOnlyMethods = new Set([
     'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
     'CreateCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
+    'GetCompanionSetupInfo', 'PrepareCompanionTrust', 'ExportCompanionTrust', 'ResetCompanionTrust',
 ]);
 
 // HTTP API caller for server mode
@@ -121,6 +122,7 @@ export function CloseTerminalSession(...args) { return AppProxy.CloseTerminalSes
 export function CollectIngressHostnames(...args) { return AppProxy.CollectIngressHostnames(...args); }
 export function ConfirmDialog(...args) { return AppProxy.ConfirmDialog(...args); }
 export function CreateCompanionInvitation(...args) { return AppProxy.CreateCompanionInvitation(...args); }
+export function ExportCompanionTrust(...args) { return AppProxy.ExportCompanionTrust(...args); }
 export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod(...args); }
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
@@ -219,6 +221,7 @@ export function GetCrashLogPath(...args) { return AppProxy.GetCrashLogPath(...ar
 export function GetCronJobYaml(...args) { return AppProxy.GetCronJobYaml(...args); }
 export function GetCurrentContext(...args) { return AppProxy.GetCurrentContext(...args); }
 export function GetCompanionStatus(...args) { return AppProxy.GetCompanionStatus(...args); }
+export function GetCompanionSetupInfo(...args) { return AppProxy.GetCompanionSetupInfo(...args); }
 export function GetCurrentTheme(...args) { return AppProxy.GetCurrentTheme(...args); }
 export function GetCustomResourceEvents(...args) { return AppProxy.GetCustomResourceEvents(...args); }
 export function GetCustomResourceYaml(...args) { return AppProxy.GetCustomResourceYaml(...args); }
@@ -384,6 +387,8 @@ export function RestartDaemonSet(...args) { return AppProxy.RestartDaemonSet(...
 export function RestartDeployment(...args) { return AppProxy.RestartDeployment(...args); }
 export function RestartStatefulSet(...args) { return AppProxy.RestartStatefulSet(...args); }
 export function RevokeCompanionSession(...args) { return AppProxy.RevokeCompanionSession(...args); }
+export function PrepareCompanionTrust(...args) { return AppProxy.PrepareCompanionTrust(...args); }
+export function ResetCompanionTrust(...args) { return AppProxy.ResetCompanionTrust(...args); }
 export function RollbackHelmRelease(...args) { return AppProxy.RollbackHelmRelease(...args); }
 export function RunIssueScan(...args) { return AppProxy.RunIssueScan(...args); }
 export function SaveDebugLogs(...args) { return AppProxy.SaveDebugLogs(...args); }

@@ -314,6 +314,10 @@ export function ExpandDependencyNode(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['ExpandDependencyNode'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function ExportCompanionTrust(arg1) {
+  return window['go']['app']['App']['ExportCompanionTrust'](arg1);
+}
+
 export function FindContextByClusterUID(arg1, arg2) {
   return window['go']['app']['App']['FindContextByClusterUID'](arg1, arg2);
 }
@@ -436,6 +440,10 @@ export function GetClusterRoleBindingYaml(arg1) {
 
 export function GetClusterRoleYaml(arg1) {
   return window['go']['app']['App']['GetClusterRoleYaml'](arg1);
+}
+
+export function GetCompanionSetupInfo() {
+  return window['go']['app']['App']['GetCompanionSetupInfo']();
 }
 
 export function GetCompanionStatus() {
@@ -1110,6 +1118,10 @@ export function OpenView(arg1) {
   return window['go']['app']['App']['OpenView'](arg1);
 }
 
+export function PrepareCompanionTrust(arg1) {
+  return window['go']['app']['App']['PrepareCompanionTrust'](arg1);
+}
+
 export function PrepareResourceAction(arg1, arg2, arg3) {
   return window['go']['app']['App']['PrepareResourceAction'](arg1, arg2, arg3);
 }
@@ -1144,6 +1156,10 @@ export function RenameContext(arg1, arg2) {
 
 export function ReportBulkProbe(arg1) {
   return window['go']['app']['App']['ReportBulkProbe'](arg1);
+}
+
+export function ResetCompanionTrust() {
+  return window['go']['app']['App']['ResetCompanionTrust']();
 }
 
 export function ResetDebugCluster() {

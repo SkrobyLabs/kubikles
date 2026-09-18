@@ -3,10 +3,17 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"kubikles/pkg/companion"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+var saveCompanionTrustFileDialog = runtime.SaveFileDialog
 
 // CompanionConfig contains only local TLS paths and listener configuration.
 // It is retained in memory for the lifetime of the desktop process.
@@ -15,6 +22,14 @@ type CompanionConfig struct {
 	AdvertisedOrigin string `json:"advertisedOrigin"`
 	CertificatePath  string `json:"certificatePath"`
 	PrivateKeyPath   string `json:"privateKeyPath"`
+	CertificateMode  string `json:"certificateMode"`
+}
+
+type CompanionSetupInfo struct {
+	ManagedAvailable bool                         `json:"managedAvailable"`
+	ManagedError     string                       `json:"managedError,omitempty"`
+	Addresses        []companion.AddressCandidate `json:"addresses"`
+	Trust            companion.TrustMetadata      `json:"trust"`
 }
 
 type CompanionStatus struct {
@@ -70,6 +85,29 @@ func (a *App) EnableCompanion(config CompanionConfig) error {
 	if service == nil {
 		return errors.New("companion service is available only in the desktop application")
 	}
+	if config.CertificateMode == "managed" {
+		if service.Status().Enabled {
+			return errors.New("disable companion before changing its address or trust")
+		}
+		if a.companionTrust == nil {
+			return errors.New("companion trust store is unavailable")
+		}
+		host, err := companion.NormalizeManagedHost(config.AdvertisedOrigin)
+		if err != nil {
+			// The UI submits its selected host as the origin field for managed
+			// setup; accepting a normal HTTPS origin keeps native callers clear.
+			return errors.New("managed companion setup requires a valid selected host")
+		}
+		if _, err := a.companionTrust.Prepare(host.Host); err != nil {
+			return err
+		}
+		certificatePath, privateKeyPath, err := a.companionTrust.TLSPaths()
+		if err != nil {
+			return err
+		}
+		config.BindAddress, config.AdvertisedOrigin = host.BindAddress, host.AdvertisedURL
+		config.CertificatePath, config.PrivateKeyPath = certificatePath, privateKeyPath
+	}
 	if config.BindAddress == "" {
 		config.BindAddress = "0.0.0.0:8443"
 	}
@@ -77,6 +115,125 @@ func (a *App) EnableCompanion(config CompanionConfig) error {
 		BindAddress: config.BindAddress, AdvertisedOrigin: config.AdvertisedOrigin,
 		CertificatePath: config.CertificatePath, PrivateKeyPath: config.PrivateKeyPath,
 	})
+}
+
+// GetCompanionSetupInfo is a native-only projection for the onboarding wizard.
+// It never creates a root or reveals private trust-store paths.
+func (a *App) GetCompanionSetupInfo() (CompanionSetupInfo, error) {
+	a.companionMu.Lock()
+	defer a.companionMu.Unlock()
+	if a.companionClosing {
+		return CompanionSetupInfo{}, errors.New("companion service is shutting down")
+	}
+	if a.companionService == nil {
+		return CompanionSetupInfo{}, errors.New("companion service is available only in the desktop application")
+	}
+	addresses, err := companion.DiscoverAddresses()
+	if err != nil {
+		return CompanionSetupInfo{}, err
+	}
+	info := CompanionSetupInfo{ManagedAvailable: true, Addresses: addresses}
+	if a.companionTrust == nil {
+		info.ManagedAvailable = false
+		info.ManagedError = "companion trust store is unavailable"
+		return info, nil
+	}
+	metadata, err := a.companionTrust.Metadata()
+	if err != nil {
+		if err.Error() == companion.ManagedTrustUnavailableWindows {
+			info.ManagedAvailable = false
+			info.ManagedError = err.Error()
+			return info, nil
+		}
+		return CompanionSetupInfo{}, err
+	}
+	info.Trust = metadata
+	return info, nil
+}
+
+func (a *App) PrepareCompanionTrust(host string) (companion.TrustMetadata, error) {
+	a.companionMu.Lock()
+	defer a.companionMu.Unlock()
+	if a.companionClosing {
+		return companion.TrustMetadata{}, errors.New("companion service is shutting down")
+	}
+	if a.companionService == nil || a.companionTrust == nil {
+		return companion.TrustMetadata{}, errors.New("companion service is available only in the desktop application")
+	}
+	if a.companionService.Status().Enabled {
+		return companion.TrustMetadata{}, errors.New("disable companion before changing its address or trust")
+	}
+	return a.companionTrust.Prepare(host)
+}
+
+// ExportCompanionTrust presents a native save dialog for the public-only CA
+// artifact. Cancellation is intentionally a no-op.
+func (a *App) ExportCompanionTrust(format string) error {
+	a.companionMu.Lock()
+	if a.companionClosing {
+		a.companionMu.Unlock()
+		return errors.New("companion service is shutting down")
+	}
+	store := a.companionTrust
+	a.companionMu.Unlock()
+	if store == nil {
+		return errors.New("companion service is available only in the desktop application")
+	}
+	contents, err := store.Export(format)
+	if err != nil {
+		return err
+	}
+	filename, filter := "kubikles-companion-root.cer", "*.cer"
+	if format == "mobileconfig" {
+		filename, filter = "kubikles-companion-root.mobileconfig", "*.mobileconfig"
+	}
+	destination, err := saveCompanionTrustFileDialog(a.ctx, runtime.SaveDialogOptions{DefaultFilename: filename, Title: "Save Kubikles Companion Trust", Filters: []runtime.FileFilter{{DisplayName: "Trust file", Pattern: filter}}})
+	if err != nil || destination == "" {
+		return err
+	}
+	destination, err = store.PublicExportPath(destination)
+	if err != nil {
+		return err
+	}
+	return writePublicTrustExport(destination, contents)
+}
+
+func writePublicTrustExport(destination string, contents []byte) error {
+	directory := filepath.Dir(destination)
+	temp, err := os.CreateTemp(directory, ".kubikles-trust-")
+	if err != nil {
+		return fmt.Errorf("stage trust export: %w", err)
+	}
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	if _, err = temp.Write(contents); err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("write trust export: %w", err)
+	}
+	if err := os.Chmod(tempName, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tempName, destination)
+}
+
+func (a *App) ResetCompanionTrust() error {
+	a.companionMu.Lock()
+	defer a.companionMu.Unlock()
+	if a.companionClosing {
+		return errors.New("companion service is shutting down")
+	}
+	if a.companionService == nil || a.companionTrust == nil {
+		return errors.New("companion service is available only in the desktop application")
+	}
+	if a.companionService.Status().Enabled {
+		return errors.New("disable companion before resetting its trust root")
+	}
+	return a.companionTrust.Reset()
 }
 
 func (a *App) DisableCompanion() error {

@@ -3,6 +3,22 @@ export interface CompanionConfig {
     advertisedOrigin: string;
     certificatePath: string;
     privateKeyPath: string;
+    certificateMode?: 'managed' | 'advanced' | '';
+}
+
+export interface CompanionTrustMetadata {
+    label: string;
+    fingerprint: string;
+    expiresAt: string | Date;
+    leafHost?: string;
+    leafExpires?: string | Date;
+}
+
+export interface CompanionSetupInfo {
+    managedAvailable: boolean;
+    managedError?: string;
+    addresses: { interface: string; address: string; label: string }[];
+    trust: CompanionTrustMetadata;
 }
 
 export interface CompanionStatus {
@@ -31,6 +47,10 @@ export interface CompanionAPI {
     createInvitation(): Promise<CompanionInvitation>;
     listSessions(): Promise<CompanionSession[]>;
     revokeSession(id: string): Promise<void>;
+    getSetupInfo?(): Promise<CompanionSetupInfo>;
+    prepareTrust?(host: string): Promise<CompanionTrustMetadata>;
+    exportTrust?(format: 'cer' | 'mobileconfig'): Promise<void>;
+    resetTrust?(): Promise<void>;
 }
 
 export interface ClipboardWriter {
@@ -41,8 +61,11 @@ export interface LinkPhoneState {
     open: boolean;
     status: CompanionStatus;
     sessions: CompanionSession[];
+    setup?: CompanionSetupInfo;
+    trust?: CompanionTrustMetadata;
+    stage?: 'address' | 'trust' | 'https' | 'pair';
     invitation?: { url: string; expiresAt: number };
-    pending?: 'enable' | 'disable' | 'invitation' | 'revoke';
+    pending?: 'enable' | 'disable' | 'invitation' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset';
     error?: string;
 }
 
@@ -76,6 +99,7 @@ export class LinkPhoneController {
         this.state.open = true;
         this.notify();
         void this.refresh();
+        void this.refreshSetup();
         this.pollTimer = setInterval(() => void this.refresh(), 2_000);
     }
 
@@ -107,6 +131,55 @@ export class LinkPhoneController {
         }
     }
 
+    async refreshSetup() {
+        if (!this.state.open || !this.api.getSetupInfo) return;
+        const generation = this.generation;
+        try {
+            const setup = await this.api.getSetupInfo();
+            if (this.state.open && generation === this.generation) {
+                this.state.setup = setup;
+                this.state.trust = setup.trust?.fingerprint ? setup.trust : undefined;
+                this.state.stage ??= 'address';
+                this.notify();
+            }
+        } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+    }
+
+    setStage(stage: NonNullable<LinkPhoneState['stage']>) {
+        this.clearInvitation();
+        this.state.stage = stage;
+        this.notify();
+    }
+
+    async prepareTrust(host: string) {
+        if (this.state.pending || !this.api.prepareTrust) return;
+        const generation = this.generation;
+        this.state.pending = 'prepare'; this.state.error = undefined; this.notify();
+        try {
+            const trust = await this.api.prepareTrust(host);
+            if (this.state.open && generation === this.generation) { this.state.trust = trust; this.state.stage = 'trust'; }
+        } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
+    }
+
+    async exportTrust(format: 'cer' | 'mobileconfig') {
+        if (this.state.pending || !this.api.exportTrust) return;
+        const generation = this.generation;
+        this.state.pending = 'export'; this.state.error = undefined; this.notify();
+        try { await this.api.exportTrust(format); }
+        catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
+    }
+
+    async resetTrust() {
+        if (this.state.pending || !this.api.resetTrust) return;
+        const generation = this.generation;
+        this.clearInvitation(); this.state.pending = 'reset'; this.state.error = undefined; this.notify();
+        try { await this.api.resetTrust(); if (this.state.open && generation === this.generation) { this.state.trust = undefined; this.state.stage = 'address'; await this.refreshSetup(); } }
+        catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
+    }
+
     async enable(config: CompanionConfig) {
         if (this.state.pending) return;
         const generation = this.generation;
@@ -117,6 +190,7 @@ export class LinkPhoneController {
             await this.api.enable({ ...config, bindAddress: config.bindAddress || '0.0.0.0:8443' });
             if (this.state.open && generation === this.generation) {
                 this.clearInvitation();
+                this.state.stage = 'https';
                 await this.refresh();
             }
         } catch (error) {
@@ -141,6 +215,7 @@ export class LinkPhoneController {
             if (this.state.open && generation === this.generation) {
                 this.state.status = { enabled: false, bindAddress: '', advertisedOrigin: '' };
                 this.state.sessions = [];
+                this.state.stage = 'address';
             }
         } catch (error) {
             if (this.state.open && generation === this.generation) this.setError(error);

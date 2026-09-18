@@ -12,6 +12,12 @@ and SAN are already trusted by both phones. Keep certificate keys on the
 desktop; do not bypass browser trust warnings or put keys, invitations, cookies,
 CSRF values, kubeconfigs, or live resource data in evidence.
 
+For managed Kubikles trust, use the separate
+[phone trust onboarding](companion-trust-onboarding.md) and the WQ-10 **NOT
+RUN** physical matrix in [mobile verification](companion-mobile-verification.md).
+Automated tests and browser emulation cannot pass root installation, no-warning
+HTTPS, or phone trust removal checks.
+
 1. Complete the explicit disposable fixture preflight in
    [`test/companion/README.md`](../test/companion/README.md), including UID and
    PDB checks. Create distinct, user-owned contexts and a limited fixture-only

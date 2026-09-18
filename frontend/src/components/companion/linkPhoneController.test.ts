@@ -52,4 +52,27 @@ describe('LinkPhoneController', () => {
         expect(controller.snapshot().error).toBe('offline');
         controller.close();
     });
+
+    it('keeps trust setup separate from HTTPS acknowledgement and pairing', async () => {
+        const api = fakeAPI({
+            getSetupInfo: vi.fn().mockResolvedValue({ managedAvailable: true, addresses: [{ interface: 'en0', address: '192.168.1.4', label: 'en0 — 192.168.1.4' }], trust: {} }),
+            prepareTrust: vi.fn().mockResolvedValue({ label: 'Kubikles Companion abc', fingerprint: 'AA', expiresAt: '2030-01-01T00:00:00Z', leafHost: '192.168.1.4' }),
+            exportTrust: vi.fn().mockResolvedValue(undefined),
+            resetTrust: vi.fn().mockResolvedValue(undefined),
+        });
+        const controller = new LinkPhoneController(api, { writeText: vi.fn() });
+        controller.open();
+        await controller.refreshSetup();
+        await controller.prepareTrust('192.168.1.4');
+        expect(controller.snapshot().stage).toBe('trust');
+        expect(api.createInvitation).not.toHaveBeenCalled();
+        await controller.exportTrust('mobileconfig');
+        expect(api.exportTrust).toHaveBeenCalledWith('mobileconfig');
+        controller.setStage('https');
+        expect(controller.snapshot().invitation).toBeUndefined();
+        controller.setStage('pair');
+        await controller.createInvitation();
+        expect(api.createInvitation).toHaveBeenCalledOnce();
+        controller.close();
+    });
 });

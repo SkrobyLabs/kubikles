@@ -9,6 +9,7 @@ import (
 var nativeOnlyMethods = map[string]struct{}{
 	"GetCompanionStatus": {}, "EnableCompanion": {}, "DisableCompanion": {},
 	"CreateCompanionInvitation": {}, "ListCompanionSessions": {}, "RevokeCompanionSession": {},
+	"GetCompanionSetupInfo": {}, "PrepareCompanionTrust": {}, "ExportCompanionTrust": {}, "ResetCompanionTrust": {},
 }
 
 func isNativeOnlyMethod(methodName string) bool {

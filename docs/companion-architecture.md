@@ -31,11 +31,16 @@ by default and only desktop-only controls may enable it; it never calls
 `RunServer`, replaces the App emitter, registers the legacy `MethodCaller`, or
 changes server/headless mode.
 
-V1 uses a direct TLS listener only. Link phone configures bind address and port,
-advertised HTTPS origin, and certificate/key *paths*. The user supplies a chain
-already trusted by the phone for the advertised DNS name or IP and supplies
-network reachability. Validate HTTPS, host, port agreement, root-only URL,
-certificate/key parsing, certificate validity, and hostname before binding.
+V1 uses a direct TLS listener only. Link phone supports either advanced supplied
+certificate/key paths or a native-only managed root held under the desktop user
+configuration directory with owner-only POSIX modes. Managed setup derives the
+HTTPS origin and leaf SAN from a selected LAN IP or DNS name, exports public
+`.cer`/`.mobileconfig` artifacts only, and is unavailable on Windows until
+owner-only CA-key storage is verified. The user supplies network reachability.
+Validate HTTPS, host, port agreement, root-only URL, certificate/key parsing,
+certificate validity, and hostname before binding. See
+[Companion phone trust onboarding](companion-trust-onboarding.md) for the
+authenticated transfer and installation steps.
 There is no HTTP fallback, self-signed bypass, ACME, proxy termination, VPN,
 relay, firewall change, or certificate/key contents in settings or the browser.
 The advertised host/port is exact and Forwarded headers are never trusted.
