@@ -36,11 +36,21 @@ func TestDiscoverCompanionKindsInventoryCRDsAndWarnings(t *testing.T) {
 	_ = unstructured.SetNestedField(clusterCRD.Object, "Cluster", "spec", "scope")
 	dynamic := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{crdGVR: "CustomResourceDefinitionList"}, crd, clusterCRD)
 	server := companionDiscoveryServer(t, false)
+	counts := map[string]int{}
+	upstream := server.Config.Handler
+	counted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { counts[r.URL.Path]++; upstream.ServeHTTP(w, r) }))
+	defer counted.Close()
+
 	defer server.Close()
-	clients := &CompanionClients{Dynamic: dynamic, Discovery: discovery.NewDiscoveryClientForConfigOrDie(&rest.Config{Host: server.URL})}
+	clients := &CompanionClients{Dynamic: dynamic, Discovery: discovery.NewDiscoveryClientForConfigOrDie(&rest.Config{Host: counted.URL})}
 	kinds, warnings, err := DiscoverCompanionKinds(context.Background(), clients)
 	if err != nil {
 		t.Fatalf("discover kinds: %v", err)
+	}
+	for path, count := range counts {
+		if count != 1 {
+			t.Errorf("discovery fetched %s %d times", path, count)
+		}
 	}
 	if len(warnings) != 0 {
 		t.Fatalf("unexpected warnings: %#v", warnings)
@@ -259,4 +269,24 @@ func companionDiscoveryServer(t *testing.T, failApps bool) *httptest.Server {
 			t.Errorf("encode discovery response: %v", err)
 		}
 	}))
+}
+
+func TestFindCompanionPodDoesNotDiscoverUnrelatedAPIs(t *testing.T) {
+	var paths []string
+	upstream := companionDiscoveryServer(t, false)
+	defer upstream.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		upstream.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	// No dynamic client: built-in resolution must not list CRDs.
+	clients := &CompanionClients{Discovery: discovery.NewDiscoveryClientForConfigOrDie(&rest.Config{Host: server.URL})}
+	kind, found, err := FindCompanionKind(context.Background(), clients, schema.GroupVersionResource{Version: "v1", Resource: "pods"})
+	if err != nil || !found || !kind.Namespaced {
+		t.Fatalf("kind=%+v found=%v err=%v", kind, found, err)
+	}
+	if strings.Join(paths, ",") != "/api/v1" {
+		t.Fatalf("unrelated discovery calls: %v", paths)
+	}
 }

@@ -37,42 +37,83 @@ var companionBuiltins = []struct {
 // DiscoverCompanionKinds intersects the fixed mobile inventory with served
 // discovery resources. Discovery remains request-scoped and cancellable.
 func DiscoverCompanionKinds(ctx context.Context, clients *CompanionClients) ([]CompanionKind, []CompanionWarning, error) {
+	return discoverCompanionKinds(ctx, clients, nil)
+}
+
+// FindCompanionKind validates one requested kind without discovering unrelated resources.
+func FindCompanionKind(ctx context.Context, clients *CompanionClients, target schema.GroupVersionResource) (CompanionKind, bool, error) {
+	kinds, _, err := discoverCompanionKinds(ctx, clients, &target)
+	if err != nil {
+		return CompanionKind{}, false, err
+	}
+	for _, kind := range kinds {
+		if kind.GVR == target {
+			return kind, true, nil
+		}
+	}
+	return CompanionKind{}, false, nil
+}
+
+func discoverCompanionKinds(ctx context.Context, clients *CompanionClients, target *schema.GroupVersionResource) ([]CompanionKind, []CompanionWarning, error) {
 	restClient, ok := clients.Discovery.(interface{ RESTClient() rest.Interface })
 	if !ok || restClient.RESTClient() == nil {
 		return nil, nil, fmt.Errorf("companion discovery client is unavailable")
 	}
-	var core metav1.APIVersions
-	if err := restClient.RESTClient().Get().AbsPath("/api").Do(ctx).Into(&core); err != nil {
-		return nil, nil, err
+	// Memoize successful and failed group-version reads within this request.
+	type discoveryResult struct {
+		resources *metav1.APIResourceList
+		err       error
 	}
-	var groups metav1.APIGroupList
-	if err := restClient.RESTClient().Get().AbsPath("/apis").Do(ctx).Into(&groups); err != nil {
-		return nil, nil, err
+	cache := map[string]discoveryResult{}
+	load := func(group, version string) (*metav1.APIResourceList, error) {
+		path := "/apis/" + group + "/" + version
+		if group == "" {
+			path = "/api/" + version
+		}
+		if found, ok := cache[path]; ok {
+			return found.resources, found.err
+		}
+		resources := &metav1.APIResourceList{}
+		err := restClient.RESTClient().Get().AbsPath(path).Do(ctx).Into(resources)
+		cache[path] = discoveryResult{resources, err}
+		return resources, err
 	}
-	versions := map[string][]string{"": core.Versions}
-	for _, group := range groups.Groups {
-		for _, version := range group.Versions {
-			versions[group.Name] = append(versions[group.Name], version.Version)
+	versions := map[string][]string{}
+	if target != nil {
+		versions[target.Group] = []string{target.Version}
+	} else {
+		var core metav1.APIVersions
+		if err := restClient.RESTClient().Get().AbsPath("/api").Do(ctx).Into(&core); err != nil {
+			return nil, nil, err
+		}
+		var groups metav1.APIGroupList
+		if err := restClient.RESTClient().Get().AbsPath("/apis").Do(ctx).Into(&groups); err != nil {
+			return nil, nil, err
+		}
+		versions[""] = core.Versions
+		for _, group := range groups.Groups {
+			for _, version := range group.Versions {
+				versions[group.Name] = append(versions[group.Name], version.Version)
+			}
 		}
 	}
 	var result []CompanionKind
 	var warnings []CompanionWarning
+	builtinTarget := false
 	for _, wanted := range companionBuiltins {
+		if target != nil && (wanted.group != target.Group || wanted.resource != target.Resource) {
+			continue
+		}
+		builtinTarget = true
 		for _, version := range versions[wanted.group] {
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
-			gv := version
-			if wanted.group != "" {
-				gv = wanted.group + "/" + version
-			}
-			var resources metav1.APIResourceList
-			path := "/apis/" + gv
-			if wanted.group == "" {
-				path = "/api/" + version
-			}
-			err := restClient.RESTClient().Get().AbsPath(path).Do(ctx).Into(&resources)
+			resources, err := load(wanted.group, version)
 			if err != nil {
+				if target != nil {
+					return nil, nil, err
+				}
 				warnings = append(warnings, CompanionWarning{Code: "partial_discovery", Message: "some Kubernetes resource types are unavailable"})
 				break
 			}
@@ -88,11 +129,16 @@ func DiscoverCompanionKinds(ctx context.Context, clients *CompanionClients) ([]C
 			}
 		}
 	}
-	custom, customWarning := discoverCompanionCustomKinds(ctx, clients, restClient.RESTClient())
-	if customWarning != nil {
-		warnings = append(warnings, *customWarning)
-	} else {
-		result = append(result, custom...)
+	if target == nil || !builtinTarget {
+		custom, customWarning := discoverCompanionCustomKinds(ctx, clients, load, target)
+		if customWarning != nil {
+			warnings = append(warnings, *customWarning)
+		} else {
+			result = append(result, custom...)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Label == result[j].Label {
@@ -103,7 +149,7 @@ func DiscoverCompanionKinds(ctx context.Context, clients *CompanionClients) ([]C
 	return result, uniqueWarnings(warnings), nil
 }
 
-func discoverCompanionCustomKinds(ctx context.Context, clients *CompanionClients, client rest.Interface) ([]CompanionKind, *CompanionWarning) {
+func discoverCompanionCustomKinds(ctx context.Context, clients *CompanionClients, load func(string, string) (*metav1.APIResourceList, error), target *schema.GroupVersionResource) ([]CompanionKind, *CompanionWarning) {
 	crdGVR := schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
 	var crds []unstructured.Unstructured
 	continueToken := ""
@@ -125,6 +171,9 @@ func discoverCompanionCustomKinds(ctx context.Context, clients *CompanionClients
 		kindName, _, _ := unstructured.NestedString(crd.Object, "spec", "names", "kind")
 		scope, _, _ := unstructured.NestedString(crd.Object, "spec", "scope")
 		versions, _, _ := unstructured.NestedSlice(crd.Object, "spec", "versions")
+		if target != nil && (target.Group != group || target.Resource != plural) {
+			continue
+		}
 		if group == "" || plural == "" || kindName == "" {
 			continue
 		}
@@ -132,11 +181,14 @@ func discoverCompanionCustomKinds(ctx context.Context, clients *CompanionClients
 			version, _ := raw.(map[string]any)
 			served, _ := version["served"].(bool)
 			name, _ := version["name"].(string)
+			if target != nil && target.Version != name {
+				continue
+			}
 			if !served || name == "" {
 				continue
 			}
-			var resources metav1.APIResourceList
-			if err := client.Get().AbsPath("/apis/" + group + "/" + name).Do(ctx).Into(&resources); err != nil {
+			resources, err := load(group, name)
+			if err != nil {
 				continue
 			}
 			for _, resource := range resources.APIResources {

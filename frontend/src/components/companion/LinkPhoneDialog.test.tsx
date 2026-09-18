@@ -22,9 +22,26 @@ vi.mock('./linkPhoneController', () => ({
     },
 }));
 
+import { LinkPhoneController } from './linkPhoneController';
 import LinkPhoneDialog, { TrustInstallationInstructions } from './LinkPhoneDialog';
 
 describe('LinkPhoneDialog trust guidance', () => {
+    it('restores the saved address and offers start without repeating certificate setup', () => {
+        const snapshot = vi.spyOn(LinkPhoneController.prototype, 'snapshot').mockReturnValue({
+            open: true, status: { enabled: false, bindAddress: '', advertisedOrigin: '' }, sessions: [],
+            setup: { managedAvailable: true, addresses: [], trust: { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' } },
+            trust: { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' },
+        });
+        try {
+            const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
+            expect(html).toContain('value="kubikles.local"');
+            expect(html).toContain('Saved certificate');
+            expect(html).toContain('Start companion');
+            expect(html).toContain('Create new certificate');
+            expect(html).not.toContain('Create invitation');
+        } finally { snapshot.mockRestore(); }
+    });
+
     it('renders clickable iPhone and Android trust guides with recovery advice', () => {
         const html = renderToStaticMarkup(<TrustInstallationInstructions />);
         expect(html).toContain('<details');

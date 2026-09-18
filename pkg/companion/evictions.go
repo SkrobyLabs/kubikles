@@ -36,7 +36,7 @@ func evictionTargetQuery(w http.ResponseWriter, r *http.Request) (evictionQuery,
 	}
 	get := func(name string, limit int) (string, bool) {
 		values, ok := q[name]
-		if !ok || len(values) != 1 || values[0] == "" || len(values[0]) > limit || invalidTarget(values[0]) {
+		if !ok || len(values) != 1 || values[0] == "" || len(values[0]) > limit || invalidQueryTarget(name, values[0]) {
 			return "", false
 		}
 		return values[0], true

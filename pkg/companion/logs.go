@@ -69,7 +69,7 @@ func podLogsQuery(w http.ResponseWriter, r *http.Request) (podLogQuery, bool) {
 	}
 	get := func(key string, max int) (string, bool) {
 		value, present := q[key]
-		if !present || value[0] == "" || len(value[0]) > max || invalidTarget(value[0]) {
+		if !present || value[0] == "" || len(value[0]) > max || invalidQueryTarget(key, value[0]) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_input", "request parameters are invalid", false)
 			return "", false
 		}

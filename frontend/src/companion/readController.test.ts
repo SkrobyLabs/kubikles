@@ -8,6 +8,58 @@ const item = (name: string, uid = name) => ({ identity: { context: 'ctx', group:
 
 describe('companion resource reader', () => {
   afterEach(() => vi.useRealTimers())
+  it('retries failed discovery and uses the server initial context including slashes', async () => {
+    let fail = true
+    const calls: URL[] = []
+    const reader = new ReadController(new CompanionAPI(async input => {
+      const url = new URL(String(input), 'https://test'); calls.push(url)
+      if (url.pathname.endsWith('/contexts')) return json({ contexts: [{ name: 'team/dev' }], initialContext: 'team/dev' })
+      if (url.pathname.endsWith('/kinds')) return fail ? errorResponse('cluster_unavailable', 503) : json({ kinds: [kind] })
+      if (url.pathname.endsWith('/namespaces')) return json({ namespaces: [] })
+      return json({ items: [item('recovered')] })
+    }))
+    await reader.initialize('')
+    expect(reader.snapshot().phase).toBe('error')
+    fail = false
+    await reader.refresh()
+    expect(reader.snapshot()).toMatchObject({ context: 'team/dev', phase: 'complete' })
+    expect(calls.filter(url => !url.pathname.endsWith('/contexts')).every(url => url.searchParams.get('context') === 'team/dev')).toBe(true)
+  })
+  it('opens an all-namespace row using its namespace, including direct log routes', async () => {
+    const calls: URL[] = []
+    const reader = new ReadController(new CompanionAPI(async input => {
+      const url = new URL(String(input), 'https://test'); calls.push(url)
+      if (url.pathname.endsWith('/kinds')) return json({ kinds: [kind] })
+      if (url.pathname.endsWith('/namespaces')) return json({ namespaces: [] })
+      if (url.pathname.endsWith('/resource')) return json(item('pod'))
+      return json({ items: [item('pod')] })
+    }))
+    await reader.selectContext('ctx')
+    expect(reader.snapshot().namespace).toBe('')
+    await reader.loadDetailRoute({ view: 'logs', ...item('pod').identity })
+    expect(calls[calls.length - 1]?.searchParams.get('namespace')).toBe('ns')
+    expect(reader.snapshot().detail?.identity.name).toBe('pod')
+  })
+  it('fetches only Pods by default and never loads other discovered kinds until selected', async () => {
+    const secrets = { ...kind, resource: 'secrets', kind: 'Secret', label: 'Secrets' }
+    const requested: string[] = []
+    let catalog = [secrets, kind]
+    const reader = new ReadController(new CompanionAPI(async input => {
+      const url = new URL(String(input), 'https://test')
+      if (url.pathname.endsWith('/kinds')) return json({ kinds: catalog })
+      if (url.pathname.endsWith('/namespaces')) return json({ namespaces: [] })
+      if (url.pathname.endsWith('/resources')) requested.push(url.searchParams.get('resource') || '')
+      return json({ items: [] })
+    }))
+    await reader.selectContext('ctx')
+    expect(requested).toEqual(['pods'])
+    catalog = [secrets]
+    await reader.selectContext('another-context')
+    expect(requested).toEqual(['pods'])
+    expect(reader.snapshot().kind).toBeUndefined()
+    await reader.selectKind(secrets)
+    expect(requested).toEqual(['pods', 'secrets'])
+  })
   it('accumulates all pages so a later-page search match is visible', async () => {
     const calls: string[] = []
     const api = new CompanionAPI(async input => {
@@ -97,7 +149,7 @@ describe('companion resource reader', () => {
     const calls: string[] = []
     const api = new CompanionAPI(async input => {
       const url = String(input); calls.push(url)
-      if (url.includes('/kinds')) return json({ kinds: [kind], warnings: ['Only preferred APIs were discovered.'] })
+      if (url.includes('/kinds')) return json({ kinds: [kind], warnings: [{ Code: 'partial_discovery', Message: 'Only preferred APIs were discovered.' }] })
       if (url.includes('/namespaces')) return errorResponse('cluster_forbidden', 403)
       return json({ items: [] })
     })

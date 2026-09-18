@@ -22,7 +22,7 @@ export type ReadState = {
 }
 
 type Page = { items: ResourceSummary[]; continue?: string }
-type Kinds = { kinds: ResourceKind[]; warnings?: string[] }
+type Kinds = { kinds: ResourceKind[]; warnings?: (string | { Message?: string; message?: string })[] }
 
 const identityKey = (item: ResourceSummary) => {
   const i = item.identity
@@ -51,7 +51,8 @@ export class ReadController {
       const result = await this.api.request<{ contexts: ContextItem[]; initialContext: string }>('GET', '/companion/api/v1/contexts')
       if (generation !== this.generation) return
       const contexts = result.contexts.map(item => item.name)
-      const context = contexts.includes(initialContext) ? initialContext : ''
+      const preferred = initialContext || result.initialContext
+      const context = contexts.includes(preferred) ? preferred : ''
       this.publish({ contexts, context, phase: context ? 'idle' : 'complete', warnings: context ? [] : [initialContext ? 'The paired context is not available. Select a context to continue.' : 'Select a context to begin browsing.'] })
       if (context) await this.selectContext(context)
     } catch (error) { if (generation === this.generation) this.fail(error) }
@@ -61,21 +62,31 @@ export class ReadController {
     const generation = ++this.generation
     this.cancel()
     this.publish({ context, namespace: '', kind: undefined, namespaces: [], kinds: [], items: [], search: '', detail: undefined, complete: false, phase: 'loading', error: undefined, warnings: [] })
+    if (!context) { this.publish({ phase: 'idle', warnings: ['Select a context to begin browsing.'] }); return }
+    const abort = new AbortController(); this.work = abort
     try {
       const [kindsResult, namespacesResult] = await Promise.allSettled([
-        this.api.request<Kinds>('GET', '/companion/api/v1/kinds', { query: { context } }),
-        this.api.request<{ namespaces: NamespaceItem[] }>('GET', '/companion/api/v1/namespaces', { query: { context } }),
+        this.api.request<Kinds>('GET', '/companion/api/v1/kinds', { query: { context }, signal: abort.signal }),
+        this.api.request<{ namespaces: NamespaceItem[] }>('GET', '/companion/api/v1/namespaces', { query: { context }, signal: abort.signal }),
       ])
-      if (generation !== this.generation) return
+      if (generation !== this.generation || abort.signal.aborted) return
       if (kindsResult.status === 'rejected') throw kindsResult.reason
       const kinds = [...kindsResult.value.kinds].sort((a, b) => a.label.localeCompare(b.label))
-      const warnings = [...(kindsResult.value.warnings || [])]
+      const warnings = (kindsResult.value.warnings || []).map(warning => typeof warning === 'string' ? warning : warning.message || warning.Message || 'Some resource types are unavailable.')
       const namespaces = namespacesResult.status === 'fulfilled' ? namespacesResult.value.namespaces.map(item => item.name) : []
       if (namespacesResult.status === 'rejected') warnings.push('Namespaces could not be listed. You can use All namespaces or enter a namespace.')
-      const pod = kinds.find(kind => kind.group === '' && kind.version === 'v1' && kind.resource === 'pods')
-      this.publish({ kinds, namespaces, warnings, kind: pod, phase: 'idle' })
-      if (pod) await this.loadList(pod, '')
-    } catch (error) { if (generation === this.generation) this.fail(error) }
+      const preferred = kinds.find(kind => kind.group === '' && kind.version === 'v1' && kind.resource === 'pods')
+      if (!preferred) warnings.push(kinds.length ? 'Pods are unavailable. Select a resource kind to begin browsing.' : 'No supported resource kinds were discovered for this context. Refresh to retry.')
+      this.publish({ kinds, namespaces, warnings, kind: preferred, phase: 'idle' })
+      if (preferred) await this.loadList(preferred, '')
+    } catch (error) { if (generation === this.generation && !abort.signal.aborted) this.fail(error) }
+    finally { if (this.work === abort) this.work = undefined }
+  }
+
+  async refresh() {
+    if (!this.state.contexts.length && !this.state.context) return this.initialize('')
+    if (!this.state.kind) return this.selectContext(this.state.context)
+    return this.loadList()
   }
 
   async selectKind(kind: ResourceKind) {
@@ -135,7 +146,7 @@ export class ReadController {
   }
 
   async loadDetailRoute(route: CompanionRoute) {
-    if (route.view !== 'detail' || !route.name) return
+    if ((route.view !== 'detail' && route.view !== 'logs') || !route.name) return
     if (this.state.context !== route.context || !this.state.kinds.length) await this.selectContext(route.context)
     const kind = this.state.kinds.find(value => value.group === route.group && value.version === route.version && value.resource === route.resource)
     if (!kind) {

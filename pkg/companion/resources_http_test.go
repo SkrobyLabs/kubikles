@@ -320,3 +320,42 @@ func writeKubeJSONWithStatus(w http.ResponseWriter, status int, value any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
 }
+
+func TestKindWarningsAreStringsAndPartialDiscoveryStillReturnsPods(t *testing.T) {
+	server := newResourceKubeServer(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/apis/apiextensions.k8s.io/v1/customresourcedefinitions" {
+			return false
+		}
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return true
+	})
+	defer server.Close()
+	e, mux, origin := resourceRouteEpoch(t, server.URL)
+	cookie, _ := pairForTest(t, e, mux, origin)
+	request := httptest.NewRequest(http.MethodGet, origin.String()+"/companion/api/v1/kinds?context=ctx", nil)
+	request.Host = origin.Host
+	request.AddCookie(cookie)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	var result struct {
+		Data struct {
+			Kinds    []ResourceKind `json:"kinds"`
+			Warnings []string       `json:"warnings"`
+		} `json:"data"`
+	}
+	if response.Code != 200 {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatalf("warnings are not displayable text: %v", err)
+	}
+	if len(result.Data.Warnings) != 1 || result.Data.Warnings[0] != "custom resource discovery is unavailable" {
+		t.Fatalf("warnings: %v", result.Data.Warnings)
+	}
+	for _, kind := range result.Data.Kinds {
+		if kind.Resource == "pods" {
+			return
+		}
+	}
+	t.Fatal("partial discovery lost pods")
+}

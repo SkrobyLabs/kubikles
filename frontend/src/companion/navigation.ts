@@ -29,9 +29,10 @@ export function parseRoute(search: string, kinds: ResourceKind[] = []): Companio
   const q = new URLSearchParams(search)
   const view = q.get('view') || 'list'
   if (view !== 'list' && view !== 'detail' && view !== 'logs') return null
+  const context = q.get('context') || ''
   const route: CompanionRoute = {
     view,
-    context: safe(q.get('context'), true) || '',
+    context: context.length <= limit && !/[\u0000-\u001f\u007f]/.test(context) ? context : '',
     group: safe(q.get('group')) ?? '',
     version: safe(q.get('version'), true) || '',
     resource: safe(q.get('resource'), true) || '',

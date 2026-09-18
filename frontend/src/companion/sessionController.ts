@@ -12,9 +12,11 @@ export type SessionPorts = {
   eventSource?: () => SessionEvent
   onClear?: () => void
   isVisible?: () => boolean
-  setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>
-  clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
+  setTimer?: (callback: () => void, delay: number) => TimerHandle
+  clearTimer?: (timer: TimerHandle) => void
 }
+
+type TimerHandle = ReturnType<typeof setTimeout> | number
 
 const logoutLatch = 'kubikles.companion.logoutPending'
 const publicSession = (session: SessionInfo): Omit<SessionInfo, 'csrfToken'> => {
@@ -30,7 +32,7 @@ export class SessionController {
   private listeners = new Set<(state: SessionState) => void>()
   private events?: SessionEvent
   private probe?: Promise<boolean>
-  private reconnectTimer?: ReturnType<typeof setTimeout>
+  private reconnectTimer?: TimerHandle
   private reconnectAttempt = 0
   private paired = false
   private destroyed = false

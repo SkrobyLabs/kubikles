@@ -12,6 +12,11 @@ describe('companion navigation', () => {
     expect(url).not.toContain('resourceVersion')
     expect(parseRoute(url.slice(url.indexOf('?')), kinds)).toEqual(route)
   })
+  it('round trips opaque context names while rejecting control characters', () => {
+    const route = routeFromIdentity({ ...identity, context: 'arn:aws:eks:region:123:cluster/example' })
+    expect(parseRoute(new URL(routeURL(route), 'https://test').search, kinds)).toEqual(route)
+    expect(parseRoute(new URL(routeURL({ ...route, context: 'bad\ncontext' }), 'https://test').search, kinds)).toBeNull()
+  })
   it('rejects malformed targets and unknown catalog entries', () => {
     expect(parseRoute('?view=detail&context=ctx&version=v1&resource=pods&namespace=ns')).toBeNull()
     expect(parseRoute('?view=list&context=ctx&group=&version=v1&resource=secrets&namespace=', kinds)).toBeNull()

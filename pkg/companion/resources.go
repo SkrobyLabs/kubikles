@@ -8,6 +8,8 @@ import (
 	"sort"
 	"unicode/utf8"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -18,11 +20,11 @@ import (
 const companionAPI = "/companion/api/v1"
 
 func (e *serviceEpoch) registerResourceRoutes(mux *http.ServeMux) {
-	mux.Handle(companionAPI+"/contexts", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleContexts)))
-	mux.Handle(companionAPI+"/namespaces", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleNamespaces)))
-	mux.Handle(companionAPI+"/kinds", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleKinds)))
-	mux.Handle(companionAPI+"/resources", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleResources)))
-	mux.Handle(companionAPI+"/resource", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleResource)))
+	mux.Handle(companionAPI+"/contexts", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleContexts))))
+	mux.Handle(companionAPI+"/namespaces", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleNamespaces))))
+	mux.Handle(companionAPI+"/kinds", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleKinds))))
+	mux.Handle(companionAPI+"/resources", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleResources))))
+	mux.Handle(companionAPI+"/resource", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleResource))))
 }
 
 // routeClient handles the safe response at the HTTP boundary so no raw
@@ -122,7 +124,12 @@ func (e *serviceEpoch) handleKinds(w http.ResponseWriter, r *http.Request) {
 	for _, kind := range kinds {
 		result = append(result, wireKind(kind))
 	}
-	writeJSON(w, r.Context(), http.StatusOK, map[string]any{"data": map[string]any{"kinds": result, "warnings": warnings}})
+	messages := make([]string, 0, len(warnings))
+	for _, warning := range warnings {
+		messages = append(messages, warning.Message)
+	}
+	debug.LogK8s("Companion discovery result", map[string]interface{}{"context": contextName, "kindCount": len(result), "warnings": messages})
+	writeJSON(w, r.Context(), http.StatusOK, map[string]any{"data": map[string]any{"kinds": result, "warnings": messages}})
 }
 
 func (e *serviceEpoch) handleResources(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +213,7 @@ func resourceQuery(w http.ResponseWriter, r *http.Request, detail bool) (readQue
 			return "", false
 		}
 		value := q.Get(name)
-		if len(value) > limit || (name != "continue" && invalidTarget(value)) {
+		if len(value) > limit || (name != "continue" && invalidQueryTarget(name, value)) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_input", "request parameters are invalid", false)
 			return "", false
 		}
@@ -253,7 +260,7 @@ func resourceQuery(w http.ResponseWriter, r *http.Request, detail bool) (readQue
 
 func requiredQuery(w http.ResponseWriter, r *http.Request, key string) (string, bool) {
 	values := r.URL.Query()[key]
-	if len(values) != 1 || values[0] == "" || len(values[0]) > 1024 || invalidTarget(values[0]) {
+	if len(values) != 1 || values[0] == "" || len(values[0]) > 1024 || invalidQueryTarget(key, values[0]) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request parameters are invalid", false)
 		return "", false
 	}
@@ -274,10 +281,26 @@ func onlyQuery(w http.ResponseWriter, r *http.Request, allowed ...string) bool {
 }
 func noQuery(w http.ResponseWriter, r *http.Request) bool { return onlyQuery(w, r) }
 func validateContext(value string) error {
-	if value == "" || len(value) > 1024 || k8s.IsDebugClusterContext(value) {
+	if value == "" || len(value) > 1024 || invalidContextName(value) || k8s.IsDebugClusterContext(value) {
 		return errors.New("unsupported")
 	}
 	return nil
+}
+
+// Contexts are opaque kubeconfig map keys, not Kubernetes URL path segments.
+func invalidContextName(value string) bool {
+	for _, r := range value {
+		if r < 32 || r == 127 {
+			return true
+		}
+	}
+	return !utf8.ValidString(value)
+}
+func invalidQueryTarget(key, value string) bool {
+	if key == "context" {
+		return invalidContextName(value)
+	}
+	return invalidTarget(value)
 }
 func invalidTarget(value string) bool {
 	for _, r := range value {
@@ -289,19 +312,17 @@ func invalidTarget(value string) bool {
 }
 
 func companionKind(ctx context.Context, clients *k8s.CompanionClients, query readQuery) (k8s.CompanionKind, error) {
-	kinds, _, err := k8s.DiscoverCompanionKinds(ctx, clients)
+	kind, found, err := k8s.FindCompanionKind(ctx, clients, schema.GroupVersionResource{Group: query.group, Version: query.version, Resource: query.resource})
 	if err != nil {
 		return k8s.CompanionKind{}, err
 	}
-	for _, kind := range kinds {
-		if kind.GVR.Group == query.group && kind.GVR.Version == query.version && kind.GVR.Resource == query.resource {
-			if (!kind.Namespaced && query.namespace != "") || (kind.Namespaced && query.name != "" && query.namespace == "") {
-				return k8s.CompanionKind{}, errInvalidResource
-			}
-			return kind, nil
-		}
+	if !found {
+		return k8s.CompanionKind{}, errUnsupportedResource
 	}
-	return k8s.CompanionKind{}, errUnsupportedResource
+	if (!kind.Namespaced && query.namespace != "") || (kind.Namespaced && query.name != "" && query.namespace == "") {
+		return k8s.CompanionKind{}, errInvalidResource
+	}
+	return kind, nil
 }
 
 var errUnsupportedResource = errors.New("unsupported resource")

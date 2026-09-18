@@ -235,3 +235,53 @@ func TestTrustStoreExportDestinationIsNeverPrivate(t *testing.T) {
 type failingEntropy struct{}
 
 func (failingEntropy) Read([]byte) (int, error) { return 0, os.ErrPermission }
+
+func TestTrustStoreReopenPreservesCertificatesUntilExplicitReset(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "trust")
+	store := NewTrustStore(dir)
+	first, err := store.Prepare("kubikles.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, name := range []string{rootCertificateFile, rootKeyFile, leafCertificateFile, leafKeyFile, leafHostFile} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = string(data)
+	}
+	reopened := NewTrustStore(dir)
+	metadata, err := reopened.Metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.Fingerprint != first.Fingerprint || metadata.LeafHost != "kubikles.local" {
+		t.Fatalf("saved setup lost: %+v", metadata)
+	}
+	if _, err := reopened.Prepare(metadata.LeafHost); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := reopened.TLSPaths(); err != nil {
+		t.Fatal(err)
+	}
+	for name, before := range files {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != before {
+			t.Fatalf("reopening replaced %s", name)
+		}
+	}
+	if err := reopened.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := reopened.Prepare("kubikles.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replacement.Fingerprint == first.Fingerprint {
+		t.Fatal("explicit replacement retained old root")
+	}
+}

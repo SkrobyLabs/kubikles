@@ -3,6 +3,7 @@ import { CompanionAPI } from './api'
 import { ResourceDetailView } from './PodDetailView'
 import { ReadController, type ReadState } from './readController'
 import { ResourceListView } from './ResourceListView'
+import { NavigationButtons, NavigationPanel, type NavigationPanelName } from './NavigationPanel'
 import { LogsView } from './LogsView'
 import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeFromIdentity, routeURL, ScopeManager, type CompanionRoute, type HistoryMemory, type ListMemory, type ViewScope } from './navigation'
 import { SessionController, type SessionState } from './sessionController'
@@ -29,7 +30,7 @@ export default function CompanionApp() {
   const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { setActionNotice(undefined); reads.clear(); scope.invalidate() } }), [api, reads, scope])
   const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
   const [readState, setReadState] = useState<ReadState>(reads.snapshot())
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [panel, setPanel] = useState<NavigationPanelName | undefined>()
   const [detailName, setDetailName] = useState<string | undefined>()
   const [detailUID, setDetailUID] = useState<string | undefined>()
   const [logsOpen, setLogsOpen] = useState(false)
@@ -65,7 +66,7 @@ export default function CompanionApp() {
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') { reads.cancel(); scope.invalidate(); setScopeNonce(value => value + 1); session.suspend(); return }
-      void session.resume().then(ok => { if (ok) { if (detailName) void reads.loadDetail(detailName, detailUID); else void reads.loadList() } })
+      void session.resume().then(ok => { if (ok) { if (detailName) void reads.loadDetail(detailName, detailUID); else void reads.refresh() } })
     }
     const onPop = () => {
       const route = routeFromLocation(readState.kinds)
@@ -102,8 +103,8 @@ export default function CompanionApp() {
   const open = (item: ResourceSummary) => {
     scroll.current = window.scrollY
     const route: CompanionRoute = { view: 'detail', context: item.identity.context, group: item.identity.group, version: item.identity.version, resource: item.identity.resource, namespace: item.identity.namespace, name: item.identity.name, uid: item.identity.uid }
-    history.openDetail(route, listFallback(route), { search: readState.search, scroll: scroll.current })
-    setActionNotice(undefined); setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setMenuOpen(false); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(item.identity.name, item.identity.uid)
+    history.openDetail(route, { ...listFallback(route), namespace: readState.namespace }, { search: readState.search, scroll: scroll.current })
+    setActionNotice(undefined); setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setPanel(undefined); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetailRoute(route)
   }
   const back = () => {
     scope.invalidate()
@@ -118,6 +119,15 @@ export default function CompanionApp() {
   const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail?.identity.uid, detail?.identity.resourceVersion, scope, scopeNonce, sessionState.generation])
   const allowed = sessionState.phase === 'authenticated' && sessionState.connected
 
+  const changeSelection = (load: () => Promise<void>) => {
+    scope.invalidate(); setScopeNonce(value => value + 1)
+    setActionNotice(undefined); setLogsOpen(false); setDetailName(undefined); setDetailUID(undefined)
+    setPanel(undefined); setRestoreScroll(undefined)
+    window.history.replaceState({}, '', rootURL())
+    window.scrollTo(0, 0)
+    void load()
+  }
+
   if (!allowed) return <Gate state={sessionState} onRetry={() => void (sessionState.phase === 'logoutPending' ? session.retryLogout() : session.bootstrap())} />
   if (logsOpen && detail && viewScope) return <LogsView detail={detail} scope={viewScope} api={api} validateSession={() => session.validateSession(true)} onBack={() => {
     scope.invalidate(); setScopeNonce(value => value + 1); setLogsOpen(false)
@@ -127,9 +137,9 @@ export default function CompanionApp() {
     void reads.loadDetail(detail.identity.name, detail.identity.uid)
   }} />
   return <main className="companion-app">
-    <header className="companion-header"><button type="button" aria-label="Open navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>Menu</button><div><strong>Kubikles</strong><small>{readState.context || 'Choose a context'}{readState.namespace ? ` · ${readState.namespace}` : ' · All namespaces'}</small></div><button type="button" onClick={() => void session.logout()}>Log out</button></header>
-    {menuOpen ? <nav className="companion-menu" aria-label="Resource navigation"><h2>Resources</h2>{readState.kinds.map(kind => <button type="button" key={`${kind.group}/${kind.version}/${kind.resource}`} onClick={() => { setMenuOpen(false); void reads.selectKind(kind) }}>{kind.label}</button>)}</nav> : null}
-    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNoticeMatches(actionNotice, sessionState.generation, detail?.identity) ? <p className="companion-warning" role="status">{actionNotice?.message}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setActionNotice(undefined); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={message => setActionNotice({ message, sessionGeneration: sessionState.generation, identity: detail.identity })} onActionUncertain={() => setActionNotice(actionUncertaintyNotice(sessionState.generation, detail.identity))} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onContext={context => void reads.selectContext(context)} onNamespace={namespace => void reads.selectNamespace(namespace)} onKind={kind => void reads.selectKind(kind)} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.loadList()} onOpen={open} />}
+    <header className="companion-header"><div className="companion-location"><strong>Kubikles</strong><small title={readState.context}>{readState.context || 'Choose a context'} · {readState.kind?.label || 'Resources'}{readState.kind?.namespaced ? ` · ${readState.namespace || 'All namespaces'}` : ''}</small></div><NavigationButtons active={panel} onSelect={next => setPanel(current => current === next ? undefined : next)} /></header>
+    {panel ? <NavigationPanel panel={panel} state={readState} onClose={() => setPanel(undefined)} onContext={context => changeSelection(() => reads.selectContext(context))} onNamespace={namespace => changeSelection(() => reads.selectNamespace(namespace))} onKind={kind => changeSelection(() => reads.selectKind(kind))} onLogout={() => void session.logout()} /> : null}
+    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNoticeMatches(actionNotice, sessionState.generation, detail?.identity) ? <p className="companion-warning" role="status">{actionNotice?.message}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setActionNotice(undefined); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={message => setActionNotice({ message, sessionGeneration: sessionState.generation, identity: detail.identity })} onActionUncertain={() => setActionNotice(actionUncertaintyNotice(sessionState.generation, detail.identity))} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.refresh()} onOpen={open} />}
   </main>
 }
 

@@ -13,6 +13,40 @@ function fakeAPI(overrides: Partial<CompanionAPI> = {}): CompanionAPI {
 }
 
 describe('LinkPhoneController', () => {
+    it('loads saved trust and starts without preparing, exporting or pairing', async () => {
+        const trust = { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' };
+        const api = fakeAPI({
+            getStatus: vi.fn().mockResolvedValue({ enabled: false, bindAddress: '', advertisedOrigin: '' }),
+            getSetupInfo: vi.fn().mockResolvedValue({ managedAvailable: true, addresses: [], trust }),
+            prepareTrust: vi.fn(), exportTrust: vi.fn(), resetTrust: vi.fn(),
+        });
+        const controller = new LinkPhoneController(api, { writeText: vi.fn() });
+        controller.open();
+        await controller.refreshSetup();
+        expect(controller.snapshot().trust).toEqual(trust);
+        await controller.enable({ certificateMode: 'managed', advertisedOrigin: trust.leafHost, bindAddress: '', certificatePath: '', privateKeyPath: '' });
+        expect(api.enable).toHaveBeenCalledOnce();
+        expect(api.prepareTrust).not.toHaveBeenCalled();
+        expect(api.resetTrust).not.toHaveBeenCalled();
+        expect(api.exportTrust).not.toHaveBeenCalled();
+        expect(api.createInvitation).not.toHaveBeenCalled();
+        controller.close();
+    });
+
+    it('creates a replacement root only through the explicit replacement action', async () => {
+        const trust = { label: 'New root', fingerprint: 'BB', expiresAt: '2030-01-01', leafHost: 'kubikles.local' };
+        const api = fakeAPI({ getStatus: vi.fn().mockResolvedValue({ enabled: false, bindAddress: '', advertisedOrigin: '' }), resetTrust: vi.fn().mockResolvedValue(undefined), prepareTrust: vi.fn().mockResolvedValue(trust) });
+        const controller = new LinkPhoneController(api, { writeText: vi.fn() });
+        controller.open();
+        await vi.waitFor(() => expect(controller.snapshot().status.enabled).toBe(false));
+        await controller.replaceTrust('kubikles.local');
+        expect(api.resetTrust).toHaveBeenCalledOnce();
+        expect(api.prepareTrust).toHaveBeenCalledWith('kubikles.local');
+        expect(controller.snapshot().trust).toEqual(trust);
+        expect(api.createInvitation).not.toHaveBeenCalled();
+        controller.close();
+    });
+
     it('uses exactly the invitation URL for copy and clears it when closed or expired', async () => {
         let now = Date.parse('2026-01-01T00:00:00Z');
         const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };

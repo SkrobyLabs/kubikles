@@ -311,6 +311,9 @@ func writeJSON(w http.ResponseWriter, ctx context.Context, status int, body any)
 }
 
 func writeAPIError(w http.ResponseWriter, status int, code, message string, retryable bool) {
+	if diagnostic, ok := w.(interface{ companionError(string) }); ok {
+		diagnostic.companionError(code)
+	}
 	writeJSON(w, context.Background(), status, map[string]APIError{"error": {Code: code, Message: message, Retryable: retryable}})
 }
 func methodNotAllowed(w http.ResponseWriter, allowed string) {

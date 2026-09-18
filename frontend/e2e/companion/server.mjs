@@ -21,7 +21,7 @@ createServer(async (request, response) => {
     const record = state(request); const path = url.pathname; record.requests.push(`${request.method} ${path}${url.search}`)
     if (path.endsWith('/pair') || path.endsWith('/session')) return json(response, session)
     if (path.endsWith('/events')) { response.writeHead(200, { 'content-type': 'text/event-stream' }); return }
-    if (path.endsWith('/contexts')) return json(response, { contexts: [{ name: 'ctx-a' }, { name: 'ctx-b' }], initialContext: 'ctx-a' })
+    if (path.endsWith('/contexts')) return json(response, { contexts: [{ name: 'ctx-a' }, { name: 'team/dev' }], initialContext: 'ctx-a' })
     if (path.endsWith('/kinds')) return json(response, { kinds: [kind] })
     if (path.endsWith('/namespaces')) return json(response, { namespaces: [{ name: 'acceptance' }] })
     if (path.endsWith('/resources')) {
@@ -29,9 +29,9 @@ createServer(async (request, response) => {
       if (cookies(request)['companion-e2e-revoke-resources'] === '1') return json(response, { code: 'unauthenticated', message: 'The companion session has ended.', retryable: false }, 401)
       return cookies(request)['companion-e2e-fail-resources'] === '1'
         ? json(response, { code: 'cluster_unavailable', message: 'The cluster is unavailable.', retryable: true }, 503)
-        : json(response, { items: Array.from({ length: 201 }, (_, index) => item(index === 0 ? 'alpha-pod' : index === 1 ? 'sparse-pod' : `pod-${String(index).padStart(3, '0')}-with-a-long-synthetic-name`)) })
+        : json(response, { items: Array.from({ length: 201 }, (_, index) => item(index === 0 ? 'alpha-pod' : index === 1 ? 'sparse-pod' : `pod-${String(index).padStart(3, '0')}-with-a-long-synthetic-name`)).map(value => ({ ...value, identity: { ...value.identity, context: url.searchParams.get('context') } })) })
     }
-    if (path.endsWith('/resource')) { if (cookies(request)['companion-e2e-delay-detail'] === '1') await new Promise(resolveDelay => setTimeout(resolveDelay, 300)); return json(response, detail(url.searchParams.get('name') || 'alpha-pod')) }
+    if (path.endsWith('/resource')) { if (url.searchParams.get('namespace') !== 'acceptance') return json(response, { code: 'unsupported_resource', message: 'Namespace required' }, 400); if (cookies(request)['companion-e2e-delay-detail'] === '1') await new Promise(resolveDelay => setTimeout(resolveDelay, 300)); return json(response, detail(url.searchParams.get('name') || 'alpha-pod')) }
     if (path.endsWith('/pods/logs')) return json(response, { text: url.searchParams.get('container') === 'init' ? 'synthetic init log marker\nsecond line' : 'synthetic log marker\nsecond line', truncated: false })
     if (path.endsWith('/pods/eviction-preview')) return json(response, { identity: identity('alpha-pod'), category: 'killable', action: 'Kill', allowed: true, previewToken: 'synthetic-preview', expiresAt: '2030-01-01T00:00:00Z' })
     if (path.endsWith('/pods/evictions')) { record.posts++; return cookies(request)['companion-e2e-unknown-eviction'] === '1' ? json(response, { code: 'eviction_outcome_unknown', message: 'The connection closed after submission.', retryable: false }, 503) : json(response, { outcome: 'accepted', identity: identity('alpha-pod') }) }

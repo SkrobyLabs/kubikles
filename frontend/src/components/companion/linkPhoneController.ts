@@ -180,6 +180,21 @@ export class LinkPhoneController {
         finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
     }
 
+    async replaceTrust(host: string) {
+        if (this.state.pending || this.state.status.enabled || !host || !this.api.resetTrust || !this.api.prepareTrust) return;
+        const generation = this.generation;
+        this.clearInvitation(); this.state.pending = 'reset'; this.state.error = undefined; this.notify();
+        try {
+            await this.api.resetTrust();
+            if (!this.state.open || generation !== this.generation) return;
+            this.state.trust = undefined;
+            this.state.stage = 'address';
+            const trust = await this.api.prepareTrust(host);
+            if (this.state.open && generation === this.generation) { this.state.trust = trust; this.state.stage = 'trust'; }
+        } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
+    }
+
     async enable(config: CompanionConfig) {
         if (this.state.pending) return;
         const generation = this.generation;

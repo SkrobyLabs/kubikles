@@ -27,10 +27,24 @@ test.describe('Companion browser journey (360px simulation)', () => {
     await expect(page.getByRole('heading', { name: 'alpha-pod' })).toBeVisible()
     await page.goBack()
     await expect(page.getByLabel('Search resources by name')).toHaveValue('alpha')
-    await page.getByRole('button', { name: 'Open navigation menu' }).click()
-    await expect(page.getByRole('navigation', { name: 'Resource navigation' })).toBeVisible()
+    await page.getByRole('button', { name: 'Resources', exact: true }).click()
+    await expect(page.getByRole('navigation', { name: 'Resources navigation' })).toBeVisible()
     await page.getByRole('button', { name: 'Pods' }).click()
-    await expect(page.getByRole('navigation', { name: 'Resource navigation' })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Resources navigation' })).toHaveCount(0)
+  })
+
+  test('collapses selectors and switches the explicit phone context', async ({ page }) => {
+    const simulation = await installCompanionSimulation(page)
+    await page.goto('/companion/')
+    await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
+    await expect(page.getByLabel('Kubernetes context')).toHaveCount(0)
+    await expect(page.getByLabel('Namespace', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Context', exact: true }).click()
+    await page.getByLabel('Kubernetes context').selectOption('team/dev')
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
+    await expect.poll(async () => (await simulation.stats()).requests.some(value => value.includes('/resources?context=team%2Fdev'))).toBe(true)
+    await expect(page.locator('.companion-location')).toContainText('team/dev')
   })
 
   test('shows a distinct resource failure without attempting a mutation', async ({ page }) => {
@@ -93,6 +107,7 @@ test.describe('Companion browser journey (360px simulation)', () => {
     await page.goto('/companion/')
     await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
     const before = (await simulation.stats()).resourceCalls
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Log out' }).click()
     await expect(page.getByText('Logout is incomplete because Kubikles could not be reached.')).toBeVisible()
     await page.reload()

@@ -45,3 +45,11 @@ vendor documentation when the CA option is unavailable.
 One user has reported successfully installing the generated profile through
 **VPN & Device Management** and enabling its full-trust switch. That report
 does not replace the physical browser and pairing verification matrix.
+
+### Returning to companion
+
+Kubikles keeps the managed trust root, server certificate and selected hostname in its private configuration directory. Reopening **Link phone** restores that hostname and shows the saved certificate fingerprint. Choose **Start companion** to reuse this setup; exporting or reinstalling trust is unnecessary on a phone that already trusts that root.
+
+**Pair a phone** is a separate expandable section. It offers certificate exports for another phone and creates an invitation only on request. Sessions currently end when companion stops or Kubikles exits, so reconnecting after restart needs a new invitation, but not a new trusted certificate.
+
+To deliberately replace the root, stop companion and choose **Create new certificate**, then confirm. Phones must install and trust the replacement. Changing the hostname or renewing an expiring server certificate keeps the same root, so it does not require reinstalling phone trust.
