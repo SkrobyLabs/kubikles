@@ -23,7 +23,7 @@ vi.mock('./linkPhoneController', () => ({
 }));
 
 import { LinkPhoneController } from './linkPhoneController';
-import LinkPhoneDialog, { TrustInstallationInstructions } from './LinkPhoneDialog';
+import LinkPhoneDialog, { CompanionError, TrustInstallationInstructions } from './LinkPhoneDialog';
 
 describe('LinkPhoneDialog trust guidance', () => {
     it('shows saved status and explicit actions without setup in the overview', () => {
@@ -105,4 +105,15 @@ it.each(['managed', 'advanced'] as const)('pairing uses %s configuration without
         expect(html).not.toContain('Certificate path');
         expect(html).not.toContain('Private key path');
     } finally { snapshot.mockRestore(); }
+});
+
+
+it('separates recovery guidance from visible technical error details', () => {
+    const html = renderToStaticMarkup(<CompanionError message={'Address unavailable.\n\nReconnect the network, then retry.\n\nDetails: listen tcp: cannot assign requested address'} />);
+    expect(html).toContain('Address unavailable.</p>');
+    expect(html).toContain('Reconnect the network, then retry.</p>');
+    expect(html).toContain('Technical details</p>');
+    expect(html).toContain('listen tcp: cannot assign requested address</pre>');
+    expect(html).not.toContain('<details');
+    expect(html).not.toContain('Try the action again.');
 });

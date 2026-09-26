@@ -56,6 +56,22 @@ export function TrustInstallationInstructions() {
 const buttonClass = 'rounded border border-border px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50';
 const inputClass = 'mt-1 w-full rounded border border-border bg-background p-2';
 
+export function CompanionError({ message }: { message: string }) {
+    const detailsMarker = message.indexOf('Details: ');
+    const guidance = detailsMarker < 0 ? message : message.slice(0, detailsMarker).trim();
+    const details = detailsMarker < 0 ? '' : message.slice(detailsMarker + 'Details: '.length);
+    const [summary, ...steps] = guidance.split(/\n\s*\n/);
+
+    return <div className="mb-4 space-y-3 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200" role="alert">
+        <p className="font-medium break-words">{summary}</p>
+        {steps.map((step, index) => <p key={index} className="break-words">{step}</p>)}
+        {details && <div className="border-t border-red-500/20 pt-2">
+            <p className="text-xs font-medium">Technical details</p>
+            <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{details}</pre>
+        </div>}
+    </div>;
+}
+
 function HTTPSQRCode({ url }: { url: string }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [error, setError] = useState(false);
@@ -146,7 +162,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
                 <h2 ref={title} tabIndex={-1} id="link-phone-title" className="text-lg font-semibold">{state.wizard ? wizardTitle : 'Link phone'}</h2>
                 <button className={buttonClass} disabled={busy} onClick={close}>{state.wizard ? state.wizardComplete ? 'Done' : 'Cancel' : 'Close'}</button>
             </div>
-            {state.error && <div className="mb-4 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200" role="alert">{state.error}<p>Try the action again.</p></div>}
+            {state.error && <CompanionError message={state.error} />}
             {busy && <p className="mb-3 text-sm text-gray-300" role="status">{({ prepare: 'Generating certificate…', reset: 'Regenerating certificate…', enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…', invitation: 'Creating invitation…', revoke: 'Revoking phone…', setup: 'Loading setup…' })[state.pending!]} Please wait before leaving.</p>}
 
             {!state.wizard && <div className="space-y-4">
