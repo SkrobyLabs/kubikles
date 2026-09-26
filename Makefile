@@ -22,7 +22,7 @@ help:
 	@echo "Development:"
 	@echo "  dev                Start development server with hot-reload"
 	@echo ""
-	@echo "  run                Stop any running instance, build and launch the application"
+	@echo "  run                Build and relaunch (Windows stops the running instance first)"
 	@echo ""
 	@echo "Build:"
 	@echo "  build              Build for current platform (includes Helm)"
@@ -141,14 +141,17 @@ dev: .require-wails check-rollup
 build: .require-wails check-rollup appicon
 	$(WAILS) build -tags "$(BUILD_TAGS)" -ldflags "$(VERSION_LDFLAGS)"
 
-# Keep shutdown and build sequential, including under make -j.
+# Keep build, shutdown and launch sequential, including under make -j.
+# Windows must release the executable before building; Unix can keep running it.
 run:
 ifeq ($(DETECTED_OS),Windows)
 	@instances=$$(MSYS_NO_PATHCONV=1 tasklist /FI "IMAGENAME eq kubikles.exe" /NH) || exit $$?; \
 	if echo "$$instances" | grep -qi '^kubikles\.exe '; then \
 		MSYS_NO_PATHCONV=1 taskkill /IM kubikles.exe /F; \
 	fi
+	$(MAKE) build
 else
+	$(MAKE) build
 	@pids=$$(pgrep -u "$$(id -u)" -x kubikles); status=$$?; \
 	if [ "$$status" -gt 1 ]; then exit "$$status"; fi; \
 	if [ -n "$$pids" ]; then \
@@ -165,7 +168,6 @@ else
 		done; \
 	fi
 endif
-	$(MAKE) build
 ifeq ($(DETECTED_OS),Windows)
 	./build/bin/kubikles.exe
 else ifeq ($(DETECTED_OS),Darwin)

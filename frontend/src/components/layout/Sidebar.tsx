@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Environment } from 'wailsjs/runtime/runtime';
+import { ClipboardSetText, Environment } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { isMacPlatform } from '~/utils/platform';
 import appIcon from '~/assets/images/appicon.svg';
@@ -15,9 +15,10 @@ import {
     MagnifyingGlassIcon,
     XMarkIcon,
     DevicePhoneMobileIcon,
+    InformationCircleIcon,
 } from '@heroicons/react/24/outline';
 import ContextManager from './ContextManager';
-import { useConfig, useK8s } from '~/context';
+import { useConfig, useK8s, useNotification } from '~/context';
 import { useAIChat } from '~/context';
 import {
     ALL_MENU_ITEMS,
@@ -74,9 +75,20 @@ export default function Sidebar({
     const { openPerformancePanel } = usePerformancePanel();
     const { toggleDebug } = useDebugLogs();
     const isServerMode = isInServerMode();
+    const { addNotification } = useNotification();
     // Version info
     const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
     const [isMac, setIsMac] = useState(() => isMacPlatform());
+    const fullVersion = `${versionInfo?.commit || versionInfo?.version || 'dev'}${versionInfo?.isDirty ? ' (modified)' : ''}`;
+    const copyVersion = async () => {
+        try {
+            const copied = await ClipboardSetText(fullVersion);
+            if (copied === false) throw new Error('Clipboard unavailable');
+            addNotification({ type: 'success', message: 'Version copied to clipboard', duration: 2000 });
+        } catch {
+            addNotification({ type: 'error', message: 'Unable to copy version to clipboard' });
+        }
+    };
     const [debugClusterEnabled, setDebugClusterEnabled] = useState(false);
     const [showContextManager, setShowContextManager] = useState(false);
     const [showLinkPhone, setShowLinkPhone] = useState(false);
@@ -510,17 +522,15 @@ export default function Sidebar({
 
             {/* Footer */}
             <div className="py-2 px-4 border-t border-border shrink-0">
-                <div className="flex items-center justify-center gap-2 relative">
-                    {/* Version display */}
-                    <span
-                        className="text-xs text-gray-500 cursor-default flex items-center gap-1"
-                        title={versionInfo?.commit || ''}
+                <div className="flex flex-wrap items-center gap-2 [&>button]:shrink-0">
+                    <button
+                        onClick={() => void copyVersion()}
+                        className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
+                        title={fullVersion}
+                        aria-label={`Copy version ${fullVersion}`}
                     >
-                        {versionInfo?.version || 'dev'}
-                        {versionInfo?.isDirty && (
-                            <span className="text-amber-500 font-medium" title="Uncommitted changes">m</span>
-                        )}
-                    </span>
+                        <InformationCircleIcon className="w-4 h-4" />
+                    </button>
                     <button
                         onClick={() => openConfigEditor()}
                         className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
@@ -556,7 +566,7 @@ export default function Sidebar({
                     {providerAvailable && (
                         <button
                             onClick={toggleAI}
-                            className={`absolute right-0 p-1 rounded transition-colors ${
+                            className={`ml-auto p-1 rounded transition-colors ${
                                 aiOpen
                                     ? 'text-purple-400 bg-purple-500/15'
                                     : 'text-gray-500 hover:text-purple-400 hover:bg-white/10'
