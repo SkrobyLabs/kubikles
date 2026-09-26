@@ -26,7 +26,7 @@ import { LinkPhoneController } from './linkPhoneController';
 import LinkPhoneDialog, { TrustInstallationInstructions } from './LinkPhoneDialog';
 
 describe('LinkPhoneDialog trust guidance', () => {
-    it('restores the saved address and offers start without repeating certificate setup', () => {
+    it('shows saved status and explicit actions without setup in the overview', () => {
         const snapshot = vi.spyOn(LinkPhoneController.prototype, 'snapshot').mockReturnValue({
             open: true, status: { enabled: false, bindAddress: '', advertisedOrigin: '' }, sessions: [],
             setup: { managedAvailable: true, addresses: [], trust: { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' } },
@@ -34,10 +34,11 @@ describe('LinkPhoneDialog trust guidance', () => {
         });
         try {
             const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
-            expect(html).toContain('value="kubikles.local"');
+            expect(html).toContain('kubikles.local');
+            expect(html).not.toContain('<input');
             expect(html).toContain('Saved certificate');
-            expect(html).toContain('Start companion');
-            expect(html).toContain('Create new certificate');
+            expect(html).toContain('Pair phone');
+            expect(html).toContain('Manage certificate');
             expect(html).not.toContain('Create invitation');
         } finally { snapshot.mockRestore(); }
     });
@@ -59,11 +60,49 @@ describe('LinkPhoneDialog trust guidance', () => {
         expect(html).toContain('same address prepared above');
     });
 
-    it('keeps phone trust help available while an enabled companion waits for pairing', () => {
+    it('keeps setup instructions out of the compact overview', () => {
         const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
-        expect(html).toContain('Phone trust installation help');
-        expect(html).toContain('Open HTTPS first.');
+        expect(html).not.toContain('Phone trust installation help');
+        expect(html).not.toContain('Open HTTPS first.');
         expect(html).not.toContain('Pairing QR code');
         expect(html).not.toContain('Expires in');
     });
+});
+
+const savedTrust = { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' };
+it.each([
+    { wizard: 'certificate' as const, wizardComplete: false, expected: 'Phone HTTPS name or LAN IP', absent: 'Paired phones' },
+    { wizard: 'certificate' as const, wizardComplete: true, expected: 'Certificate generated', absent: 'Phone HTTPS name or LAN IP' },
+    { wizard: 'pairing' as const, wizardComplete: false, expected: 'Phone trust installation help', absent: 'Paired phones' },
+    { wizard: 'pairing' as const, wizardComplete: true, expected: 'Phone paired successfully', absent: 'Phone trust installation help' },
+])('renders a dedicated $wizard flow (complete: $wizardComplete)', ({ wizard, wizardComplete, expected, absent }) => {
+    const snapshot = vi.spyOn(LinkPhoneController.prototype, 'snapshot').mockReturnValue({
+        open: true, status: { enabled: wizard === 'pairing', bindAddress: '', advertisedOrigin: 'https://kubikles.local:8443' }, sessions: [],
+        trust: savedTrust, setup: { managedAvailable: true, addresses: [], trust: savedTrust }, wizard, wizardComplete, stage: 'https',
+    });
+    try {
+        const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
+        expect(html).toContain(expected);
+        expect(html).not.toContain(absent);
+        expect(html).toContain(wizardComplete ? 'Done' : 'Cancel');
+    } finally { snapshot.mockRestore(); }
+});
+
+
+it.each(['managed', 'advanced'] as const)('pairing uses %s configuration without certificate controls', certificateMode => {
+    const snapshot = vi.spyOn(LinkPhoneController.prototype, 'snapshot').mockReturnValue({
+        open: true, status: { enabled: false, bindAddress: '', advertisedOrigin: '' }, sessions: [],
+        wizard: 'pairing', trust: savedTrust,
+        configuredConfig: { certificateMode, bindAddress: '0.0.0.0:8443', advertisedOrigin: 'https://configured.example:8443', certificatePath: '/cert.pem', privateKeyPath: '/key.pem' },
+    });
+    try {
+        const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
+        expect(html).toContain('Use the configured certificate for');
+        expect(html).toContain('https://configured.example:8443');
+        expect(html).toContain('Start companion');
+        expect(html).not.toContain('<input');
+        expect(html).not.toContain('Certificate mode');
+        expect(html).not.toContain('Certificate path');
+        expect(html).not.toContain('Private key path');
+    } finally { snapshot.mockRestore(); }
 });

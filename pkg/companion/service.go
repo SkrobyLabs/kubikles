@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -105,7 +104,7 @@ func (s *Service) Enable(ctx context.Context, config Config) error {
 	}
 	listener, err := net.Listen("tcp", config.BindAddress)
 	if err != nil {
-		return fmt.Errorf("unable to bind companion listener: %w", err)
+		return explainListenerError(config.BindAddress, err)
 	}
 	epochCtx, cancel := context.WithCancel(context.Background())
 	e := &serviceEpoch{

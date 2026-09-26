@@ -59,6 +59,11 @@ export interface ClipboardWriter {
 
 export interface LinkPhoneState {
     open: boolean;
+    wizard?: 'certificate' | 'pairing';
+    wizardComplete?: boolean;
+    replacingTrust?: boolean;
+    continuePairing?: boolean;
+    configuredConfig?: CompanionConfig;
     status: CompanionStatus;
     sessions: CompanionSession[];
     setup?: CompanionSetupInfo;
@@ -79,6 +84,7 @@ export class LinkPhoneController {
     private generation = 0;
     private pollTimer?: Timer;
     private polling = false;
+    private pairingBaseline?: Set<string>;
 
     constructor(private api: CompanionAPI, private clipboard: ClipboardWriter, private now = () => Date.now()) {}
 
@@ -106,6 +112,10 @@ export class LinkPhoneController {
     close() {
         this.generation++;
         this.state.open = false;
+        this.state.pending = undefined;
+        this.state.wizard = undefined;
+        this.state.error = undefined;
+        this.pairingBaseline = undefined;
         this.clearInvitation();
         if (this.pollTimer) clearInterval(this.pollTimer);
         this.pollTimer = undefined;
@@ -121,7 +131,12 @@ export class LinkPhoneController {
             if (this.state.open && generation === this.generation) {
                 this.state.status = status;
                 this.state.sessions = sessions;
-                this.state.error = undefined;
+                if (this.state.wizard === 'pairing' && this.pairingBaseline && sessions.some(session => !this.pairingBaseline!.has(session.id))) {
+                    this.state.wizardComplete = true;
+                    this.state.continuePairing = false;
+                    this.pairingBaseline = undefined;
+                    this.clearInvitation();
+                }
                 this.notify();
             }
         } catch (error) {
@@ -145,8 +160,83 @@ export class LinkPhoneController {
         } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
     }
 
+    startWizard(wizard: 'certificate' | 'pairing') {
+        if (this.state.pending) return;
+        this.state.error = undefined;
+        this.state.wizardComplete = false;
+        this.pairingBaseline = undefined;
+        this.clearInvitation();
+        if (wizard === 'pairing' && !this.state.configuredConfig && !this.state.status.enabled && !this.state.trust) {
+            this.state.continuePairing = true;
+            wizard = 'certificate';
+        }
+        this.state.wizard = wizard;
+        this.state.replacingTrust = wizard === 'certificate' && !!this.state.trust;
+        this.state.stage = wizard === 'certificate' ? 'address' : 'https';
+        this.notify();
+    }
+
+    configureCertificate(config: CompanionConfig) {
+        if (this.state.pending || this.state.status.enabled || this.state.wizard !== 'certificate') return;
+        const configured = { ...config, certificateMode: 'advanced' as const };
+        for (const field of ['bindAddress', 'advertisedOrigin', 'certificatePath', 'privateKeyPath'] as const) {
+            configured[field] = configured[field].trim();
+        }
+        try {
+            const origin = new URL(configured.advertisedOrigin);
+            if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error();
+            if (!configured.certificatePath || !configured.privateKeyPath) throw new Error();
+        } catch {
+            this.setError(new Error('Enter an HTTPS origin, certificate path, and private key path.'));
+            return;
+        }
+        configured.bindAddress ||= '0.0.0.0:8443';
+        this.state.configuredConfig = configured;
+        this.state.error = undefined;
+        this.state.wizardComplete = true;
+        this.notify();
+    }
+
+    async startConfiguredCompanion() {
+        const config = this.state.configuredConfig ?? (this.state.trust?.leafHost ? {
+            bindAddress: '0.0.0.0:8443', advertisedOrigin: this.state.trust.leafHost,
+            certificateMode: 'managed' as const, certificatePath: '', privateKeyPath: '',
+        } : undefined);
+        if (!config) {
+            this.startWizard('certificate');
+            this.state.continuePairing = true;
+            this.notify();
+            return;
+        }
+        await this.enable(config);
+    }
+
+    private useManagedCertificate(trust: CompanionTrustMetadata) {
+        this.state.trust = trust;
+        this.state.configuredConfig = {
+            bindAddress: '0.0.0.0:8443', advertisedOrigin: trust.leafHost || '',
+            certificateMode: 'managed', certificatePath: '', privateKeyPath: '',
+        };
+        this.state.stage = 'trust';
+        this.state.wizardComplete = this.state.wizard === 'certificate';
+    }
+
+    returnToOverview() {
+        if (this.state.pending) return;
+        this.state.wizard = undefined;
+        this.state.wizardComplete = false;
+        this.state.error = undefined;
+        this.pairingBaseline = undefined;
+        this.clearInvitation();
+        this.notify();
+        void this.refresh();
+        void this.refreshSetup();
+    }
+
     setStage(stage: NonNullable<LinkPhoneState['stage']>) {
         this.clearInvitation();
+        this.state.error = undefined;
+        this.pairingBaseline = undefined;
         this.state.stage = stage;
         this.notify();
     }
@@ -157,7 +247,7 @@ export class LinkPhoneController {
         this.state.pending = 'prepare'; this.state.error = undefined; this.notify();
         try {
             const trust = await this.api.prepareTrust(host);
-            if (this.state.open && generation === this.generation) { this.state.trust = trust; this.state.stage = 'trust'; }
+            if (this.state.open && generation === this.generation) { this.useManagedCertificate(trust); }
         } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
         finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
     }
@@ -188,9 +278,10 @@ export class LinkPhoneController {
             await this.api.resetTrust();
             if (!this.state.open || generation !== this.generation) return;
             this.state.trust = undefined;
+            if (this.state.configuredConfig?.certificateMode === 'managed') this.state.configuredConfig = undefined;
             this.state.stage = 'address';
             const trust = await this.api.prepareTrust(host);
-            if (this.state.open && generation === this.generation) { this.state.trust = trust; this.state.stage = 'trust'; }
+            if (this.state.open && generation === this.generation) { this.useManagedCertificate(trust); }
         } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
         finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
     }
@@ -246,6 +337,7 @@ export class LinkPhoneController {
         if (this.state.pending) return;
         const generation = this.generation;
         this.clearInvitation();
+        const baseline = new Set(this.state.sessions.map(session => session.id));
         this.state.pending = 'invitation';
         this.state.error = undefined;
         this.notify();
@@ -255,6 +347,7 @@ export class LinkPhoneController {
             if (!Number.isFinite(expiresAt)) throw new Error('The companion returned an invalid invitation expiry');
             if (this.state.open && generation === this.generation && expiresAt > this.now()) {
                 this.state.invitation = { url: invitation.url, expiresAt };
+                this.pairingBaseline ??= baseline;
             }
         } catch (error) {
             if (this.state.open && generation === this.generation) this.setError(error);
@@ -270,11 +363,13 @@ export class LinkPhoneController {
         this.expireInvitation();
         const invitation = this.state.invitation;
         if (!invitation) return;
+        const generation = this.generation;
         try {
             await this.clipboard.writeText(invitation.url);
+            if (generation !== this.generation || this.state.invitation !== invitation) return;
             this.state.error = undefined;
         } catch (error) {
-            this.setError(error);
+            if (generation === this.generation && this.state.invitation === invitation) this.setError(error);
         }
         this.notify();
     }
@@ -309,7 +404,9 @@ export class LinkPhoneController {
     }
 
     private setError(error: unknown) {
-        this.state.error = error instanceof Error ? error.message : 'The companion request failed';
+        const message = error instanceof Error ? error.message : typeof error === 'string' ? error :
+            error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : '';
+        this.state.error = message.trim() || 'The companion request failed';
         this.notify();
     }
 
