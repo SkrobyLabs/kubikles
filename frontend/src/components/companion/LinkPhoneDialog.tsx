@@ -56,6 +56,26 @@ export function TrustInstallationInstructions() {
 const buttonClass = 'rounded border border-border px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50';
 const inputClass = 'mt-1 w-full rounded border border-border bg-background p-2';
 
+function HTTPSQRCode({ url }: { url: string }) {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const [error, setError] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        setError(false);
+        if (canvas.current) {
+            void QRCode.toCanvas(canvas.current, url, { width: 180, margin: 4 })
+                .catch(() => { if (active) setError(true); });
+        }
+        return () => { active = false; };
+    }, [url]);
+
+    return <div className="mt-3 flex flex-wrap items-center gap-4">
+        <canvas ref={canvas} hidden={error} className="rounded bg-white" role="img" aria-label="QR code to open companion HTTPS page" />
+        <p>{error ? 'Unable to render the QR code. Open the HTTPS address above in your phone browser.' : 'Scan with your phone camera to open this HTTPS address in its browser.'}</p>
+    </div>;
+}
+
 export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const controller = useMemo(() => new LinkPhoneController(desktopAPI, { writeText: ClipboardSetText }), []);
     const [state, setState] = useState<LinkPhoneState>(controller.snapshot());
@@ -104,6 +124,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
     }, [controller, open, state.invitation?.url]);
 
     if (!open) return null;
+    const httpsURL = `${state.status.advertisedOrigin.replace(/\/+$/, '')}/companion/`;
     const expiresIn = state.invitation ? Math.max(0, Math.ceil((state.invitation.expiresAt - Date.now()) / 1_000)) : 0;
     const update = (field: keyof CompanionConfig, value: string) => setConfig(current => ({ ...current, [field]: value }));
     const close = () => {
@@ -192,7 +213,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
                     <button className={buttonClass} disabled={busy} onClick={() => void controller.startConfiguredCompanion()}>Start companion</button>
                 </> : state.stage !== 'pair' ? <>
                     {configuredManaged && state.trust && <>{exports}<TrustInstallationInstructions /></>}
-                    <div className="rounded border border-border p-3 text-sm"><strong>Open HTTPS first.</strong><p className="mt-1 break-all">Open {state.status.advertisedOrigin}/companion/ on the phone. It must open without a certificate warning. Kubikles cannot verify this remotely.</p></div>
+                    <div className="rounded border border-border p-3 text-sm"><strong>Open HTTPS first.</strong><p className="mt-1 break-all">Open {httpsURL} on the phone. It must open without a certificate warning. Kubikles cannot verify this remotely.</p><HTTPSQRCode url={httpsURL} /></div>
                     <button className={buttonClass} disabled={busy} onClick={() => controller.setStage('pair')}>It opened without a warning</button>
                 </> : <>
                     <p>Scan the invitation with your phone and finish connecting in its browser.</p>
