@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { ClipboardSetText } from 'wailsjs/runtime/runtime';
+import { BrowserOpenURL, ClipboardSetText } from 'wailsjs/runtime/runtime';
 import {
     CreateCompanionInvitation, DisableCompanion, EnableCompanion, GetCompanionStatus,
     ListCompanionSessions, RevokeCompanionSession, GetCompanionSetupInfo,
@@ -93,7 +93,7 @@ function HTTPSQRCode({ url }: { url: string }) {
 }
 
 export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-    const controller = useMemo(() => new LinkPhoneController(desktopAPI, { writeText: ClipboardSetText }), []);
+    const controller = useMemo(() => new LinkPhoneController(desktopAPI, { writeText: ClipboardSetText }, undefined, BrowserOpenURL), []);
     const [state, setState] = useState<LinkPhoneState>(controller.snapshot());
     const [config, setConfig] = useState<CompanionConfig>(initialConfig);
     const [editedHost, setManagedHost] = useState<string | undefined>();
@@ -163,7 +163,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
                 <button className={buttonClass} disabled={busy} onClick={close}>{state.wizard ? state.wizardComplete ? 'Done' : 'Cancel' : 'Close'}</button>
             </div>
             {state.error && <CompanionError message={state.error} />}
-            {busy && <p className="mb-3 text-sm text-gray-300" role="status">{({ prepare: 'Generating certificate…', reset: 'Regenerating certificate…', enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…', invitation: 'Creating invitation…', revoke: 'Revoking phone…', setup: 'Loading setup…' })[state.pending!]} Please wait before leaving.</p>}
+            {busy && <p className="mb-3 text-sm text-gray-300" role="status">{({ prepare: 'Generating certificate…', reset: 'Regenerating certificate…', enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…', invitation: 'Creating invitation…', preview: 'Opening mobile preview…', revoke: 'Revoking phone…', setup: 'Loading setup…' })[state.pending!]} Please wait before leaving.</p>}
 
             {!state.wizard && <div className="space-y-4">
                 <div className="space-y-1 text-sm" aria-label="Companion status">
@@ -177,6 +177,14 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
                     <button className={buttonClass} disabled={busy} onClick={() => controller.startWizard('certificate')}>{certificateAction}</button>
                     {state.status.enabled && <button className={buttonClass} disabled={busy} onClick={() => void controller.disable()}>Stop companion</button>}
                 </div>
+                <section className="space-y-2 rounded border border-border p-3" aria-label="Mobile preview">
+                    <h3 className="font-medium">Mobile preview</h3>
+                    <p className="text-sm text-gray-300">Test the phone layout in your desktop browser. It uses your live clusters; actions change real resources.</p>
+                    {state.status.enabled ? <>
+                        <button className={buttonClass} disabled={busy} onClick={() => void controller.openMobilePreview()}>Open mobile preview</button>
+                        <p className="text-sm text-gray-400">Your desktop browser must trust the Companion certificate, just like your phone.</p>
+                    </> : <p className="text-sm text-gray-400">Use Pair phone to set up and start Companion, then open the preview here.</p>}
+                </section>
                 <section aria-label="Paired phones">
                     <h3 className="font-medium">Paired phones</h3>
                     {!state.sessions.length ? <p className="mt-2 text-sm text-gray-400">No phones are paired.</p> : <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{state.sessions.map(session => <li key={session.id} className="flex items-center justify-between gap-2 rounded bg-background p-3 text-sm">

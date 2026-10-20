@@ -20,8 +20,9 @@ func testEpoch(t *testing.T) (*serviceEpoch, *http.ServeMux, *url.URL) {
 		t.Fatal(err)
 	}
 	e := &serviceEpoch{service: NewService(fstest.MapFS{
-		"companion/index.html": &fstest.MapFile{Data: []byte("shell")},
-		"assets/app.js":        &fstest.MapFile{Data: []byte("asset")},
+		"companion/index.html":         &fstest.MapFile{Data: []byte("shell")},
+		"companion/preview/index.html": &fstest.MapFile{Data: []byte("preview")},
+		"assets/app.js":                &fstest.MapFile{Data: []byte("asset")},
 	}, nil), origin: origin, registry: newSessionRegistry(time.Now, rand.Reader, nil, context.Background())}
 	mux := http.NewServeMux()
 	e.registerRoutes(mux)
@@ -48,7 +49,11 @@ func TestAllowlistAndHeaders(t *testing.T) {
 			t.Errorf("%s status = %d, want %d", path, w.Code, want)
 		}
 		if w.Code != http.StatusNotFound {
-			for key, value := range map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp} {
+			wantCSP := csp
+			if path == "/companion/" || path == "/companion/resources" {
+				wantCSP = strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)
+			}
+			for key, value := range map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": wantCSP} {
 				if w.Header().Get(key) != value {
 					t.Errorf("%s %s = %q, want %q", path, key, w.Header().Get(key), value)
 				}
@@ -61,6 +66,100 @@ func TestAllowlistAndHeaders(t *testing.T) {
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
 		t.Fatalf("wrong method = %d Allow=%q", w.Code, w.Header().Get("Allow"))
+	}
+}
+
+func TestPreviewShellAndFraming(t *testing.T) {
+	_, mux, origin := testEpoch(t)
+	for _, tt := range []struct {
+		path string
+		body string
+		csp  string
+	}{
+		{"/companion/preview/", "preview", csp},
+		{"/companion/", "shell", strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)},
+		{"/companion/resources", "shell", strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)},
+		{"/assets/app.js", "asset", csp},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, origin.String()+tt.path, nil)
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || w.Body.String() != tt.body {
+				t.Fatalf("response = %d %q, want 200 %q", w.Code, w.Body.String(), tt.body)
+			}
+			if got := w.Header().Get("Content-Security-Policy"); got != tt.csp {
+				t.Errorf("CSP = %q, want %q", got, tt.csp)
+			}
+		})
+	}
+
+	req := httptest.NewRequest(http.MethodGet, origin.String()+"/companion/preview", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusPermanentRedirect || w.Header().Get("Location") != "/companion/preview/" || w.Header().Get("Content-Security-Policy") != csp {
+		t.Fatalf("preview redirect = %d, headers = %v", w.Code, w.Header())
+	}
+}
+
+func TestPreviewRetainsRequestProtections(t *testing.T) {
+	_, mux, origin := testEpoch(t)
+	for _, route := range []string{"/companion/preview/", "/companion/"} {
+		for _, tt := range []struct {
+			name   string
+			mutate func(*http.Request)
+			status int
+		}{
+			{"wrong host", func(r *http.Request) { r.Host = "other.example:8443" }, http.StatusMisdirectedRequest},
+			{"cross-site", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }, http.StatusForbidden},
+			{"same-site", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") }, http.StatusForbidden},
+			{"post", func(r *http.Request) { r.Method = http.MethodPost }, http.StatusMethodNotAllowed},
+			{"invalid range", func(r *http.Request) { r.Header.Set("Range", "bytes=100-200") }, http.StatusRequestedRangeNotSatisfiable},
+		} {
+			t.Run(route+tt.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, origin.String()+route, nil)
+				tt.mutate(req)
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, req)
+				if w.Code != tt.status {
+					t.Fatalf("status = %d, want %d", w.Code, tt.status)
+				}
+				if got := w.Header().Get("Content-Security-Policy"); got != csp {
+					t.Errorf("CSP = %q, want %q", got, csp)
+				}
+			})
+		}
+	}
+}
+
+func TestPreviewDoesNotExtendStaticAllowlist(t *testing.T) {
+	_, mux, origin := testEpoch(t)
+	for _, route := range []string{"/companion/preview/index.html", "/companion/preview/app.js", "/companion/preview%2f", "/companion/api/v1/preview", "/assets/preview.js.map"} {
+		t.Run(route, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, origin.String()+route, nil)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404", w.Code)
+			}
+			if got := w.Header().Get("Content-Security-Policy"); got != csp {
+				t.Errorf("CSP = %q, want %q", got, csp)
+			}
+		})
+	}
+}
+
+func TestMissingShellRetainsStrictFramingPolicy(t *testing.T) {
+	e, mux, origin := testEpoch(t)
+	e.service.assets = fstest.MapFS{}
+	for _, route := range []string{"/companion/", "/companion/preview/"} {
+		req := httptest.NewRequest(http.MethodGet, origin.String()+route, nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound || w.Header().Get("Content-Security-Policy") != csp {
+			t.Errorf("%s missing shell = %d, CSP = %q", route, w.Code, w.Header().Get("Content-Security-Policy"))
+		}
 	}
 }
 

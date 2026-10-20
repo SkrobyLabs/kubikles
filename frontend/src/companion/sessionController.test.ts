@@ -25,6 +25,76 @@ describe('companion session lifecycle', () => {
     expect(count).toBe(1)
     expect(controller.snapshot().message).toContain('fresh invitation')
   })
+  it('accepts a fresh invitation after a failed pairing without exchanging either token twice', async () => {
+    const expired = 'expired_invitation_1234'
+    const fresh = 'fresh_invitation_5678'
+    let hash = `#pair=${expired}`
+    const invitations: string[] = []
+    const api = new CompanionAPI(async (input, init) => {
+      expect(String(input)).toBe('/companion/api/v1/pair')
+      expect(hash).toBe('')
+      const { invitation } = JSON.parse(String(init?.body))
+      invitations.push(invitation)
+      return invitation === expired ? error('invitation_unavailable', 'expired', 410) : response(session)
+    })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' }, storage: new MapStorage() })
+    await controller.bootstrap()
+    expect(controller.snapshot().phase).toBe('unauthenticated')
+
+    hash = `#pair=${fresh}`
+    await controller.bootstrap()
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', connected: true })
+    for (const token of [fresh, expired]) {
+      hash = `#pair=${token}`
+      await controller.bootstrap()
+    }
+    expect(invitations).toEqual([expired, fresh])
+    expect(controller.snapshot().phase).toBe('authenticated')
+    controller.dispose()
+  })
+  it('queues a fresh invitation behind an unfinished exchange and coalesces duplicate attempts', async () => {
+    const expired = 'expired_invitation_1234'
+    const fresh = 'fresh_invitation_5678'
+    let hash = `#pair=${expired}`
+    let finishExpired!: (result: Response) => void
+    const pending = new Promise<Response>(resolve => { finishExpired = resolve })
+    const invitations: string[] = []
+    const api = new CompanionAPI(async (_input, init) => {
+      const { invitation } = JSON.parse(String(init?.body))
+      invitations.push(invitation)
+      return invitation === expired ? pending : response(session)
+    })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' }, storage: new MapStorage() })
+    const first = controller.bootstrap()
+    hash = `#pair=${fresh}`
+    const second = controller.bootstrap()
+    hash = `#pair=${fresh}`
+    const duplicate = controller.bootstrap()
+    expect(hash).toBe('')
+    expect(invitations).toEqual([expired])
+    finishExpired(error('invitation_unavailable', 'expired', 410))
+    await Promise.all([first, second, duplicate])
+    expect(invitations).toEqual([expired, fresh])
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', connected: true })
+    controller.dispose()
+  })
+  it('waits for pairing before handling a clean URL bootstrap or page resume', async () => {
+    let hash = '#pair=abcdefghijklmnop'
+    let finishPair!: (result: Response) => void
+    const pending = new Promise<Response>(resolve => { finishPair = resolve })
+    const calls: string[] = []
+    const api = new CompanionAPI(async input => { calls.push(String(input)); return pending })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' }, storage: new MapStorage() })
+    const pairing = controller.bootstrap()
+    const bootstrap = controller.bootstrap()
+    const resume = controller.resume()
+    expect(calls).toEqual(['/companion/api/v1/pair'])
+    finishPair(response(session))
+    await Promise.all([pairing, bootstrap])
+    expect(await resume).toBe(true)
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', connected: true })
+    controller.dispose()
+  })
   it('recovers a lost exchange response or an already-paired response with one session probe', async () => {
     for (const pairResult of [Promise.reject(new TypeError('lost')), error('already_paired', 'existing', 409)]) {
       const calls: string[] = []
@@ -173,6 +243,29 @@ describe('companion session lifecycle', () => {
     await limited.bootstrap(); await limited.logout()
     expect(limited.snapshot()).toMatchObject({ phase: 'logoutPending', connected: false })
     expect(limited.snapshot().message).toContain('Keep this page open')
+  })
+  it('shares logout recovery when a fresh invitation is delivered twice before logout finishes', async () => {
+    const storage = new MapStorage(); storage.setItem('kubikles.companion.logoutPending', '1')
+    let hash = '#pair=abcdefghijklmnop'
+    let finishLogout!: (result: Response) => void
+    const pending = new Promise<Response>(resolve => { finishLogout = resolve })
+    const calls: string[] = []
+    const api = new CompanionAPI(async input => {
+      calls.push(String(input))
+      return String(input).endsWith('/logout') ? pending : response(session)
+    })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' }, storage })
+    const first = controller.bootstrap()
+    hash = '#pair=abcdefghijklmnop'
+    const duplicate = controller.bootstrap()
+    await vi.waitFor(() => expect(calls).toContain('/companion/api/v1/logout'))
+    expect(calls).toEqual(['/companion/api/v1/session', '/companion/api/v1/logout'])
+    finishLogout(new Response(null, { status: 204 }))
+    await Promise.all([first, duplicate])
+    expect(calls).toEqual(['/companion/api/v1/session', '/companion/api/v1/logout', '/companion/api/v1/pair'])
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', connected: true })
+    expect(storage.getItem('kubikles.companion.logoutPending')).toBeNull()
+    controller.dispose()
   })
   it('keeps a storage-failed logout closed to resume and fresh pairing until server logout succeeds', async () => {
     let hash = ''

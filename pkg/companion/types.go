@@ -154,6 +154,72 @@ type EvictionOutcome struct {
 	Identity ResourceIdentity `json:"identity,omitempty"`
 }
 
+// ActionCatalog describes the deliberately small set of on-call actions that
+// can be prepared for one live resource.
+type ActionCatalog struct {
+	Identity ResourceIdentity `json:"identity"`
+	Actions  []ActionOption   `json:"actions"`
+}
+type ActionOption struct {
+	ID               string       `json:"id"`
+	Label            string       `json:"label"`
+	Description      string       `json:"description"`
+	Modes            []ActionMode `json:"modes"`
+	RequiresReplicas bool         `json:"requiresReplicas"`
+	CurrentReplicas  *int32       `json:"currentReplicas,omitempty"`
+}
+type ActionMode struct {
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	SelectTarget bool   `json:"selectTarget"`
+}
+type ActionTarget struct {
+	Identity ResourceIdentity `json:"identity"`
+	Kind     string           `json:"kind"`
+	Pending  bool             `json:"pending"`
+}
+type ActionPreview struct {
+	Identity          ResourceIdentity `json:"identity"`
+	ActionID          string           `json:"actionId"`
+	Mode              string           `json:"mode"`
+	Label             string           `json:"label"`
+	Summary           string           `json:"summary"`
+	Allowed           bool             `json:"allowed"`
+	Reason            string           `json:"reason,omitempty"`
+	PreviewToken      string           `json:"previewToken"`
+	ExpiresAt         string           `json:"expiresAt"`
+	Targets           []ActionTarget   `json:"targets"`
+	SelectionToken    string           `json:"selectionToken,omitempty"`
+	RequiresSelection bool             `json:"requiresSelection"`
+	CurrentReplicas   *int32           `json:"currentReplicas,omitempty"`
+	RequestedReplicas *int32           `json:"requestedReplicas,omitempty"`
+}
+type ActionOutcome struct {
+	RequestID  string           `json:"requestId"`
+	Outcome    string           `json:"outcome"`
+	Identity   ResourceIdentity `json:"identity"`
+	Target     ActionTarget     `json:"target"`
+	ActionID   string           `json:"actionId"`
+	Label      string           `json:"label"`
+	Message    string           `json:"message"`
+	CheckedAt  string           `json:"checkedAt"`
+	Generation *int64           `json:"generation,omitempty"`
+	ErrorCode  string           `json:"errorCode,omitempty"`
+}
+type ResourceEvents struct {
+	Identity  ResourceIdentity `json:"identity"`
+	CheckedAt string           `json:"checkedAt"`
+	Events    []ResourceEvent  `json:"events"`
+	Truncated bool             `json:"truncated"`
+}
+type ResourceEvent struct {
+	Type          string `json:"type"`
+	Reason        string `json:"reason"`
+	Message       string `json:"message"`
+	Count         int32  `json:"count"`
+	LastTimestamp string `json:"lastTimestamp"`
+}
+
 // SessionInfo is authenticated session metadata. ID is a management identifier,
 // not a bearer credential. No bearer session token is represented in UI data.
 type SessionInfo struct {

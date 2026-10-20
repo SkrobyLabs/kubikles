@@ -47,6 +47,20 @@ describe('companion log controller', () => {
     expect(controller.snapshot().container).toBe('init')
     expect(controller.snapshot().lines.map(line => line.text)).toEqual(['init-log'])
   })
+  it('uses bounded previous history and never starts a follow stream for it', async () => {
+    const requests: string[] = []
+    const api = new CompanionAPI(async input => { requests.push(String(input)); return response({ text: 'previous', truncated: false }) })
+    const controller = new LogController(api, { fetcher: async () => { throw new Error('previous history must not follow') } })
+    controller.open(detail, new ScopeManager().replace(1, detail.identity))
+    await tick()
+    controller.setPrevious(true)
+    await tick()
+    controller.start()
+    expect(controller.snapshot()).toMatchObject({ previous: true, following: false, phase: 'idle' })
+    const query = new URL(requests[requests.length - 1], 'https://test').searchParams
+    expect(query.get('previous')).toBe('true')
+    expect(query.get('follow')).toBe('false')
+  })
   it('does not render a raw-stream 401 and asks the current session to validate', async () => {
     let validations = 0
     const api = new CompanionAPI(async () => response({ text: '', truncated: false }))

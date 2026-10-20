@@ -12,6 +12,53 @@ test.describe('Companion browser journey (360px simulation)', () => {
     await expect(page.locator('.companion-app')).toHaveJSProperty('scrollWidth', await page.locator('.companion-app').evaluate(node => node.clientWidth))
   })
 
+  test('accepts a fresh invitation after rejection in the same document and exchanges it only once', async ({ page }) => {
+    await installCompanionSimulation(page)
+    const expiredInvitation = 'expired-invitation-1234'
+    const freshInvitation = 'fresh-invitation-5678'
+    const invitations: string[] = []
+    let releaseFreshPairing!: () => void
+    const freshPairingReady = new Promise<void>(resolve => { releaseFreshPairing = resolve })
+    await page.route('**/companion/api/v1/pair', async route => {
+      const invitation = route.request().postDataJSON().invitation
+      invitations.push(invitation)
+      if (invitation === expiredInvitation) {
+        await route.fulfill({ status: 410, json: { error: { code: 'invitation_unavailable', message: 'This invitation has expired.', retryable: false } } })
+        return
+      }
+      await freshPairingReady
+      await route.continue()
+    })
+
+    try {
+      await page.goto(`/companion/#pair=${expiredInvitation}`)
+      await expect(page.getByRole('alert')).toContainText('Create a fresh invitation in Kubikles.')
+      expect(page.url()).not.toContain('#pair=')
+      const originalDocument = await page.evaluateHandle(() => document)
+
+      await page.evaluate(invitation => { window.location.hash = `pair=${invitation}` }, freshInvitation)
+      await expect.poll(() => invitations).toEqual([expiredInvitation, freshInvitation])
+      expect(page.url()).not.toContain('#pair=')
+
+      // Re-deliver the fragment while its exchange is still pending, including
+      // duplicate notifications as well as the browser's queued hashchange.
+      await page.evaluate(invitation => {
+        window.location.hash = `pair=${invitation}`
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      }, freshInvitation)
+      await expect(page).not.toHaveURL(/#pair=/)
+      releaseFreshPairing()
+
+      await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
+      expect(invitations).toEqual([expiredInvitation, freshInvitation])
+      expect(await page.evaluate(original => document === original, originalDocument)).toBe(true)
+      await originalDocument.dispose()
+    } finally {
+      releaseFreshPairing()
+    }
+  })
+
   test('uses browser history for detail and logs while keeping list search and touch navigation usable', async ({ page }) => {
     await installCompanionSimulation(page)
     await page.goto('/companion/')

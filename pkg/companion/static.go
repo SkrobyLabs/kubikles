@@ -26,6 +26,14 @@ func (e *serviceEpoch) handleShell(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "not_found", "route is not available", false)
 		return
 	}
+	if r.URL.Path == "/companion/preview" {
+		http.Redirect(w, r, "/companion/preview/", http.StatusPermanentRedirect)
+		return
+	}
+	if r.URL.Path == "/companion/preview/" {
+		e.serveAsset(w, r, "companion/preview/index.html", "text/html; charset=utf-8")
+		return
+	}
 	if r.URL.Path == "/companion/api" || r.URL.Path == "/companion/api/v1" || strings.HasPrefix(r.URL.Path, "/companion/api/") {
 		writeAPIError(w, http.StatusNotFound, "not_found", "route is not available", false)
 		return
@@ -35,7 +43,18 @@ func (e *serviceEpoch) handleShell(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "not_found", "route is not available", false)
 		return
 	}
-	e.serveAsset(w, r, "companion/index.html", "text/html; charset=utf-8")
+	e.serveAsset(sameOriginShellWriter{w}, r, "companion/index.html", "text/html; charset=utf-8")
+}
+
+// Only the app document can be framed by its same-origin desktop preview.
+// Failed responses retain the strict policy installed by base.
+type sameOriginShellWriter struct{ http.ResponseWriter }
+
+func (w sameOriginShellWriter) WriteHeader(status int) {
+	if status >= 200 && status < 300 {
+		w.Header().Set("Content-Security-Policy", strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func (e *serviceEpoch) handleAsset(w http.ResponseWriter, r *http.Request) {

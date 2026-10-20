@@ -44,12 +44,20 @@ func TestPodLogsRouteUsesExplicitTargetAndHistoryOptions(t *testing.T) {
 	if strings.Contains(query, "follow=true") {
 		t.Fatalf("history query follows: %q", query)
 	}
+	previous := httptest.NewRequest(http.MethodGet, origin.String()+"/companion/api/v1/pods/logs?context=ctx&namespace=ns&name=pod&uid=uid&container=app&previous=true", nil)
+	previous.Host = origin.Host
+	previous.AddCookie(cookie)
+	previousWriter := httptest.NewRecorder()
+	mux.ServeHTTP(previousWriter, previous)
+	if previousWriter.Code != http.StatusOK || len(logQueries) != 2 || !strings.Contains(logQueries[1], "previous=true") || strings.Contains(logQueries[1], "follow=true") {
+		t.Fatalf("previous status=%d logs=%v", previousWriter.Code, logQueries)
+	}
 	follow := httptest.NewRequest(http.MethodGet, origin.String()+"/companion/api/v1/pods/logs?context=ctx&namespace=ns&name=pod&uid=uid&container=app&follow=true", nil)
 	follow.Host = origin.Host
 	follow.AddCookie(cookie)
 	followWriter := &eventRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{})}
 	mux.ServeHTTP(followWriter, follow)
-	if !strings.Contains(followWriter.Body.String(), "event: log") || len(logQueries) != 2 || !strings.Contains(logQueries[1], "follow=true") || strings.Contains(logQueries[1], "limitBytes") {
+	if !strings.Contains(followWriter.Body.String(), "event: log") || len(logQueries) != 3 || !strings.Contains(logQueries[2], "follow=true") || strings.Contains(logQueries[2], "limitBytes") {
 		t.Fatalf("follow body=%s logs=%v", followWriter.Body.String(), logQueries)
 	}
 
@@ -58,16 +66,16 @@ func TestPodLogsRouteUsesExplicitTargetAndHistoryOptions(t *testing.T) {
 	wrong.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, wrong)
-	if w.Code != http.StatusConflict || len(logQueries) != 2 {
+	if w.Code != http.StatusConflict || len(logQueries) != 3 {
 		t.Fatalf("wrong UID status=%d logs=%v", w.Code, logQueries)
 	}
 }
 
-func TestPodLogsQueryRejectsAmbiguousUnsafeAndUnsupportedModes(t *testing.T) {
+func TestPodLogsQueryRejectsAmbiguousAndUnsafeModes(t *testing.T) {
 	cases := []string{
 		"?context=ctx&context=other&namespace=ns&name=pod&uid=uid&container=app",
 		"?context=ctx&namespace=ns&name=pod&uid=&container=app",
-		"?context=ctx&namespace=ns&name=pod&uid=uid&container=app&previous=true",
+		"?context=ctx&namespace=ns&name=pod&uid=uid&container=app&previous=true&follow=true",
 		"?context=ctx&namespace=ns&name=pod/exec&uid=uid&container=app",
 		"?context=ctx&namespace=ns&name=pod&uid=" + strings.Repeat("u", 513) + "&container=app",
 	}
@@ -78,6 +86,14 @@ func TestPodLogsQueryRejectsAmbiguousUnsafeAndUnsupportedModes(t *testing.T) {
 				t.Fatalf("query %q accepted: %d %s", value, writer.Code, writer.Body.String())
 			}
 		})
+	}
+}
+
+func TestPodLogsQueryAllowsBoundedPreviousHistory(t *testing.T) {
+	writer := httptest.NewRecorder()
+	query, ok := podLogsQuery(writer, httptest.NewRequest(http.MethodGet, "/pods/logs?context=ctx&namespace=ns&name=pod&uid=uid&container=app&previous=true", nil))
+	if !ok || !query.previous || query.follow {
+		t.Fatalf("query=%#v ok=%v status=%d", query, ok, writer.Code)
 	}
 }
 

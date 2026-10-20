@@ -2,6 +2,16 @@
 
 The automated companion controller and static-markup suites cover pairing/session recovery, logout gating, browsing pagination, history state, detail safety, extension cancellation, isolated production imports, and the CSS constraints that support a 360 CSS pixel portrait layout.
 
+## Live mobile preview on a computer
+
+In the running desktop app, open **Link phone**, start Companion through **Pair phone** if needed, then choose **Open mobile preview**. This opens your default browser at the Companion HTTPS address with a fresh pairing invitation. The computer browser must trust the same Companion certificate; use **Manage certificate** to export the root certificate and install it in the computer's trust store if needed. If setup takes longer than the invitation lifetime, open a fresh preview afterward.
+
+The preview uses your real clusters and the normal Companion session. Workload controls and CRD actions have real effects, with the same confirmation and access checks as on a phone. Keep Kubikles running. Revoke the browser session from Link phone when finished, or log out inside Companion. Browser tabs at the same Companion origin share the session.
+
+Choose a 360, 390, or 430 CSS pixel phone size, rotate, or turn off **Fit to window** for 100% display size. These controls resize the actual embedded browser viewport without reloading Companion, so navigation, log viewing, and pending confirmations remain in place. The page is also available at `/companion/preview/` for an already paired browser.
+
+This previews layout and live interactions using your PC browser. It does not emulate a phone's touch input, keyboard, operating system, or network. Physical device checks below still apply.
+
 | Check | Evidence | Status |
 | --- | --- | --- |
 | Frontend tests, typecheck, and build | WQ-6 integration log | Automated |

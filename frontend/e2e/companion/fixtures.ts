@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 export type Simulation = { requests: string[]; posts: number; resourceCalls: number }
-type Options = { failResources?: boolean; delayDetail?: boolean; revokeResources?: boolean; unknownEviction?: boolean }
+type Options = { failResources?: boolean; delayDetail?: boolean; revokeResources?: boolean; unknownEviction?: boolean; unknownAction?: boolean }
 
 /** Configures the local browser-harness server without intercepting page traffic. */
 export async function installCompanionSimulation(page: Page, options: Options = {}) {
@@ -20,6 +20,7 @@ export async function installCompanionSimulation(page: Page, options: Options = 
     { name: 'companion-e2e-delay-detail', value: options.delayDetail ? '1' : '0', url: 'http://127.0.0.1:4173' },
     { name: 'companion-e2e-revoke-resources', value: options.revokeResources ? '1' : '0', url: 'http://127.0.0.1:4173' },
     { name: 'companion-e2e-unknown-eviction', value: options.unknownEviction ? '1' : '0', url: 'http://127.0.0.1:4173' },
+    { name: 'companion-e2e-unknown-action', value: options.unknownAction ? '1' : '0', url: 'http://127.0.0.1:4173' },
   ])
   return { async stats(): Promise<Simulation> { return page.evaluate(async currentID => (await (await fetch(`/__companion-e2e__/stats?id=${encodeURIComponent(currentID)}`)).json()).data, id) } }
 }

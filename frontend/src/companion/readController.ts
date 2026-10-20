@@ -1,6 +1,6 @@
 import { CompanionAPI, CompanionAPIError } from './api'
 import type { CompanionRoute } from './navigation'
-import type { ResourceDetail, ResourceKind, ResourceSummary } from './types'
+import type { ResourceDetail, ResourceEvents, ResourceKind, ResourceSummary } from './types'
 
 export type ReadPhase = 'idle' | 'loading' | 'refreshing' | 'complete' | 'error' | 'incomplete'
 export type ContextItem = { name: string }
@@ -19,6 +19,7 @@ export type ReadState = {
   complete: boolean
   error?: CompanionAPIError
   detail?: ResourceDetail
+  events?: ResourceEvents
 }
 
 type Page = { items: ResourceSummary[]; continue?: string }
@@ -37,6 +38,7 @@ export class ReadController {
   private work?: AbortController
   private generation = 0
   private refreshTimer?: ReturnType<typeof setInterval>
+  private detailRefreshTimer?: ReturnType<typeof setInterval>
 
   constructor(api: CompanionAPI) { this.api = api }
   subscribe(listener: (state: ReadState) => void) { this.listeners.add(listener); listener(this.state); return () => this.listeners.delete(listener) }
@@ -46,7 +48,7 @@ export class ReadController {
   async initialize(initialContext: string) {
     const generation = ++this.generation
     this.cancel()
-    this.publish({ phase: 'loading', error: undefined, items: [], complete: false, detail: undefined })
+    this.publish({ phase: 'loading', error: undefined, items: [], complete: false, detail: undefined, events: undefined })
     try {
       const result = await this.api.request<{ contexts: ContextItem[]; initialContext: string }>('GET', '/companion/api/v1/contexts')
       if (generation !== this.generation) return
@@ -61,7 +63,7 @@ export class ReadController {
   async selectContext(context: string) {
     const generation = ++this.generation
     this.cancel()
-    this.publish({ context, namespace: '', kind: undefined, namespaces: [], kinds: [], items: [], search: '', detail: undefined, complete: false, phase: 'loading', error: undefined, warnings: [] })
+    this.publish({ context, namespace: '', kind: undefined, namespaces: [], kinds: [], items: [], search: '', detail: undefined, events: undefined, complete: false, phase: 'loading', error: undefined, warnings: [] })
     if (!context) { this.publish({ phase: 'idle', warnings: ['Select a context to begin browsing.'] }); return }
     const abort = new AbortController(); this.work = abort
     try {
@@ -90,12 +92,12 @@ export class ReadController {
   }
 
   async selectKind(kind: ResourceKind) {
-    this.publish({ kind, namespace: kind.namespaced ? this.state.namespace : '', items: [], search: '', detail: undefined, complete: false })
+    this.publish({ kind, namespace: kind.namespaced ? this.state.namespace : '', items: [], search: '', detail: undefined, events: undefined, complete: false })
     await this.loadList(kind, kind.namespaced ? this.state.namespace : '')
   }
   async selectNamespace(namespace: string) {
     if (!this.state.kind?.namespaced) return
-    this.publish({ namespace, items: [], search: '', detail: undefined, complete: false })
+    this.publish({ namespace, items: [], search: '', detail: undefined, events: undefined, complete: false })
     await this.loadList(this.state.kind, namespace)
   }
   setSearch(search: string) { this.publish({ search }) }
@@ -106,7 +108,7 @@ export class ReadController {
     const generation = ++this.generation
     this.cancel()
     const abort = new AbortController(); this.work = abort
-    this.publish({ phase: this.state.items.length ? 'refreshing' : 'loading', items: [], complete: false, error: undefined, detail: undefined })
+    this.publish({ phase: this.state.items.length ? 'refreshing' : 'loading', items: [], complete: false, error: undefined, detail: undefined, events: undefined })
     let continuation: string | undefined
     const seen = new Set<string>()
     const values = new Map<string, ResourceSummary>()
@@ -137,10 +139,15 @@ export class ReadController {
     const generation = ++this.generation
     this.cancel()
     const abort = new AbortController(); this.work = abort
-    this.publish({ phase: 'loading', detail: undefined, error: undefined })
+    this.publish({ phase: 'loading', detail: undefined, events: undefined, error: undefined })
     try {
-      const detail = await this.api.request<ResourceDetail>('GET', '/companion/api/v1/resource', { query: { context: this.state.context, group: kind.group, version: kind.version, resource: kind.resource, namespace: kind.namespaced ? this.state.namespace : '', name, uid }, signal: abort.signal })
-      if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'complete', detail })
+      const query = { context: this.state.context, group: kind.group, version: kind.version, resource: kind.resource, namespace: kind.namespaced ? this.state.namespace : '', name, uid }
+      const [detailResult, eventsResult] = await Promise.allSettled([
+        this.api.request<ResourceDetail>('GET', '/companion/api/v1/resource', { query, signal: abort.signal }),
+        this.api.request<ResourceEvents>('GET', '/companion/api/v1/resource-events', { query, signal: abort.signal }),
+      ])
+      if (detailResult.status === 'rejected') throw detailResult.reason
+      if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'complete', detail: detailResult.value, events: eventsResult.status === 'fulfilled' ? eventsResult.value : undefined })
     } catch (error) { if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'error', error: this.asError(error) }) }
     finally { if (generation === this.generation && this.work === abort) this.work = undefined }
   }
@@ -153,7 +160,7 @@ export class ReadController {
       this.fail(new CompanionAPIError(0, { code: 'unsupported_resource', message: 'This resource is not available in the current companion catalog.' }))
       return
     }
-    this.publish({ kind, namespace: kind.namespaced ? route.namespace : '', detail: undefined })
+    this.publish({ kind, namespace: kind.namespaced ? route.namespace : '', detail: undefined, events: undefined })
     await this.loadDetail(route.name, route.uid)
   }
 
@@ -166,7 +173,7 @@ export class ReadController {
       return
     }
     const namespace = kind.namespaced ? route.namespace : ''
-    this.publish({ kind, namespace, search: '', detail: undefined })
+    this.publish({ kind, namespace, search: '', detail: undefined, events: undefined })
     await this.loadList(kind, namespace)
   }
 
@@ -176,8 +183,16 @@ export class ReadController {
     this.refreshTimer = setInterval(() => { if (!this.work && this.state.phase !== 'loading') void this.loadList() }, 15_000)
   }
   stopPolling() { if (this.refreshTimer !== undefined) clearInterval(this.refreshTimer); this.refreshTimer = undefined }
+  startDetailPolling(visible: boolean, activeDetail: boolean) {
+    this.stopDetailPolling()
+    if (!visible || !activeDetail) return
+    this.detailRefreshTimer = setInterval(() => {
+      if (!this.work && this.state.detail) void this.loadDetail(this.state.detail.identity.name, this.state.detail.identity.uid)
+    }, 5_000)
+  }
+  stopDetailPolling() { if (this.detailRefreshTimer !== undefined) clearInterval(this.detailRefreshTimer); this.detailRefreshTimer = undefined }
   cancel() { this.work?.abort(); this.work = undefined }
-  clear() { ++this.generation; this.cancel(); this.stopPolling(); this.publish({ phase: 'idle', contexts: [], kinds: [], namespaces: [], warnings: [], context: '', namespace: '', kind: undefined, items: [], search: '', complete: false, detail: undefined, error: undefined }) }
+  clear() { ++this.generation; this.cancel(); this.stopPolling(); this.stopDetailPolling(); this.publish({ phase: 'idle', contexts: [], kinds: [], namespaces: [], warnings: [], context: '', namespace: '', kind: undefined, items: [], search: '', complete: false, detail: undefined, events: undefined, error: undefined }) }
   dispose() { this.clear(); this.listeners.clear() }
   private asError(error: unknown) { return error instanceof CompanionAPIError ? error : new CompanionAPIError(0, { code: 'transport_error', message: 'Companion cannot be reached', retryable: true }) }
   private fail(error: unknown) { this.publish({ phase: 'error', error: this.asError(error) }) }

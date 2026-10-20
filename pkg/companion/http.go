@@ -23,6 +23,8 @@ func (e *serviceEpoch) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("/companion/api/v1/logout", e.authenticated(http.MethodPost, http.HandlerFunc(e.handleLogout)))
 	mux.Handle("/companion/api/v1/events", e.authenticated(http.MethodGet, http.HandlerFunc(e.handleEvents)))
 	e.registerResourceRoutes(mux)
+	e.registerActionRoutes(mux)
+	mux.Handle(companionAPI+"/resource-events", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleResourceEvents))))
 	mux.Handle("/companion/api/v1/pods/logs", e.authenticated(http.MethodGet, http.HandlerFunc(e.handlePodLogs)))
 	e.registerEvictionRoutes(mux)
 	mux.HandleFunc("/companion/api/v1/", e.handleAPINotFound)

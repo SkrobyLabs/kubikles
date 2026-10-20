@@ -15,6 +15,10 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
+// ErrSourceChanged identifies a preview source that no longer matches the
+// confirmed UID/resourceVersion at execution time.
+var ErrSourceChanged = fmt.Errorf("source resource changed")
+
 type Registry struct{ providers []Provider }
 
 func New(providers ...Provider) *Registry { return &Registry{providers: providers} }
@@ -51,12 +55,45 @@ func (r *Registry) Prepare(ctx context.Context, client dynamic.Interface, ref Re
 
 // Execute re-resolves targets and trusted mutations before writing. Cluster scope
 // must still match the preview; selection scopes may choose a subset by identity.
+// ExecutionResult records the mutation response observed by the executor. A
+// generation is present only when Kubernetes accepted a mutation and returned
+// an object with a generation; callers must not infer it from a pre-write GET.
+type ExecutionResult struct {
+	Result     Result
+	Generation *int64
+}
+
 func (r *Registry) Execute(ctx context.Context, client dynamic.Interface, submitted Plan) ([]Result, error) {
+	executed, err := r.execute(ctx, client, submitted, "")
+	if err != nil {
+		return nil, err
+	}
+	results := make([]Result, len(executed))
+	for i := range executed {
+		results[i] = executed[i].Result
+	}
+	return results, nil
+}
+
+// ExecuteGuarded executes a companion plan while retaining the source version
+// that was confirmed when its preview was prepared. The guard is checked
+// around provider re-preparation and immediately before each target mutation.
+func (r *Registry) ExecuteGuarded(ctx context.Context, client dynamic.Interface, submitted Plan, sourceResourceVersion string) ([]ExecutionResult, error) {
+	return r.execute(ctx, client, submitted, sourceResourceVersion)
+}
+
+func (r *Registry) execute(ctx context.Context, client dynamic.Interface, submitted Plan, sourceResourceVersion string) ([]ExecutionResult, error) {
 	if _, err := uuid.Parse(submitted.RequestID); err != nil {
 		return nil, fmt.Errorf("invalid action request ID; refresh the preview")
 	}
+	if err := guardSourceVersion(ctx, client, submitted.Source, sourceResourceVersion); err != nil {
+		return nil, err
+	}
 	fresh, err := r.Prepare(ctx, client, submitted.Source, submitted.ActionID, submitted.Mode)
 	if err != nil {
+		return nil, err
+	}
+	if err := guardSourceVersion(ctx, client, submitted.Source, sourceResourceVersion); err != nil {
 		return nil, err
 	}
 	if fresh.Fingerprint != submitted.Fingerprint {
@@ -91,10 +128,14 @@ func (r *Registry) Execute(ctx context.Context, client dynamic.Interface, submit
 		}
 		seen[t.UID] = true
 	}
-	results := make([]Result, 0, len(submitted.Targets))
+	results := make([]ExecutionResult, 0, len(submitted.Targets))
 	for _, selected := range submitted.Targets {
 		target := allowed[selected.UID]
-		result := Result{Target: target, Status: "failed"}
+		executed := ExecutionResult{Result: Result{Target: target, Status: "failed"}}
+		result := &executed.Result
+		if err := guardSourceVersion(ctx, client, submitted.Source, sourceResourceVersion); err != nil {
+			return nil, err
+		}
 		api := client.Resource(target.GVR()).Namespace(target.Namespace)
 		obj, err := api.Get(ctx, target.Name, metav1.GetOptions{})
 		if err == nil && string(obj.GetUID()) != target.UID {
@@ -127,6 +168,9 @@ func (r *Registry) Execute(ctx context.Context, client dynamic.Interface, submit
 						result.Status = "requested"
 					}
 					result.Message = fmt.Sprintf("%s %s/%s", created.GetKind(), created.GetNamespace(), created.GetName())
+					if generation := created.GetGeneration(); generation > 0 {
+						executed.Generation = &generation
+					}
 				}
 			} else if err == nil {
 				ops := []map[string]interface{}{
@@ -142,7 +186,13 @@ func (r *Registry) Execute(ctx context.Context, client dynamic.Interface, submit
 					if mutation.Subresource != "" {
 						subresources = append(subresources, mutation.Subresource)
 					}
-					_, err = api.Patch(ctx, target.Name, types.JSONPatchType, patch, metav1.PatchOptions{}, subresources...)
+					mutated, patchErr := api.Patch(ctx, target.Name, types.JSONPatchType, patch, metav1.PatchOptions{}, subresources...)
+					err = patchErr
+					if err == nil {
+						if generation := mutated.GetGeneration(); generation > 0 {
+							executed.Generation = &generation
+						}
+					}
 				}
 				if err == nil {
 					result.Status = "requested"
@@ -152,9 +202,23 @@ func (r *Registry) Execute(ctx context.Context, client dynamic.Interface, submit
 		if err != nil {
 			result.Error = err.Error()
 		}
-		results = append(results, result)
+		results = append(results, executed)
 	}
 	return results, nil
+}
+
+func guardSourceVersion(ctx context.Context, client dynamic.Interface, source ResourceRef, expectedResourceVersion string) error {
+	if expectedResourceVersion == "" {
+		return nil
+	}
+	obj, err := client.Resource(source.GVR()).Namespace(source.Namespace).Get(ctx, source.Name, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	if string(obj.GetUID()) != source.UID || obj.GetResourceVersion() != expectedResourceVersion || obj.GetDeletionTimestamp() != nil {
+		return fmt.Errorf("%w; review the action again", ErrSourceChanged)
+	}
+	return nil
 }
 
 func (r *Registry) mutation(plan Plan, target Target, obj *unstructured.Unstructured) (Mutation, error) {

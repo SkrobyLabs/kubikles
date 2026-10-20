@@ -76,6 +76,7 @@ type serviceEpoch struct {
 	server   *http.Server
 	registry *sessionRegistry
 	actions  *evictionStore
+	onCall   *actionStore
 	cancel   context.CancelFunc
 	done     chan struct{}
 
@@ -114,6 +115,8 @@ func (s *Service) Enable(ctx context.Context, config Config) error {
 	}
 	e.actions = newEvictionStore(s.now, s.entropy)
 	e.registry.actions = e.actions
+	e.onCall = newActionStore(s.now, s.entropy)
+	e.registry.onCall = e.onCall
 	mux := http.NewServeMux()
 	e.registerRoutes(mux)
 	e.server = &http.Server{

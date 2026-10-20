@@ -7,11 +7,11 @@ import { NavigationButtons, NavigationPanel, type NavigationPanelName } from './
 import { LogsView } from './LogsView'
 import { clampRestoredScroll, CompanionHistory, listFallback, parseRoute, routeFromIdentity, routeURL, ScopeManager, type CompanionRoute, type HistoryMemory, type ListMemory, type ViewScope } from './navigation'
 import { SessionController, type SessionState } from './sessionController'
-import type { ResourceIdentity, ResourceSummary } from './types'
+import type { ActionOutcome, ResourceIdentity, ResourceSummary } from './types'
 
 const rootURL = () => '/companion/'
 const browserEvents = () => new EventSource('/companion/api/v1/events')
-type ActionNotice = { message: string; sessionGeneration: number; identity: ResourceIdentity }
+type ActionNotice = { message: string; sessionGeneration: number; identity: ResourceIdentity; requestId?: string; outcome?: ActionOutcome }
 
 export function actionNoticeMatches(notice: ActionNotice | undefined, sessionGeneration: number, identity: ResourceIdentity | undefined) {
   return !!notice && !!identity && notice.sessionGeneration === sessionGeneration && notice.identity.context === identity.context && notice.identity.group === identity.group && notice.identity.version === identity.version && notice.identity.resource === identity.resource && notice.identity.namespace === identity.namespace && notice.identity.name === identity.name && notice.identity.uid === identity.uid
@@ -26,8 +26,9 @@ export default function CompanionApp() {
   const history = useMemo(() => new CompanionHistory(window.history), [])
   const api = useMemo(() => new CompanionAPI(), [])
   const reads = useMemo(() => new ReadController(api), [api])
-  const [actionNotice, setActionNotice] = useState<ActionNotice | undefined>()
-  const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { setActionNotice(undefined); reads.clear(); scope.invalidate() } }), [api, reads, scope])
+  const [actionNotices, setActionNotices] = useState<ActionNotice[]>([])
+  const [actionBusy, setActionBusy] = useState(false)
+  const session = useMemo(() => new SessionController({ api, hash: () => window.location.hash, replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()), storage: window.sessionStorage, eventSource: browserEvents, onClear: () => { setActionNotices([]); setActionBusy(false); reads.clear(); scope.invalidate() } }), [api, reads, scope])
   const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
   const [readState, setReadState] = useState<ReadState>(reads.snapshot())
   const [panel, setPanel] = useState<NavigationPanelName | undefined>()
@@ -43,8 +44,12 @@ export default function CompanionApp() {
   useEffect(() => {
     const unsubSession = session.subscribe(setSessionState)
     const unsubRead = reads.subscribe(setReadState)
+    const onHashChange = () => {
+      if (window.location.hash.startsWith('#pair=')) void session.bootstrap()
+    }
+    window.addEventListener('hashchange', onHashChange)
     void session.bootstrap()
-    return () => { unsubSession(); unsubRead(); session.dispose(); reads.dispose() }
+    return () => { window.removeEventListener('hashchange', onHashChange); unsubSession(); unsubRead(); session.dispose(); reads.dispose() }
   }, [reads, session])
   useEffect(() => {
     if (sessionState.phase === 'authenticated' && sessionState.connected && initializedGeneration.current !== sessionState.generation) {
@@ -52,7 +57,9 @@ export default function CompanionApp() {
       void reads.initialize(sessionState.session?.initialContext || '')
     }
   }, [reads, sessionState.phase, sessionState.connected, sessionState.generation, sessionState.session?.initialContext])
-  useEffect(() => { if (sessionState.phase !== 'authenticated' || !sessionState.connected) setActionNotice(undefined) }, [sessionState.connected, sessionState.generation, sessionState.phase])
+  // SessionController invokes onClear for logout, revoke, and a new session.
+  // A temporary disconnect/suspension uses the same session generation and
+  // must retain action evidence so recovery remains a GET-only operation.
   useEffect(() => {
     if (sessionState.phase !== 'authenticated' || !sessionState.connected || !readState.kinds.length || routedGeneration.current === sessionState.generation) return
     routedGeneration.current = sessionState.generation
@@ -69,12 +76,13 @@ export default function CompanionApp() {
       void session.resume().then(ok => { if (ok) { if (detailName) void reads.loadDetail(detailName, detailUID); else void reads.refresh() } })
     }
     const onPop = () => {
+      // Pairing fragments are consumed by hashchange, not resource navigation.
+      if (window.location.hash.startsWith('#pair=')) return
       const route = routeFromLocation(readState.kinds)
       const memory = history.restore(window.history.state)
       if (!route || route.view === 'list') {
         scope.invalidate()
         setScopeNonce(value => value + 1)
-        setActionNotice(undefined)
         setLogsOpen(false)
         setDetailName(undefined); setDetailUID(undefined)
         void restoreListAfterPop(route, memory, () => session.resume(), restored => reads.loadListRoute(restored), list => {
@@ -84,7 +92,6 @@ export default function CompanionApp() {
       }
       scope.invalidate()
       setScopeNonce(value => value + 1)
-      setActionNotice(undefined)
       setLogsOpen(route.view === 'logs')
       setDetailName(route.name); setDetailUID(route.uid)
       void session.resume().then(ok => { if (ok) void reads.loadDetailRoute(route) })
@@ -99,17 +106,18 @@ export default function CompanionApp() {
     setRestoreScroll(undefined)
   }, [detailName, readState.phase, readState.items.length, restoreScroll])
   useEffect(() => { reads.startPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, !detailName && !logsOpen); return () => reads.stopPolling() }, [detailName, logsOpen, reads, sessionState.connected, sessionState.phase])
+  useEffect(() => { reads.startDetailPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, Boolean(detailName && !logsOpen && !actionBusy)); return () => reads.stopDetailPolling() }, [actionBusy, detailName, logsOpen, reads, sessionState.connected, sessionState.phase])
 
   const open = (item: ResourceSummary) => {
     scroll.current = window.scrollY
     const route: CompanionRoute = { view: 'detail', context: item.identity.context, group: item.identity.group, version: item.identity.version, resource: item.identity.resource, namespace: item.identity.namespace, name: item.identity.name, uid: item.identity.uid }
     history.openDetail(route, { ...listFallback(route), namespace: readState.namespace }, { search: readState.search, scroll: scroll.current })
-    setActionNotice(undefined); setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setPanel(undefined); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetailRoute(route)
+    setLogsOpen(false); setDetailName(item.identity.name); setDetailUID(item.identity.uid); setPanel(undefined); scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetailRoute(route)
   }
   const back = () => {
     scope.invalidate()
     setScopeNonce(value => value + 1)
-    setActionNotice(undefined); setLogsOpen(false)
+    setLogsOpen(false)
     setDetailName(undefined); setDetailUID(undefined)
     const fallback = detail ? listFallback({ view: 'detail', context: detail.identity.context, group: detail.identity.group, version: detail.identity.version, resource: detail.identity.resource, namespace: detail.identity.namespace, name: detail.identity.name, uid: detail.identity.uid }) : undefined
     if (window.history.state?.route) history.screenBack(fallback || { view: 'list', context: '', group: '', version: '', resource: '', namespace: '' })
@@ -118,10 +126,13 @@ export default function CompanionApp() {
   const detail = readState.detail
   const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail?.identity.uid, detail?.identity.resourceVersion, scope, scopeNonce, sessionState.generation])
   const allowed = sessionState.phase === 'authenticated' && sessionState.connected
+  const matchingActionNotice = actionNotices.find(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity))
+  const rememberAction = (notice: ActionNotice) => setActionNotices(current => [...current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity)), notice].slice(-20))
 
-  const changeSelection = (load: () => Promise<void>) => {
+  const changeSelection = (load: () => Promise<void>, clearActionResults = false) => {
     scope.invalidate(); setScopeNonce(value => value + 1)
-    setActionNotice(undefined); setLogsOpen(false); setDetailName(undefined); setDetailUID(undefined)
+    if (clearActionResults) setActionNotices([])
+    setLogsOpen(false); setDetailName(undefined); setDetailUID(undefined)
     setPanel(undefined); setRestoreScroll(undefined)
     window.history.replaceState({}, '', rootURL())
     window.scrollTo(0, 0)
@@ -138,8 +149,8 @@ export default function CompanionApp() {
   }} />
   return <main className="companion-app">
     <header className="companion-header"><div className="companion-location"><strong>Kubikles</strong><small title={readState.context}>{readState.context || 'Choose a context'} · {readState.kind?.label || 'Resources'}{readState.kind?.namespaced ? ` · ${readState.namespace || 'All namespaces'}` : ''}</small></div><NavigationButtons active={panel} onSelect={next => setPanel(current => current === next ? undefined : next)} /></header>
-    {panel ? <NavigationPanel panel={panel} state={readState} onClose={() => setPanel(undefined)} onContext={context => changeSelection(() => reads.selectContext(context))} onNamespace={namespace => changeSelection(() => reads.selectNamespace(namespace))} onKind={kind => changeSelection(() => reads.selectKind(kind))} onLogout={() => void session.logout()} /> : null}
-    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{actionNoticeMatches(actionNotice, sessionState.generation, detail?.identity) ? <p className="companion-warning" role="status">{actionNotice?.message}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setActionNotice(undefined); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={message => setActionNotice({ message, sessionGeneration: sessionState.generation, identity: detail.identity })} onActionUncertain={() => setActionNotice(actionUncertaintyNotice(sessionState.generation, detail.identity))} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.refresh()} onOpen={open} />}
+    {panel ? <NavigationPanel panel={panel} state={readState} onClose={() => setPanel(undefined)} onContext={context => changeSelection(() => reads.selectContext(context), true)} onNamespace={namespace => changeSelection(() => reads.selectNamespace(namespace))} onKind={kind => changeSelection(() => reads.selectKind(kind))} onLogout={() => void session.logout()} /> : null}
+    {detailName ? <section className="companion-content"><button type="button" className="companion-back" aria-label="Back to resource list" onClick={back}>Back</button><h1>{detail?.identity.name || detailName}</h1>{matchingActionNotice && !matchingActionNotice.requestId ? <p className="companion-warning" role="status">{matchingActionNotice.message}</p> : null}{readState.error ? <p className="companion-error" role="alert">{readState.error.code === 'stale_resource' ? 'This resource was replaced. It was not opened.' : readState.error.message}</p> : null}{detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} events={readState.events} actionResult={matchingActionNotice?.requestId ? { requestId: matchingActionNotice.requestId, message: matchingActionNotice.message, outcome: matchingActionNotice.outcome, identity: matchingActionNotice.identity } : undefined} onOpenLogs={() => { const route = routeFromIdentity(detail.identity, 'logs'); window.history.pushState({ route }, '', routeURL(route)); setLogsOpen(true); setScopeNonce(value => value + 1) }} onRefresh={() => { scope.invalidate(); setScopeNonce(value => value + 1); void reads.loadDetail(detail.identity.name, detail.identity.uid) }} onActionTerminal={message => rememberAction({ message, sessionGeneration: sessionState.generation, identity: detail.identity })} onActionUncertain={() => rememberAction(actionUncertaintyNotice(sessionState.generation, detail.identity))} onActionOutcome={outcome => rememberAction({ message: outcome.message, sessionGeneration: sessionState.generation, identity: outcome.identity, requestId: outcome.requestId, outcome })} onActionUnknown={(requestId, identity) => rememberAction({ message: 'Outcome unknown; check the recorded outcome before deciding whether to try again.', sessionGeneration: sessionState.generation, identity, requestId })} onActionBusyChange={setActionBusy} /> : readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}</section> : <ResourceListView state={readState} items={reads.filteredItems} onSearch={search => reads.setSearch(search)} onRefresh={() => void reads.refresh()} onOpen={open} />}
   </main>
 }
 

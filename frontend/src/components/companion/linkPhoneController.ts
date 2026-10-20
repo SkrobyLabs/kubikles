@@ -70,7 +70,7 @@ export interface LinkPhoneState {
     trust?: CompanionTrustMetadata;
     stage?: 'address' | 'trust' | 'https' | 'pair';
     invitation?: { url: string; expiresAt: number };
-    pending?: 'enable' | 'disable' | 'invitation' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset';
+    pending?: 'enable' | 'disable' | 'invitation' | 'preview' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset';
     error?: string;
 }
 
@@ -86,7 +86,12 @@ export class LinkPhoneController {
     private polling = false;
     private pairingBaseline?: Set<string>;
 
-    constructor(private api: CompanionAPI, private clipboard: ClipboardWriter, private now = () => Date.now()) {}
+    constructor(
+        private api: CompanionAPI,
+        private clipboard: ClipboardWriter,
+        private now = () => Date.now(),
+        private openURL?: (url: string) => void | Promise<void>,
+    ) {}
 
     subscribe(listener: (state: LinkPhoneState) => void) {
         this.listeners.add(listener);
@@ -372,6 +377,40 @@ export class LinkPhoneController {
             if (generation === this.generation && this.state.invitation === invitation) this.setError(error);
         }
         this.notify();
+    }
+
+    async openMobilePreview() {
+        if (!this.state.open || !this.state.status.enabled || this.state.pending || !this.openURL) return;
+        const generation = this.generation;
+        const origin = this.state.status.advertisedOrigin;
+        this.clearInvitation();
+        this.pairingBaseline = undefined;
+        this.state.pending = 'preview';
+        this.state.error = undefined;
+        this.notify();
+        try {
+            const invitation = await this.api.createInvitation();
+            if (!this.state.open || generation !== this.generation || !this.state.status.enabled) return;
+            const expiresAt = new Date(invitation.expiresAt).getTime();
+            if (!Number.isFinite(expiresAt) || expiresAt <= this.now()) {
+                throw new Error('The preview invitation expired or was invalid. Open mobile preview again.');
+            }
+            const url = new URL(invitation.url);
+            if (url.protocol !== 'https:' || url.origin !== new URL(origin).origin || url.username || url.password ||
+                !/^#pair=[A-Za-z0-9_-]{16,512}$/.test(url.hash)) {
+                throw new Error('The companion returned an invalid preview invitation.');
+            }
+            url.pathname = '/companion/preview/';
+            url.search = '';
+            await this.openURL(url.href);
+        } catch (error) {
+            if (this.state.open && generation === this.generation) this.setError(error);
+        } finally {
+            if (generation === this.generation) {
+                this.state.pending = undefined;
+                this.notify();
+            }
+        }
     }
 
     async revokeSession(id: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LinkPhoneController, type CompanionAPI } from './linkPhoneController';
+import { LinkPhoneController, type CompanionAPI, type CompanionInvitation } from './linkPhoneController';
 
 const session = { id: 'one', label: 'Phone', browser: 'Safari', pairedAt: '2026-01-01T00:00:00Z', lastSeen: '2026-01-01T00:00:01Z' };
 
@@ -113,6 +113,102 @@ describe('LinkPhoneController', () => {
 
 const savedTrust = { label: 'Root', fingerprint: 'AA', expiresAt: '2030-01-01', leafHost: 'kubikles.local' };
 const stopped = { enabled: false, bindAddress: '', advertisedOrigin: '' };
+
+describe('desktop mobile preview', () => {
+    const now = () => Date.parse('2026-01-01T00:00:00Z');
+    const invitation = { url: 'https://phone.example:8443/companion/#pair=preview-secret-token', expiresAt: '2026-01-01T00:05:00Z' };
+
+    async function setup(overrides: Partial<CompanionAPI> = {}, opener = vi.fn<(url: string) => void | Promise<void>>()) {
+        const api = fakeAPI(overrides);
+        const controller = new LinkPhoneController(api, { writeText: vi.fn() }, now, opener);
+        controller.open();
+        await vi.waitFor(() => expect(controller.snapshot().sessions).toEqual([session]));
+        return { api, controller, opener };
+    }
+
+    it('opens a fresh normal invitation and clears the superseded phone invitation and pairing baseline', async () => {
+        const { api, controller, opener } = await setup();
+        try {
+            controller.startWizard('pairing');
+            await controller.createInvitation();
+            expect(controller.snapshot().invitation).toBeDefined();
+            vi.mocked(api.createInvitation).mockResolvedValueOnce(invitation);
+            await controller.openMobilePreview();
+            expect(api.createInvitation).toHaveBeenCalledTimes(2);
+            expect(opener).toHaveBeenCalledWith('https://phone.example:8443/companion/preview/#pair=preview-secret-token');
+            expect(controller.snapshot()).toMatchObject({ invitation: undefined, pending: undefined, error: undefined });
+            vi.mocked(api.listSessions).mockResolvedValue([session, { ...session, id: 'preview' }]);
+            await controller.refresh();
+            expect(controller.snapshot().wizardComplete).toBe(false);
+        } finally { controller.close(); }
+    });
+
+    it('does not launch while stopped or after closing', async () => {
+        const { api, controller, opener } = await setup({ getStatus: vi.fn().mockResolvedValue(stopped) });
+        try {
+            await controller.openMobilePreview();
+            expect(api.createInvitation).not.toHaveBeenCalled();
+            controller.close();
+            await controller.openMobilePreview();
+            expect(api.createInvitation).not.toHaveBeenCalled();
+            expect(opener).not.toHaveBeenCalled();
+        } finally { controller.close(); }
+    });
+
+    it('ignores a late invitation after the dialog is closed and reopened', async () => {
+        let resolveInvitation!: (value: CompanionInvitation) => void;
+        const { api, controller, opener } = await setup({
+            createInvitation: vi.fn(() => new Promise<CompanionInvitation>(resolve => { resolveInvitation = resolve; })),
+        });
+        try {
+            const pending = controller.openMobilePreview();
+            await controller.openMobilePreview();
+            expect(api.createInvitation).toHaveBeenCalledOnce();
+            expect(controller.snapshot().pending).toBe('preview');
+            controller.close();
+            controller.open();
+            resolveInvitation(invitation);
+            await pending;
+            expect(opener).not.toHaveBeenCalled();
+            expect(controller.snapshot()).toMatchObject({ pending: undefined, error: undefined, invitation: undefined });
+        } finally { controller.close(); }
+    });
+
+    it.each([
+        { ...invitation, expiresAt: '2025-12-31T23:59:59Z' },
+        { ...invitation, expiresAt: 'invalid' },
+        { ...invitation, url: 'https://other.example/companion/#pair=secret' },
+        { ...invitation, url: 'http://phone.example:8443/companion/#pair=secret' },
+        { ...invitation, url: 'https://phone.example:8443/companion/' },
+        { ...invitation, url: 'https://phone.example:8443/companion/#pair=short' },
+        { ...invitation, url: 'https://phone.example:8443/companion/#pair=preview-secret-token&extra=1' },
+    ])('rejects an expired or invalid invitation %# without launching', async invalidInvitation => {
+        const { controller, opener } = await setup({ createInvitation: vi.fn().mockResolvedValue(invalidInvitation) });
+        try {
+            await controller.openMobilePreview();
+            expect(opener).not.toHaveBeenCalled();
+            expect(controller.snapshot().error).toMatch(/invitation.*(expired|invalid)|invalid preview invitation/);
+            expect(controller.snapshot().pending).toBeUndefined();
+            expect(controller.snapshot().invitation).toBeUndefined();
+        } finally { controller.close(); }
+    });
+
+    it('keeps invitation and browser errors visible and allows retry', async () => {
+        const opener = vi.fn<(url: string) => void | Promise<void>>().mockRejectedValueOnce(new Error('Browser unavailable')).mockResolvedValue(undefined);
+        const { api, controller } = await setup({ createInvitation: vi.fn().mockRejectedValueOnce(new Error('Companion stopped')).mockResolvedValue(invitation) }, opener);
+        try {
+            await controller.openMobilePreview();
+            expect(controller.snapshot().error).toBe('Companion stopped');
+            expect(opener).not.toHaveBeenCalled();
+            await controller.openMobilePreview();
+            expect(controller.snapshot().error).toBe('Browser unavailable');
+            await controller.openMobilePreview();
+            expect(api.createInvitation).toHaveBeenCalledTimes(3);
+            expect(opener).toHaveBeenCalledTimes(2);
+            expect(controller.snapshot()).toMatchObject({ error: undefined, pending: undefined });
+        } finally { controller.close(); }
+    });
+});
 
 async function openController(overrides: Partial<CompanionAPI> = {}) {
     const api = fakeAPI(overrides);

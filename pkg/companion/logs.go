@@ -29,6 +29,7 @@ const (
 type podLogQuery struct {
 	context, namespace, name, uid, container string
 	follow                                   bool
+	previous                                 bool
 }
 
 func (e *serviceEpoch) handlePodLogs(w http.ResponseWriter, r *http.Request) {
@@ -107,12 +108,9 @@ func podLogsQuery(w http.ResponseWriter, r *http.Request) (podLogQuery, bool) {
 		}
 		return podLogQuery{}, false
 	}
-	if previous := q.Get("previous"); previous != "" && previous != "false" {
-		code := "invalid_input"
-		if previous == "true" {
-			code = "unsupported_log_mode"
-		}
-		writeAPIError(w, http.StatusBadRequest, code, "request parameters are invalid", false)
+	previous := q.Get("previous")
+	if previous != "" && previous != "false" && previous != "true" {
+		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request parameters are invalid", false)
 		return podLogQuery{}, false
 	}
 	follow := q.Get("follow")
@@ -120,7 +118,11 @@ func podLogsQuery(w http.ResponseWriter, r *http.Request) (podLogQuery, bool) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_input", "request parameters are invalid", false)
 		return podLogQuery{}, false
 	}
-	return podLogQuery{context: contextName, namespace: namespace, name: name, uid: uid, container: container, follow: follow == "true"}, true
+	if previous == "true" && follow == "true" {
+		writeAPIError(w, http.StatusBadRequest, "invalid_input", "previous logs cannot be followed", false)
+		return podLogQuery{}, false
+	}
+	return podLogQuery{context: contextName, namespace: namespace, name: name, uid: uid, container: container, follow: follow == "true", previous: previous == "true"}, true
 }
 
 func (e *serviceEpoch) historyPodLogs(w http.ResponseWriter, r *http.Request, clients *k8s.CompanionClients, query podLogQuery) {
@@ -181,7 +183,7 @@ func openCheckedLogStream(w http.ResponseWriter, ctx context.Context, clients *k
 		writeLogTargetError(w, ctx, err)
 		return nil, false
 	}
-	options := &v1.PodLogOptions{Container: query.container, TailLines: ptr(logTailLines), Follow: query.follow, Previous: false, Timestamps: false}
+	options := &v1.PodLogOptions{Container: query.container, TailLines: ptr(logTailLines), Follow: query.follow, Previous: query.previous, Timestamps: false}
 	if !query.follow {
 		options.LimitBytes = ptr(logHistoryBytes)
 	}

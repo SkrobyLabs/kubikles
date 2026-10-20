@@ -107,7 +107,9 @@ authenticated mutations additionally require exact Origin and
 Cookies are same-origin; EventSource has no URL credential. Pair/logout/eviction
 bodies are limited to 16 KiB and reject unknown fields. Static and API responses
 use appropriate no-store, no-referrer, nosniff, same-origin CSP, and
-`frame-ancestors 'none'` policies. There is no service worker or browser
+`frame-ancestors 'none'` policies. Successful Companion app HTML allows only
+same-origin framing for the desktop mobile preview at `/companion/preview/`;
+the preview wrapper itself remains unframeable. There is no service worker or browser
 persistence for resource/log data.
 
 ## Sessions, UI routing, logs, and actions

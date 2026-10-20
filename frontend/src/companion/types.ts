@@ -81,6 +81,77 @@ export interface ResourceDetail {
   pod?: PodView
 }
 
+export interface ActionMode {
+  id: string
+  label: string
+  selectTarget: boolean
+}
+
+export interface ActionOption {
+  id: string
+  label: string
+  description: string
+  modes: ActionMode[]
+  requiresReplicas: boolean
+  currentReplicas?: number
+}
+
+export interface ActionCatalog {
+  identity: ResourceIdentity
+  actions: ActionOption[]
+}
+
+export interface ActionTarget {
+  identity: ResourceIdentity
+  kind: string
+  pending: boolean
+}
+
+export interface ActionPreview {
+  identity: ResourceIdentity
+  actionId: string
+  mode: string
+  label: string
+  summary: string
+  allowed: boolean
+  reason?: string
+  previewToken: string
+  expiresAt: string
+  targets: ActionTarget[]
+  selectionToken?: string
+  requiresSelection: boolean
+  currentReplicas?: number
+  requestedReplicas?: number
+}
+
+export interface ActionOutcome {
+  requestId: string
+  outcome: 'accepted' | 'pending' | 'failed' | 'unknown'
+  identity: ResourceIdentity
+  target: ActionTarget
+  actionId: string
+  label: string
+  message: string
+  checkedAt: string
+  generation?: number
+  errorCode?: string
+}
+
+export interface ResourceEvent {
+  type: string
+  reason: string
+  message: string
+  count: number
+  lastTimestamp: string
+}
+
+export interface ResourceEvents {
+  identity: ResourceIdentity
+  checkedAt: string
+  events: ResourceEvent[]
+  truncated: boolean
+}
+
 export interface APIError {
   code: string
   message: string

@@ -14,7 +14,10 @@ import (
 	kt "k8s.io/client-go/testing"
 )
 
-type testProvider struct{ targets []Target }
+type testProvider struct {
+	targets     []Target
+	prepareHook func()
+}
 
 func (p *testProvider) Actions(group, resource string) []Action {
 	if group != "test.io" || resource != "clusters" {
@@ -23,6 +26,9 @@ func (p *testProvider) Actions(group, resource string) []Action {
 	return []Action{{ID: "restart", Modes: []Mode{{ID: "all"}, {ID: "selected", SelectTargets: true}}}}
 }
 func (p *testProvider) Prepare(_ context.Context, _ dynamic.Interface, ref ResourceRef, id, mode string) (Plan, error) {
+	if p.prepareHook != nil {
+		p.prepareHook()
+	}
 	return Plan{Source: ref, ActionID: id, Mode: mode, Targets: p.targets, Annotations: map[string]string{"operator/restart": "true"}}, nil
 }
 func fixture() (*Registry, *fake.FakeDynamicClient, Plan, *testProvider) {
@@ -123,5 +129,44 @@ func TestConcurrentReplacementFailsPatchPrecondition(t *testing.T) {
 	obj, _ := c.Resource(p.Targets[0].GVR()).Namespace("ns").Get(context.Background(), "pod", metav1.GetOptions{})
 	if obj.GetAnnotations()["operator/restart"] != "" {
 		t.Fatal("mutated replacement resource")
+	}
+}
+
+func TestExecuteGuardedRejectsSourceVersionChangedDuringProviderRefresh(t *testing.T) {
+	r, c, p, provider := fixture()
+	source := &unstructured.Unstructured{Object: map[string]interface{}{"apiVersion": "test.io/v1", "kind": "Cluster", "metadata": map[string]interface{}{"name": "cluster", "namespace": "ns", "uid": "source", "resourceVersion": "1"}}}
+	if err := c.Tracker().Create(p.Source.GVR(), source, "ns"); err != nil {
+		t.Fatal(err)
+	}
+	provider.prepareHook = func() {
+		current, err := c.Tracker().Get(p.Source.GVR(), "ns", "cluster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := current.(*unstructured.Unstructured).DeepCopy()
+		changed.SetResourceVersion("2")
+		if err := c.Tracker().Update(p.Source.GVR(), changed, "ns"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.ExecuteGuarded(context.Background(), c, p, "1"); err == nil {
+		t.Fatal("expected source resourceVersion guard to reject provider refresh")
+	}
+	for _, action := range c.Actions() {
+		if action.GetVerb() == "patch" && action.GetResource().Resource == "pods" {
+			t.Fatal("provider target mutated after source configuration changed")
+		}
+	}
+}
+
+func TestExecuteGuardedReportsGenerationFromPatchResponse(t *testing.T) {
+	r, c, p, _ := fixture()
+	c.PrependReactor("patch", "pods", func(action kt.Action) (bool, runtime.Object, error) {
+		obj := &unstructured.Unstructured{Object: map[string]interface{}{"apiVersion": "v1", "kind": "Pod", "metadata": map[string]interface{}{"name": "pod", "namespace": "ns", "uid": "pod-uid", "resourceVersion": "2", "generation": int64(7)}}}
+		return true, obj, nil
+	})
+	results, err := r.ExecuteGuarded(context.Background(), c, p, "")
+	if err != nil || len(results) != 1 || results[0].Result.Status != "requested" || results[0].Generation == nil || *results[0].Generation != 7 {
+		t.Fatalf("results=%+v err=%v", results, err)
 	}
 }

@@ -1,0 +1,26 @@
+:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #edf2f7; background: #0b101b; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, select, input { font: inherit; }
+button, select { min-height: 40px; padding: .5rem .75rem; color: inherit; background: #172238; border: 1px solid #4b648d; border-radius: .45rem; }
+button { cursor: pointer; }
+button[aria-pressed="true"] { background: #28486b; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+.preview { height: 100dvh; min-height: 540px; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.preview-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; }
+.preview-brand { margin: 0 0 .25rem; font-size: .75rem; color: #a6b6cd; }
+h1 { margin: 0; font-size: 1.2rem; }
+.preview-live { max-width: 32rem; border-left: 3px solid #f6bb68; padding-left: .75rem; font-size: .8rem; }
+.preview-live strong { color: #f6bb68; }
+.preview-live p { margin: .25rem 0 0; color: #c4d3e9; }
+.preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: .75rem 1.5rem; background: #101827; border-block: 1px solid #26344b; font-size: .85rem; }
+.preview-controls label { display: flex; align-items: center; gap: .6rem; }
+.preview-fit { min-height: 40px; }
+.preview-fit input { width: 1.1rem; height: 1.1rem; accent-color: #7dd3fc; }
+.preview-controls output { margin-left: auto; color: #a6b6cd; font-variant-numeric: tabular-nums; }
+.preview-stage { min-height: 0; overflow: auto; display: flex; }
+.preview-frame-space { flex: none; margin: auto; overflow: hidden; border-radius: .8rem; }
+.preview-phone { box-sizing: content-box; border: 6px solid #344155; border-radius: 1rem; overflow: hidden; transform-origin: top left; background: #101827; box-shadow: 0 10px 40px #0005; }
+.preview-phone iframe { display: block; border: 0; background: #101827; }
+.preview-footer { padding: .5rem 1.5rem .75rem; color: #a6b6cd; font-size: .75rem; text-align: center; }
+.preview-footer p { margin: .25rem 0; }

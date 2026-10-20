@@ -43,6 +43,7 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'index.html'),
         companion: path.resolve(__dirname, 'companion/index.html'),
+        companionPreview: path.resolve(__dirname, 'companion/preview/index.html'),
       },
       output: {
         // Function form so shared deps are assigned deliberately. With the

@@ -32,9 +32,11 @@ export class SessionController {
   private listeners = new Set<(state: SessionState) => void>()
   private events?: SessionEvent
   private probe?: Promise<boolean>
+  private logoutRetry?: Promise<boolean>
   private reconnectTimer?: TimerHandle
   private reconnectAttempt = 0
-  private paired = false
+  private pairedTokens = new Set<string>()
+  private pairing?: Promise<void>
   private destroyed = false
   private memoryLatch?: boolean
 
@@ -100,12 +102,24 @@ export class SessionController {
       return
     }
     if (token) return this.pair(token)
+    if (this.pairing) return this.pairing
     await this.validateSession()
   }
 
   private async pair(token: string): Promise<void> {
-    if (this.paired || this.destroyed || this.hasLatch()) return
-    this.paired = true
+    // A fresh link can arrive while an older exchange or session probe is still
+    // settling. Finish it first so its response cannot overwrite the new attempt.
+    while (this.pairing || this.probe) await (this.pairing || this.probe)
+    if (this.pairedTokens.has(token) || this.destroyed || this.hasLatch()) return
+    this.pairedTokens.add(token)
+    const pairing = this.exchangeInvitation(token)
+    this.pairing = pairing
+    try { await pairing } finally { this.pairing = undefined }
+  }
+
+  private async exchangeInvitation(token: string): Promise<void> {
+    this.clearReconnect()
+    this.events?.close()
     this.publish({ phase: 'pairing', connected: false, message: undefined })
     try {
       const session = await this.api.request<SessionInfo>('POST', '/companion/api/v1/pair', { body: { invitation: token } })
@@ -188,6 +202,10 @@ export class SessionController {
   async resume(): Promise<boolean> {
     this.events?.close()
     if (this.hasLatch()) return false
+    if (this.pairing) {
+      await this.pairing
+      return this.state.phase === 'authenticated' && this.state.connected
+    }
     return this.validateSession(true)
   }
 
@@ -216,6 +234,11 @@ export class SessionController {
 
   async retryLogout(): Promise<boolean> {
     if (!this.hasLatch()) return true
+    if (!this.logoutRetry) this.logoutRetry = this.recoverLogout().finally(() => { this.logoutRetry = undefined })
+    return this.logoutRetry
+  }
+
+  private async recoverLogout(): Promise<boolean> {
     try {
       const session = await this.api.request<SessionInfo>('GET', '/companion/api/v1/session')
       this.api.setSession(session.csrfToken, this.state.generation)

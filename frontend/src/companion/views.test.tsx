@@ -35,6 +35,27 @@ describe('companion detail presentation', () => {
     expect(html).toContain('&lt;script&gt;unsafe&lt;/script&gt;')
     expect(html).not.toContain('<script>unsafe</script>')
   })
+  it('shows workload readiness and CRD conditions without inferring generic action recovery', () => {
+    const workload = { ...detail, pod: undefined, kind: { ...detail.kind, group: 'apps', resource: 'deployments', kind: 'Deployment', label: 'Deployments' }, object: { metadata: { generation: 4 } }, spec: { replicas: 3 }, status: { readyReplicas: 2, updatedReplicas: 2, observedGeneration: 3 } }
+    const crd = { ...detail, pod: undefined, kind: { ...detail.kind, group: 'example.io', resource: 'widgets', kind: 'Widget', label: 'Widgets' }, status: { conditions: [{ type: 'Ready', status: 'True', message: 'Provider reported ready.' }] } }
+    const scope = new ScopeManager().replace(1, detail.identity)
+    expect(renderToStaticMarkup(<ResourceDetailView detail={workload} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} />)).toContain('Recovery pending/unknown')
+    const html = renderToStaticMarkup(<ResourceDetailView detail={crd} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} />)
+    expect(html).toContain('Provider reported ready.')
+    expect(html).not.toContain('recovered')
+  })
+  it('requires the retained accepted generation and matching UID before calling a workload recovered', () => {
+    const workload = { ...detail, pod: undefined, identity: { ...detail.identity, group: 'apps', resource: 'deployments', uid: 'workload-uid', resourceVersion: '9' }, kind: { ...detail.kind, group: 'apps', resource: 'deployments', kind: 'Deployment', label: 'Deployments' }, object: { metadata: { generation: 9 } }, status: { readyReplicas: 2, observedGeneration: 8 } }
+    const accepted = { requestId: 'r', outcome: 'accepted' as const, identity: { ...workload.identity, resourceVersion: '7' }, target: { identity: { ...workload.identity, resourceVersion: '7' }, kind: 'Deployment', pending: false }, actionId: 'workload.scale', label: 'Scale', message: 'Accepted', checkedAt: '', generation: 9 }
+    const scope = new ScopeManager().replace(1, workload.identity)
+    const pending = renderToStaticMarkup(<ResourceDetailView detail={workload} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
+    expect(pending).toContain('Recovery pending/unknown')
+    const recovered = renderToStaticMarkup(<ResourceDetailView detail={{ ...workload, status: { readyReplicas: 2, observedGeneration: 9 } }} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
+    expect(recovered).toContain('Ready now')
+    const wrongUID = renderToStaticMarkup(<ResourceDetailView detail={workload} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: { ...accepted.identity, uid: 'replacement' } }} />)
+    expect(wrongUID).not.toContain('Ready now')
+    expect(wrongUID).not.toContain('accepted action readiness')
+  })
   it('tolerates sparse pod data and keeps title, context, namespace, and Back controls accessible', () => {
     const sparse = { ...detail, identity: { ...detail.identity, namespace: '', name: '' }, metadata: { ...detail.metadata, creationTimestamp: '' }, pod: { containers: [] } } as unknown as ResourceDetail
     const scope = new ScopeManager().replace(1, sparse.identity)

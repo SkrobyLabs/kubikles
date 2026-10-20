@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-vi.mock('wailsjs/runtime/runtime', () => ({ ClipboardSetText: vi.fn() }));
+vi.mock('wailsjs/runtime/runtime', () => ({ BrowserOpenURL: vi.fn(), ClipboardSetText: vi.fn() }));
 vi.mock('wailsjs/go/app/App', () => ({
     CreateCompanionInvitation: vi.fn(), DisableCompanion: vi.fn(), EnableCompanion: vi.fn(), GetCompanionStatus: vi.fn(),
     ListCompanionSessions: vi.fn(), RevokeCompanionSession: vi.fn(), GetCompanionSetupInfo: vi.fn(),
@@ -39,6 +39,8 @@ describe('LinkPhoneDialog trust guidance', () => {
             expect(html).toContain('Saved certificate');
             expect(html).toContain('Pair phone');
             expect(html).toContain('Manage certificate');
+            expect(html).toContain('Use Pair phone to set up and start Companion');
+            expect(html).not.toContain('Open mobile preview');
             expect(html).not.toContain('Create invitation');
         } finally { snapshot.mockRestore(); }
     });
@@ -66,6 +68,13 @@ describe('LinkPhoneDialog trust guidance', () => {
         expect(html).not.toContain('Open HTTPS first.');
         expect(html).not.toContain('Pairing QR code');
         expect(html).not.toContain('Expires in');
+    });
+
+    it('offers a live mobile preview with desktop trust guidance when Companion is running', () => {
+        const html = renderToStaticMarkup(<LinkPhoneDialog open onClose={() => {}} />);
+        expect(html).toContain('Open mobile preview');
+        expect(html).toContain('actions change real resources');
+        expect(html).toContain('desktop browser must trust the Companion certificate');
     });
 });
 

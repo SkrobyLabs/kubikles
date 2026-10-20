@@ -7,12 +7,12 @@ const maxLines = 2000
 const maxBytes = 2 * 1024 * 1024
 
 export type RetainedLogLine = { id: number; text: string; truncated: boolean }
-export type LogState = { container?: string; lines: RetainedLogLine[]; trimmed: number; phase: 'idle' | 'loading' | 'following' | 'ended' | 'error'; message?: string; following: boolean; gap: boolean; error?: APIError }
+export type LogState = { container?: string; previous: boolean; lines: RetainedLogLine[]; trimmed: number; phase: 'idle' | 'loading' | 'following' | 'ended' | 'error'; message?: string; following: boolean; gap: boolean; error?: APIError }
 export type LogPorts = { fetcher?: FetchLike; validateSession?: () => Promise<boolean> }
 
 /** Owns one viewer's operation generation and bounded in-memory text. */
 export class LogController {
-  private state: LogState = { lines: [], trimmed: 0, phase: 'idle', following: false, gap: false }
+  private state: LogState = { previous: false, lines: [], trimmed: 0, phase: 'idle', following: false, gap: false }
   private listeners = new Set<(state: LogState) => void>()
   private operation = 0
   private abort?: AbortController
@@ -32,31 +32,38 @@ export class LogController {
   open(detail: ResourceDetail, scope: ViewScope) {
     this.detail = detail; this.scope = scope
     const container = defaultContainer(detail.pod?.containers || [])
-    this.replace({ container, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
-    if (container) void this.history(container)
+    this.replace({ container, previous: false, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
+    if (container) void this.history(container, false)
     else this.replace({ phase: 'error', message: 'No container logs are available for this pod.', error: { code: 'container_unavailable', message: 'No container logs are available for this pod.', retryable: false } })
   }
   select(container: string) {
     if (!this.detail || !this.scope || !this.available(container)) return
     this.cancel()
     this.replace({ container, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
-    void this.history(container)
+    void this.history(container, this.state.previous)
+  }
+  setPrevious(previous: boolean) {
+    const container = this.state.container
+    if (!container || !this.detail || !this.scope || this.state.previous === previous) return
+    this.cancel()
+    this.replace({ previous, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
+    void this.history(container, previous)
   }
   start() {
     const container = this.state.container
-    if (!container || !this.detail || !this.scope) return
+    if (!container || !this.detail || !this.scope || this.state.previous) return
     this.cancel()
     this.replace({ lines: [], trimmed: 0, phase: 'loading', following: true, gap: true, message: 'Live logs can have gaps or overlap after a restart.', error: undefined })
     void this.follow(container)
   }
   stop() { this.cancel(); if (this.state.following) this.replace({ following: false, phase: 'idle', message: 'Live follow stopped.' }) }
-  clear() { this.cancel(); this.detail = undefined; this.scope = undefined; this.nextID = 1; this.replace({ container: undefined, lines: [], trimmed: 0, phase: 'idle', following: false, gap: false, message: undefined, error: undefined }) }
+  clear() { this.cancel(); this.detail = undefined; this.scope = undefined; this.nextID = 1; this.replace({ container: undefined, previous: false, lines: [], trimmed: 0, phase: 'idle', following: false, gap: false, message: undefined, error: undefined }) }
   dispose() { this.clear(); this.listeners.clear() }
 
-  private async history(container: string) {
+  private async history(container: string, previous: boolean) {
     const operation = this.begin()
     try {
-      const data = await this.api.request<PodLogHistory>('GET', '/companion/api/v1/pods/logs', { query: this.query(container), signal: this.abort!.signal })
+      const data = await this.api.request<PodLogHistory>('GET', '/companion/api/v1/pods/logs', { query: this.query(container, previous), signal: this.abort!.signal })
       if (!this.current(operation)) return
       this.addText(data.text, data.truncated)
       this.replace({ phase: 'idle', following: false, gap: data.truncated, message: data.truncated ? 'Showing bounded recent history.' : undefined })
@@ -98,9 +105,9 @@ export class LogController {
       this.fail(operation, error)
     }
   }
-  private query(container: string): Record<string, string> {
+  private query(container: string, previous = false): Record<string, string> {
     const identity = this.scope!.identity
-    return { context: identity.context, namespace: identity.namespace, name: identity.name, uid: identity.uid, container, follow: 'false' }
+    return { context: identity.context, namespace: identity.namespace, name: identity.name, uid: identity.uid, container, follow: 'false', previous: String(previous) }
   }
   private begin() {
     this.cancel()
