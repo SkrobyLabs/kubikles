@@ -7,16 +7,24 @@ architecture; it does not import or vendor kpfdns.
 
 ## Desktop workflow
 
-Open **Network → Ingress Forwards → Add ingress forward**. Select a kubeconfig
-context and enter the ingress controller's service namespace/name and service
-ports. **Discover controller** can populate those fields from that explicit
-context. Discovery is optional and does not switch the app's selected cluster.
+Open **Diagnostics → Ingress Forwards**, or use **Manage ingress forwards** in
+**Network → Ingresses**, then choose **Add ingress forward**. New profiles use
+the selected kubeconfig context as their label and automatically discover the
+controller service, service ports, and domain suffixes. Selecting another known
+context repeats discovery without switching the app's selected cluster.
+**Discover controller and domains** refreshes the suggestions. All fields remain
+editable; discovery preserves manual edits and saved profiles.
 
 Enter dedicated environment suffixes, for example `dev.example.com`.
 `*.dev.example.com` is accepted as equivalent input. The suffix itself and all
 descendants are covered; this is a local routing zone, not a Kubernetes wildcard
-Ingress rule. Discovery suggests suffixes from explicit wildcard ingress hosts;
-it does not silently broaden an ordinary hostname to a parent domain.
+Ingress rule. Discovery uses explicit wildcard ingress hosts and shared immediate
+parents of multiple distinct hostnames below the registrable domain. For example,
+`a.dev.example.com` and `b.dev.example.com` suggest `dev.example.com`;
+`app.example.com` and `api.example.com` do not infer all of `example.com`.
+Uncovered individual hosts remain individual entries, and redundant suffixes are
+removed. Review the prefilled suffixes before saving; manual configuration remains
+available if discovery fails or the cluster has no ingresses.
 
 Save the profile, then Start it. A new `reports.dev.example.com` ingress requires
 no refresh or local configuration update. Its ingress rule, controller, and TLS

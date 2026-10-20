@@ -21,11 +21,17 @@ mode.
 
 ## Wildcard ingress forwards on macOS
 
-The desktop app's **Network → Ingress Forwards** view manages saved forwarding
-profiles across clusters. Each profile specifies a kubeconfig context, ingress
+The desktop app's **Diagnostics → Ingress Forwards** view manages saved forwarding
+profiles across clusters. It is also available through **Manage ingress forwards**
+in **Network → Ingresses**. Each profile specifies a kubeconfig context, ingress
 controller service, HTTP/HTTPS service ports, and explicit domain suffixes.
 Starting profiles for different domains makes their clusters reachable
 simultaneously using normal HTTP and HTTPS URLs.
+
+New profiles prefill the label from the selected context and automatically
+discover controller details and domain suffixes. Repeated hosts under a dedicated
+environment domain are grouped into that suffix. The detected values remain
+editable, and later discovery does not overwrite manual edits.
 
 A suffix such as `dev.example.com` covers that name and its subdomains. Once a
 profile is running, new ingress hostnames within that suffix work without

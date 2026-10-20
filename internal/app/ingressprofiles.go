@@ -19,6 +19,7 @@ import (
 	"kubikles/pkg/ingressproxy"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/publicsuffix"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -921,22 +922,18 @@ func (m *IngressProfileManager) Discover(contextName string) (IngressForwardDisc
 	if err != nil {
 		return result, fmt.Errorf("discover ingress domains in %s: %w", contextName, err)
 	}
-	hostnames, domains := make(map[string]bool), make(map[string]bool)
+	hostnames := make(map[string]bool)
 	addHost := func(host string) {
 		host = strings.ToLower(strings.TrimSpace(host))
-		if host == "" {
+		normalized, err := ingressproxy.NormalizeDomains([]string{host})
+		if err != nil {
 			return
 		}
-		hostnames[host] = true
-		// A wildcard is evidence of a chosen suffix. Exact hosts do not
-		// authorize intercepting siblings or a whole organizational domain.
+		canonical := normalized[0]
 		if strings.HasPrefix(host, "*.") {
-			if normalized, err := ingressproxy.NormalizeDomains([]string{strings.TrimPrefix(host, "*.")}); err == nil {
-				for _, domain := range normalized {
-					domains[domain] = true
-				}
-			}
+			canonical = "*." + canonical
 		}
+		hostnames[canonical] = true
 	}
 	for _, ingress := range ingresses {
 		for _, rule := range ingress.Spec.Rules {
@@ -951,12 +948,56 @@ func (m *IngressProfileManager) Discover(contextName string) (IngressForwardDisc
 	for host := range hostnames {
 		result.Hostnames = append(result.Hostnames, host)
 	}
-	for domain := range domains {
-		result.Domains = append(result.Domains, domain)
-	}
 	sort.Strings(result.Hostnames)
-	sort.Strings(result.Domains)
+	result.Domains = suggestIngressProfileDomains(result.Hostnames)
 	return result, nil
+}
+
+// Hostnames are normalized and deduplicated before choosing editable defaults.
+// Group only immediate siblings within a subdomain of a registrable domain:
+// discovering multiple environments must not infer their organizational root.
+func suggestIngressProfileDomains(hostnames []string) []string {
+	candidates := make(map[string]bool)
+	parentCounts := make(map[string]int)
+	for _, hostname := range hostnames {
+		if strings.HasPrefix(hostname, "*.") {
+			candidates[strings.TrimPrefix(hostname, "*.")] = true
+			continue
+		}
+		candidates[hostname] = true
+		if _, parent, ok := strings.Cut(hostname, "."); ok {
+			parentCounts[parent]++
+		}
+	}
+	for parent, count := range parentCounts {
+		if count < 2 {
+			continue
+		}
+		registrable, err := publicsuffix.EffectiveTLDPlusOne(parent)
+		if err == nil && parent != registrable {
+			candidates[parent] = true
+		}
+	}
+	domains := make([]string, 0, len(candidates))
+	for domain := range candidates {
+		covered := false
+		for ancestor := domain; ; {
+			_, parent, ok := strings.Cut(ancestor, ".")
+			if !ok {
+				break
+			}
+			if candidates[parent] {
+				covered = true
+				break
+			}
+			ancestor = parent
+		}
+		if !covered {
+			domains = append(domains, domain)
+		}
+	}
+	sort.Strings(domains)
+	return domains
 }
 
 func discoverProfileController(services []corev1.Service) *IngressController {

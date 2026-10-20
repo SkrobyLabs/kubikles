@@ -89,7 +89,7 @@ export const DEFAULT_MENU_SECTIONS: MenuSectionDef[] = [
     {
         id: 'network',
         title: 'Network',
-        items: ['services', 'endpoints', 'endpointslices', 'ingresses', 'ingressclasses', 'networkpolicies', 'portforwards', 'ingressforwards'],
+        items: ['services', 'endpoints', 'endpointslices', 'ingresses', 'ingressclasses', 'networkpolicies', 'portforwards'],
     },
     {
         id: 'storage',
@@ -119,7 +119,7 @@ export const DEFAULT_MENU_SECTIONS: MenuSectionDef[] = [
     {
         id: 'diagnostics',
         title: 'Diagnostics',
-        items: ['flow-timeline', 'multi-log-viewer', 'resource-diff', 'rbac-checker', 'issue-detector', 'scratchpad', 'embedded-browser'],
+        items: ['flow-timeline', 'multi-log-viewer', 'resource-diff', 'rbac-checker', 'issue-detector', 'scratchpad', 'embedded-browser', 'ingressforwards'],
     },
 ];
 
@@ -154,7 +154,7 @@ export const ALL_MENU_ITEMS: Record<string, MenuItemDef> = {
     'ingressclasses':        { id: 'ingressclasses',        label: 'Ingress Classes',        icon: TagIcon,                   defaultSection: 'network' },
     'networkpolicies':       { id: 'networkpolicies',       label: 'Network Policies',       icon: ShieldCheckIcon,           defaultSection: 'network' },
     'portforwards':          { id: 'portforwards',          label: 'Port Forwards',          icon: SignalIcon,                defaultSection: 'network' },
-    'ingressforwards':       { id: 'ingressforwards',       label: 'Ingress Forwards',       icon: ArrowsRightLeftIcon,        defaultSection: 'network' },
+    'ingressforwards':       { id: 'ingressforwards',       label: 'Ingress Forwards',       icon: ArrowsRightLeftIcon,       defaultSection: 'diagnostics' },
     'pvcs':                  { id: 'pvcs',                  label: 'PVCs',                   icon: CircleStackIcon,           defaultSection: 'storage' },
     'pvs':                   { id: 'pvs',                   label: 'PVs',                    icon: ServerStackIcon,           defaultSection: 'storage' },
     'storageclasses':        { id: 'storageclasses',        label: 'Storage Classes',        icon: ServerIcon,                defaultSection: 'storage' },

@@ -677,13 +677,126 @@ func TestIngressProfileDiscoveryUsesExplicitContextAndConservativeDomains(t *tes
 	if discovery.Controller == nil || discovery.Controller.HTTPPort != 8000 || discovery.Controller.HTTPSPort != 8443 {
 		t.Fatalf("wrong detected service ports: %#v", discovery.Controller)
 	}
-	if !reflect.DeepEqual(discovery.Domains, []string{"dev.example.com"}) {
+	if !reflect.DeepEqual(discovery.Domains, []string{"app.example.com", "dev.example.com"}) {
 		t.Fatalf("discovery inferred a broad parent domain: %#v", discovery.Domains)
 	}
 	client.ingresses = nil
 	discovery, err = m.Discover("empty-cluster")
 	if err != nil || len(discovery.Hostnames) != 0 {
 		t.Fatalf("empty cluster should permit manual configuration: %#v, %v", discovery, err)
+	}
+}
+
+func TestIngressProfileDiscoverySuggestsEditableDomains(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		rules         []string
+		tls           []string
+		wantDomains   []string
+		wantHostnames []string
+	}{
+		{
+			name:        "cluster siblings",
+			rules:       []string{"a.viessmann.quix.io", "b.viessmann.quix.io"},
+			wantDomains: []string{"viessmann.quix.io"},
+		},
+		{
+			name:        "separate environments",
+			rules:       []string{"a.dev.example.com", "b.dev.example.com", "a.stage.example.com", "b.stage.example.com"},
+			wantDomains: []string{"dev.example.com", "stage.example.com"},
+		},
+		{
+			name:        "organizational siblings stay exact",
+			rules:       []string{"app.example.com", "api.example.com", "viessmann.quix.io", "other.quix.io"},
+			wantDomains: []string{"api.example.com", "app.example.com", "other.quix.io", "viessmann.quix.io"},
+		},
+		{
+			name:        "explicit organizational wildcard",
+			rules:       []string{"app.example.com", "api.example.com"},
+			tls:         []string{"*.example.com"},
+			wantDomains: []string{"example.com"},
+		},
+		{
+			name:        "wildcard exact and unrelated zone",
+			rules:       []string{"*.dev.example.com", "app.dev.example.com", "a.team.dev.example.com", "b.team.dev.example.com", "solo.stage.example.com", "a.test.other.org", "b.test.other.org"},
+			tls:         []string{"*.team.dev.example.com"},
+			wantDomains: []string{"dev.example.com", "solo.stage.example.com", "test.other.org"},
+		},
+		{
+			name:          "duplicate rule and TLS hosts do not imply siblings",
+			rules:         []string{"APP.Dev.Example.COM", "app.dev.example.com"},
+			tls:           []string{"app.dev.example.com.", "app.dev.example.com"},
+			wantDomains:   []string{"app.dev.example.com"},
+			wantHostnames: []string{"app.dev.example.com"},
+		},
+		{
+			name:        "TLS-only siblings",
+			tls:         []string{"app.dev.example.com", "api.dev.example.com"},
+			wantDomains: []string{"dev.example.com"},
+		},
+		{
+			name:          "malformed and public suffix hosts ignored",
+			rules:         []string{"", "localhost", "127.0.0.1", "https://app.example.com", "app.example.com:443", "-bad.example.com", "bad..example.com", "*.*.example.com", "co.uk", "*.co.uk", "good.dev.example.com"},
+			tls:           []string{" *.OTHER.example.com. ", "bad_name.example.com"},
+			wantDomains:   []string{"good.dev.example.com", "other.example.com"},
+			wantHostnames: []string{"*.other.example.com", "good.dev.example.com"},
+		},
+		{
+			name:        "multi-label public suffix boundary",
+			rules:       []string{"app.example.co.uk", "api.example.co.uk", "a.dev.example.co.uk", "b.dev.example.co.uk"},
+			wantDomains: []string{"api.example.co.uk", "app.example.co.uk", "dev.example.co.uk"},
+		},
+		{
+			name:        "private public suffix boundary",
+			rules:       []string{"app.tenant.github.io", "api.tenant.github.io", "a.dev.tenant.github.io", "b.dev.tenant.github.io"},
+			wantDomains: []string{"api.tenant.github.io", "app.tenant.github.io", "dev.tenant.github.io"},
+		},
+		{
+			name:        "observed apex covers descendants",
+			rules:       []string{"example.com", "app.example.com", "a.dev.example.com", "b.dev.example.com"},
+			wantDomains: []string{"example.com"},
+		},
+		{
+			name:        "wildcard and apex deduplicated",
+			rules:       []string{"dev.example.com", "app.dev.example.com"},
+			tls:         []string{"*.dev.example.com", "*.dev.example.com"},
+			wantDomains: []string{"dev.example.com"},
+		},
+		{
+			name:        "nested inferred suffixes remove redundant children",
+			rules:       []string{"a.team.dev.example.com", "b.team.dev.example.com", "one.dev.example.com", "two.dev.example.com"},
+			wantDomains: []string{"dev.example.com"},
+		},
+		{
+			name:        "only immediate siblings group",
+			rules:       []string{"app.one.dev.example.com", "api.two.dev.example.com"},
+			wantDomains: []string{"api.two.dev.example.com", "app.one.dev.example.com"},
+		},
+		{
+			name:        "no valid hosts",
+			rules:       []string{"*.com", "co.uk", ""},
+			wantDomains: []string{},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m, _, _ := newTestIngressProfiles(t)
+			ingress := networkingv1.Ingress{}
+			for _, host := range test.rules {
+				ingress.Spec.Rules = append(ingress.Spec.Rules, networkingv1.IngressRule{Host: host})
+			}
+			ingress.Spec.TLS = []networkingv1.IngressTLS{{Hosts: test.tls}}
+			m.discovery = &fakeIngressProfileDiscovery{ingresses: []networkingv1.Ingress{ingress}}
+			discovery, err := m.Discover("discovery-test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(discovery.Domains, test.wantDomains) {
+				t.Fatalf("domains = %#v; want %#v", discovery.Domains, test.wantDomains)
+			}
+			if test.wantHostnames != nil && !reflect.DeepEqual(discovery.Hostnames, test.wantHostnames) {
+				t.Fatalf("hostnames = %#v; want %#v", discovery.Hostnames, test.wantHostnames)
+			}
+		})
 	}
 }
 
