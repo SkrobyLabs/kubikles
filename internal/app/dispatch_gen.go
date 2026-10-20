@@ -140,6 +140,8 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.CheckRBACAccess(p0, p1, p2, p3, p4, p5, p6, p7)
 		return result, err
+	case "CleanupIngressForwardDNS":
+		return nil, c.app.CleanupIngressForwardDNS()
 	case "ClearAISession":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -688,6 +690,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.DiffResources(p0, p1, p2, p3, p4, p5, p6, p7, p8)
+		return result, err
+	case "DiscoverIngressForwardProfile":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.DiscoverIngressForwardProfile(p0)
 		return result, err
 	case "DownloadPodFile":
 		p0, err := unmarshalArg[string](args, 0)
@@ -1563,6 +1572,8 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetIngressClassYaml(p0)
 		return result, err
+	case "GetIngressForwardCapabilities":
+		return c.app.GetIngressForwardCapabilities(), nil
 	case "GetIngressForwardState":
 		return c.app.GetIngressForwardState(), nil
 	case "GetIngressYaml":
@@ -2644,6 +2655,8 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.ListIngressClasses(p0)
 		return result, err
+	case "ListIngressForwardProfiles":
+		return c.app.ListIngressForwardProfiles(), nil
 	case "ListIngresses":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3042,6 +3055,12 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.RemoveHelmRepository(p0)
+	case "RemoveIngressForwardProfile":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.RemoveIngressForwardProfile(p0)
 	case "RemoveOCIRegistry":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3203,6 +3222,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.SaveDebugLogs(p0, p1)
+	case "SaveIngressForwardProfile":
+		p0, err := unmarshalArg[IngressForwardProfile](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.SaveIngressForwardProfile(p0)
+		return result, err
 	case "SaveLogFile":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3618,6 +3644,12 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.StartIngressForward(p0, p1)
+	case "StartIngressForwardProfile":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.StartIngressForwardProfile(p0)
 	case "StartLogStream":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3660,6 +3692,12 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return nil, c.app.StopEmbeddedBrowser()
 	case "StopIngressForward":
 		return nil, c.app.StopIngressForward()
+	case "StopIngressForwardProfile":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.StopIngressForwardProfile(p0)
 	case "StopLogStream":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

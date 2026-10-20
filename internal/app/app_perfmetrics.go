@@ -215,6 +215,13 @@ func (a *App) GetPerformanceMetrics() PerformanceMetrics {
 		}
 		a.ingressForwardManager.mutex.RUnlock()
 	}
+	if a.ingressProfiles != nil {
+		for _, profile := range a.ingressProfiles.List() {
+			if profile.Active {
+				activeIngressForwards++
+			}
+		}
+	}
 
 	// Get log stream stats
 	a.logStreamsMutex.Lock()

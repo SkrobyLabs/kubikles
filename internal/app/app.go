@@ -46,6 +46,8 @@ type App struct {
 	overlays              *overlaySources // metrics sources behind overlay columns; see app_overlays.go
 	portForwardManager    *PortForwardManager
 	ingressForwardManager *IngressForwardManager
+	ingressProfiles       *IngressProfileManager
+	ingressStartMu        sync.RWMutex // Coordinates ownership between legacy and native ingress starts.
 	eventCoalescer        *EventCoalescer
 	logCoalescer          *LogCoalescer
 	themeManager          *ThemeManager
@@ -132,6 +134,7 @@ func (a *App) startup(ctx context.Context) {
 	a.initStore()
 	a.portForwardManager = NewPortForwardManager(a)
 	a.ingressForwardManager = NewIngressForwardManager(a)
+	a.ingressProfiles = NewIngressProfileManager(a)
 	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond) // 60fps frame batching
 	a.hookViewForeground()
 	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond) // 60fps log batching
@@ -197,6 +200,7 @@ func (a *App) startupServerMode(ctx context.Context) {
 	a.initStore()
 	a.portForwardManager = NewPortForwardManager(a)
 	a.ingressForwardManager = NewIngressForwardManager(a)
+	a.ingressProfiles = NewIngressProfileManager(a)
 	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond)
 	a.hookViewForeground()
 	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond)
@@ -318,6 +322,11 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 
 	// Clean up ingress forwarding (removes hosts file entries)
+	if a.ingressProfiles != nil {
+		if err := a.ingressProfiles.Close(); err != nil {
+			a.logDebug("Ingress profiles: cleanup failed: %v", err)
+		}
+	}
 	if a.ingressForwardManager != nil {
 		a.ingressForwardManager.Cleanup()
 	}

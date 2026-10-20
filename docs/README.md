@@ -17,6 +17,8 @@ This index groups the docs by purpose.
 - [Operator Actions and CRD Coverage](operator-actions.md)
 - [Workload Access: Logs, Shell & Files](features/workload-access.md)
 - [Port & Ingress Forwarding](features/forwarding.md)
+- [Wildcard Ingress Forwarding](ingress-forwarding.md) — macOS setup, architecture,
+  validation, and Windows/Linux follow-up plans
 - [Dependency & Topology Graphs](features/dependency-graph.md)
 - [Metrics & Monitoring](features/metrics.md)
 - [Diagnostics & Comparison](features/diagnostics.md)

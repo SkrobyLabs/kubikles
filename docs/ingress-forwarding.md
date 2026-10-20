@@ -1,0 +1,226 @@
+# Wildcard ingress forwarding
+
+This document records the macOS implementation and the intended Windows/Linux
+follow-ups. The [feature overview](features/forwarding.md) describes the user
+behavior. This is a native Kubikles implementation inspired by kpfdns's
+architecture; it does not import or vendor kpfdns.
+
+## Desktop workflow
+
+Open **Network → Ingress Forwards → Add ingress forward**. Select a kubeconfig
+context and enter the ingress controller's service namespace/name and service
+ports. **Discover controller** can populate those fields from that explicit
+context. Discovery is optional and does not switch the app's selected cluster.
+
+Enter dedicated environment suffixes, for example `dev.example.com`.
+`*.dev.example.com` is accepted as equivalent input. The suffix itself and all
+descendants are covered; this is a local routing zone, not a Kubernetes wildcard
+Ingress rule. Discovery suggests suffixes from explicit wildcard ingress hosts;
+it does not silently broaden an ordinary hostname to a parent domain.
+
+Save the profile, then Start it. A new `reports.dev.example.com` ingress requires
+no refresh or local configuration update. Its ingress rule, controller, and TLS
+certificate must be valid in the cluster. HTTP or HTTPS service port `0` disables
+that protocol for the profile; at least one must be enabled.
+
+The first version opens shared listeners on ports 80 and 443. Both ports must be
+free, even if only one protocol is used by a profile. A controller's exposed
+Service port is resolved to the selected ready pod's numeric or named targetPort.
+Reconnect attempts resolve the service again.
+
+The profile list defaults to all clusters. Stop cancels that profile's tunnels
+and removes its DNS/routing ownership, preserving other profiles. Remove also
+deletes its saved configuration. DNS cleanup failure remains visible and can be
+retried; the app must not forget resources it failed to remove.
+
+Profiles are persisted but do not start automatically. The global manager is
+usable even if the selected cluster is disconnected. Configuration and actions
+use profile IDs and stored contexts, never the current context implicitly.
+
+## Data path and ownership
+
+```mermaid
+flowchart LR
+    DNS["OS domain-specific DNS routing"] --> LocalDNS["Kubikles DNS"]
+    LocalDNS --> Loopback["127.0.0.1"]
+    Browser["Browser / local client"] --> Router["HTTP Host / TLS SNI router"]
+    Router --> A["Context A tunnel"]
+    Router --> B["Context B tunnel"]
+    A --> CA["Cluster A ingress"]
+    B --> CB["Cluster B ingress"]
+```
+
+The portable router serves DNS over UDP and TCP. It synthesizes IPv4 loopback
+answers for configured suffixes, gives no IPv6 answer, and refuses unrelated
+names. HTTP uses the original Host header for each request; HTTPS inspects the
+initial TLS handshake and relays encrypted bytes to the selected tunnel. No
+Kubikles certificate authority or certificate replacement is involved.
+
+Profiles own their child tunnels. Those runtime allocations are not persisted or
+independently editable through ordinary port-forward APIs. The network manager
+reconciles the aggregate routes of all active profiles. Concurrent lifecycle
+operations must not resurrect a stopped profile or remove another profile's DNS.
+
+The implementation has three boundaries:
+
+- `pkg/ingressproxy`: portable domain validation, DNS and HTTP/TLS routing.
+- `pkg/ingressnet`: listener lifecycle and platform resolver ownership.
+- `ingressprofiles.go`: saved configuration, context-bound child tunnels,
+  readiness, reconnection status, rollback, and events.
+
+Before forwarding an HTTP request or opening a backend connection, the router
+checks that the owning child tunnel is running on that port. A reconnecting or
+failed tunnel rejects traffic while keeping its DNS ownership, so recovery does
+not require another resolver update or administrator prompt.
+
+The UI/API contract is shared across platforms. Generated desktop bindings,
+server dispatch, and the frontend adapter must be regenerated or updated when
+exposed methods change. The wildcard feature is enabled only for macOS desktop
+mode: configuring DNS on a remote server would not configure its browser clients.
+
+## macOS integration
+
+Owned files in `/etc/resolver/<suffix>` point at the running local DNS server's
+port. A marker containing the user's UID identifies ownership. Files owned by
+another user/application, symlinks, and unexpected concurrent modifications are
+conflicts. Existing files are checked before mutation; failed transactions
+attempt to restore completed changes. A per-user process lock prevents multiple
+Kubikles instances from changing the same resolver configuration concurrently.
+
+The app requests authorization using macOS's native administrator dialog only
+when resolver changes are needed. The privileged operation receives a fully
+quoted, self-contained command and uses a clean environment. Kubernetes clients,
+credential plugins, proxying, and DNS serving remain in the user process.
+
+macOS permits unprivileged low-port binds to wildcard addresses. The router uses
+this behavior for 80/443 and rejects non-loopback peers before parsing HTTP or
+TLS. It must never relay a LAN client's traffic. This choice avoids manipulating
+global PF rules or installing a privileged network daemon. The underlying rule
+is visible in Apple's
+[IPv4 socket implementation](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/netinet/in_pcb.c)
+and [IPv6 socket implementation](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/netinet6/in6_pcb.c).
+
+Normal Stop/shutdown removes owned resolver files. After a crash, the files can
+remain and prevent resolution of forwarded suffixes until recovered. Restart
+Kubikles and choose **Reset local DNS** while no profiles are running, or start a
+profile to reconcile the owned configuration. Cleanup may request authorization.
+If authorization is cancelled, retry cleanup. DNS/client caches can retain
+answers briefly; the DNS service uses a short TTL.
+
+The old hosts/PF-based ingress path and wildcard forwarding must not run at the
+same time. Stop legacy forwarding before starting wildcard profiles. Resolver
+cleanup for the new feature deliberately does not remove legacy hosts entries
+or disable PF globally.
+
+Before upgrading from the legacy path, stop it and allow its cleanup to finish.
+An earlier crash or cancelled cleanup can leave PF redirects intercepting ports
+80/443 even when those ports appear free. Reset local DNS repairs only the new
+resolver files; migrating or repairing legacy PF rules is not automated in this
+version. Inspect the existing rules before changing them, particularly on a
+machine with VPN or other firewall configuration.
+
+## Boundaries to preserve
+
+- Explicit suffixes route all matching names, not just current ingress resources.
+  Namespace discovery filters are not access restrictions.
+- Active profiles cannot claim equal or overlapping suffixes. The first version
+  rejects ambiguity instead of defining override precedence.
+- HTTPS requires readable SNI. Encrypted ClientHello, missing SNI, QUIC/HTTP/3,
+  and non-HTTP protocols are outside this initial forwarding path.
+- Cluster certificates must have disjoint hostname coverage for reliable shared-IP
+  HTTP/2 routing. Browsers can reuse a TLS connection across names covered by the
+  same certificate; the SNI router cannot inspect encrypted request authorities.
+  See [RFC 9113 connection reuse](https://www.rfc-editor.org/rfc/rfc9113.html#section-9.1.1).
+  Per-cluster loopback destinations are a future alternative for overlapping
+  certificate deployments.
+- Applications forcing their own DNS/DoH resolver can bypass OS split DNS.
+  Test with the actual browser as well as the system resolver.
+- DNS/VPN policies or another listener can conflict. Report the exact conflict;
+  do not replace other applications' configuration.
+- Child listeners are recreated by client-go during reconnects. Readiness checks
+  close the sustained gap while reconnecting, but listener teardown precedes its
+  status notification. Retaining local listeners across reconnects, or dialing
+  Kubernetes streams directly, is a follow-up for eliminating that brief port
+  ownership race completely.
+
+## Windows follow-up
+
+Implement a Windows resolver adapter behind `pkg/ingressnet` while retaining the
+same profile and routing model:
+
+1. Use local NRPT suffix rules pointing at a reachable local DNS listener.
+   Plan for conventional TCP/UDP DNS port 53; NRPT's documented DNS-server
+   configuration does not provide the macOS per-resolver port setting.
+2. Give rules an explicit Kubikles identity and retain their returned IDs for
+   removal. Detect effective policy conflicts, including domain Group Policy and
+   VPN rules. Never remove NRPT rules by a broad suffix/prefix sweep.
+3. Use a narrowly scoped elevated helper for rule installation/removal. Keep
+   kubeconfig authentication in the user process. Decide whether a persistent
+   helper is justified for crash cleanup and port ownership.
+4. Bind frontend listeners to loopback where supported; maintain the loopback
+   peer check regardless. Validate port conflicts and Windows Firewall behavior.
+5. Add adapter tests and Windows integration tests before enabling capabilities.
+   Validate through the Windows DNS client and browsers, not only direct DNS
+   queries that bypass NRPT.
+
+Primary references:
+[NRPT and suffix matching](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/vpn/vpn-name-resolution),
+[Add-DnsClientNrptRule](https://learn.microsoft.com/en-us/powershell/module/dnsclient/add-dnsclientnrptrule),
+[Remove-DnsClientNrptRule](https://learn.microsoft.com/en-us/powershell/module/dnsclient/remove-dnsclientnrptrule).
+
+## Linux follow-up
+
+Detect the resolver actually used by applications. The presence of a binary or
+installed package is insufficient.
+
+| Active resolver | Intended integration |
+| --- | --- |
+| systemd-resolved 258+ | Owned runtime DNS delegate files under `/run/systemd/dns-delegate.d/`, scoped to the selected domains and not the default DNS route. |
+| Older systemd-resolved | Domain routing on an owned eligible virtual/dummy interface; verify interface state and DNS-server reachability. Do not attach DNS configuration to `lo`, which resolved rejects. |
+| NetworkManager already using dnsmasq | Owned conditional-forwarding configuration, with explicit reload and ownership tracking. Account for loopback-answer rebinding protection. |
+| Other/plain resolv.conf arrangements | A separately designed adapter or documented setup requirement. Do not silently replace the system resolver. |
+
+Use high ports for the user DNS/proxy processes when possible. Exposing 80/443
+requires a scoped helper, socket activation, or precisely owned redirect rules.
+Avoid granting broad capabilities to the entire GUI, loading a global firewall
+ruleset, or resetting another application's interface DNS.
+
+For resolved, capability-gate DNS delegates and custom-port support. Older
+per-link implementations must own their interface before using `RevertLink`.
+For dnsmasq, ordinary SIGHUP does not reread its full configuration; use the
+appropriate NetworkManager reload and account for its brief DNS interruption.
+Retain the same rollback and cleanup-pending behavior as macOS.
+
+Primary references:
+[systemd DNS delegates](https://www.freedesktop.org/software/systemd/man/258/systemd.dns-delegate.html),
+[resolvectl route-only domains and custom ports](https://www.freedesktop.org/software/systemd/man/latest/resolvectl.html),
+[NetworkManager DNS backends](https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html),
+[dnsmasq configuration](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html).
+
+## Validation
+
+Automated tests should cover suffix boundaries and conflicts, DNS over UDP/TCP,
+real TLS passthrough, original HTTP Host preservation, active-connection cleanup,
+two-profile isolation, context independence, cancellation during startup,
+targetPort resolution, persistence, and failed DNS transactions.
+
+Before release, run on macOS with real clusters:
+
+1. Start two profiles with separate domain/certificate coverage. Access HTTP and
+   HTTPS in both clusters; verify the certificate remains the cluster's.
+2. Add a matching ingress after starting. Access its hostname without refreshing
+   Kubikles. Exercise WebSockets and HTTP/2 with the actual browser.
+3. Switch to an unrelated disconnected context. Stop/remove either profile from
+   the global manager and verify the other still works.
+4. Replace an ingress-controller pod and verify recovery and accurate status.
+5. Cancel the administrator dialog during setup/cleanup. Check rollback,
+   retained error state, and successful retry.
+6. Force-quit and recover with Reset local DNS. Verify unrelated resolver files
+   and system networking remain unchanged.
+7. Test occupied ports, an existing foreign resolver, a second app instance,
+   VPN/browser DNS interactions, and rejection of a connection from another
+   machine on the LAN.
+
+Cross-compilation and unit tests on another OS do not replace this macOS
+acceptance pass. Repeat the platform-specific cases on Windows and each supported
+Linux resolver configuration when those adapters are delivered.

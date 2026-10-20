@@ -85,6 +85,14 @@ const AppProxy = new Proxy({}, handler);
 
 // The bulk transport asks for its descriptor through the regular binding path.
 setBulkInfoLoader(() => AppProxy.GetBulkInfo());
+export function GetIngressForwardCapabilities(...args) { return AppProxy.GetIngressForwardCapabilities(...args); }
+export function ListIngressForwardProfiles(...args) { return AppProxy.ListIngressForwardProfiles(...args); }
+export function SaveIngressForwardProfile(...args) { return AppProxy.SaveIngressForwardProfile(...args); }
+export function StartIngressForwardProfile(...args) { return AppProxy.StartIngressForwardProfile(...args); }
+export function StopIngressForwardProfile(...args) { return AppProxy.StopIngressForwardProfile(...args); }
+export function RemoveIngressForwardProfile(...args) { return AppProxy.RemoveIngressForwardProfile(...args); }
+export function DiscoverIngressForwardProfile(...args) { return AppProxy.DiscoverIngressForwardProfile(...args); }
+export function CleanupIngressForwardDNS(...args) { return AppProxy.CleanupIngressForwardDNS(...args); }
 
 // Export each function individually for tree-shaking compatibility
 // The Proxy handles the actual implementation, but we need named exports

@@ -34,6 +34,8 @@ export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
+export function CleanupIngressForwardDNS():Promise<void>;
+
 export function ClearAISession(arg1:string):Promise<string>;
 
 export function ClearAPIKey(arg1:string):Promise<void>;
@@ -147,6 +149,8 @@ export function DetectIngressController():Promise<app.IngressController>;
 export function DetectPrometheus():Promise<k8s.PrometheusInfo>;
 
 export function DiffResources(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:Array<string>):Promise<k8s.DiffResult>;
+
+export function DiscoverIngressForwardProfile(arg1:string):Promise<app.IngressForwardDiscovery>;
 
 export function DownloadPodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
@@ -279,6 +283,8 @@ export function GetHelmReleaseResources(arg1:string,arg2:string):Promise<Array<h
 export function GetHelmReleaseValues(arg1:string,arg2:string):Promise<Record<string, any>>;
 
 export function GetIngressClassYaml(arg1:string):Promise<string>;
+
+export function GetIngressForwardCapabilities():Promise<app.IngressForwardCapabilities>;
 
 export function GetIngressForwardState():Promise<app.IngressForwardState>;
 
@@ -474,6 +480,8 @@ export function ListHelmRepositories():Promise<Array<helm.Repository>>;
 
 export function ListIngressClasses(arg1:string):Promise<Array<v1.IngressClass>>;
 
+export function ListIngressForwardProfiles():Promise<Array<app.IngressForwardProfile>>;
+
 export function ListIngresses(arg1:string,arg2:string):Promise<Array<v1.Ingress>>;
 
 export function ListIssueRules():Promise<Array<issuedetector.RuleInfo>>;
@@ -568,6 +576,8 @@ export function ReloadThemes():Promise<Array<app.Theme>>;
 
 export function RemoveHelmRepository(arg1:string):Promise<void>;
 
+export function RemoveIngressForwardProfile(arg1:string):Promise<void>;
+
 export function RemoveOCIRegistry(arg1:string):Promise<void>;
 
 export function RenameContext(arg1:string,arg2:string):Promise<void>;
@@ -597,6 +607,8 @@ export function RunIssueScan(arg1:Array<string>,arg2:Array<string>,arg3:Array<st
 export function SaveDataEntryValue(arg1:k8s.DataEntry,arg2:string):Promise<void>;
 
 export function SaveDebugLogs(arg1:string,arg2:string):Promise<void>;
+
+export function SaveIngressForwardProfile(arg1:app.IngressForwardProfile):Promise<app.IngressForwardProfile>;
 
 export function SaveLogFile(arg1:string):Promise<void>;
 
@@ -682,6 +694,8 @@ export function StartEmbeddedBrowser(arg1:string):Promise<app.EmbeddedBrowserSes
 
 export function StartIngressForward(arg1:app.IngressController,arg2:Array<string>):Promise<void>;
 
+export function StartIngressForwardProfile(arg1:string):Promise<void>;
+
 export function StartLogStream(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<string>;
 
 export function StartPortForward(arg1:string):Promise<void>;
@@ -695,6 +709,8 @@ export function StopAllWatchers():Promise<void>;
 export function StopEmbeddedBrowser():Promise<void>;
 
 export function StopIngressForward():Promise<void>;
+
+export function StopIngressForwardProfile(arg1:string):Promise<void>;
 
 export function StopLogStream(arg1:string):Promise<void>;
 

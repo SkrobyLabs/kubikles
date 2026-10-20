@@ -23,19 +23,22 @@ import (
 
 // PortForwardConfig represents a saved port forward configuration
 type PortForwardConfig struct {
-	ID           string    `json:"id"`
-	Context      string    `json:"context"` // K8s context name
-	Namespace    string    `json:"namespace"`
-	ResourceType string    `json:"resourceType"` // "pod" or "service"
-	ResourceName string    `json:"resourceName"`
-	LocalPort    int       `json:"localPort"`
-	RemotePort   int       `json:"remotePort"`
-	Label        string    `json:"label"`     // User-friendly name
-	Favorite     bool      `json:"favorite"`  // Marks as favorite
-	AutoStart    bool      `json:"autoStart"` // Auto-start on context switch / app launch
-	KeepAlive    bool      `json:"keepAlive"` // Don't stop when switching away from this context
-	HTTPS        bool      `json:"https"`     // Use HTTPS when opening in browser
-	CreatedAt    time.Time `json:"createdAt"`
+	ID           string `json:"id"`
+	Context      string `json:"context"` // K8s context name
+	Namespace    string `json:"namespace"`
+	ResourceType string `json:"resourceType"` // "pod" or "service"
+	ResourceName string `json:"resourceName"`
+	LocalPort    int    `json:"localPort"`
+	RemotePort   int    `json:"remotePort"`
+	Label        string `json:"label"`     // User-friendly name
+	Favorite     bool   `json:"favorite"`  // Marks as favorite
+	AutoStart    bool   `json:"autoStart"` // Auto-start on context switch / app launch
+	KeepAlive    bool   `json:"keepAlive"` // Don't stop when switching away from this context
+	HTTPS        bool   `json:"https"`     // Use HTTPS when opening in browser
+	// IngressProfileID identifies an internal tunnel owned by the ingress
+	// profile manager. Such tunnels are ephemeral and cannot be edited alone.
+	IngressProfileID string    `json:"ingressProfileId,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
 }
 
 // ActivePortForward represents a running port forward
@@ -113,6 +116,9 @@ func (m *PortForwardManager) loadConfigs() {
 	}
 
 	for _, cfg := range storage.Configs {
+		if cfg.IngressProfileID != "" {
+			continue // Runtime allocations are rebuilt by their parent profile.
+		}
 		cfgCopy := cfg
 		m.configs[cfg.ID] = &cfgCopy
 		m.usedPorts[cfg.LocalPort] = cfg.ID
@@ -128,6 +134,9 @@ func (m *PortForwardManager) saveConfigs() error {
 	}
 
 	for _, cfg := range m.configs {
+		if cfg.IngressProfileID != "" {
+			continue
+		}
 		storage.Configs = append(storage.Configs, *cfg)
 	}
 
@@ -150,6 +159,9 @@ func (m *PortForwardManager) GetConfigs(contextFilter string) []PortForwardConfi
 
 	result := make([]PortForwardConfig, 0)
 	for _, cfg := range m.configs {
+		if cfg.IngressProfileID != "" {
+			continue
+		}
 		if contextFilter == "" || cfg.Context == contextFilter {
 			result = append(result, *cfg)
 		}
@@ -164,6 +176,9 @@ func (m *PortForwardManager) GetActiveForwards() []ActivePortForward {
 
 	result := make([]ActivePortForward, 0, len(m.active))
 	for _, af := range m.active {
+		if af.Config.IngressProfileID != "" {
+			continue
+		}
 		result = append(result, ActivePortForward{
 			Config:    af.Config,
 			Status:    af.Status,
@@ -272,6 +287,7 @@ func (m *PortForwardManager) DeleteConfig(configID string) error {
 	m.emitEvent(PortForwardEvent{
 		Type:     "config_removed",
 		ConfigID: configID,
+		Config:   cfg,
 	})
 
 	return nil
@@ -354,6 +370,7 @@ func (m *PortForwardManager) Stop(configID string) error {
 	m.emitEvent(PortForwardEvent{
 		Type:     "stopped",
 		ConfigID: configID,
+		Config:   &af.Config,
 		Status:   "stopped",
 	})
 
@@ -381,7 +398,7 @@ func (m *PortForwardManager) CleanupIngressConfigs(contextName string) {
 	var toDelete []string
 	for id, cfg := range m.configs {
 		// Match ingress-managed configs by label pattern and context
-		if cfg.Context == contextName && strings.HasPrefix(cfg.Label, "Ingress ") {
+		if cfg.IngressProfileID == "" && cfg.Context == contextName && strings.HasPrefix(cfg.Label, "Ingress ") {
 			toDelete = append(toDelete, id)
 		}
 	}
@@ -589,10 +606,11 @@ func (m *PortForwardManager) runPortForward(af *ActivePortForward) (bool, error)
 	// Get the pod name (for services, find a backing pod)
 	podName := cfg.ResourceName
 	podNamespace := cfg.Namespace
+	podPort := cfg.RemotePort
 
 	if cfg.ResourceType == "service" {
 		var err error
-		podName, err = m.findServiceBackingPod(cfg.Context, cfg.Namespace, cfg.ResourceName)
+		podName, podPort, err = m.app.k8sClient.ResolveServicePortForward(cfg.Context, cfg.Namespace, cfg.ResourceName, cfg.RemotePort, cfg.IngressProfileID != "")
 		if err != nil {
 			return false, fmt.Errorf("failed to find pod for service: %w", err)
 		}
@@ -629,18 +647,27 @@ func (m *PortForwardManager) runPortForward(af *ActivePortForward) (bool, error)
 	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, "POST", u)
 
 	// Set up port forward
-	ports := []string{fmt.Sprintf("%d:%d", cfg.LocalPort, cfg.RemotePort)}
+	ports := []string{fmt.Sprintf("%d:%d", cfg.LocalPort, podPort)}
 	readyChan := make(chan struct{})
 
 	// Create a context that cancels when stopChan closes
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		<-af.stopChan
-		cancel()
+		select {
+		case <-af.stopChan:
+			cancel()
+		case <-ctx.Done():
+		}
 	}()
 	defer cancel()
 
-	fw, err := portforward.New(dialer, ports, ctx.Done(), readyChan, nil, nil)
+	addresses := []string{"localhost"}
+	if cfg.IngressProfileID != "" {
+		// The router connects to this exact address. A successful IPv6-only
+		// localhost bind must not be mistaken for a ready ingress backend.
+		addresses = []string{"127.0.0.1"}
+	}
+	fw, err := portforward.NewOnAddresses(dialer, addresses, ports, ctx.Done(), readyChan, nil, nil)
 	if err != nil {
 		return false, fmt.Errorf("failed to create port forwarder: %w", err)
 	}
@@ -655,7 +682,7 @@ func (m *PortForwardManager) runPortForward(af *ActivePortForward) (bool, error)
 	select {
 	case <-readyChan:
 		m.updateStatus(cfg.ID, "running", "")
-		m.app.logDebug("PortForward: Started %s localhost:%d -> %s:%d", cfg.ID, cfg.LocalPort, podName, cfg.RemotePort)
+		m.app.logDebug("PortForward: Started %s localhost:%d -> %s:%d", cfg.ID, cfg.LocalPort, podName, podPort)
 	case err := <-errChan:
 		return false, fmt.Errorf("port forward failed: %w", err)
 	case <-af.stopChan:
@@ -695,11 +722,15 @@ func (m *PortForwardManager) updateStatus(configID, status, errMsg string) {
 		af.Status = status
 		af.Error = errMsg
 	}
+	ingressOwned := exists && af.Config.IngressProfileID != ""
 	m.mutex.Unlock()
 
 	// Log errors to debug
 	if status == "error" && errMsg != "" {
 		m.app.logDebug("PortForward: Error for %s: %s", configID, errMsg)
+	}
+	if ingressOwned {
+		return // Parent profile publishes its aggregate status.
 	}
 
 	eventType := status
@@ -717,6 +748,9 @@ func (m *PortForwardManager) updateStatus(configID, status, errMsg string) {
 
 // emitEvent emits a port forward event to the frontend
 func (m *PortForwardManager) emitEvent(event PortForwardEvent) {
+	if event.Config != nil && event.Config.IngressProfileID != "" {
+		return
+	}
 	m.app.emitEvent("port-forward-event", event)
 }
 
@@ -726,7 +760,7 @@ func (m *PortForwardManager) StartAutoStart(contextName string) {
 	m.mutex.RLock()
 	var toStart []string
 	for id, cfg := range m.configs {
-		if !cfg.AutoStart {
+		if cfg.IngressProfileID != "" || !cfg.AutoStart {
 			continue
 		}
 		if _, isActive := m.active[id]; isActive {

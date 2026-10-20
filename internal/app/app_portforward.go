@@ -34,6 +34,12 @@ func (a *App) AddPortForwardConfig(cfg PortForwardConfig) (*PortForwardConfig, e
 	if a.portForwardManager == nil {
 		return nil, fmt.Errorf("port forward manager not initialized")
 	}
+	if cfg.IngressProfileID != "" {
+		return nil, fmt.Errorf("ingress tunnels must be managed through Ingress Forwards")
+	}
+	if err := a.checkUserPortForward(cfg.ID); err != nil {
+		return nil, err
+	}
 	return a.portForwardManager.AddConfig(cfg)
 }
 
@@ -42,6 +48,12 @@ func (a *App) UpdatePortForwardConfig(cfg PortForwardConfig) error {
 	debug.LogPortforward("UpdatePortForwardConfig called", map[string]interface{}{"id": cfg.ID})
 	if a.portForwardManager == nil {
 		return fmt.Errorf("port forward manager not initialized")
+	}
+	if cfg.IngressProfileID != "" {
+		return fmt.Errorf("ingress tunnels must be managed through Ingress Forwards")
+	}
+	if err := a.checkUserPortForward(cfg.ID); err != nil {
+		return err
 	}
 	return a.portForwardManager.UpdateConfig(cfg)
 }
@@ -52,6 +64,9 @@ func (a *App) DeletePortForwardConfig(configID string) error {
 	if a.portForwardManager == nil {
 		return fmt.Errorf("port forward manager not initialized")
 	}
+	if err := a.checkUserPortForward(configID); err != nil {
+		return err
+	}
 	return a.portForwardManager.DeleteConfig(configID)
 }
 
@@ -60,6 +75,9 @@ func (a *App) StartPortForward(configID string) error {
 	debug.LogPortforward("StartPortForward called", map[string]interface{}{"id": configID})
 	if a.portForwardManager == nil {
 		return fmt.Errorf("port forward manager not initialized")
+	}
+	if err := a.checkUserPortForward(configID); err != nil {
+		return err
 	}
 	return a.portForwardManager.Start(configID)
 }
@@ -70,6 +88,9 @@ func (a *App) StopPortForward(configID string) error {
 	if a.portForwardManager == nil {
 		return fmt.Errorf("port forward manager not initialized")
 	}
+	if err := a.checkUserPortForward(configID); err != nil {
+		return err
+	}
 	return a.portForwardManager.Stop(configID)
 }
 
@@ -79,7 +100,20 @@ func (a *App) StopAllPortForwards() {
 	if a.portForwardManager == nil {
 		return
 	}
-	a.portForwardManager.StopAll()
+	for _, forward := range a.portForwardManager.GetActiveForwards() {
+		_ = a.portForwardManager.Stop(forward.Config.ID)
+	}
+}
+
+// The public APIs cannot mutate one child of an ingress profile independently
+// of its DNS and other tunnels. The manager's internal methods remain usable.
+func (a *App) checkUserPortForward(id string) error {
+	a.portForwardManager.mutex.RLock()
+	defer a.portForwardManager.mutex.RUnlock()
+	if config := a.portForwardManager.configs[id]; config != nil && config.IngressProfileID != "" {
+		return fmt.Errorf("this tunnel belongs to an ingress profile; use Ingress Forwards")
+	}
+	return nil
 }
 
 // GetAvailablePort finds an available local port
