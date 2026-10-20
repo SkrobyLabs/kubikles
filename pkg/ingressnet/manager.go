@@ -4,17 +4,21 @@
 package ingressnet
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
+	"reflect"
 	"strconv"
 	"sync"
+	"time"
 
 	"kubikles/pkg/ingressproxy"
 )
 
 type router interface {
 	Start() error
+	CheckLocalListeners(context.Context) error
 	SetRoutes([]ingressproxy.Route) error
 	DNSAddress() string
 	Close() error
@@ -99,6 +103,16 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 		}
 		return err
 	}
+	// Validate additions before replacing any live routes or publishing DNS.
+	// Pure removals must remain possible even if local routing is broken.
+	if fresh || routesAddedOrChanged(m.routes, routes) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := m.engine.CheckLocalListeners(ctx)
+		cancel()
+		if err != nil {
+			return fail(fmt.Errorf("verify local ingress listeners: %w", err))
+		}
+	}
 	if err := m.engine.SetRoutes(routes); err != nil {
 		return fail(err)
 	}
@@ -122,6 +136,19 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 	}
 	m.routes = cloneRoutes(routes)
 	return nil
+}
+
+func routesAddedOrChanged(previous, next []ingressproxy.Route) bool {
+	byID := make(map[string]ingressproxy.Route, len(previous))
+	for _, route := range previous {
+		byID[route.ID] = route
+	}
+	for _, route := range next {
+		if old, ok := byID[route.ID]; !ok || !reflect.DeepEqual(old, route) {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneRoutes(routes []ingressproxy.Route) []ingressproxy.Route {

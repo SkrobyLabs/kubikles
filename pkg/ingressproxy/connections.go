@@ -31,6 +31,28 @@ func (s *connectionSet) remove(conn net.Conn) {
 	s.mu.Unlock()
 }
 
+// ownsPeer checks the accepted side of a still-open local probe. Both endpoints
+// matter: DNS and both ingress listeners share this registry.
+func (s *connectionSet) ownsPeer(local, remote *net.TCPAddr) (bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false, true
+	}
+	for conn := range s.conns {
+		serverLocal, localOK := conn.LocalAddr().(*net.TCPAddr)
+		serverRemote, remoteOK := conn.RemoteAddr().(*net.TCPAddr)
+		if localOK && remoteOK && sameTCPEndpoint(serverLocal, remote) && sameTCPEndpoint(serverRemote, local) {
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func sameTCPEndpoint(a, b *net.TCPAddr) bool {
+	return a != nil && b != nil && a.Port == b.Port && a.Zone == b.Zone && a.IP.Equal(b.IP)
+}
+
 func (s *connectionSet) close() {
 	s.mu.Lock()
 	s.closed = true

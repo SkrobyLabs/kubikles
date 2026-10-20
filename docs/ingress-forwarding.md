@@ -32,9 +32,16 @@ certificate must be valid in the cluster. HTTP or HTTPS service port `0` disable
 that protocol for the profile; at least one must be enabled.
 
 The first version opens shared listeners on ports 80 and 443. Both ports must be
-free, even if only one protocol is used by a profile. A controller's exposed
-Service port is resolved to the selected ready pod's numeric or named targetPort.
-Reconnect attempts resolve the service again.
+free, even if only one protocol is used by a profile. Before publishing DNS,
+startup checks that IPv4 loopback connections reach these listeners in the
+current Kubikles process. A successful bind alone cannot detect an old port
+redirect. These probes send no application requests.
+
+A controller's exposed Service port is resolved to the selected ready pod's
+numeric or named targetPort. Reconnect attempts resolve the service again.
+Running confirms local listener reachability and tunnel readiness; the cluster's
+ingress rules, target applications, and browser DNS settings can still affect
+individual requests.
 
 The profile list defaults to all clusters. Stop cancels that profile's tunnels
 and removes its DNS/routing ownership, preserving other profiles. Remove also
@@ -127,6 +134,29 @@ resolver files; migrating or repairing legacy PF rules is not automated in this
 version. Inspect the existing rules before changing them, particularly on a
 machine with VPN or other firewall configuration.
 
+### Diagnosing a browser connection failure
+
+While the profile is running, compare the system DNS path with a request forced
+to the local listener. Replace the example hostname with an ingress hostname
+covered by the profile:
+
+```sh
+ingress_host=app.dev.example.com
+dscacheutil -q host -a name "$ingress_host"
+lsof -nP -iTCP:443 -sTCP:LISTEN
+curl --noproxy '*' -ksS -o /dev/null -w 'HTTP %{http_code}, remote %{remote_ip}:%{remote_port}\n' --connect-timeout 5 --max-time 10 "https://$ingress_host"
+curl --noproxy '*' -ksS -o /dev/null -w 'HTTP %{http_code}, remote %{remote_ip}:%{remote_port}\n' --connect-timeout 5 --max-time 10 --resolve "$ingress_host:443:127.0.0.1" "https://$ingress_host"
+```
+
+These requests bypass configured HTTP proxies and skip certificate verification
+for diagnosis. A successful response does not establish certificate validity.
+If only the forced request works, inspect DNS resolution and competing resolver
+settings. If both work but the browser fails, inspect its DNS/proxy configuration
+and cached connections. If the forced request is refused despite Kubikles
+listening on 443, inspect legacy PF redirects or other local network rules.
+If TCP connects but TLS fails, investigate the controller tunnel and TLS/SNI
+handling instead. Reset local DNS does not repair PF rules or browser settings.
+
 ## Boundaries to preserve
 
 - Explicit suffixes route all matching names, not just current ingress resources.
@@ -210,7 +240,8 @@ Primary references:
 Automated tests should cover suffix boundaries and conflicts, DNS over UDP/TCP,
 real TLS passthrough, original HTTP Host preservation, active-connection cleanup,
 two-profile isolation, context independence, cancellation during startup,
-targetPort resolution, persistence, and failed DNS transactions.
+targetPort resolution, persistence, failed DNS transactions, and local listener
+probes that reject both connection refusal and diversion to another process.
 
 Before release, run on macOS with real clusters:
 
