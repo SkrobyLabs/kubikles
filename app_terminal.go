@@ -17,6 +17,9 @@ func (a *App) StartTerminalSession(opts terminal.SessionOptions) (string, error)
 	if a.terminalManager == nil {
 		return "", fmt.Errorf("terminal manager not initialized")
 	}
+	if a.k8sClient != nil {
+		opts.KubeconfigPaths = a.k8sClient.KubeconfigPaths()
+	}
 	return a.terminalManager.StartSession(opts)
 }
 

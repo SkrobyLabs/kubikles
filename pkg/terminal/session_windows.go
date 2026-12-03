@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"os/exec"
 	"strings"
 	"sync"
 
@@ -37,22 +36,25 @@ func quoteArg(arg string) string {
 
 // newSession creates and starts a new terminal session
 func newSession(id string, opts SessionOptions, emitFunc func(TerminalEvent)) (*Session, error) {
-	cmdArgs := BuildKubectlArgs(opts.Namespace, opts.Pod, opts.Container, opts.Context, opts.Command)
+	cmd := kubectlCommand(opts)
+	if cmd.Err != nil {
+		return nil, fmt.Errorf("kubectl not found in PATH: %w", cmd.Err)
+	}
+	cmdArgs := cmd.Args[1:]
 
 	// Build full command string for Windows ConPTY, quoting args as needed
 	quotedArgs := make([]string, len(cmdArgs))
 	for i, arg := range cmdArgs {
 		quotedArgs[i] = quoteArg(arg)
 	}
-	// Resolve kubectl to its full path so ConPTY/CreateProcess can find it
-	kubectlPath, err := exec.LookPath("kubectl")
-	if err != nil {
-		return nil, fmt.Errorf("kubectl not found in PATH: %w", err)
-	}
-	fullCommand := quoteArg(kubectlPath) + " " + strings.Join(quotedArgs, " ")
+	fullCommand := quoteArg(cmd.Path) + " " + strings.Join(quotedArgs, " ")
 
 	// Start ConPTY with default size (80x25)
-	cpty, err := conpty.Start(fullCommand, conpty.ConPtyDimensions(80, 25))
+	options := []conpty.ConPtyOption{conpty.ConPtyDimensions(80, 25)}
+	if cmd.Env != nil {
+		options = append(options, conpty.ConPtyEnv(cmd.Environ()))
+	}
+	cpty, err := conpty.Start(fullCommand, options...)
 	if err != nil {
 		return nil, err
 	}

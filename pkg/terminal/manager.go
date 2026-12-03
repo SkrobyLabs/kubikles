@@ -27,6 +27,8 @@ type SessionOptions struct {
 	Context   string `json:"context"`
 	Command   string `json:"command"`  // Optional custom command (e.g., "nsenter")
 	ClientID  string `json:"clientId"` // WebSocket client ID for server mode cleanup
+
+	KubeconfigPaths []string `json:"-"` // Set by the backend from the Kubernetes client's loading rules
 }
 
 // TerminalEvent is emitted to the frontend for terminal output

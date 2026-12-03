@@ -26,8 +26,7 @@ type Session struct {
 
 // newSession creates and starts a new terminal session
 func newSession(id string, opts SessionOptions, emitFunc func(TerminalEvent)) (*Session, error) {
-	cmdArgs := BuildKubectlArgs(opts.Namespace, opts.Pod, opts.Container, opts.Context, opts.Command)
-	cmd := exec.Command("kubectl", cmdArgs...)
+	cmd := kubectlCommand(opts)
 
 	// Start pty
 	ptmx, err := pty.Start(cmd)

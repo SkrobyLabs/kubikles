@@ -220,6 +220,11 @@ func (c *Client) getLoadingRules() *clientcmd.ClientConfigLoadingRules {
 	return &clientcmd.ClientConfigLoadingRules{Precedence: allPaths}
 }
 
+// KubeconfigPaths returns the kubeconfig files in client loading order.
+func (c *Client) KubeconfigPaths() []string {
+	return c.getLoadingRules().GetLoadingPrecedence()
+}
+
 // contextWithTimeout returns a context with the configured API timeout
 func (c *Client) contextWithTimeout() (context.Context, context.CancelFunc) {
 	c.mu.RLock()

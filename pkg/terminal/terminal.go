@@ -1,5 +1,20 @@
 package terminal
 
+import (
+	"os"
+	"os/exec"
+	"strings"
+)
+
+func kubectlCommand(opts SessionOptions) *exec.Cmd {
+	args := BuildKubectlArgs(opts.Namespace, opts.Pod, opts.Container, opts.Context, opts.Command)
+	cmd := exec.Command("kubectl", args...)
+	if len(opts.KubeconfigPaths) > 0 {
+		cmd.Env = append(os.Environ(), "KUBECONFIG="+strings.Join(opts.KubeconfigPaths, string(os.PathListSeparator)))
+	}
+	return cmd
+}
+
 // BuildKubectlArgs constructs the kubectl exec command arguments
 func BuildKubectlArgs(namespace, pod, container, contextName, customCommand string) []string {
 	cmdArgs := []string{"exec", "-it"}

@@ -629,6 +629,7 @@ export function SetK8sAPITimeout(arg1:number):Promise<void>;
 export function SetLegacyEventDedupe(arg1:boolean):Promise<void>;
 
 export function SetMetricsOverlayConfig(arg1:string,arg2:number):Promise<void>;
+
 export function SetNodeSchedulable(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetOCIRegistryPriority(arg1:string,arg2:number):Promise<void>;
