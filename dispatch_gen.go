@@ -219,6 +219,16 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.DeleteCRD(p0)
+	case "DeleteCRDWithUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.DeleteCRDWithUID(p0, p1)
 	case "DeleteCSIDriver":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -291,6 +301,32 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.DeleteCustomResource(p0, p1, p2, p3, p4)
+	case "DeleteCustomResourceWithUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		p4, err := unmarshalArg[string](args, 4)
+		if err != nil {
+			return nil, err
+		}
+		p5, err := unmarshalArg[string](args, 5)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.DeleteCustomResourceWithUID(p0, p1, p2, p3, p4, p5)
 	case "DeleteDaemonSet":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -425,6 +461,24 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.DeleteNode(p0)
+	case "DeleteObjectWithUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.DeleteObjectWithUID(p0, p1, p2, p3)
 	case "DeletePDB":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -696,6 +750,20 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.EvictPod(p0, p1)
+	case "EvictPodWithUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.EvictPodWithUID(p0, p1, p2)
 	case "ExecuteResourceAction":
 		p0, err := unmarshalArg[resourceactions.Plan](args, 0)
 		if err != nil {
@@ -736,6 +804,20 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.ForceDeletePod(p0, p1)
+	case "ForceDeletePodWithUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.ForceDeletePodWithUID(p0, p1, p2)
 	case "ForceHelmReleaseStatus":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

@@ -14,11 +14,10 @@ export type ListViewStatus =
 const migrated: ListViewStatus = { onViewPath: true };
 const pending = (reason: string): ListViewStatus => ({ onViewPath: false, reason });
 
-const PENDING_CRONJOB = 'Not migrated: the Next Run column is computed at render time from the cron schedule and the wall clock (a cron-parser run to now, shown as a duration, and used as a string sort and filter value), so no cell stored with the object can match it, and a Go cron parser would have to reproduce cron-parser bug for bug.';
-
 export const LIST_VIEW_REGISTRY: Readonly<Record<string, ListViewStatus>> = {
     // Migrated: served by pkg/rows specs (see the generated row schemas).
     namespaces: migrated,
+    cronjobs: migrated,
     configmaps: migrated,
     secrets: migrated,
     events: migrated,
@@ -56,13 +55,13 @@ export const LIST_VIEW_REGISTRY: Readonly<Record<string, ListViewStatus>> = {
     deployments: migrated,
     statefulsets: migrated,
 
-    // Workloads, pending.
-    cronjobs: pending(PENDING_CRONJOB),
+
+    // CustomResourceDefinitions: served from the dynamic store type of the definitions, trimmed to the fields the list reads.
+    crds: migrated,
 
     // No store type: these lists are not fed by the shared store.
     helmreleases: pending('Not a store-backed list: releases come from the Helm SDK, not from a Kubernetes list or watch.'),
     chartsources: pending('Not cluster data: the list shows locally configured chart repositories.'),
-    crds: pending('Not migrated yet: CustomResourceDefinitions are listed through the dedicated CRD hook, not the store.'),
 };
 
 export function listViewStatus(type: string): ListViewStatus | undefined {

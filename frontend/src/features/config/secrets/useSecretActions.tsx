@@ -1,3 +1,4 @@
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
@@ -95,10 +96,15 @@ export const useSecretActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async () => {
                 try {
-                    await DeleteSecret(namespace, name);
+                    await deleteChecked('secret', namespace!, name, selectedUid(secret), () => DeleteSecret(namespace, name));
                     Logger.info("Secret deleted successfully", { namespace, name }, 'config');
                     closeModal();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'Secret not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error("Failed to delete secret", err, 'config');
                     addNotification({ type: 'error', title: 'Failed to delete secret', message: String(err.message || err) });
                 }

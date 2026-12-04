@@ -372,6 +372,10 @@ func (m *ViewManager) Update(id string, patch ViewPatch) (ViewState, error) {
 		return ViewState{}, err
 	}
 	reconnect := v.def.Namespaced && !reflect.DeepEqual(NamespaceSelection(next.Namespaces), NamespaceSelection(oldCfg.spec.Namespaces))
+	// A column that needs a stronger store representation re-acquires the leases.
+	if v.def.ModeFor(next) != v.def.ModeFor(oldCfg.spec) {
+		reconnect = true
+	}
 	if reconnect {
 		v.mu.Lock()
 		v.broadDenied = false
@@ -462,7 +466,7 @@ func (m *ViewManager) planKeys(def *Spec, spec ViewSpec, broadDenied bool) []sto
 	if m.cfg.Context != nil {
 		ctxName = m.cfg.Context()
 	}
-	whole := store.Key{Context: ctxName, Type: def.Type}
+	whole := store.Key{Context: ctxName, Type: def.storeType()}
 	if !def.Namespaced {
 		return []store.Key{whole}
 	}
@@ -477,14 +481,14 @@ func (m *ViewManager) planKeys(def *Spec, spec ViewSpec, broadDenied bool) []sto
 	var obs *Observation
 	reuse := false
 	if m.cfg.Broad != nil {
-		if o, ok := m.cfg.Broad(ctxName, def.Type); ok {
+		if o, ok := m.cfg.Broad(ctxName, def.storeType()); ok {
 			obs, reuse = o, true
 		}
 	}
 	scope := ChooseNamespaceScope(sel, available, obs, PlanOptions{BroadDenied: broadDenied, ReuseBroad: reuse, Now: m.now()})
 	keys := make([]store.Key, 0, len(scope))
 	for _, ns := range scope {
-		keys = append(keys, store.Key{Context: ctxName, Type: def.Type, Namespace: ns})
+		keys = append(keys, store.Key{Context: ctxName, Type: def.storeType(), Namespace: ns})
 	}
 	return keys
 }

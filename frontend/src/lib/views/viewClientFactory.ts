@@ -6,7 +6,7 @@ import { createDefaultTransport, getNoticeFeed, type NoticeFeed } from './transp
 import { createViewClient, type ItemRef, type ViewHandle, type ViewSnapshot } from './viewClient';
 import { createProxyHandle, mergePatch, type ProxyDeps } from './viewClientProxy';
 import { ViewHost, type FailureInfo, type HostInitInfo, type HostServices, type WorkerLike } from './viewHost';
-import type { FetchedCall, WorkerMode, WorkerStats } from './workerProtocol';
+import { ACK_TIMEOUT_MS, type FetchedCall, type WorkerMode, type WorkerStats } from './workerProtocol';
 
 // Chooses where a view's engine runs and keeps it running there.
 //   W  a worker fetches, parses and applies deltas itself
@@ -22,6 +22,15 @@ const ORDER: Record<ViewLevel, number> = { W: 2, M: 1, I: 0 };
 const SETTINGS_KEY = 'kubikles_settings';
 const PROBE_WAIT_MS = 3000;
 const WATCHDOG_LOG_LIMIT = 20;
+/** First wait before a degraded session probes the level above again; doubles per failed probe. */
+export const PROBE_COOLDOWN_MS = 5 * 60_000;
+export const PROBE_COOLDOWN_MAX_MS = 30 * 60_000;
+/** A failure this soon after the page was hidden, suspended or offline is the environment's, not the worker's. */
+export const DISTURBANCE_GRACE_MS = 10_000;
+/** Failures forgiven per hidden/offline stretch; a worker that keeps crashing while hidden still counts. */
+export const FORGIVEN_PER_PERIOD = 2;
+/** Automatic level-up probes that may fail before the session stays put until a manual retry. */
+export const MAX_FAILED_PROBES = 3;
 
 export function readViewWorkerSetting(): ViewWorkerSetting {
     try {
@@ -46,6 +55,14 @@ function lower(level: ViewLevel, ceiling: ViewLevel): ViewLevel {
     return ORDER[level] <= ORDER[ceiling] ? level : ceiling;
 }
 
+function defaultIsHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+function defaultIsOffline(): boolean {
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 function nextBelow(mode: WorkerMode): ViewLevel {
     return mode === 'W' ? 'M' : 'I';
 }
@@ -55,6 +72,13 @@ export interface WatchdogEvent {
     mode: WorkerMode;
     reason: string;
     to: ViewLevel;
+    /**
+     * degrade: the ceiling went down; ignored: a failure that coincided with the page being hidden,
+     * offline or just resumed (the views restarted on the same level); probe: a trial worker came
+     * up and the ceiling went up one level; probe-failed: the trial worker did not come up (no view
+     * was touched).
+     */
+    kind?: 'degrade' | 'ignored' | 'probe' | 'probe-failed';
 }
 
 export interface FactoryStatus {
@@ -68,6 +92,19 @@ export interface FactoryStatus {
     noticesPerSec: number;
     worker: WorkerStats | null;
     watchdog: WatchdogEvent[];
+    /** Why the ceiling is below W (the last counted failure); null while undegraded. */
+    degradedReason: string | null;
+    degradedAt: number | null;
+    /** When the next step back up is tried; null while undegraded. */
+    nextProbeAt: number | null;
+    /** Counted failures since the last stable period (drives the cool-down backoff). */
+    strikes: number;
+    /** Failures forgiven because the page was hidden, offline or just resumed. */
+    ignoredFailures: number;
+    /** Automatic probes that failed since the last stable period. */
+    failedProbes: number;
+    /** True when automatic probing gave up; only retryNow() tries again. */
+    probesExhausted: boolean;
 }
 
 export interface FactoryDeps {
@@ -86,6 +123,15 @@ export interface FactoryDeps {
     heartbeatMs?: number;
     missedHeartbeats?: number;
     proxy?: ProxyDeps;
+    /** True while the page is hidden or minimised (defaults to the document). */
+    isHidden?: () => boolean;
+    /** True while the network is known to be down (defaults to navigator.onLine). */
+    isOffline?: () => boolean;
+    probeCooldownMs?: number;
+    probeCooldownMaxMs?: number;
+    disturbanceGraceMs?: number;
+    maxFailedProbes?: number;
+    forgivenPerPeriod?: number;
 }
 
 function idleSnapshot(status: ViewSnapshot['status'], epoch: number, columns: readonly string[] = []): ViewSnapshot {
@@ -108,6 +154,18 @@ export class ViewFactory {
     private noticeCount = 0;
     private offNotices: (() => void) | undefined;
     private rate = { at: 0, count: 0, perSec: 0 };
+    private strikes = 0;
+    private ignored = 0;
+    private forgivenInPeriod = 0;
+    private failedProbes = 0;
+    private probedUp = false;
+    private degradedReason: string | null = null;
+    private degradedAt: number | null = null;
+    private nextProbeAt: number | null = null;
+    private probeTimer: ReturnType<typeof setTimeout> | undefined;
+    private stableTimer: ReturnType<typeof setTimeout> | undefined;
+    private lastDisturbance = -Infinity;
+    private disposed = false;
 
     constructor(deps: FactoryDeps) {
         this.deps = deps;
@@ -191,16 +249,169 @@ export class ViewFactory {
 
     private onHostFailure(host: ViewHost, info: FailureInfo): void {
         if (this.hosts.get(host.mode) === host) this.hosts.delete(host.mode);
-        this.recordFailure(host.mode, info.reason, info.fatal);
+        if (!info.fatal && this.environmental()) {
+            this.forgivenInPeriod++;
+            // A throttled tab, a sleeping laptop or a dead network misses heartbeats and fetches
+            // without the worker being at fault: restart on the same level, count nothing.
+            this.ignored++;
+            this.pushWatchdog({ at: this.now(), mode: host.mode, reason: info.reason, to: host.mode, kind: 'ignored' });
+            this.changed();
+        } else {
+            this.recordFailure(host.mode, info.reason, info.fatal);
+        }
         for (const h of [...this.handles]) h.hostLost(host);
+    }
+
+    /** Whether the page is hidden, offline or was a moment ago (sleep, wake, a tab coming back). */
+    private environmental(): boolean {
+        const hidden = (this.deps.isHidden ?? defaultIsHidden)();
+        const offline = (this.deps.isOffline ?? defaultIsOffline)();
+        const grace = this.deps.disturbanceGraceMs ?? DISTURBANCE_GRACE_MS;
+        const away = hidden || offline || this.now() - this.lastDisturbance <= grace;
+        return away && this.forgivenInPeriod < (this.deps.forgivenPerPeriod ?? FORGIVEN_PER_PERIOD);
+    }
+
+    /**
+     * The page was hidden, shown, went offline or came back online. Failures right after such a
+     * moment are not held against the worker, and a degraded session may probe again soon.
+     */
+    noteDisturbance(): void {
+        this.lastDisturbance = this.now();
+        this.forgivenInPeriod = 0;
+    }
+
+    private pushWatchdog(e: WatchdogEvent): void {
+        this.watchdog.push(e);
+        if (this.watchdog.length > WATCHDOG_LOG_LIMIT) this.watchdog.shift();
     }
 
     private recordFailure(mode: WorkerMode, reason: string, fatal: boolean): void {
         const to: ViewLevel = fatal ? 'I' : nextBelow(mode);
         this.ceiling = lower(this.ceiling, to);
-        this.watchdog.push({ at: this.now(), mode, reason, to });
-        if (this.watchdog.length > WATCHDOG_LOG_LIMIT) this.watchdog.shift();
+        this.pushWatchdog({ at: this.now(), mode, reason, to, kind: 'degrade' });
+        this.strikes++;
+        this.degradedReason = reason;
+        this.degradedAt = this.now();
+        if (this.stableTimer) { clearTimeout(this.stableTimer); this.stableTimer = undefined; }
+        // A level reached by a probe that fails again before a stable period counts as a failed probe.
+        if (this.probedUp) { this.probedUp = false; this.failedProbes++; }
+        if (this.failedProbes >= (this.deps.maxFailedProbes ?? MAX_FAILED_PROBES)) {
+            if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = undefined; }
+            this.nextProbeAt = null;
+        } else {
+            this.scheduleProbe();
+        }
         this.changed();
+    }
+
+    private cooldown(): number {
+        const base = this.deps.probeCooldownMs ?? PROBE_COOLDOWN_MS;
+        const max = this.deps.probeCooldownMaxMs ?? PROBE_COOLDOWN_MAX_MS;
+        return Math.min(max, base * 2 ** Math.max(0, this.strikes - 1));
+    }
+
+    private scheduleProbe(): void {
+        if (this.probeTimer) clearTimeout(this.probeTimer);
+        const wait = this.cooldown();
+        this.nextProbeAt = this.now() + wait;
+        this.probeTimer = setTimeout(() => { this.probeTimer = undefined; void this.probe(); }, wait);
+    }
+
+    /**
+     * Cool-down over: try one level more with a throwaway worker. Only when that comes up is the
+     * ceiling raised and the open views moved, so a worker that is genuinely broken costs no
+     * restart of healthy views. A failed probe doubles the next wait, and after a few the session
+     * stays where it is until retryNow().
+     */
+    private async probe(): Promise<void> {
+        if (this.ceiling === 'W') return;
+        const hidden = (this.deps.isHidden ?? defaultIsHidden)();
+        const offline = (this.deps.isOffline ?? defaultIsOffline)();
+        if (hidden || offline) {
+            // A trial now would fail for the page's sake: wait for it to come back.
+            this.scheduleProbe();
+            return;
+        }
+        const step: ViewLevel = this.ceiling === 'I' ? 'M' : 'W';
+        const ok = await this.tryWorker(step === 'W' ? 'W' : 'M');
+        if (this.disposed) return;
+        if (!ok) {
+            this.failedProbes++;
+            this.strikes++;
+            this.pushWatchdog({ at: this.now(), mode: step === 'W' ? 'W' : 'M', reason: 'probe worker did not start', to: this.ceiling, kind: 'probe-failed' });
+            if (this.failedProbes >= (this.deps.maxFailedProbes ?? MAX_FAILED_PROBES)) this.nextProbeAt = null;
+            else this.scheduleProbe();
+            this.changed();
+            return;
+        }
+        this.ceiling = step;
+        this.pushWatchdog({ at: this.now(), mode: step === 'W' ? 'W' : 'M', reason: 'probe worker came up', to: step, kind: 'probe' });
+        this.probedUp = true;
+        if (this.stableTimer) clearTimeout(this.stableTimer);
+        const stable = (this.deps.probeCooldownMs ?? PROBE_COOLDOWN_MS) * 2;
+        this.stableTimer = setTimeout(() => {
+            this.stableTimer = undefined;
+            this.probedUp = false;
+            if (this.ceiling === 'W') { this.strikes = 0; this.failedProbes = 0; }
+            this.changed();
+        }, stable);
+        if (this.ceiling === 'W') {
+            this.degradedReason = null;
+            this.degradedAt = null;
+            this.nextProbeAt = null;
+        } else {
+            this.scheduleProbe();
+        }
+        this.changed();
+        let allowed: ViewLevel;
+        try {
+            const caps = await this.deps.getCaps();
+            allowed = lower(chooseLevel(caps, this.deps.getSetting(), this.deps.workerSupported()), this.ceiling);
+        } catch {
+            return;
+        }
+        for (const h of [...this.handles]) h.raiseTo(allowed);
+    }
+
+    /** Starts a worker with no views and waits for its init ack. */
+    private async tryWorker(mode: WorkerMode): Promise<boolean> {
+        let host: ViewHost | null = null;
+        try {
+            const worker = await this.deps.createWorker();
+            let failed = false;
+            host = new ViewHost({
+                mode,
+                createWorker: () => worker,
+                services: this.deps.services(),
+                notices: this.deps.notices(),
+                initInfo: this.deps.initInfo,
+                onFailure: () => { failed = true; },
+                now: this.deps.now,
+                ackTimeoutMs: this.deps.ackTimeoutMs,
+                heartbeatMs: this.deps.heartbeatMs,
+                missedHeartbeats: this.deps.missedHeartbeats,
+            });
+            host.start();
+            const limit = (this.deps.ackTimeoutMs ?? ACK_TIMEOUT_MS) + 500;
+            let waited = 0;
+            while (!failed && !host.status().acked && waited < limit) {
+                await new Promise<void>(r => setTimeout(r, 50));
+                waited += 50;
+            }
+            return !failed && host.status().acked;
+        } catch {
+            return false;
+        } finally {
+            host?.dispose();
+        }
+    }
+
+    /** The user asked to try again: forget the probe budget and try the next level now. */
+    retryNow(): void {
+        if (this.ceiling === 'W') return;
+        this.failedProbes = 0;
+        if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = undefined; }
+        void this.probe();
     }
 
     build(level: ViewLevel, host: ViewHost | null): ViewHandle {
@@ -255,16 +466,33 @@ export class ViewFactory {
             noticesPerSec: Math.round(this.rate.perSec * 10) / 10,
             worker,
             watchdog: [...this.watchdog],
+            degradedReason: this.degradedReason,
+            degradedAt: this.degradedAt,
+            nextProbeAt: this.nextProbeAt,
+            strikes: this.strikes,
+            ignoredFailures: this.ignored,
+            failedProbes: this.failedProbes,
+            probesExhausted: this.ceiling !== 'W' && this.nextProbeAt === null && !this.probeTimer,
         };
     }
 
     /** Forget degradation (tests, or a manual re-probe). */
     resetCeiling(): void {
         this.ceiling = 'W';
+        this.strikes = 0;
+        this.failedProbes = 0;
+        this.degradedReason = null;
+        this.degradedAt = null;
+        this.nextProbeAt = null;
+        if (this.probeTimer) { clearTimeout(this.probeTimer); this.probeTimer = undefined; }
         this.changed();
     }
 
     dispose(): void {
+        this.disposed = true;
+        if (this.probeTimer) clearTimeout(this.probeTimer);
+        if (this.stableTimer) clearTimeout(this.stableTimer);
+        this.probeTimer = this.stableTimer = undefined;
         for (const h of [...this.handles]) h.close();
         for (const host of [...this.hosts.values()]) host.dispose();
         this.hosts.clear();
@@ -281,6 +509,7 @@ class SwitchableHandle implements ViewHandle {
     private readonly factory: ViewFactory;
     private inner: ViewHandle | null = null;
     private innerHost: ViewHost | null = null;
+    private innerLevel: ViewLevel | null = null;
     private innerOffs: Array<() => void> = [];
     private spec_: ViewSpec | null = null;
     private range: { start: number; end: number } | null = null;
@@ -301,7 +530,7 @@ class SwitchableHandle implements ViewHandle {
         // Callers pass methods around unbound (useSyncExternalStore gets view.subscribe).
         const self = this as unknown as Record<string, unknown>;
         for (const name of ['update', 'close', 'getSnapshot', 'subscribe', 'setRange', 'rowAt', 'loadedRows', 'refs',
-            'selectAllRefs', 'facet', 'setSelection', 'onSelectionStale', 'onTransitions', 'getObject', 'getObjects', 'refresh',
+            'selectAllRefs', 'facet', 'setSelection', 'confirmSelection', 'onSelectionStale', 'onTransitions', 'getObject', 'getObjects', 'refresh',
             'reopen', 'setActive', 'spec', 'open']) {
             self[name] = (self[name] as (...a: unknown[]) => unknown).bind(this);
         }
@@ -335,6 +564,7 @@ class SwitchableHandle implements ViewHandle {
             }
         }
         const inner = this.factory.build(level, host);
+        this.innerLevel = level;
         this.attach(inner, host);
         // Replay everything but the spec, then open from the retained spec.
         if (this.range) inner.setRange(this.range.start, this.range.end);
@@ -377,6 +607,18 @@ class SwitchableHandle implements ViewHandle {
         const had = this.inner;
         this.detach(false);
         try { had?.close(); } catch { /* the host is gone */ }
+        this.exposed = idleSnapshot('opening', this.epochBase);
+        this.exposedFrom = null;
+        this.notify();
+        void this.start();
+    }
+
+    /** @internal Called by the factory when a probe allows a level above the one this view runs on. */
+    raiseTo(allowed: ViewLevel): void {
+        if (this.disposed || !this.inner || !this.innerLevel || ORDER[this.innerLevel] >= ORDER[allowed]) return;
+        const had = this.inner;
+        this.detach(false);
+        try { had.close(); } catch { /* the engine is being replaced */ }
         this.exposed = idleSnapshot('opening', this.epochBase);
         this.exposedFrom = null;
         this.notify();
@@ -464,6 +706,13 @@ class SwitchableHandle implements ViewHandle {
         this.inner?.setSelection(this.selected);
     }
 
+    confirmSelection(uids: Iterable<string>): Promise<string[]> {
+        // Resolved against the engine that is current when asked; a view that is moving between
+        // engines is not open, which rejects and keeps the caller from acting on a guess.
+        const ids = [...uids];
+        return Promise.resolve().then(() => this.need().confirmSelection(ids));
+    }
+
     onSelectionStale(cb: (uids: string[]) => void): () => void {
         this.staleListeners.add(cb);
         return () => { this.staleListeners.delete(cb); };
@@ -542,6 +791,13 @@ export function getViewFactory(): ViewFactory {
         initInfo: defaultInitInfo,
         makeInline: () => createViewClient({ transport: createDefaultTransport(), notices: getNoticeFeed() }),
     });
+    const f = shared;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => f.noteDisturbance());
+    if (typeof window !== 'undefined') {
+        window.addEventListener('online', () => f.noteDisturbance());
+        window.addEventListener('offline', () => f.noteDisturbance());
+        window.addEventListener('pageshow', () => f.noteDisturbance());
+    }
     return shared;
 }
 

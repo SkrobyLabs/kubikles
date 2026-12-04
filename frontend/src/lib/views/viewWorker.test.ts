@@ -216,6 +216,33 @@ describe('requests', () => {
         expect(stale).toEqual([['r9']]);
     });
 
+    it('confirms a selection through the worker, delivers stale uids before the next frame and keeps the selection current', async () => {
+        backend.add(6);
+        setup('W');
+        await proxy.open(baseSpec());
+        await frames();
+        const stale: string[][] = [];
+        proxy.onSelectionStale(u => stale.push(u));
+        backend.visible = new Set(['r1', 'r2']);
+        const answer = await proxy.confirmSelection(['r1', 'r4']);
+        expect(answer).toEqual(['r4']);
+        expect(stale).toEqual([['r4']]);
+    });
+
+    it('drops the mirrored rows when the backend closes the view for a context change', async () => {
+        backend.add(5);
+        setup('W');
+        proxy.setRange(0, 10);
+        await proxy.open(baseSpec());
+        await frames();
+        expect(proxy.rowAt(0)).toBeDefined();
+        feed.emit(notice({ version: backend.version, closed: 'context' }));
+        await frames();
+        expect(proxy.getSnapshot().status).toBe('closed');
+        expect(proxy.rowAt(0)).toBeUndefined();
+        expect(proxy.loadedRows()).toEqual([]);
+    });
+
     it('relays pod transitions from the worker to the page', async () => {
         backend.add(2);
         setup('W');

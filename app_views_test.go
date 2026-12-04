@@ -191,6 +191,10 @@ func TestResourceForResolvesBuiltinsAndCRDs(t *testing.T) {
 	if err != nil || gvr.Group != "example.com" || gvr.Resource != "widgets" {
 		t.Fatalf("crd: %v %v", gvr, err)
 	}
+	gvr, namespaced, err = resourceFor("crds")
+	if err != nil || namespaced || gvr.Group != "apiextensions.k8s.io" || gvr.Resource != "customresourcedefinitions" {
+		t.Fatalf("crds: got %v namespaced=%v err=%v", gvr, namespaced, err)
+	}
 	if _, _, err := resourceFor("nonsense"); err == nil {
 		t.Fatal("unknown type")
 	}

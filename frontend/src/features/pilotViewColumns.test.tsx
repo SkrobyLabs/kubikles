@@ -97,8 +97,15 @@ describe('secrets', () => {
     const noop = vi.fn();
     const cols = buildSecretViewColumns({ onEditYaml: noop, onShowDependencies: noop, onDelete: noop });
 
-    it('shows a key count and no size column: data never reaches the list', () => {
-        expect(cols.map(c => c.key)).not.toContain('size');
+    it('shows a key count and a size computed by the backend: the data never reaches the list', () => {
+        // The size is a number the backend sums from the data; the row carries no value to render.
+        expect(byKey(cols, 'size').defaultHidden).toBe(true);
+        expect(text(byKey(cols, 'size').render(item({ size: 0 })))).toBe('~0 B');
+        // No data yet (the shard is still being raised): a dash, never a wrong number.
+        expect(text(byKey(cols, 'size').render(item({ size: null })))).toBe('-');
+        expect(text(byKey(cols, 'size').render(item({ size: 1000 })))).toBe('~750 B');
+        expect(text(byKey(cols, 'size').render(item({ size: 4 * 1024 })))).toBe('~3.0 KB');
+        expect(text(byKey(cols, 'size').render(item({ size: 1366 })))).toBe('~1.0 KB');
         expect(text(byKey(cols, 'keys').render(item({ keys: 0 })))).toBe('-');
         expect(text(byKey(cols, 'keys').render(item({ keys: 1 })))).toBe('1 key');
         expect(text(byKey(cols, 'keys').render(item({ keys: 3 })))).toBe('3 keys');

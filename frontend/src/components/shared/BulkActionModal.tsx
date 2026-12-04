@@ -111,7 +111,7 @@ export default function BulkActionModal({
     // Copy results to clipboard
     const handleCopyResults = useCallback(() => {
         const text = progress.results
-            .map((r: any) => `${r.success ? 'OK' : 'FAIL'} ${r.namespace}/${r.name}${r.message ? ': ' + r.message : ''}`)
+            .map((r: any) => `${r.success ? 'OK' : r.skipped ? 'SKIPPED' : 'FAIL'} ${r.namespace}/${r.name}${r.message ? ': ' + r.message : ''}`)
             .join('\n');
         navigator.clipboard.writeText(text);
         setCopied(true);
@@ -156,7 +156,8 @@ export default function BulkActionModal({
 
     const progressPercent = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
     const successCount = progress.results.filter((r: any) => r.success).length;
-    const failCount = progress.results.filter((r: any) => !r.success).length;
+    const skippedCount = progress.results.filter((r: any) => r.skipped).length;
+    const failCount = progress.results.filter((r: any) => !r.success && !r.skipped).length;
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -273,8 +274,8 @@ export default function BulkActionModal({
                                             key={idx}
                                             className="px-3 py-2 border-b border-border last:border-b-0 text-sm flex items-start gap-2"
                                         >
-                                            <span className={result.success ? 'text-green-400' : 'text-red-400'}>
-                                                {result.success ? 'OK' : 'FAIL'}
+                                            <span className={result.success ? 'text-green-400' : result.skipped ? 'text-yellow-400' : 'text-red-400'}>
+                                                {result.success ? 'OK' : result.skipped ? 'SKIPPED' : 'FAIL'}
                                             </span>
                                             <span className="text-text flex-1">
                                                 {result.namespace}/{result.name}
@@ -297,6 +298,12 @@ export default function BulkActionModal({
                                     <div className="flex items-center gap-2">
                                         <div className="w-3 h-3 rounded-full bg-green-500" />
                                         <span className="text-sm text-gray-300">{successCount} succeeded</span>
+                                    </div>
+                                )}
+                                {skippedCount > 0 && (
+                                    <div className="flex items-center gap-2" title="Replaced by a different object since it was selected; nothing was changed">
+                                        <div className="w-3 h-3 rounded-full bg-yellow-500" />
+                                        <span className="text-sm text-gray-300">{skippedCount} skipped (replaced since selected)</span>
                                     </div>
                                 )}
                                 {failCount > 0 && (
@@ -348,8 +355,8 @@ export default function BulkActionModal({
                                             key={idx}
                                             className="px-3 py-2 border-b border-border last:border-b-0 text-sm flex items-start gap-2"
                                         >
-                                            <span className={result.success ? 'text-green-400' : 'text-red-400'}>
-                                                {result.success ? 'OK' : 'FAIL'}
+                                            <span className={result.success ? 'text-green-400' : result.skipped ? 'text-yellow-400' : 'text-red-400'}>
+                                                {result.success ? 'OK' : result.skipped ? 'SKIPPED' : 'FAIL'}
                                             </span>
                                             <span className="text-text flex-1">
                                                 {result.namespace}/{result.name}

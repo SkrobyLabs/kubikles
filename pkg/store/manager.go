@@ -237,6 +237,9 @@ func (m *Manager) buildSourceWith(key Key, want Mode, timeout int64, disabled bo
 				return nil, err
 			}
 			var src Source = newDynamicSource(dc, gvr, key.Namespace, timeout)
+			if IsCRDDefinitionType(key.Type) {
+				src = crdTrimSource{inner: src}
+			}
 			if roots := m.pruneRoots(key.Type); roots != nil {
 				src = newPruneSource(src, roots)
 			}
@@ -386,7 +389,9 @@ func (m *Manager) pruneRoots(typ string) []string {
 
 // IsPruned reports whether shards of the type hold pruned objects, so they must not answer for
 // full-object reads.
-func (m *Manager) IsPruned(typ string) bool { return m.pruneRoots(typ) != nil }
+func (m *Manager) IsPruned(typ string) bool {
+	return m.pruneRoots(typ) != nil || IsCRDDefinitionType(typ)
+}
 
 // setPrune records the roots for a type and reports whether they changed.
 func (m *Manager) setPrune(typ string, roots []string) bool {

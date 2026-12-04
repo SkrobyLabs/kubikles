@@ -1,8 +1,9 @@
 import { useState, useCallback, useRef } from 'react';
-import { SaveYamlBackup } from 'wailsjs/go/main/App';
+import { SaveYamlBackup, DeleteObjectWithUID } from 'wailsjs/go/main/App';
 import { main } from 'wailsjs/go/models';
 import Logger from '../utils/Logger';
 import { sleep } from '../utils/bulkExecutor';
+import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid } from '../utils/checkedDelete';
 
 // Resource metadata interface matching K8s ObjectMeta
 interface ResourceMetadata {
@@ -32,6 +33,12 @@ interface BulkActionResult {
     namespace: string;
     success: boolean;
     message: string;
+    /**
+     * True when the object was replaced (same name, different uid) after it was
+     * selected and the backend refused to touch the newcomer. Not counted as a
+     * failure; nothing was changed.
+     */
+    skipped?: boolean;
 }
 
 // Progress tracking state
@@ -45,6 +52,8 @@ interface BulkProgressState {
 // API function signatures
 type NamespacedApiFn = (namespace: string, name: string) => Promise<void>;
 type ClusterScopedApiFn = (name: string) => Promise<void>;
+// Identity-checked variant: namespace is '' for cluster-scoped kinds.
+type UidApiFn = (namespace: string, name: string, uid: string) => Promise<void>;
 type GetYamlApiFn = ((namespace: string, name: string) => Promise<string>) | ((name: string) => Promise<string>);
 
 // Configuration for the hook
@@ -55,6 +64,13 @@ interface UseBulkActionsConfig {
     deleteApi: NamespacedApiFn | ClusterScopedApiFn;
     restartApi?: NamespacedApiFn | ClusterScopedApiFn;
     customApis?: Record<string, NamespacedApiFn | ClusterScopedApiFn>;
+    /**
+     * Identity-checked delete used for items that carry a uid. Defaults to the
+     * generic DeleteObjectWithUID for the kind of resourceType, when it has one.
+     */
+    deleteApiWithUid?: UidApiFn;
+    /** Identity-checked variants of customApis, by action type. */
+    customApisWithUid?: Record<string, UidApiFn>;
     getYamlApi: GetYamlApiFn;
 }
 
@@ -106,6 +122,8 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
         deleteApi,
         restartApi,
         customApis,
+        deleteApiWithUid,
+        customApisWithUid,
         getYamlApi,
     } = config;
 
@@ -191,6 +209,20 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
     }, []);
 
     /**
+     * The identity-checked API for an action, when there is one.
+     */
+    const checkedApiFor = useCallback((action: BulkActionType | null): UidApiFn | undefined => {
+        if (action === 'delete') {
+            if (deleteApiWithUid) return deleteApiWithUid;
+            const kind = KIND_BY_RESOURCE_TYPE[resourceType.toLowerCase()];
+            return kind
+                ? (namespace: string, name: string, uid: string) => DeleteObjectWithUID(kind, namespace, name, uid)
+                : undefined;
+        }
+        return action ? customApisWithUid?.[action] : undefined;
+    }, [deleteApiWithUid, customApisWithUid, resourceType]);
+
+    /**
      * Execute bulk action on items
      */
     const confirmBulkAction = useCallback(async (items: Resource[], delayMs: number = 0): Promise<void> => {
@@ -225,7 +257,11 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
             }
 
             try {
-                if (isNamespaced) {
+                const uid = selectedUid(item);
+                const checkedApi = uid ? checkedApiFor(action) : undefined;
+                if (checkedApi) {
+                    await checkedApi(isNamespaced ? (namespace || '') : '', name, uid);
+                } else if (isNamespaced) {
                     await (api as NamespacedApiFn)(namespace || '', name);
                 } else {
                     await (api as ClusterScopedApiFn)(name);
@@ -234,8 +270,15 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
                 Logger.info(`${resourceLabel} ${action}d`, { namespace, name }, 'k8s');
             } catch (err: any) {
                 const errorMessage = err instanceof Error ? err.message : String(err);
-                results.push({ name, namespace: namespace || '', success: false, message: errorMessage });
-                Logger.error(`Failed to ${action} ${resourceLabel.toLowerCase()}`, { namespace, name, error: err }, 'k8s');
+                if (isReplacedError(err)) {
+                    // The object under this name is not the one that was selected:
+                    // the backend refused, nothing changed. Report it, keep going.
+                    results.push({ name, namespace: namespace || '', success: false, skipped: true, message: errorMessage });
+                    Logger.warn(`Skipped ${resourceLabel.toLowerCase()}: replaced since selected`, { namespace, name }, 'k8s');
+                } else {
+                    results.push({ name, namespace: namespace || '', success: false, message: errorMessage });
+                    Logger.error(`Failed to ${action} ${resourceLabel.toLowerCase()}`, { namespace, name, error: err }, 'k8s');
+                }
             }
 
             setBulkProgress(prev => ({ ...prev, current: i + 1, results: [...results] }));
@@ -251,9 +294,10 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
             resourceType,
             total: items.length,
             success: results.filter((r: any) => r.success).length,
-            failed: results.filter((r: any) => !r.success).length,
+            skipped: results.filter((r: any) => r.skipped).length,
+            failed: results.filter((r: any) => !r.success && !r.skipped).length,
         }, 'k8s');
-    }, [bulkActionModal.action, deleteApi, restartApi, customApis, isNamespaced, resourceLabel, resourceType]);
+    }, [bulkActionModal.action, deleteApi, restartApi, customApis, checkedApiFor, isNamespaced, resourceLabel, resourceType]);
 
     /**
      * Export YAML backup for items

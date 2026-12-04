@@ -1,8 +1,9 @@
+import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeleteCRD } from 'wailsjs/go/main/App';
+import { DeleteCRD, DeleteCRDWithUID } from 'wailsjs/go/main/App';
 import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { K8sCustomResourceDefinition } from '~/types/k8s';
@@ -49,10 +50,20 @@ export const useCRDActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async (): Promise<void> => {
                 try {
-                    await DeleteCRD(name);
+                    const uid = selectedUid(crd);
+                    if (uid) {
+                        await DeleteCRDWithUID(name, uid);
+                    } else {
+                        await DeleteCRD(name);
+                    }
                     Logger.info("CRD deleted successfully", { name }, 'k8s');
                     closeModal();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'CustomResourceDefinition not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error("Failed to delete CRD", err, 'k8s');
                     addNotification({ type: 'error', title: 'Failed to delete CRD', message: String(err) });
                 }

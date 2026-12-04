@@ -49,7 +49,7 @@ The desktop window calls the backend through Wails. Server mode serves the inter
 
 A resource view requests an initial list for the active context and namespace scope. In Watcher mode, the backend batches Kubernetes changes before notifying the interface. Manual and timed refresh modes use fresh requests. Edits and maintenance actions go back through the backend to the Kubernetes API.
 
-With the optional Windowed Lists setting, the backend sorts and filters supported lists and sends only the rows around the viewport. Other readers, including the dependency graph and issue detector, can reuse the same cluster data while a view is open. Unsupported views and views that fail to open use the ordinary list path.
+With the Windowed Lists setting (on by default), the backend sorts and filters supported lists and sends only the rows around the viewport. Other readers, including the dependency graph and issue detector, can reuse the same cluster data while a view is open. Unsupported views and views that fail to open use the ordinary list path.
 
 ## Why this shape
 

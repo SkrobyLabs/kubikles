@@ -1,5 +1,5 @@
 import {
-    ViewGoneError, isViewGone, isViewStale,
+    ViewGoneError, ViewStaleError, isViewGone, isViewStale,
     type DynamicRowSchema, type Facet, type ObjectRef, type PodTransition, type RowRef, type ViewNotice, type ViewOpenResult, type ViewPatch,
     type ViewSpec, type ViewState, type ViewWindow,
 } from './protocol';
@@ -65,6 +65,13 @@ export interface ViewHandle {
     selectAllRefs(): Promise<RowRef[]>;
     facet(column: string): Promise<Facet>;
     setSelection(uids: Iterable<string>): void;
+    /**
+     * Checks the uids against the filtered list as it is now, after every query change the caller
+     * made has reached the backend, and resolves with those that are not in it (also reported to
+     * the stale listeners). A bulk action takes its target set from this answer. Rejects when the
+     * view is not open: the selection cannot be verified then.
+     */
+    confirmSelection(uids: Iterable<string>): Promise<string[]>;
     onSelectionStale(cb: (uids: string[]) => void): () => void;
     /** Pod events of a view opened with notifyOn "pods", delivered per notice (never skipped by version checks). */
     onTransitions(cb: (events: PodTransition[]) => void): () => void;
@@ -171,6 +178,11 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
     let recovering: Promise<void> | null = null;
     let windowFailures = 0;
     let specRev = 0;
+    let patchWaiters: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
+    // Set while a query change the backend refused waits to be sent again: the backend then
+    // holds an older query than the one shown, and nothing may be answered for it.
+    let patchRetryTimer: ReturnType<typeof setTimeout> | undefined;
+    let patchFailures = 0;
     // In-flight read requests, so a superseded or closed view does not keep consuming connections.
     const windowAborts = new Set<AbortController>();
     const refsAborts = new Set<AbortController>();
@@ -235,6 +247,49 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
         set.clear();
     }
 
+    /**
+     * Resolves once no query change is waiting to be sent or in flight (or the view cannot send any).
+     * Rejects with ViewStaleError while the backend holds an older query than the one shown (a change it
+     * refused), and with a timeout when a change does not get through in time.
+     */
+    function whenPatchesSent(): Promise<void> {
+        if (disposed || status !== 'open') return Promise.resolve();
+        if (patchRetryTimer) return Promise.reject(new ViewStaleError());
+        if (!patchInFlight && !pendingPatch) return Promise.resolve();
+        return new Promise<void>((resolve, reject) => {
+            const waiter = {
+                resolve: () => { clearTimeout(timer); resolve(); },
+                reject: (e: unknown) => { clearTimeout(timer); reject(e); },
+            };
+            const timer = setTimeout(() => {
+                patchWaiters = patchWaiters.filter(w => w !== waiter);
+                reject(new Error(`request timed out after ${requestTimeoutMs}ms`));
+            }, requestTimeoutMs);
+            patchWaiters.push(waiter);
+        });
+    }
+
+    function releasePatchWaiters(failure?: unknown): void {
+        const waiters = patchWaiters;
+        patchWaiters = [];
+        for (const w of waiters) { if (failure) w.reject(failure); else w.resolve(); }
+    }
+
+    function clearPatchRetry(): void {
+        if (patchRetryTimer) clearTimeout(patchRetryTimer);
+        patchRetryTimer = undefined;
+    }
+
+    function schedulePatchRetry(): void {
+        if (patchRetryTimer || disposed) return;
+        const delay = Math.min(10_000, 1000 * 2 ** patchFailures);
+        patchFailures++;
+        patchRetryTimer = setTimeout(() => {
+            patchRetryTimer = undefined;
+            void flushPatch();
+        }, delay);
+    }
+
     /** Runs a read with a deadline and an abort handle; a request that never answers cannot wedge the view. */
     async function withDeadline<T>(set: Set<AbortController>, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
         const ac = new AbortController();
@@ -257,6 +312,8 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
     }
 
     function detachFeeds(): void {
+        clearPatchRetry();
+        releasePatchWaiters();
         abortAll(windowAborts);
         abortAll(refsAborts);
         offNotices?.(); offNotices = undefined;
@@ -286,6 +343,8 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
         status = 'opening';
         error = null;
         pendingPatch = null;
+        clearPatchRetry();
+        patchFailures = 0;
         const openedRev = specRev;
         publish();
         let res: ViewOpenResult;
@@ -542,6 +601,12 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
                     status = 'closed';
                     closedReason = 'context';
                     detachFeeds();
+                    // The rows belong to the context that went away; they must not stay on screen
+                    // (or be acted on) while the view waits to be opened again.
+                    cache.clear();
+                    index.clear();
+                    coverage = null;
+                    bumpRows();
                     publish();
                     return;
                 }
@@ -553,7 +618,10 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
                 continue;
             }
             if (n.selectionStale && n.selectionStale.length > 0) {
-                for (const l of [...staleListeners]) l(n.selectionStale);
+                reportStale(n.selectionStale);
+                // A notice names at most a bounded number of uids; the acknowledgement of a
+                // fresh selection lists every one that is gone, so ask for it.
+                scheduleSelectionSync();
             }
             if (n.transitions && n.transitions.length > 0) {
                 for (const l of [...transitionListeners]) l(n.transitions);
@@ -632,12 +700,13 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
         // Anything in flight predates this patch.
         ticket++;
         abortAll(windowAborts);
-        if (status === 'open') void flushPatch();
+        if (status === 'open') { clearPatchRetry(); void flushPatch(); }
     }
 
     async function flushPatch(): Promise<void> {
         if (patchInFlight || !pendingPatch || status !== 'open') return;
         patchInFlight = true;
+        let membershipChanged = false;
         try {
             while (pendingPatch && status === 'open' && !disposed) {
                 const patch = pendingPatch;
@@ -645,6 +714,7 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
                 try {
                     const st = await transport.update(viewId, patch);
                     if (disposed) return;
+                    if (changesMembership(patch)) membershipChanged = true;
                     state = st;
                     if (patch.columns) columns = patch.columns.filter((c, i, a) => a.indexOf(c) === i);
                     forceFull = true;
@@ -659,13 +729,23 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
                         await recover('view expired');
                         return;
                     }
+                    // Keep the change (a newer value of the same field wins) and send it again soon.
+                    pendingPatch = { ...patch, ...(pendingPatch ?? {}) };
                     error = errorMessage(e);
                     publish();
+                    schedulePatchRetry();
+                    releasePatchWaiters(new ViewStaleError());
+                    break;
                 }
+                patchFailures = 0;
             }
         } finally {
             patchInFlight = false;
+            if (!pendingPatch) releasePatchWaiters();
         }
+        // The backend drops selected objects that left the list and reports them in a notice; that
+        // can be late or partial, so the selection is checked right away as well.
+        if (membershipChanged && selected.size > 0 && !disposed && status === 'open') scheduleSelectionSync();
         if (!disposed && status === 'open') void fetchWindow();
     }
 
@@ -693,14 +773,30 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
         }, rangeDebounceMs);
     }
 
+    function reportStale(list: readonly string[]): void {
+        for (const u of list) selected.delete(u);
+        for (const l of [...staleListeners]) l([...list]);
+    }
+
+    function scheduleSelectionSync(): void {
+        if (selectionTimer) clearTimeout(selectionTimer);
+        selectionTimer = setTimeout(() => { selectionTimer = undefined; void sendSelection(); }, selectionDebounceMs);
+    }
+
     async function sendSelection(): Promise<void> {
         if (status !== 'open') return;
         try {
             const ack = await transport.setSelection(viewId, [...selected]);
-            if (ack.stale.length > 0) for (const l of [...staleListeners]) l(ack.stale);
+            if (ack.stale.length > 0) reportStale(ack.stale);
         } catch (e) {
             if (isViewGone(e)) void recover('view expired');
         }
+    }
+
+    /** Patches that can change which objects the filtered list holds. */
+    function changesMembership(patch: ViewPatch): boolean {
+        return patch.namespaces !== undefined || patch.search !== undefined
+            || patch.columnFilters !== undefined || patch.hide !== undefined;
     }
 
     function toObjectRef(item: ItemRef): ObjectRef {
@@ -777,8 +873,32 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
                 });
         },
 
-        selectAllRefs() {
-            return withRecovery(() => withDeadline(refsAborts, signal => transport.refs(viewId, 0, 0, signal)));
+        async selectAllRefs() {
+            // The answer must belong to the query the user has now: wait for the changes still on
+            // their way, and ask again when another one arrived while the request was out.
+            for (let attempt = 0; attempt < 3; attempt++) {
+                await whenPatchesSent();
+                const rev = specRev;
+                const refs = await withRecovery(() => withDeadline(refsAborts, signal => transport.refs(viewId, 0, 0, signal)));
+                if (rev === specRev && !patchInFlight && !pendingPatch) return refs;
+            }
+            throw new ViewStaleError();
+        },
+
+        async confirmSelection(list) {
+            const asked = [...list];
+            await whenPatchesSent();
+            if (disposed || status !== 'open') throw new Error('view is not open');
+            if (asked.length === 0) return [];
+            // The backend replaces its tracked selection with what it is sent, so it is sent the
+            // whole selection (plus anything asked about that was not synced yet): checking a
+            // subset must not make it forget the rest.
+            const all = new Set<string>([...selected, ...asked]);
+            const ack = await withRecovery(() => withDeadline(refsAborts, () => transport.setSelection(viewId, [...all])));
+            if (disposed) throw new Error('view is not open');
+            if (ack.stale.length > 0) reportStale(ack.stale);
+            const wanted = new Set(asked);
+            return ack.stale.filter(u => wanted.has(u));
         },
 
         facet(column) {
@@ -787,8 +907,7 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
 
         setSelection(uids) {
             selected = new Set(uids);
-            if (selectionTimer) clearTimeout(selectionTimer);
-            selectionTimer = setTimeout(() => { selectionTimer = undefined; void sendSelection(); }, selectionDebounceMs);
+            scheduleSelectionSync();
         },
 
         onTransitions(cb) {

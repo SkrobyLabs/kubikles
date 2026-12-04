@@ -12,6 +12,7 @@ import (
 
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
@@ -201,9 +202,16 @@ func TestSecretsNeverHoldValuesEvenInFullMode(t *testing.T) {
 	if len(sec.Data) != 2 || sec.StringData != nil {
 		t.Fatalf("keys must be kept and stringData dropped: %+v", sec)
 	}
+	// The length of every value is kept (the secret size column is computed from it), the bytes are not.
+	want := map[string]int{"password": len("hunter2"), "user": len("bob")}
 	for k, v := range sec.Data {
-		if v != nil {
-			t.Fatalf("value of %q survived", k)
+		if len(v) != want[k] {
+			t.Fatalf("length of %q = %d, want %d", k, len(v), want[k])
+		}
+		for _, b := range v {
+			if b != 0 {
+				t.Fatalf("value of %q survived", k)
+			}
 		}
 	}
 	if l.sh.peekable() {
@@ -284,5 +292,73 @@ func TestEmptyStatsEncodeShardsAsEmptyArray(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"shards":[]`) {
 		t.Fatalf("stats = %s", b)
+	}
+}
+
+func TestZeroValueKeepsLengthWithoutCopyingBytes(t *testing.T) {
+	a, b := zeroValue(10), zeroValue(3)
+	if len(a) != 10 || len(b) != 3 || len(zeroValue(0)) != 0 {
+		t.Fatalf("lengths %d %d", len(a), len(b))
+	}
+	if &a[0] != &b[0] {
+		t.Fatal("values must share one backing page")
+	}
+	if cap(a) != 10 {
+		t.Fatalf("capacity %d would let an append write into the shared page", cap(a))
+	}
+	if big := zeroValue(3 << 20); len(big) != 3<<20 {
+		t.Fatalf("a value larger than the page keeps its length: %d", len(big))
+	}
+}
+
+// The size estimate of a scrubbed secret counts its keys, not the length its values keep: the values
+// are slices of one shared zero page and hold no memory.
+func TestSecretSizeEstimateIgnoresScrubbedValueLengths(t *testing.T) {
+	big := &v1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "a", Name: "big", UID: "u1"},
+		Data:       map[string][]byte{"blob": zeroValue(600 * 1024)},
+	}
+	small := &v1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "a", Name: "small", UID: "u2"},
+		Data:       map[string][]byte{"blob": zeroValue(3)},
+	}
+	for _, o := range []*v1.Secret{big, small} {
+		sh := &Shard{}
+		sh.sample(nil, o, nil)
+		if got := sh.sampleBytes.Load(); got > 1024 {
+			t.Fatalf("%s estimated at %d bytes", o.Name, got)
+		}
+	}
+	// Other objects are still measured whole.
+	cm := &v1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "cm"}, BinaryData: map[string][]byte{"x": make([]byte, 4096)}}
+	sh := &Shard{}
+	sh.sample(nil, cm, nil)
+	if sh.sampleBytes.Load() < 4096 {
+		t.Fatalf("a config map must keep its real size, got %d", sh.sampleBytes.Load())
+	}
+}
+
+func TestTrimCRDDropsTheLastAppliedAnnotationAndKeepsTheRest(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+		"metadata": map[string]interface{}{
+			"name": "x.example.io", "managedFields": []interface{}{map[string]interface{}{"manager": "kubectl"}},
+			"annotations": map[string]interface{}{
+				"kubectl.kubernetes.io/last-applied-configuration": strings.Repeat("schema ", 10000),
+				"team": "platform",
+			},
+		},
+		"spec": map[string]interface{}{"group": "example.io", "scope": "Namespaced", "names": map[string]interface{}{"kind": "X"},
+			"versions": []interface{}{map[string]interface{}{"name": "v1", "served": true, "storage": true, "schema": map[string]interface{}{"big": "x"}}}},
+		"status": map[string]interface{}{"acceptedNames": map[string]interface{}{}},
+	}}
+	trimCRD(u)
+	b, _ := json.Marshal(u.Object)
+	if len(b) > 600 || strings.Contains(string(b), "schema ") || strings.Contains(string(b), "managedFields") || strings.Contains(string(b), "status") {
+		t.Fatalf("not trimmed (%d bytes): %s", len(b), b)
+	}
+	ann, _, _ := unstructured.NestedStringMap(u.Object, "metadata", "annotations")
+	if ann["team"] != "platform" || len(ann) != 1 {
+		t.Fatalf("other annotations must stay for search: %v", ann)
 	}
 }

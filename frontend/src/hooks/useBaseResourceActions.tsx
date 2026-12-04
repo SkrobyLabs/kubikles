@@ -6,6 +6,7 @@ import { LazyYamlEditor, LazyDependencyGraph } from '../components/lazy';
 import Logger from '../utils/Logger';
 import { getResourceIcon } from '../utils/resourceIcons';
 import { K8sResource } from '../types/k8s';
+import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid, deleteChecked } from '../utils/checkedDelete';
 
 /**
  * Configuration for useBaseResourceActions hook
@@ -187,13 +188,31 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
         confirmStyle: 'danger',
         onConfirm: async () => {
           try {
-            await deleteFn(resource);
+            const uid = selectedUid(resource);
+            if (uid && KIND_BY_RESOURCE_TYPE[resourceType.toLowerCase()]) {
+              // The object was selected by uid: the backend refuses to touch a
+              // different object that now has the same name.
+              await deleteChecked(resourceType, isNamespaced ? (namespace || '') : '', name || '', uid, () => deleteFn(resource));
+            } else {
+              await deleteFn(resource);
+            }
             Logger.info(`${resourceLabel} deleted successfully`, {
               namespace,
               name,
             }, 'k8s');
             closeModal();
           } catch (err: any) {
+            if (isReplacedError(err)) {
+              // Nothing was deleted: the object under this name is a newer one.
+              Logger.warn(`${resourceLabel} replaced since selected`, { namespace, name }, 'k8s');
+              closeModal();
+              addNotification({
+                type: 'warning',
+                title: `${resourceLabel} not deleted`,
+                message: String(err.message || err),
+              });
+              return;
+            }
             Logger.error(`Failed to delete ${resourceLabel}`, err, 'k8s');
             addNotification({
               type: 'error',

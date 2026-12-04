@@ -76,7 +76,7 @@ func testPrometheusInfo() *PrometheusInfo {
 }
 
 func TestPodHistoryQueriesRunConcurrentlyAndKeepOrder(t *testing.T) {
-	prom := &fakePrometheus{delay: 40 * time.Millisecond}
+	prom := &fakePrometheus{delay: 150 * time.Millisecond}
 	c := newAPIServerClient(t, prom)
 	end := time.Now()
 	start := end.Add(-time.Hour)
@@ -90,8 +90,9 @@ func TestPodHistoryQueriesRunConcurrentlyAndKeepOrder(t *testing.T) {
 	if prom.total.Load() != 8 {
 		t.Fatalf("expected 8 queries (cpu, memory, 6 network), got %d", prom.total.Load())
 	}
-	// Sequential execution would take 8 x 40ms = 320ms.
-	if elapsed > 250*time.Millisecond || prom.peak.Load() < 4 {
+	// Sequential execution would take 8 x 150ms = 1.2s; overlapping queries
+	// finish in a fraction of that even on a slow runner.
+	if elapsed > 900*time.Millisecond || prom.peak.Load() < 4 {
 		t.Fatalf("queries did not overlap: elapsed %v, peak concurrency %d", elapsed, prom.peak.Load())
 	}
 	if len(res.Containers) != 1 || res.Containers[0].Container != "app" ||

@@ -1,0 +1,6777 @@
+{
+ "type": "cronjobs",
+ "now": 1748779200000,
+ "columns": ["name","namespace","schedule","suspend","lastRun","nextRun","age","activeJobs","concurrencyPolicy","successfulJobsLimit","failedJobsLimit","image","nextRunAt","imageList"],
+ "filterTypes": {
+  "name": "regex",
+  "namespace": "regex",
+  "schedule": "select",
+  "suspend": "select",
+  "lastRun": "select",
+  "nextRun": "select",
+  "age": "numeric",
+  "activeJobs": "select",
+  "concurrencyPolicy": "select",
+  "successfulJobsLimit": "select",
+  "failedJobsLimit": "select",
+  "image": "select",
+  "nextRunAt": false,
+  "imageList": false
+ },
+ "fixtures": [
+  {
+   "spec": {
+    "schedule": "@weekly",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "failedJobsHistoryLimit": 0
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     },
+     {
+      "kind": "Job",
+      "name": "job-2"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "beta-10",
+    "uid": "uid-0005",
+    "namespace": "Prod",
+    "creationTimestamp": "2025-06-01T10:39:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "failedJobsHistoryLimit": 1
+   },
+   "status": {},
+   "metadata": {
+    "name": "kube-public",
+    "uid": "uid-0012",
+    "namespace": "Prod",
+    "creationTimestamp": "2025-05-31T05:14:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 29 2 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "successfulJobsHistoryLimit": 10
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z"
+   },
+   "metadata": {
+    "name": "café",
+    "uid": "uid-0021",
+    "namespace": "Prod",
+    "creationTimestamp": "2025-05-29T18:13:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 3
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T02:00:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "zebra",
+    "uid": "uid-0023",
+    "namespace": "Prod",
+    "creationTimestamp": "2025-05-31T17:20:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 */6 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Forbid",
+    "failedJobsHistoryLimit": 0
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z"
+   },
+   "metadata": {
+    "name": "日本語",
+    "uid": "uid-0028",
+    "namespace": "Prod",
+    "creationTimestamp": "2025-05-31T17:05:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "61 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "suspend": false
+   },
+   "status": {},
+   "metadata": {
+    "name": "default",
+    "uid": "uid-0013",
+    "namespace": "default",
+    "creationTimestamp": "2025-05-29T17:37:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 9 * * 1-3,5",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace"
+   },
+   "status": {
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "x",
+    "uid": "uid-0014",
+    "namespace": "default",
+    "creationTimestamp": "2025-05-30T16:03:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 15 * 1",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "successfulJobsHistoryLimit": 1
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Café",
+    "uid": "uid-0022",
+    "namespace": "default",
+    "creationTimestamp": "2025-05-30T23:50:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/15 9-17 * * mon-fri",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ],
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace"
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z"
+   },
+   "metadata": {
+    "name": "Éclair",
+    "uid": "uid-0025",
+    "namespace": "default",
+    "creationTimestamp": "2025-05-29T22:02:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "bare",
+    "namespace": "default",
+    "uid": "uid-edge-1",
+    "creationTimestamp": "2025-06-01T10:40:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 1 1 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "next-year",
+    "namespace": "default",
+    "uid": "uid-edge-10",
+    "creationTimestamp": "2025-06-01T10:31:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    },
+    "successfulJobsHistoryLimit": 0,
+    "failedJobsHistoryLimit": 0,
+    "concurrencyPolicy": ""
+   },
+   "status": {},
+   "metadata": {
+    "name": "explicit-zeros",
+    "namespace": "default",
+    "uid": "uid-edge-11",
+    "creationTimestamp": "2025-06-01T10:30:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:57:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "a"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "recent",
+    "namespace": "default",
+    "uid": "uid-edge-12",
+    "creationTimestamp": "2025-06-01T10:29:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "no-containers",
+    "namespace": "default",
+    "uid": "uid-edge-13",
+    "creationTimestamp": "2025-06-01T10:28:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "a:1"
+         },
+         {
+          "name": "b",
+          "image": "b:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "i1",
+          "image": "i:1"
+         }
+        ],
+        "serviceAccountName": "cron-sa",
+        "serviceAccount": "old-sa"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "init-and-sa",
+    "namespace": "default",
+    "uid": "uid-edge-14",
+    "creationTimestamp": "2025-06-01T10:27:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccount": "legacy-sa"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "deprecated-service-account",
+    "namespace": "default",
+    "uid": "uid-edge-15",
+    "creationTimestamp": "2025-06-01T10:26:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "annotated",
+    "namespace": "default",
+    "uid": "uid-edge-16",
+    "creationTimestamp": "2025-06-01T10:25:00Z",
+    "annotations": {
+     "note": "Hello World",
+     "a/b": "c=d"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "no-timestamp",
+    "namespace": "default",
+    "uid": "uid-edge-19",
+    "creationTimestamp": null
+   }
+  },
+  {
+   "spec": {
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "no-schedule",
+    "namespace": "default",
+    "uid": "uid-edge-2",
+    "creationTimestamp": "2025-06-01T10:39:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "empty-schedule",
+    "namespace": "default",
+    "uid": "uid-edge-3",
+    "creationTimestamp": "2025-06-01T10:38:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    },
+    "suspend": true
+   },
+   "status": {},
+   "metadata": {
+    "name": "suspended",
+    "namespace": "default",
+    "uid": "uid-edge-4",
+    "creationTimestamp": "2025-06-01T10:37:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "* * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "every-minute",
+    "namespace": "default",
+    "uid": "uid-edge-5",
+    "creationTimestamp": "2025-06-01T10:36:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 12 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "noon-daily",
+    "namespace": "default",
+    "uid": "uid-edge-6",
+    "creationTimestamp": "2025-06-01T10:35:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "1 12 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "after-noon",
+    "namespace": "default",
+    "uid": "uid-edge-7",
+    "creationTimestamp": "2025-06-01T10:34:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 13 2 6 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "next-day",
+    "namespace": "default",
+    "uid": "uid-edge-8",
+    "creationTimestamp": "2025-06-01T10:33:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 29 2 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "leap-day",
+    "namespace": "default",
+    "uid": "uid-edge-9",
+    "creationTimestamp": "2025-06-01T10:32:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "suspend": true,
+    "successfulJobsHistoryLimit": 0,
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:59:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "ALPHA",
+    "uid": "uid-0002",
+    "namespace": "kube-system",
+    "creationTimestamp": "2025-05-31T23:49:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "@monthly",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 0
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z"
+   },
+   "metadata": {
+    "name": "item_b",
+    "uid": "uid-0010",
+    "namespace": "kube-system",
+    "creationTimestamp": "2025-05-31T01:38:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 * * sun",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Forbid"
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "eta.v1",
+    "uid": "uid-0017",
+    "namespace": "kube-system",
+    "creationTimestamp": "2025-06-01T08:19:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "@weekly",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ],
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T02:00:00Z"
+   },
+   "metadata": {
+    "name": "eta v2",
+    "uid": "uid-0019",
+    "namespace": "kube-system",
+    "creationTimestamp": "2025-05-31T14:13:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "61 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "successfulJobsHistoryLimit": 3
+   },
+   "status": {},
+   "metadata": {
+    "name": "résumé",
+    "uid": "uid-0027",
+    "namespace": "kube-system",
+    "creationTimestamp": "2025-05-30T07:08:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 29 2 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "successfulJobsHistoryLimit": 1,
+    "failedJobsHistoryLimit": 0
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:59:00Z"
+   },
+   "metadata": {
+    "name": "Beta-2",
+    "uid": "uid-0004",
+    "namespace": "prod",
+    "creationTimestamp": "2025-06-01T01:38:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "15 3,15 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "X",
+    "uid": "uid-0015",
+    "namespace": "prod",
+    "creationTimestamp": "2025-05-31T19:33:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "* 24 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ],
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "suspend": true
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T02:00:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     },
+     {
+      "kind": "Job",
+      "name": "job-2"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "eta-v1",
+    "uid": "uid-0018",
+    "namespace": "prod",
+    "creationTimestamp": "2025-05-29T19:08:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 9 * * 1-3,5",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    },
+    "suspend": true,
+    "successfulJobsHistoryLimit": 10
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "éclair",
+    "uid": "uid-0024",
+    "namespace": "prod",
+    "creationTimestamp": "2025-05-31T09:47:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 * * 1,2",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    },
+    "failedJobsHistoryLimit": 1
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:53:00Z"
+   },
+   "metadata": {
+    "name": "emoji-😀",
+    "uid": "uid-0029",
+    "namespace": "prod",
+    "creationTimestamp": "2025-05-31T14:04:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-a",
+    "uid": "uid-tie-00",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-A",
+    "uid": "uid-tie-01",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-á",
+    "uid": "uid-tie-02",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-à",
+    "uid": "uid-tie-03",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-ä",
+    "uid": "uid-tie-04",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-b",
+    "uid": "uid-tie-05",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "Tie-b",
+    "uid": "uid-tie-06",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie_b",
+    "uid": "uid-tie-07",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie b",
+    "uid": "uid-tie-08",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-10",
+    "uid": "uid-tie-09",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie-2",
+    "uid": "uid-tie-10",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tie z",
+    "uid": "uid-tie-11",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/0 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "tié",
+    "uid": "uid-tie-12",
+    "creationTimestamp": "2025-05-30T10:00:00Z",
+    "namespace": "prod"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "* * * * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     },
+     {
+      "kind": "Job",
+      "name": "job-2"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "beta",
+    "uid": "uid-0003",
+    "namespace": "team-a",
+    "creationTimestamp": "2025-06-01T07:22:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "30 2 * * 1",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T11:59:00Z"
+   },
+   "metadata": {
+    "name": "kube-system",
+    "uid": "uid-0011",
+    "namespace": "team-a",
+    "creationTimestamp": "2025-05-31T05:25:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "10/20 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    },
+    "successfulJobsHistoryLimit": 0
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z"
+   },
+   "metadata": {
+    "name": "cafe",
+    "uid": "uid-0020",
+    "namespace": "team-a",
+    "creationTimestamp": "2025-05-31T14:48:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "same-name",
+    "namespace": "team-a",
+    "uid": "uid-edge-17",
+    "creationTimestamp": "2025-06-01T10:24:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 30 2 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "concurrencyPolicy": "Allow",
+    "successfulJobsHistoryLimit": 0,
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T02:00:00Z"
+   },
+   "metadata": {
+    "name": "9-item",
+    "uid": "uid-0008",
+    "namespace": "team-b",
+    "creationTimestamp": "2025-05-30T15:24:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 * * 1,2",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "successfulJobsHistoryLimit": 1
+   },
+   "status": {},
+   "metadata": {
+    "name": "zeta",
+    "uid": "uid-0016",
+    "namespace": "team-b",
+    "creationTimestamp": "2025-06-01T11:56:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 * * sun",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "a",
+          "image": "busybox"
+         },
+         {
+          "name": "b",
+          "image": "alpine:3.19"
+         },
+         {
+          "name": "c",
+          "image": "registry.example.com:5000/x/y:2"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "suspend": true,
+    "concurrencyPolicy": "Replace",
+    "failedJobsHistoryLimit": 1
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "resume",
+    "uid": "uid-0026",
+    "namespace": "team-b",
+    "creationTimestamp": "2025-06-01T11:04:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 31 4 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ],
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z"
+   },
+   "metadata": {
+    "name": "Ａfullwidth",
+    "uid": "uid-0030",
+    "namespace": "team-b",
+    "creationTimestamp": "2025-05-30T10:40:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "same-name",
+    "namespace": "team-b",
+    "uid": "uid-edge-18",
+    "creationTimestamp": "2025-06-01T10:23:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "@hourly",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "init",
+          "image": "busybox:1.36"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "suspend": true,
+    "successfulJobsHistoryLimit": 0
+   },
+   "status": {},
+   "metadata": {
+    "name": "alpha",
+    "uid": "uid-0000",
+    "namespace": "étude",
+    "creationTimestamp": "2025-05-29T23:42:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "*/5 * * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "initContainers": [
+         {
+          "name": "migrate",
+          "image": "registry.example.com/team/migrate:v3"
+         }
+        ],
+        "serviceAccountName": "builder"
+       }
+      }
+     }
+    }
+   },
+   "status": {},
+   "metadata": {
+    "name": "Alpha",
+    "uid": "uid-0001",
+    "namespace": "étude",
+    "creationTimestamp": "2025-06-01T06:11:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "0 0 1 * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "registry.example.com/team/app:v1"
+         },
+         {
+          "name": "sidecar",
+          "image": "envoy:1.28"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "suspend": false,
+    "concurrencyPolicy": "Allow"
+   },
+   "status": {
+    "lastScheduleTime": "2025-05-29T00:40:00Z"
+   },
+   "metadata": {
+    "name": "beta-9",
+    "uid": "uid-0006",
+    "namespace": "étude",
+    "creationTimestamp": "2025-05-30T15:27:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "schedule": "* 24 * * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "default"
+       }
+      }
+     }
+    },
+    "concurrencyPolicy": "Forbid",
+    "successfulJobsHistoryLimit": 10,
+    "failedJobsHistoryLimit": 5
+   },
+   "status": {
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "10-item",
+    "uid": "uid-0007",
+    "namespace": "étude",
+    "creationTimestamp": "2025-05-30T13:44:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "59 23 31 12 *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "c",
+          "image": "quay.io/org/tool@sha256:0123abcd"
+         }
+        ],
+        "restartPolicy": "OnFailure"
+       }
+      }
+     }
+    },
+    "suspend": true,
+    "concurrencyPolicy": "Forbid"
+   },
+   "status": {},
+   "metadata": {
+    "name": "item-a",
+    "uid": "uid-0009",
+    "namespace": "étude",
+    "creationTimestamp": "2025-05-30T11:31:00Z"
+   }
+  },
+  {
+   "spec": {
+    "schedule": "5 4 */2 * *",
+    "jobTemplate": {
+     "spec": {
+      "template": {
+       "metadata": {
+        "creationTimestamp": null
+       },
+       "spec": {
+        "containers": [
+         {
+          "name": "app",
+          "image": "nginx:1.25"
+         }
+        ],
+        "restartPolicy": "OnFailure",
+        "serviceAccountName": "Zeta-sa"
+       }
+      }
+     }
+    },
+    "suspend": false
+   },
+   "status": {
+    "lastScheduleTime": "2025-06-01T10:30:00Z",
+    "active": [
+     {
+      "kind": "Job",
+      "name": "job-0"
+     },
+     {
+      "kind": "Job",
+      "name": "job-1"
+     }
+    ]
+   },
+   "metadata": {
+    "name": "name.with.dots",
+    "uid": "uid-0031",
+    "namespace": "étude",
+    "creationTimestamp": "2025-05-30T02:02:00Z"
+   }
+  }
+ ],
+ "noSort": ["uid-edge-19"],
+ "cells": {
+  "uid-0005": {
+   "name": "beta-10",
+   "namespace": "Prod",
+   "schedule": "@weekly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-06-01T10:39:00Z",
+   "activeJobs": 3,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 0,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 1749340800000,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0012": {
+   "name": "kube-public",
+   "namespace": "Prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-31T05:14:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0021": {
+   "name": "café",
+   "namespace": "Prod",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "1002d 12h",
+   "age": "2025-05-29T18:13:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1835395200000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0023": {
+   "name": "zebra",
+   "namespace": "Prod",
+   "schedule": "0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "1h",
+   "age": "2025-05-31T17:20:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 1748782800000,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0028": {
+   "name": "日本語",
+   "namespace": "Prod",
+   "schedule": "0 */6 * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "6h",
+   "age": "2025-05-31T17:05:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 0,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748800800000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0013": {
+   "name": "default",
+   "namespace": "default",
+   "schedule": "61 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-29T17:37:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 0,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0014": {
+   "name": "x",
+   "namespace": "default",
+   "schedule": "0 9 * * 1-3,5",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "21h",
+   "age": "2025-05-30T16:03:00Z",
+   "activeJobs": 1,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "busybox",
+   "nextRunAt": 1748854800000,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0022": {
+   "name": "Café",
+   "namespace": "default",
+   "schedule": "0 0 15 * 1",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "12h",
+   "age": "2025-05-30T23:50:00Z",
+   "activeJobs": 1,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 1,
+   "image": "busybox",
+   "nextRunAt": 1748822400000,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0025": {
+   "name": "Éclair",
+   "namespace": "default",
+   "schedule": "*/15 9-17 * * mon-fri",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "21h",
+   "age": "2025-05-29T22:02:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748854800000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-1": {
+   "name": "bare",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:40:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-10": {
+   "name": "next-year",
+   "namespace": "default",
+   "schedule": "0 0 1 1 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "213d 12h",
+   "age": "2025-06-01T10:31:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1767225600000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-11": {
+   "name": "explicit-zeros",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:30:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 0,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-12": {
+   "name": "recent",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:57:00Z",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:29:00Z",
+   "activeJobs": 1,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-13": {
+   "name": "no-containers",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:28:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "",
+   "nextRunAt": 1748779500000,
+   "imageList": ""
+  },
+  "uid-edge-14": {
+   "name": "init-and-sa",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:27:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "a:1",
+   "nextRunAt": 1748779500000,
+   "imageList": "a:1\nb:2"
+  },
+  "uid-edge-15": {
+   "name": "deprecated-service-account",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:26:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-16": {
+   "name": "annotated",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:25:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-19": {
+   "name": "no-timestamp",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": null,
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-2": {
+   "name": "no-schedule",
+   "namespace": "default",
+   "schedule": "",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "No schedule",
+   "age": "2025-06-01T10:39:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 0,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-3": {
+   "name": "empty-schedule",
+   "namespace": "default",
+   "schedule": "",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "No schedule",
+   "age": "2025-06-01T10:38:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 0,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-4": {
+   "name": "suspended",
+   "namespace": "default",
+   "schedule": "0 * * * *",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-06-01T10:37:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 0,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-5": {
+   "name": "every-minute",
+   "namespace": "default",
+   "schedule": "* * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1m",
+   "age": "2025-06-01T10:36:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779260000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-6": {
+   "name": "noon-daily",
+   "namespace": "default",
+   "schedule": "0 12 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1d",
+   "age": "2025-06-01T10:35:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748865600000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-7": {
+   "name": "after-noon",
+   "namespace": "default",
+   "schedule": "1 12 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1m",
+   "age": "2025-06-01T10:34:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779260000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-8": {
+   "name": "next-day",
+   "namespace": "default",
+   "schedule": "0 13 2 6 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1d 1h",
+   "age": "2025-06-01T10:33:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748869200000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-9": {
+   "name": "leap-day",
+   "namespace": "default",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1002d 12h",
+   "age": "2025-06-01T10:32:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1835395200000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0002": {
+   "name": "ALPHA",
+   "namespace": "kube-system",
+   "schedule": "0 0 * * *",
+   "suspend": "Yes",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-31T23:49:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0010": {
+   "name": "item_b",
+   "namespace": "kube-system",
+   "schedule": "@monthly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "29d 12h",
+   "age": "2025-05-31T01:38:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 1751328000000,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0017": {
+   "name": "eta.v1",
+   "namespace": "kube-system",
+   "schedule": "0 0 * * sun",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-06-01T08:19:00Z",
+   "activeJobs": 1,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 1749340800000,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0019": {
+   "name": "eta v2",
+   "namespace": "kube-system",
+   "schedule": "@weekly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-05-31T14:13:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 1749340800000,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0027": {
+   "name": "résumé",
+   "namespace": "kube-system",
+   "schedule": "61 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T07:08:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 0,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0004": {
+   "name": "Beta-2",
+   "namespace": "prod",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "1002d 12h",
+   "age": "2025-06-01T01:38:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 0,
+   "image": "busybox",
+   "nextRunAt": 1835395200000,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0015": {
+   "name": "X",
+   "namespace": "prod",
+   "schedule": "15 3,15 * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "3h 15m",
+   "age": "2025-05-31T19:33:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "busybox",
+   "nextRunAt": 1748790900000,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0018": {
+   "name": "eta-v1",
+   "namespace": "prod",
+   "schedule": "* 24 * * *",
+   "suspend": "Yes",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-29T19:08:00Z",
+   "activeJobs": 3,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "busybox",
+   "nextRunAt": 0,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0024": {
+   "name": "éclair",
+   "namespace": "prod",
+   "schedule": "0 9 * * 1-3,5",
+   "suspend": "Yes",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-31T09:47:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0029": {
+   "name": "emoji-😀",
+   "namespace": "prod",
+   "schedule": "0 0 * * 1,2",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "12h",
+   "age": "2025-05-31T14:04:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748822400000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-tie-00": {
+   "name": "tie-a",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-01": {
+   "name": "tie-A",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-02": {
+   "name": "tie-á",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-03": {
+   "name": "tie-à",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-04": {
+   "name": "tie-ä",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-05": {
+   "name": "tie-b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-06": {
+   "name": "Tie-b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-07": {
+   "name": "tie_b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-08": {
+   "name": "tie b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-09": {
+   "name": "tie-10",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-10": {
+   "name": "tie-2",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-11": {
+   "name": "tie z",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-12": {
+   "name": "tié",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0003": {
+   "name": "beta",
+   "namespace": "team-a",
+   "schedule": "* * * * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-06-01T07:22:00Z",
+   "activeJobs": 3,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0011": {
+   "name": "kube-system",
+   "namespace": "team-a",
+   "schedule": "30 2 * * 1",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "14h 30m",
+   "age": "2025-05-31T05:25:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748831400000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0020": {
+   "name": "cafe",
+   "namespace": "team-a",
+   "schedule": "10/20 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "10m",
+   "age": "2025-05-31T14:48:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779800000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-17": {
+   "name": "same-name",
+   "namespace": "team-a",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:24:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0008": {
+   "name": "9-item",
+   "namespace": "team-b",
+   "schedule": "0 0 30 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T15:24:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 5,
+   "image": "nginx:1.25",
+   "nextRunAt": 0,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0016": {
+   "name": "zeta",
+   "namespace": "team-b",
+   "schedule": "0 0 * * 1,2",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "12h",
+   "age": "2025-06-01T11:56:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 1,
+   "image": "busybox",
+   "nextRunAt": 1748822400000,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0026": {
+   "name": "resume",
+   "namespace": "team-b",
+   "schedule": "0 0 * * sun",
+   "suspend": "Yes",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-06-01T11:04:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "busybox",
+   "nextRunAt": 0,
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0030": {
+   "name": "Ａfullwidth",
+   "namespace": "team-b",
+   "schedule": "0 0 31 4 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:40:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 0,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-edge-18": {
+   "name": "same-name",
+   "namespace": "team-b",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:23:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748779500000,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0000": {
+   "name": "alpha",
+   "namespace": "étude",
+   "schedule": "@hourly",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-05-29T23:42:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 0,
+   "imageList": "nginx:1.25"
+  },
+  "uid-0001": {
+   "name": "Alpha",
+   "namespace": "étude",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T06:11:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 1748779500000,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0006": {
+   "name": "beta-9",
+   "namespace": "étude",
+   "schedule": "0 0 1 * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "29d 12h",
+   "age": "2025-05-30T15:27:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": 1751328000000,
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0007": {
+   "name": "10-item",
+   "namespace": "étude",
+   "schedule": "* 24 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T13:44:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 5,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 0,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0009": {
+   "name": "item-a",
+   "namespace": "étude",
+   "schedule": "59 23 31 12 *",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-05-30T11:31:00Z",
+   "activeJobs": 0,
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": 0,
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0031": {
+   "name": "name.with.dots",
+   "namespace": "étude",
+   "schedule": "5 4 */2 * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "1d 16h",
+   "age": "2025-05-30T02:02:00Z",
+   "activeJobs": 2,
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": "nginx:1.25",
+   "nextRunAt": 1748923500000,
+   "imageList": "nginx:1.25"
+  }
+ },
+ "filterValues": {
+  "uid-0005": {
+   "name": "beta-10",
+   "namespace": "Prod",
+   "schedule": "@weekly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-06-01T10:39:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0012": {
+   "name": "kube-public",
+   "namespace": "Prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-31T05:14:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0021": {
+   "name": "café",
+   "namespace": "Prod",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "1002d 12h",
+   "age": "2025-05-29T18:13:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0023": {
+   "name": "zebra",
+   "namespace": "Prod",
+   "schedule": "0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "1h",
+   "age": "2025-05-31T17:20:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0028": {
+   "name": "日本語",
+   "namespace": "Prod",
+   "schedule": "0 */6 * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "6h",
+   "age": "2025-05-31T17:05:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0013": {
+   "name": "default",
+   "namespace": "default",
+   "schedule": "61 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-29T17:37:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0014": {
+   "name": "x",
+   "namespace": "default",
+   "schedule": "0 9 * * 1-3,5",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "21h",
+   "age": "2025-05-30T16:03:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0022": {
+   "name": "Café",
+   "namespace": "default",
+   "schedule": "0 0 15 * 1",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "12h",
+   "age": "2025-05-30T23:50:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0025": {
+   "name": "Éclair",
+   "namespace": "default",
+   "schedule": "*/15 9-17 * * mon-fri",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "21h",
+   "age": "2025-05-29T22:02:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-1": {
+   "name": "bare",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:40:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-10": {
+   "name": "next-year",
+   "namespace": "default",
+   "schedule": "0 0 1 1 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "213d 12h",
+   "age": "2025-06-01T10:31:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-11": {
+   "name": "explicit-zeros",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:30:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-12": {
+   "name": "recent",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:57:00Z",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:29:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-13": {
+   "name": "no-containers",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:28:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "",
+   "nextRunAt": "",
+   "imageList": ""
+  },
+  "uid-edge-14": {
+   "name": "init-and-sa",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:27:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "a:1",
+   "nextRunAt": "",
+   "imageList": "a:1\nb:2"
+  },
+  "uid-edge-15": {
+   "name": "deprecated-service-account",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:26:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-16": {
+   "name": "annotated",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:25:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-19": {
+   "name": "no-timestamp",
+   "namespace": "default",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-2": {
+   "name": "no-schedule",
+   "namespace": "default",
+   "schedule": "",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "No schedule",
+   "age": "2025-06-01T10:39:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-3": {
+   "name": "empty-schedule",
+   "namespace": "default",
+   "schedule": "",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "No schedule",
+   "age": "2025-06-01T10:38:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-4": {
+   "name": "suspended",
+   "namespace": "default",
+   "schedule": "0 * * * *",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-06-01T10:37:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-5": {
+   "name": "every-minute",
+   "namespace": "default",
+   "schedule": "* * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1m",
+   "age": "2025-06-01T10:36:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-6": {
+   "name": "noon-daily",
+   "namespace": "default",
+   "schedule": "0 12 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1d",
+   "age": "2025-06-01T10:35:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-7": {
+   "name": "after-noon",
+   "namespace": "default",
+   "schedule": "1 12 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1m",
+   "age": "2025-06-01T10:34:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-8": {
+   "name": "next-day",
+   "namespace": "default",
+   "schedule": "0 13 2 6 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1d 1h",
+   "age": "2025-06-01T10:33:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-9": {
+   "name": "leap-day",
+   "namespace": "default",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "1002d 12h",
+   "age": "2025-06-01T10:32:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0002": {
+   "name": "ALPHA",
+   "namespace": "kube-system",
+   "schedule": "0 0 * * *",
+   "suspend": "Yes",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-31T23:49:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0010": {
+   "name": "item_b",
+   "namespace": "kube-system",
+   "schedule": "@monthly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "29d 12h",
+   "age": "2025-05-31T01:38:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0017": {
+   "name": "eta.v1",
+   "namespace": "kube-system",
+   "schedule": "0 0 * * sun",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-06-01T08:19:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0019": {
+   "name": "eta v2",
+   "namespace": "kube-system",
+   "schedule": "@weekly",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "6d 12h",
+   "age": "2025-05-31T14:13:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0027": {
+   "name": "résumé",
+   "namespace": "kube-system",
+   "schedule": "61 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T07:08:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0004": {
+   "name": "Beta-2",
+   "namespace": "prod",
+   "schedule": "0 0 29 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "1002d 12h",
+   "age": "2025-06-01T01:38:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0015": {
+   "name": "X",
+   "namespace": "prod",
+   "schedule": "15 3,15 * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "3h 15m",
+   "age": "2025-05-31T19:33:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0018": {
+   "name": "eta-v1",
+   "namespace": "prod",
+   "schedule": "* 24 * * *",
+   "suspend": "Yes",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-29T19:08:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0024": {
+   "name": "éclair",
+   "namespace": "prod",
+   "schedule": "0 9 * * 1-3,5",
+   "suspend": "Yes",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-05-31T09:47:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0029": {
+   "name": "emoji-😀",
+   "namespace": "prod",
+   "schedule": "0 0 * * 1,2",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:53:00Z",
+   "nextRun": "12h",
+   "age": "2025-05-31T14:04:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-tie-00": {
+   "name": "tie-a",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-01": {
+   "name": "tie-A",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-02": {
+   "name": "tie-á",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-03": {
+   "name": "tie-à",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-04": {
+   "name": "tie-ä",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-05": {
+   "name": "tie-b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-06": {
+   "name": "Tie-b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-07": {
+   "name": "tie_b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-08": {
+   "name": "tie b",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-09": {
+   "name": "tie-10",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-10": {
+   "name": "tie-2",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-11": {
+   "name": "tie z",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-tie-12": {
+   "name": "tié",
+   "namespace": "prod",
+   "schedule": "*/0 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:00:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0003": {
+   "name": "beta",
+   "namespace": "team-a",
+   "schedule": "* * * * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-06-01T07:22:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0011": {
+   "name": "kube-system",
+   "namespace": "team-a",
+   "schedule": "30 2 * * 1",
+   "suspend": "No",
+   "lastRun": "2025-06-01T11:59:00Z",
+   "nextRun": "14h 30m",
+   "age": "2025-05-31T05:25:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0020": {
+   "name": "cafe",
+   "namespace": "team-a",
+   "schedule": "10/20 * * * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "10m",
+   "age": "2025-05-31T14:48:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-edge-17": {
+   "name": "same-name",
+   "namespace": "team-a",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:24:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0008": {
+   "name": "9-item",
+   "namespace": "team-b",
+   "schedule": "0 0 30 2 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T02:00:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T15:24:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0016": {
+   "name": "zeta",
+   "namespace": "team-b",
+   "schedule": "0 0 * * 1,2",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "12h",
+   "age": "2025-06-01T11:56:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0026": {
+   "name": "resume",
+   "namespace": "team-b",
+   "schedule": "0 0 * * sun",
+   "suspend": "Yes",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "Suspended",
+   "age": "2025-06-01T11:04:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Replace",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "busybox",
+   "nextRunAt": "",
+   "imageList": "busybox\nalpine:3.19\nregistry.example.com:5000/x/y:2"
+  },
+  "uid-0030": {
+   "name": "Ａfullwidth",
+   "namespace": "team-b",
+   "schedule": "0 0 31 4 *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T10:40:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-edge-18": {
+   "name": "same-name",
+   "namespace": "team-b",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T10:23:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0000": {
+   "name": "alpha",
+   "namespace": "étude",
+   "schedule": "@hourly",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-05-29T23:42:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  },
+  "uid-0001": {
+   "name": "Alpha",
+   "namespace": "étude",
+   "schedule": "*/5 * * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "5m",
+   "age": "2025-06-01T06:11:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0006": {
+   "name": "beta-9",
+   "namespace": "étude",
+   "schedule": "0 0 1 * *",
+   "suspend": "No",
+   "lastRun": "2025-05-29T00:40:00Z",
+   "nextRun": "29d 12h",
+   "age": "2025-05-30T15:27:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "registry.example.com/team/app:v1",
+   "nextRunAt": "",
+   "imageList": "registry.example.com/team/app:v1\nenvoy:1.28"
+  },
+  "uid-0007": {
+   "name": "10-item",
+   "namespace": "étude",
+   "schedule": "* 24 * * *",
+   "suspend": "No",
+   "lastRun": "",
+   "nextRun": "Invalid schedule",
+   "age": "2025-05-30T13:44:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0009": {
+   "name": "item-a",
+   "namespace": "étude",
+   "schedule": "59 23 31 12 *",
+   "suspend": "Yes",
+   "lastRun": "",
+   "nextRun": "Suspended",
+   "age": "2025-05-30T11:31:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Forbid",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "quay.io/org/tool@sha256:0123abcd",
+   "nextRunAt": "",
+   "imageList": "quay.io/org/tool@sha256:0123abcd"
+  },
+  "uid-0031": {
+   "name": "name.with.dots",
+   "namespace": "étude",
+   "schedule": "5 4 */2 * *",
+   "suspend": "No",
+   "lastRun": "2025-06-01T10:30:00Z",
+   "nextRun": "1d 16h",
+   "age": "2025-05-30T02:02:00Z",
+   "activeJobs": "",
+   "concurrencyPolicy": "Allow",
+   "successfulJobsLimit": "",
+   "failedJobsLimit": "",
+   "image": "nginx:1.25",
+   "nextRunAt": "",
+   "imageList": "nginx:1.25"
+  }
+ },
+ "numeric": {
+  "uid-0005": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.35,
+   "activeJobs": 3,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 0,
+   "image": null,
+   "nextRunAt": 1749340800000,
+   "imageList": null
+  },
+  "uid-0012": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 30.766666666666666,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0021": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 65.78333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1835395200000,
+   "imageList": null
+  },
+  "uid-0023": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 18.666666666666668,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748782800000,
+   "imageList": null
+  },
+  "uid-0028": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 18.916666666666668,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 0,
+   "image": null,
+   "nextRunAt": 1748800800000,
+   "imageList": null
+  },
+  "uid-0013": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 66.38333333333334,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0014": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 43.95,
+   "activeJobs": 1,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748854800000,
+   "imageList": null
+  },
+  "uid-0022": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 36.166666666666664,
+   "activeJobs": 1,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748822400000,
+   "imageList": null
+  },
+  "uid-0025": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 61.96666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748854800000,
+   "imageList": null
+  },
+  "uid-edge-1": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.3333333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-10": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.4833333333333334,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1767225600000,
+   "imageList": null
+  },
+  "uid-edge-11": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.5,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 0,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-12": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.5166666666666666,
+   "activeJobs": 1,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-13": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.5333333333333334,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-14": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.55,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-15": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.5666666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-16": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.5833333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-19": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": null,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-edge-2": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.35,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-edge-3": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.3666666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-edge-4": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.3833333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-edge-5": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.4,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779260000,
+   "imageList": null
+  },
+  "uid-edge-6": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.4166666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748865600000,
+   "imageList": null
+  },
+  "uid-edge-7": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.4333333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779260000,
+   "imageList": null
+  },
+  "uid-edge-8": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.45,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748869200000,
+   "imageList": null
+  },
+  "uid-edge-9": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.4666666666666666,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1835395200000,
+   "imageList": null
+  },
+  "uid-0002": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 12.183333333333334,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0010": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 34.36666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1751328000000,
+   "imageList": null
+  },
+  "uid-0017": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 3.683333333333333,
+   "activeJobs": 1,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1749340800000,
+   "imageList": null
+  },
+  "uid-0019": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 21.783333333333335,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1749340800000,
+   "imageList": null
+  },
+  "uid-0027": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 52.86666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0004": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 10.366666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 0,
+   "image": null,
+   "nextRunAt": 1835395200000,
+   "imageList": null
+  },
+  "uid-0015": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 16.45,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 1748790900000,
+   "imageList": null
+  },
+  "uid-0018": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 64.86666666666666,
+   "activeJobs": 3,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0024": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 26.216666666666665,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0029": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 21.933333333333334,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748822400000,
+   "imageList": null
+  },
+  "uid-tie-00": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-01": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-02": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-03": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-04": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-05": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-06": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-07": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-08": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-09": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-10": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-11": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-tie-12": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 50,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0003": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 4.633333333333334,
+   "activeJobs": 3,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0011": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 30.583333333333332,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748831400000,
+   "imageList": null
+  },
+  "uid-0020": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 21.2,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779800000,
+   "imageList": null
+  },
+  "uid-edge-17": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.6,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-0008": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 44.6,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0016": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 0.06666666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 1,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748822400000,
+   "imageList": null
+  },
+  "uid-0026": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 0.9333333333333333,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0030": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 49.333333333333336,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-edge-18": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 1.6166666666666667,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-0000": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 60.3,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 0,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0001": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 5.816666666666666,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748779500000,
+   "imageList": null
+  },
+  "uid-0006": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 44.55,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1751328000000,
+   "imageList": null
+  },
+  "uid-0007": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 46.266666666666666,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 10,
+   "failedJobsLimit": 5,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0009": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 48.483333333333334,
+   "activeJobs": 0,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 0,
+   "imageList": null
+  },
+  "uid-0031": {
+   "name": null,
+   "namespace": null,
+   "schedule": null,
+   "suspend": null,
+   "lastRun": null,
+   "nextRun": null,
+   "age": 57.96666666666667,
+   "activeJobs": 2,
+   "concurrencyPolicy": null,
+   "successfulJobsLimit": 3,
+   "failedJobsLimit": 1,
+   "image": null,
+   "nextRunAt": 1748923500000,
+   "imageList": null
+  }
+ },
+ "sortOrders": {
+  "name": {
+   "asc": ["uid-0007","uid-0008","uid-0002","uid-0001","uid-0004","uid-0022","uid-tie-06","uid-0015","uid-edge-7","uid-0000","uid-edge-16","uid-edge-1","uid-0003","uid-0005","uid-0006","uid-0020","uid-0021","uid-0013","uid-edge-15","uid-0029","uid-edge-3","uid-0019","uid-0018","uid-0017","uid-edge-5","uid-edge-11","uid-edge-14","uid-0009","uid-0010","uid-0012","uid-0011","uid-edge-9","uid-0031","uid-edge-8","uid-edge-10","uid-edge-13","uid-edge-2","uid-edge-6","uid-edge-12","uid-0026","uid-0027","uid-edge-17","uid-edge-18","uid-edge-4","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-01","uid-tie-00","uid-tie-05","uid-tie-03","uid-tie-02","uid-tie-04","uid-tie-07","uid-tie-11","uid-tie-12","uid-0014","uid-0023","uid-0016","uid-0025","uid-0024","uid-0028","uid-0030"],
+   "desc": ["uid-0030","uid-0028","uid-0024","uid-0025","uid-0016","uid-0023","uid-0014","uid-tie-12","uid-tie-11","uid-tie-07","uid-tie-04","uid-tie-02","uid-tie-03","uid-tie-05","uid-tie-00","uid-tie-01","uid-tie-10","uid-tie-09","uid-tie-08","uid-edge-4","uid-edge-17","uid-edge-18","uid-0027","uid-0026","uid-edge-12","uid-edge-6","uid-edge-2","uid-edge-13","uid-edge-10","uid-edge-8","uid-0031","uid-edge-9","uid-0011","uid-0012","uid-0010","uid-0009","uid-edge-14","uid-edge-11","uid-edge-5","uid-0017","uid-0018","uid-0019","uid-edge-3","uid-0029","uid-edge-15","uid-0013","uid-0021","uid-0020","uid-0006","uid-0005","uid-0003","uid-edge-1","uid-edge-16","uid-0000","uid-edge-7","uid-0015","uid-tie-06","uid-0022","uid-0004","uid-0001","uid-0002","uid-0008","uid-0007"]
+  },
+  "namespace": {
+   "asc": ["uid-0005","uid-0023","uid-0028","uid-0012","uid-0021","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-0022","uid-0014","uid-0025","uid-0013","uid-0017","uid-0002","uid-0019","uid-0010","uid-0027","uid-0004","uid-0015","uid-0029","uid-0024","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0018","uid-edge-17","uid-0003","uid-0020","uid-0011","uid-0016","uid-0026","uid-edge-18","uid-0008","uid-0030","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031","uid-0000"],
+   "desc": ["uid-0001","uid-0006","uid-0007","uid-0009","uid-0031","uid-0000","uid-0016","uid-0026","uid-edge-18","uid-0008","uid-0030","uid-edge-17","uid-0003","uid-0020","uid-0011","uid-0004","uid-0015","uid-0029","uid-0024","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0018","uid-0017","uid-0002","uid-0019","uid-0010","uid-0027","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-0022","uid-0014","uid-0025","uid-0013","uid-0005","uid-0023","uid-0028","uid-0012","uid-0021"]
+  },
+  "schedule": {
+   "asc": ["uid-edge-2","uid-edge-3","uid-edge-5","uid-0003","uid-0007","uid-0018","uid-0012","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0025","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-edge-4","uid-0023","uid-0028","uid-0002","uid-0016","uid-0029","uid-0026","uid-0017","uid-0006","uid-edge-10","uid-0022","uid-edge-9","uid-0004","uid-0021","uid-0008","uid-0030","uid-edge-6","uid-edge-8","uid-0024","uid-0014","uid-edge-7","uid-0020","uid-0015","uid-0011","uid-0031","uid-0009","uid-0027","uid-0013","uid-0000","uid-0010","uid-0005","uid-0019"],
+   "desc": ["uid-0005","uid-0019","uid-0010","uid-0000","uid-0027","uid-0013","uid-0009","uid-0031","uid-0011","uid-0015","uid-0020","uid-edge-7","uid-0024","uid-0014","uid-edge-8","uid-edge-6","uid-0030","uid-0008","uid-edge-9","uid-0004","uid-0021","uid-0022","uid-edge-10","uid-0006","uid-0026","uid-0017","uid-0016","uid-0029","uid-0002","uid-0028","uid-edge-4","uid-0023","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0025","uid-0012","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0007","uid-0018","uid-0003","uid-edge-5","uid-edge-2","uid-edge-3"]
+  },
+  "suspend": {
+   "asc": ["uid-0016","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0004","uid-0015","uid-0023","uid-0028","uid-0020","uid-0019","uid-0029","uid-0011","uid-0012","uid-0010","uid-0022","uid-0014","uid-0006","uid-0008","uid-0007","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0031","uid-0025","uid-0021","uid-0013","uid-0026","uid-edge-4","uid-0002","uid-0024","uid-0009","uid-0000","uid-0018"],
+   "desc": ["uid-0026","uid-edge-4","uid-0002","uid-0024","uid-0009","uid-0000","uid-0018","uid-0016","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0004","uid-0015","uid-0023","uid-0028","uid-0020","uid-0019","uid-0029","uid-0011","uid-0012","uid-0010","uid-0022","uid-0014","uid-0006","uid-0008","uid-0007","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0031","uid-0025","uid-0021","uid-0013"]
+  },
+  "lastRun": {
+   "asc": ["uid-0016","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0012","uid-0014","uid-0007","uid-0009","uid-0027","uid-0000","uid-0013","uid-0026","uid-0015","uid-0024","uid-0006","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0023","uid-0019","uid-0008","uid-0018","uid-0005","uid-0003","uid-0020","uid-0010","uid-0030","uid-0031","uid-0017","uid-0028","uid-0029","uid-0022","uid-0025","uid-0021","uid-edge-12","uid-0004","uid-0002","uid-0011"],
+   "desc": ["uid-0004","uid-0002","uid-0011","uid-edge-12","uid-0017","uid-0028","uid-0029","uid-0022","uid-0025","uid-0021","uid-0005","uid-0003","uid-0020","uid-0010","uid-0030","uid-0031","uid-0023","uid-0019","uid-0008","uid-0018","uid-0026","uid-0015","uid-0024","uid-0006","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0016","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0012","uid-0014","uid-0007","uid-0009","uid-0027","uid-0000","uid-0013"]
+  },
+  "nextRun": {
+   "asc": ["uid-edge-9","uid-0004","uid-0021","uid-0020","uid-0016","uid-0029","uid-0022","uid-0011","uid-edge-6","uid-0031","uid-edge-8","uid-0023","uid-edge-5","uid-edge-7","uid-edge-10","uid-0014","uid-0025","uid-0010","uid-0006","uid-0015","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0005","uid-0017","uid-0019","uid-0028","uid-0003","uid-0012","uid-0008","uid-0007","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0013","uid-edge-2","uid-edge-3","uid-0026","uid-edge-4","uid-0002","uid-0024","uid-0009","uid-0000","uid-0018"],
+   "desc": ["uid-0026","uid-edge-4","uid-0002","uid-0024","uid-0009","uid-0000","uid-0018","uid-edge-2","uid-edge-3","uid-0003","uid-0012","uid-0008","uid-0007","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0013","uid-0028","uid-0005","uid-0017","uid-0019","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0015","uid-0010","uid-0006","uid-0014","uid-0025","uid-edge-10","uid-edge-5","uid-edge-7","uid-0023","uid-edge-8","uid-0031","uid-edge-6","uid-0011","uid-0016","uid-0029","uid-0022","uid-0020","uid-edge-9","uid-0004","uid-0021"]
+  },
+  "age": {
+   "asc": ["uid-0013","uid-0021","uid-0018","uid-0025","uid-0000","uid-0031","uid-0027","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0030","uid-0009","uid-0007","uid-0008","uid-0006","uid-0014","uid-0022","uid-0010","uid-0012","uid-0011","uid-0024","uid-0029","uid-0019","uid-0020","uid-0028","uid-0023","uid-0015","uid-0002","uid-0004","uid-0001","uid-0003","uid-0017","uid-edge-18","uid-edge-17","uid-edge-16","uid-edge-15","uid-edge-14","uid-edge-13","uid-edge-12","uid-edge-11","uid-edge-10","uid-edge-9","uid-edge-8","uid-edge-7","uid-edge-6","uid-edge-5","uid-edge-4","uid-edge-3","uid-0005","uid-edge-2","uid-edge-1","uid-0026","uid-0016"],
+   "desc": ["uid-0016","uid-0026","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0004","uid-0002","uid-0015","uid-0023","uid-0028","uid-0020","uid-0019","uid-0029","uid-0024","uid-0011","uid-0012","uid-0010","uid-0022","uid-0014","uid-0006","uid-0008","uid-0007","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0031","uid-0000","uid-0025","uid-0018","uid-0021","uid-0013"]
+  },
+  "activeJobs": {
+   "asc": ["uid-0016","uid-0026","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0004","uid-0028","uid-0020","uid-0019","uid-0029","uid-0011","uid-0012","uid-0010","uid-0006","uid-0008","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0000","uid-0025","uid-0021","uid-0013","uid-edge-12","uid-0017","uid-0022","uid-0014","uid-0002","uid-0015","uid-0023","uid-0024","uid-0007","uid-0031","uid-0005","uid-0003","uid-0018"],
+   "desc": ["uid-0005","uid-0003","uid-0018","uid-0002","uid-0015","uid-0023","uid-0024","uid-0007","uid-0031","uid-edge-12","uid-0017","uid-0022","uid-0014","uid-0016","uid-0026","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0004","uid-0028","uid-0020","uid-0019","uid-0029","uid-0011","uid-0012","uid-0010","uid-0006","uid-0008","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0000","uid-0025","uid-0021","uid-0013"]
+  },
+  "concurrencyPolicy": {
+   "asc": ["uid-0016","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0003","uid-0001","uid-0004","uid-0002","uid-0015","uid-0020","uid-0019","uid-0029","uid-0024","uid-0011","uid-0012","uid-0022","uid-0006","uid-0008","uid-0030","uid-0027","uid-0031","uid-0000","uid-0018","uid-0021","uid-0013","uid-0017","uid-0023","uid-0028","uid-0010","uid-0007","uid-0009","uid-0026","uid-0014","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0025"],
+   "desc": ["uid-0026","uid-0014","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0025","uid-0017","uid-0023","uid-0028","uid-0010","uid-0007","uid-0009","uid-0016","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0003","uid-0001","uid-0004","uid-0002","uid-0015","uid-0020","uid-0019","uid-0029","uid-0024","uid-0011","uid-0012","uid-0022","uid-0006","uid-0008","uid-0030","uid-0027","uid-0031","uid-0000","uid-0018","uid-0021","uid-0013"]
+  },
+  "successfulJobsLimit": {
+   "asc": ["uid-edge-11","uid-0002","uid-0020","uid-0010","uid-0008","uid-0000","uid-0016","uid-0004","uid-0022","uid-0026","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0015","uid-0023","uid-0028","uid-0019","uid-0029","uid-0011","uid-0012","uid-0014","uid-0006","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0031","uid-0025","uid-0018","uid-0013","uid-0024","uid-0007","uid-0021"],
+   "desc": ["uid-0024","uid-0007","uid-0021","uid-0026","uid-edge-1","uid-0005","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0015","uid-0023","uid-0028","uid-0019","uid-0029","uid-0011","uid-0012","uid-0014","uid-0006","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0031","uid-0025","uid-0018","uid-0013","uid-0016","uid-0004","uid-0022","uid-edge-11","uid-0002","uid-0020","uid-0010","uid-0008","uid-0000"]
+  },
+  "failedJobsLimit": {
+   "asc": ["uid-0005","uid-edge-11","uid-0004","uid-0028","uid-0016","uid-0026","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0023","uid-0020","uid-0019","uid-0029","uid-0024","uid-0011","uid-0012","uid-0010","uid-0022","uid-0014","uid-0006","uid-0009","uid-0030","uid-0027","uid-0031","uid-0000","uid-0025","uid-0018","uid-0021","uid-0013","uid-0002","uid-0015","uid-0008","uid-0007","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06"],
+   "desc": ["uid-0002","uid-0015","uid-0008","uid-0007","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0016","uid-0026","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0017","uid-0003","uid-0001","uid-0023","uid-0020","uid-0019","uid-0029","uid-0024","uid-0011","uid-0012","uid-0010","uid-0022","uid-0014","uid-0006","uid-0009","uid-0030","uid-0027","uid-0031","uid-0000","uid-0025","uid-0018","uid-0021","uid-0013","uid-0005","uid-edge-11","uid-0004","uid-0028"]
+  },
+  "image": {
+   "asc": ["uid-edge-13","uid-edge-14","uid-0016","uid-0026","uid-0004","uid-0015","uid-0022","uid-0014","uid-0018","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0028","uid-0020","uid-0029","uid-0011","uid-0008","uid-0031","uid-0000","uid-0025","uid-0021","uid-0001","uid-0023","uid-0019","uid-0007","uid-0009","uid-0027","uid-0013","uid-0005","uid-0017","uid-0003","uid-0002","uid-0024","uid-0012","uid-0010","uid-0006","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06"],
+   "desc": ["uid-0005","uid-0017","uid-0003","uid-0002","uid-0024","uid-0012","uid-0010","uid-0006","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0001","uid-0023","uid-0019","uid-0007","uid-0009","uid-0027","uid-0013","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0028","uid-0020","uid-0029","uid-0011","uid-0008","uid-0031","uid-0000","uid-0025","uid-0021","uid-0016","uid-0026","uid-0004","uid-0015","uid-0022","uid-0014","uid-0018","uid-edge-14","uid-edge-13"]
+  },
+  "nextRunAt": {
+   "asc": ["uid-0026","uid-edge-2","uid-edge-3","uid-edge-4","uid-0003","uid-0002","uid-0024","uid-0012","uid-0008","uid-0007","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0000","uid-0018","uid-0013","uid-edge-5","uid-edge-7","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-0020","uid-0023","uid-0015","uid-0028","uid-0016","uid-0029","uid-0022","uid-0011","uid-0014","uid-0025","uid-edge-6","uid-edge-8","uid-0031","uid-0005","uid-0017","uid-0019","uid-0010","uid-0006","uid-edge-10","uid-edge-9","uid-0004","uid-0021"],
+   "desc": ["uid-edge-9","uid-0004","uid-0021","uid-edge-10","uid-0010","uid-0006","uid-0005","uid-0017","uid-0019","uid-0031","uid-edge-8","uid-edge-6","uid-0014","uid-0025","uid-0011","uid-0016","uid-0029","uid-0022","uid-0028","uid-0015","uid-0023","uid-0020","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0001","uid-edge-5","uid-edge-7","uid-0026","uid-edge-2","uid-edge-3","uid-edge-4","uid-0003","uid-0002","uid-0024","uid-0012","uid-0008","uid-0007","uid-0009","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0027","uid-0000","uid-0018","uid-0013"]
+  },
+  "imageList": {
+   "asc": ["uid-edge-13","uid-edge-14","uid-0016","uid-0026","uid-0004","uid-0015","uid-0022","uid-0014","uid-0018","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0028","uid-0020","uid-0029","uid-0011","uid-0008","uid-0031","uid-0000","uid-0025","uid-0021","uid-0001","uid-0023","uid-0019","uid-0007","uid-0009","uid-0027","uid-0013","uid-0005","uid-0017","uid-0003","uid-0002","uid-0024","uid-0012","uid-0010","uid-0006","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06"],
+   "desc": ["uid-0005","uid-0017","uid-0003","uid-0002","uid-0024","uid-0012","uid-0010","uid-0006","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0001","uid-0023","uid-0019","uid-0007","uid-0009","uid-0027","uid-0013","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-17","uid-edge-18","uid-0028","uid-0020","uid-0029","uid-0011","uid-0008","uid-0031","uid-0000","uid-0025","uid-0021","uid-0016","uid-0026","uid-0004","uid-0015","uid-0022","uid-0014","uid-0018","uid-edge-14","uid-edge-13"]
+  }
+ },
+ "searchCases": [
+  {
+   "query": "alp",
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "ALP",
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "beta",
+   "matches": ["uid-0005","uid-0004","uid-0003","uid-0006"]
+  },
+  {
+   "query": "eta",
+   "matches": ["uid-0005","uid-0017","uid-0019","uid-0004","uid-0018","uid-0003","uid-0016","uid-0006"]
+  },
+  {
+   "query": "kube",
+   "matches": ["uid-0012","uid-0011"]
+  },
+  {
+   "query": "x",
+   "matches": ["uid-0014","uid-edge-10","uid-edge-11","uid-edge-8","uid-0015"]
+  },
+  {
+   "query": "",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "query": "   ",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "query": "zzzz-no-match",
+   "matches": []
+  },
+  {
+   "query": "10",
+   "matches": ["uid-0005","uid-tie-09","uid-0007"]
+  },
+  {
+   "query": "caf",
+   "matches": ["uid-0021","uid-0022","uid-0020"]
+  },
+  {
+   "query": "CAFÉ",
+   "matches": ["uid-0021","uid-0022"]
+  },
+  {
+   "query": "emoji",
+   "matches": ["uid-0029"]
+  },
+  {
+   "query": "name:alp",
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "name:\"beta\"",
+   "matches": ["uid-0005","uid-0004","uid-0003","uid-0006"]
+  },
+  {
+   "query": "name:'item'",
+   "matches": ["uid-0010","uid-0008","uid-0007","uid-0009"]
+  },
+  {
+   "query": "n:/^a/",
+   "matches": ["uid-edge-16","uid-edge-7","uid-0000"]
+  },
+  {
+   "query": "name:/^A/i",
+   "matches": ["uid-edge-16","uid-edge-7","uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "name:/alpha|zeta/",
+   "matches": ["uid-0016","uid-0000"]
+  },
+  {
+   "query": "name:/ALPHA/",
+   "matches": ["uid-0002"]
+  },
+  {
+   "query": "/ALPHA/i",
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "/^beta-\\d+$/",
+   "matches": ["uid-0005","uid-0006"]
+  },
+  {
+   "query": "/(/",
+   "matches": []
+  },
+  {
+   "query": "name:/(/",
+   "matches": []
+  },
+  {
+   "query": "name:/[/i",
+   "matches": []
+  },
+  {
+   "query": "/(?<=a)l/",
+   "matches": ["uid-0000"]
+  },
+  {
+   "query": "name:/^(?!alpha).*a$/",
+   "matches": ["uid-0023","uid-edge-14","uid-tie-00","uid-0003","uid-0016","uid-0001","uid-0009"]
+  },
+  {
+   "query": "name:/a.b/s",
+   "matches": []
+  },
+  {
+   "query": "name:/^b/y",
+   "matches": ["uid-0005","uid-edge-1","uid-0003","uid-0006"]
+  },
+  {
+   "query": "name:/a/gg",
+   "matches": []
+  },
+  {
+   "query": "name:/a/x",
+   "matches": []
+  },
+  {
+   "query": "name:alpha OR name:zeta",
+   "matches": ["uid-0002","uid-0016","uid-0000","uid-0001"]
+  },
+  {
+   "query": "alpha OR zeta OR x",
+   "matches": ["uid-0014","uid-edge-10","uid-edge-11","uid-edge-8","uid-0002","uid-0015","uid-0016","uid-0000","uid-0001"]
+  },
+  {
+   "query": "alpha or zeta",
+   "matches": ["uid-0002","uid-0016","uid-0000","uid-0001"]
+  },
+  {
+   "query": "name:/^a/ OR name:/^b/ kube",
+   "matches": ["uid-edge-16","uid-edge-7","uid-0000"]
+  },
+  {
+   "query": "alpha  OR  beta",
+   "matches": ["uid-0005","uid-0002","uid-0004","uid-0003","uid-0000","uid-0001","uid-0006"]
+  },
+  {
+   "query": " OR alpha",
+   "matches": []
+  },
+  {
+   "query": "alpha OR ",
+   "matches": []
+  },
+  {
+   "query": "foo:bar",
+   "matches": []
+  },
+  {
+   "query": "foo:bar OR alpha",
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "query": "uid:uid-0003",
+   "matches": ["uid-0003"]
+  },
+  {
+   "query": "uid:edge",
+   "matches": ["uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-17","uid-edge-18"]
+  },
+  {
+   "query": "label:app=web",
+   "matches": []
+  },
+  {
+   "query": "l:app=",
+   "matches": []
+  },
+  {
+   "query": "l:10=ten",
+   "matches": ["uid-0005","uid-0012","uid-0028","uid-0019","uid-0027","uid-0024","uid-0030","uid-0006"]
+  },
+  {
+   "query": "labels:tier",
+   "matches": ["uid-0005","uid-0012","uid-0028","uid-0019","uid-0027","uid-0024","uid-0030","uid-0006"]
+  },
+  {
+   "query": "annotation:note",
+   "matches": ["uid-edge-16"]
+  },
+  {
+   "query": "a:a/b",
+   "matches": ["uid-edge-16"]
+  },
+  {
+   "query": "ns:prod",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "query": "namespace:Prod",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "query": "ns:/^team/",
+   "matches": ["uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18"]
+  },
+  {
+   "query": "ns:team-a name:same",
+   "matches": ["uid-edge-17"]
+  },
+  {
+   "query": "NS:default",
+   "matches": ["uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9"]
+  },
+  {
+   "query": "status:active",
+   "matches": []
+  },
+  {
+   "query": "phase:terminating",
+   "matches": []
+  },
+  {
+   "query": "state:weird",
+   "matches": []
+  },
+  {
+   "query": "finalizer:kube",
+   "matches": []
+  },
+  {
+   "query": "type:opaque",
+   "matches": []
+  },
+  {
+   "query": "type:/^kubernetes\\.io/",
+   "matches": []
+  },
+  {
+   "query": "secrettype:tls",
+   "matches": []
+  },
+  {
+   "query": "keycount:3",
+   "matches": []
+  },
+  {
+   "query": "count:2",
+   "matches": []
+  },
+  {
+   "query": "datakeys:0",
+   "matches": []
+  },
+  {
+   "query": "keys:config",
+   "matches": []
+  },
+  {
+   "query": "key:10",
+   "matches": []
+  },
+  {
+   "query": "binary:blob",
+   "matches": []
+  },
+  {
+   "query": "binarykey:5",
+   "matches": []
+  },
+  {
+   "query": "value:1000",
+   "matches": []
+  },
+  {
+   "query": "priority:7",
+   "matches": []
+  },
+  {
+   "query": "default:true",
+   "matches": []
+  },
+  {
+   "query": "isdefault:false",
+   "matches": []
+  },
+  {
+   "query": "preemption:never",
+   "matches": []
+  },
+  {
+   "query": "desc:critical",
+   "matches": []
+  },
+  {
+   "query": "description:batch",
+   "matches": []
+  },
+  {
+   "query": "globaldefault:true",
+   "matches": []
+  },
+  {
+   "query": "reason:backoff",
+   "matches": []
+  },
+  {
+   "query": "r:/^Fail/",
+   "matches": []
+  },
+  {
+   "query": "message:probe",
+   "matches": []
+  },
+  {
+   "query": "msg:/503/",
+   "matches": []
+  },
+  {
+   "query": "m:\"restarting failed\"",
+   "matches": []
+  },
+  {
+   "query": "object:pod",
+   "matches": []
+  },
+  {
+   "query": "obj:/^Node\\//",
+   "matches": []
+  },
+  {
+   "query": "involved:deployment",
+   "matches": []
+  },
+  {
+   "query": "objectkind:pod",
+   "matches": []
+  },
+  {
+   "query": "ok:node",
+   "matches": []
+  },
+  {
+   "query": "objectname:alpha",
+   "matches": []
+  },
+  {
+   "query": "on:beta",
+   "matches": []
+  },
+  {
+   "query": "source:kubelet",
+   "matches": []
+  },
+  {
+   "query": "src:/\\/node-1$/",
+   "matches": []
+  },
+  {
+   "query": "c:1",
+   "matches": []
+  },
+  {
+   "query": "kind:warning",
+   "matches": []
+  },
+  {
+   "query": "t:normal",
+   "matches": []
+  },
+  {
+   "query": "name:\"unterminated",
+   "matches": []
+  },
+  {
+   "query": "name:'unterminated",
+   "matches": []
+  },
+  {
+   "query": "name:,",
+   "matches": []
+  },
+  {
+   "query": "name:/",
+   "matches": []
+  },
+  {
+   "query": "a:b:c",
+   "matches": []
+  },
+  {
+   "query": "http://x",
+   "matches": []
+  },
+  {
+   "query": "a-b:c",
+   "matches": []
+  },
+  {
+   "query": "x:y z",
+   "matches": []
+  },
+  {
+   "query": "/abc",
+   "matches": []
+  },
+  {
+   "query": "abc/",
+   "matches": []
+  },
+  {
+   "query": "name:/a/ , beta",
+   "matches": []
+  },
+  {
+   "query": "name:é",
+   "matches": ["uid-0021","uid-0022","uid-0025","uid-0027","uid-0024","uid-tie-12"]
+  },
+  {
+   "query": "name:Éclair",
+   "matches": ["uid-0025","uid-0024"]
+  },
+  {
+   "query": "name:/é/i",
+   "matches": ["uid-0021","uid-0022","uid-0025","uid-0027","uid-0024","uid-tie-12"]
+  },
+  {
+   "query": "name:/^\\p{L}/u",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0009","uid-0031"]
+  },
+  {
+   "query": "name:/\\w+-\\d/",
+   "matches": ["uid-0005","uid-0004","uid-tie-09","uid-tie-10","uid-0006"]
+  },
+  {
+   "query": "name:/\\bbeta\\b/",
+   "matches": ["uid-0005","uid-0003","uid-0006"]
+  },
+  {
+   "query": "schedule:*/5",
+   "matches": ["uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-17","uid-edge-18","uid-0001"]
+  },
+  {
+   "query": "cron:@daily",
+   "matches": []
+  },
+  {
+   "query": "cron:/^0 /",
+   "matches": ["uid-0021","uid-0023","uid-0028","uid-0014","uid-0022","uid-edge-10","uid-edge-4","uid-edge-6","uid-edge-8","uid-edge-9","uid-0002","uid-0017","uid-0004","uid-0024","uid-0029","uid-0008","uid-0016","uid-0026","uid-0030","uid-0006"]
+  },
+  {
+   "query": "suspend:true",
+   "matches": ["uid-edge-4","uid-0002","uid-0018","uid-0024","uid-0026","uid-0000","uid-0009"]
+  },
+  {
+   "query": "suspended:false",
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0030","uid-edge-18","uid-0001","uid-0006","uid-0007","uid-0031"]
+  },
+  {
+   "query": "paused:true",
+   "matches": ["uid-edge-4","uid-0002","uid-0018","uid-0024","uid-0026","uid-0000","uid-0009"]
+  },
+  {
+   "query": "concurrencypolicy:forbid",
+   "matches": ["uid-0023","uid-0028","uid-0010","uid-0017","uid-0007","uid-0009"]
+  },
+  {
+   "query": "concurrency:Replace",
+   "matches": ["uid-0014","uid-0025","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0026"]
+  },
+  {
+   "query": "lastscheduled:2025-06-01T11",
+   "matches": ["uid-0021","uid-0028","uid-0022","uid-0025","uid-edge-12","uid-0002","uid-0017","uid-0004","uid-0029","uid-0011"]
+  },
+  {
+   "query": "lastrun:/T11:/",
+   "matches": ["uid-0021","uid-0028","uid-0022","uid-0025","uid-edge-12","uid-0002","uid-0017","uid-0004","uid-0029","uid-0011"]
+  },
+  {
+   "query": "lastschedule:2025",
+   "matches": ["uid-0005","uid-0021","uid-0023","uid-0028","uid-0022","uid-0025","uid-edge-12","uid-0002","uid-0010","uid-0017","uid-0019","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-0008","uid-0026","uid-0030","uid-0006","uid-0031"]
+  },
+  {
+   "query": "successfuljobs:3",
+   "matches": ["uid-0005","uid-0012","uid-0023","uid-0028","uid-0013","uid-0014","uid-0025","uid-edge-1","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0017","uid-0019","uid-0027","uid-0015","uid-0018","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-edge-17","uid-0026","uid-0030","uid-edge-18","uid-0001","uid-0006","uid-0009","uid-0031"]
+  },
+  {
+   "query": "successhistory:0",
+   "matches": ["uid-0021","uid-edge-11","uid-0002","uid-0010","uid-0024","uid-0020","uid-0008","uid-0000","uid-0007"]
+  },
+  {
+   "query": "failedjobs:1",
+   "matches": ["uid-0012","uid-0021","uid-0023","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0010","uid-0017","uid-0019","uid-0027","uid-0018","uid-0024","uid-0029","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0009","uid-0031"]
+  },
+  {
+   "query": "failhistory:5",
+   "matches": ["uid-0002","uid-0015","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0008","uid-0007"]
+  },
+  {
+   "query": "activejobs:1",
+   "matches": ["uid-0014","uid-0022","uid-edge-12","uid-0017"]
+  },
+  {
+   "query": "active:2",
+   "matches": ["uid-0023","uid-0002","uid-0015","uid-0024","uid-0007","uid-0031"]
+  },
+  {
+   "query": "running:0",
+   "matches": ["uid-0012","uid-0021","uid-0028","uid-0013","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0010","uid-0019","uid-0027","uid-0004","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0009"]
+  },
+  {
+   "query": "image:nginx",
+   "matches": ["uid-0021","uid-0028","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0029","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-edge-18","uid-0000","uid-0031"]
+  },
+  {
+   "query": "images:envoy",
+   "matches": ["uid-0005","uid-0012","uid-0002","uid-0010","uid-0017","uid-0024","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0030","uid-0006"]
+  },
+  {
+   "query": "image:busybox",
+   "matches": ["uid-0021","uid-0013","uid-0014","uid-0022","uid-0025","uid-0019","uid-0004","uid-0015","uid-0018","uid-0016","uid-0026","uid-0030","uid-0000"]
+  },
+  {
+   "query": "container:sidecar",
+   "matches": ["uid-0005","uid-0012","uid-0002","uid-0010","uid-0017","uid-0024","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0030","uid-0006"]
+  },
+  {
+   "query": "containers:init",
+   "matches": ["uid-0021","uid-0013","uid-0025","uid-0019","uid-0018","uid-0016","uid-0030","uid-0000"]
+  },
+  {
+   "query": "serviceaccount:cron-sa",
+   "matches": ["uid-edge-14"]
+  },
+  {
+   "query": "sa:legacy-sa",
+   "matches": []
+  },
+  {
+   "query": "sa:old-sa",
+   "matches": []
+  }
+ ],
+ "columnFilterCases": [
+  {
+   "name": "name regex",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^a"]
+    }
+   },
+   "matches": ["uid-edge-16","uid-edge-7","uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "name": "name regex or",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^a","zeta"],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-edge-16","uid-edge-7","uid-0002","uid-0016","uid-0000","uid-0001"]
+  },
+  {
+   "name": "name regex and",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["a","e"],
+     "logic": "and"
+    }
+   },
+   "matches": ["uid-0005","uid-0023","uid-0013","uid-edge-1","uid-edge-10","uid-edge-13","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-7","uid-edge-8","uid-edge-9","uid-0017","uid-0019","uid-0004","uid-0018","uid-tie-00","uid-tie-01","uid-0003","uid-0020","uid-edge-17","uid-0016","uid-edge-18","uid-0006","uid-0009","uid-0031"]
+  },
+  {
+   "name": "name regex invalid ignored",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["("]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "name regex invalid or valid",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["(","zeta"],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "name regex empty conditions",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": []
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "name regex empty conditions or",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": [],
+     "logic": "or"
+    }
+   },
+   "matches": []
+  },
+  {
+   "name": "name regex pattern field",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "pattern": "ALPHA"
+    }
+   },
+   "matches": ["uid-0002","uid-0000","uid-0001"]
+  },
+  {
+   "name": "name regex lookahead",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^(?=.*a)b"]
+    }
+   },
+   "matches": ["uid-0005","uid-edge-1","uid-0004","uid-0003","uid-0006"]
+  },
+  {
+   "name": "name regex unicode",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["é"]
+    }
+   },
+   "matches": ["uid-0021","uid-0022","uid-0025","uid-0027","uid-0024","uid-tie-12"]
+  },
+  {
+   "name": "unknown column ignored",
+   "filters": {
+    "nope": {
+     "type": "select",
+     "values": ["x"]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "age older than a day",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">",
+       "value": 24
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0012","uid-0021","uid-0013","uid-0014","uid-0022","uid-0025","uid-0010","uid-0027","uid-0018","uid-0024","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0011","uid-0008","uid-0030","uid-0000","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "age between",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">=",
+       "value": 2
+      },
+      {
+       "operator": "<",
+       "value": 30
+      }
+     ],
+     "logic": "and"
+    }
+   },
+   "matches": ["uid-0023","uid-0028","uid-0002","uid-0017","uid-0019","uid-0004","uid-0015","uid-0024","uid-0029","uid-0003","uid-0020","uid-0001"]
+  },
+  {
+   "name": "age either",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "<",
+       "value": 1
+      },
+      {
+       "operator": ">",
+       "value": 60
+      }
+     ],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0021","uid-0013","uid-0025","uid-0018","uid-0016","uid-0026","uid-0000"]
+  },
+  {
+   "name": "age unknown operator",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "~",
+       "value": 1
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "age single operator fields",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "operator": "<=",
+     "value": 12
+    }
+   },
+   "matches": ["uid-0005","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0017","uid-0004","uid-0003","uid-edge-17","uid-0016","uid-0026","uid-edge-18","uid-0001"]
+  },
+  {
+   "name": "age equals NaN never",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "=",
+       "value": null
+      }
+     ]
+    }
+   },
+   "matches": []
+  },
+  {
+   "name": "age not equals",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "!=",
+       "value": 0
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "suspend select Yes",
+   "filters": {
+    "suspend": {
+     "type": "select",
+     "values": ["Yes"]
+    }
+   },
+   "matches": ["uid-edge-4","uid-0002","uid-0018","uid-0024","uid-0026","uid-0000","uid-0009"]
+  },
+  {
+   "name": "suspend select No|Yes",
+   "filters": {
+    "suspend": {
+     "type": "select",
+     "values": ["No","Yes"]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0023","uid-0028","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0010","uid-0017","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0007","uid-0009","uid-0031"]
+  },
+  {
+   "name": "concurrencyPolicy select Forbid",
+   "filters": {
+    "concurrencyPolicy": {
+     "type": "select",
+     "values": ["Forbid"]
+    }
+   },
+   "matches": ["uid-0023","uid-0028","uid-0010","uid-0017","uid-0007","uid-0009"]
+  },
+  {
+   "name": "concurrencyPolicy select Allow|Replace",
+   "filters": {
+    "concurrencyPolicy": {
+     "type": "select",
+     "values": ["Allow","Replace"]
+    }
+   },
+   "matches": ["uid-0005","uid-0012","uid-0021","uid-0013","uid-0014","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0019","uid-0027","uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0031"]
+  },
+  {
+   "name": "schedule select */5 * * * *",
+   "filters": {
+    "schedule": {
+     "type": "select",
+     "values": ["*/5 * * * *"]
+    }
+   },
+   "matches": ["uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-17","uid-edge-18","uid-0001"]
+  },
+  {
+   "name": "schedule select @daily|",
+   "filters": {
+    "schedule": {
+     "type": "select",
+     "values": ["@daily",""]
+    }
+   },
+   "matches": ["uid-edge-2","uid-edge-3"]
+  },
+  {
+   "name": "nextRun select Suspended",
+   "filters": {
+    "nextRun": {
+     "type": "select",
+     "values": ["Suspended"]
+    }
+   },
+   "matches": ["uid-edge-4","uid-0002","uid-0018","uid-0024","uid-0026","uid-0000","uid-0009"]
+  },
+  {
+   "name": "nextRun select Invalid schedule|No schedule",
+   "filters": {
+    "nextRun": {
+     "type": "select",
+     "values": ["Invalid schedule","No schedule"]
+    }
+   },
+   "matches": ["uid-0012","uid-0013","uid-edge-2","uid-edge-3","uid-0027","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-0003","uid-0008","uid-0030","uid-0007"]
+  },
+  {
+   "name": "nextRun select 1m",
+   "filters": {
+    "nextRun": {
+     "type": "select",
+     "values": ["1m"]
+    }
+   },
+   "matches": ["uid-edge-5","uid-edge-7"]
+  },
+  {
+   "name": "nextRun select 1h",
+   "filters": {
+    "nextRun": {
+     "type": "select",
+     "values": ["1h"]
+    }
+   },
+   "matches": ["uid-0023"]
+  },
+  {
+   "name": "lastRun select empty",
+   "filters": {
+    "lastRun": {
+     "type": "select",
+     "values": [""]
+    }
+   },
+   "matches": ["uid-0012","uid-0013","uid-0014","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0027","uid-edge-17","uid-0016","uid-edge-18","uid-0000","uid-0001","uid-0007","uid-0009"]
+  },
+  {
+   "name": "image select nginx:1.25",
+   "filters": {
+    "image": {
+     "type": "select",
+     "values": ["nginx:1.25"]
+    }
+   },
+   "matches": ["uid-0021","uid-0028","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0029","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-edge-18","uid-0000","uid-0031"]
+  },
+  {
+   "name": "namespace select prod",
+   "filters": {
+    "namespace": {
+     "type": "select",
+     "values": ["prod"]
+    }
+   },
+   "matches": ["uid-0004","uid-0015","uid-0018","uid-0024","uid-0029","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "activeJobs select 1",
+   "filters": {
+    "activeJobs": {
+     "type": "select",
+     "values": ["1"]
+    }
+   },
+   "matches": []
+  },
+  {
+   "name": "namespace regex",
+   "filters": {
+    "namespace": {
+     "type": "regex",
+     "conditions": ["^team"]
+    }
+   },
+   "matches": ["uid-0003","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-0016","uid-0026","uid-0030","uid-edge-18"]
+  },
+  {
+   "name": "namespace regex and name",
+   "filters": {
+    "namespace": {
+     "type": "regex",
+     "conditions": ["prod","e"],
+     "logic": "or"
+    },
+    "name": {
+     "type": "regex",
+     "conditions": ["a"]
+    }
+   },
+   "matches": ["uid-0005","uid-0021","uid-0023","uid-0013","uid-0022","uid-0025","uid-edge-1","uid-edge-10","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0002","uid-0017","uid-0019","uid-0004","uid-0018","uid-0024","uid-tie-00","uid-tie-01","uid-0003","uid-0020","uid-edge-17","uid-0016","uid-edge-18","uid-0000","uid-0001","uid-0006","uid-0009","uid-0031"]
+  },
+  {
+   "name": "activeJobs numeric",
+   "filters": {
+    "activeJobs": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">=",
+       "value": 1
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0005","uid-0023","uid-0014","uid-0022","uid-edge-12","uid-0002","uid-0017","uid-0015","uid-0018","uid-0024","uid-0003","uid-0007","uid-0031"]
+  },
+  {
+   "name": "schedule regex",
+   "filters": {
+    "schedule": {
+     "type": "regex",
+     "conditions": ["^\\*/"]
+    }
+   },
+   "matches": ["uid-0012","uid-0025","uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12","uid-edge-17","uid-edge-18","uid-0001"]
+  },
+  {
+   "name": "nextRun regex",
+   "filters": {
+    "nextRun": {
+     "type": "regex",
+     "conditions": ["^\\d+m$"]
+    }
+   },
+   "matches": ["uid-edge-1","uid-edge-11","uid-edge-12","uid-edge-13","uid-edge-14","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-5","uid-edge-7","uid-0020","uid-edge-17","uid-edge-18","uid-0001"]
+  },
+  {
+   "name": "image regex",
+   "filters": {
+    "image": {
+     "type": "regex",
+     "conditions": ["^nginx"]
+    }
+   },
+   "matches": ["uid-0021","uid-0028","uid-0025","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-12","uid-edge-15","uid-edge-16","uid-edge-19","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-0029","uid-0011","uid-0020","uid-edge-17","uid-0008","uid-edge-18","uid-0000","uid-0031"]
+  },
+  {
+   "name": "combined name and age",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["a"]
+    },
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">",
+       "value": 5
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0021","uid-0023","uid-0013","uid-0022","uid-0025","uid-0002","uid-0019","uid-0004","uid-0018","uid-0024","uid-tie-00","uid-tie-01","uid-0020","uid-0000","uid-0001","uid-0006","uid-0009","uid-0031"]
+  }
+ ],
+ "uniqueValues": {
+  "schedule": {
+   "values": ["@hourly","@monthly","@weekly","* * * * *","* * * * * * *","* 24 * * *","*/0 * * * *","*/15 9-17 * * mon-fri","*/5 * * * *","0 * * * *","0 */6 * * *","0 0 * * *","0 0 * * 1,2","0 0 * * sun","0 0 1 * *","0 0 1 1 *","0 0 15 * 1","0 0 29 2 *","0 0 30 2 *","0 0 31 4 *","0 12 * * *","0 13 2 6 *","0 9 * * 1-3,5","1 12 * * *","10/20 * * * *","15 3,15 * * *","30 2 * * 1","5 4 */2 * *","59 23 31 12 *","61 * * * *"],
+   "counts": {
+    "@weekly": 2,
+    "*/0 * * * *": 14,
+    "0 0 29 2 *": 3,
+    "0 * * * *": 2,
+    "0 */6 * * *": 1,
+    "61 * * * *": 2,
+    "0 9 * * 1-3,5": 2,
+    "0 0 15 * 1": 1,
+    "*/15 9-17 * * mon-fri": 1,
+    "*/5 * * * *": 11,
+    "0 0 1 1 *": 1,
+    "* * * * *": 1,
+    "0 12 * * *": 1,
+    "1 12 * * *": 1,
+    "0 13 2 6 *": 1,
+    "0 0 * * *": 1,
+    "@monthly": 1,
+    "0 0 * * sun": 2,
+    "15 3,15 * * *": 1,
+    "* 24 * * *": 2,
+    "0 0 * * 1,2": 2,
+    "* * * * * * *": 1,
+    "30 2 * * 1": 1,
+    "10/20 * * * *": 1,
+    "0 0 30 2 *": 1,
+    "0 0 31 4 *": 1,
+    "@hourly": 1,
+    "0 0 1 * *": 1,
+    "59 23 31 12 *": 1,
+    "5 4 */2 * *": 1
+   }
+  },
+  "suspend": {
+   "values": ["true","false","No","Yes"],
+   "counts": {
+    "true": 0,
+    "false": 0,
+    "No": 57,
+    "Yes": 7
+   }
+  },
+  "lastRun": {
+   "values": ["2025-05-29T00:40:00Z","2025-06-01T02:00:00Z","2025-06-01T10:30:00Z","2025-06-01T11:53:00Z","2025-06-01T11:57:00Z","2025-06-01T11:59:00Z"],
+   "counts": {
+    "2025-06-01T10:30:00Z": 6,
+    "2025-06-01T11:53:00Z": 6,
+    "2025-06-01T02:00:00Z": 4,
+    "2025-06-01T11:57:00Z": 1,
+    "2025-06-01T11:59:00Z": 3,
+    "2025-05-29T00:40:00Z": 17
+   }
+  },
+  "nextRun": {
+   "values": ["1002d 12h","10m","12h","14h 30m","1d","1d 16h","1d 1h","1h","1m","213d 12h","21h","29d 12h","3h 15m","5m","6d 12h","6h","Invalid schedule","No schedule","Suspended"],
+   "counts": {
+    "6d 12h": 3,
+    "Invalid schedule": 20,
+    "1002d 12h": 3,
+    "1h": 1,
+    "6h": 1,
+    "21h": 2,
+    "12h": 3,
+    "5m": 11,
+    "213d 12h": 1,
+    "No schedule": 2,
+    "Suspended": 7,
+    "1m": 2,
+    "1d": 1,
+    "1d 1h": 1,
+    "29d 12h": 2,
+    "3h 15m": 1,
+    "14h 30m": 1,
+    "10m": 1,
+    "1d 16h": 1
+   }
+  },
+  "activeJobs": null,
+  "concurrencyPolicy": {
+   "values": ["Allow","Forbid","Replace"],
+   "counts": {
+    "Allow": 42,
+    "Forbid": 6,
+    "Replace": 16
+   }
+  },
+  "successfulJobsLimit": null,
+  "failedJobsLimit": null,
+  "image": {
+   "values": ["a:1","busybox","nginx:1.25","quay.io/org/tool@sha256:0123abcd","registry.example.com/team/app:v1"],
+   "counts": {
+    "registry.example.com/team/app:v1": 22,
+    "nginx:1.25": 26,
+    "quay.io/org/tool@sha256:0123abcd": 7,
+    "busybox": 7,
+    "a:1": 1
+   }
+  }
+ }
+}

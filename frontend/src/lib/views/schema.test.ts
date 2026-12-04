@@ -11,8 +11,8 @@ describe('schema accessors', () => {
     it('knows exactly the generated types', () => {
         expect(migratedTypes().sort()).toEqual(Object.keys(rowSchemas).sort());
         expect(hasRowSchema('configmaps')).toBe(true);
-        expect(hasRowSchema('cronjobs')).toBe(false);
-        expect(getRowSchema('cronjobs')).toBeUndefined();
+        expect(hasRowSchema('helmreleases')).toBe(false);
+        expect(getRowSchema('helmreleases')).toBeUndefined();
     });
 
     it('resolves the persistent volume list type through its alias', () => {
@@ -36,7 +36,7 @@ describe('schema accessors', () => {
         expect(getFieldsMetadata('configmaps', true)).toEqual(generated);
         expect(getFieldsMetadata('configmaps').map(f => f.name)).toContain('name');
         // Unmigrated types always use the legacy table.
-        expect(getFieldsMetadata('cronjobs', true)).toEqual(getFieldsMetadata('cronjobs'));
+        expect(getFieldsMetadata('helmreleases', true)).toEqual(getFieldsMetadata('helmreleases'));
     });
 });
 

@@ -193,8 +193,14 @@ func jobsSpec() *Spec {
 		Needs:      store.ModeFull, // spec, status and owner references are not metadata
 		Columns:    cols,
 		Search:     search,
+		// A running job's duration is measured to now, so the value moves while the object does not.
+		Clocks: []ClockSource{{Columns: []string{"duration"}, Live: func(r *Row) bool {
+			o := jobObj(r)
+			return o != nil && o.Status.StartTime != nil && o.Status.CompletionTime == nil
+		}}},
 		Notes: "The completionsText, conditionText, completionTime, imageList and controllerRef columns exist only in view mode (hidden by default): the legacy cells read the object. " +
 			"The name, namespace, completions and condition columns sort and filter as they do in the legacy list, which gives them no value (their sort key is undefined for every row). " +
-			"The duration of a running job is evaluated when the object last changed, not on every render: its sort order is stale between updates.",
+			"The duration of a running job is measured to the current time: the view re-evaluates it for running jobs on every time tick (about every 30 seconds) and moves them while the list is sorted or filtered by it, " +
+			"so running jobs order by start time (the longest running first when descending) and against finished jobs by their live duration; the displayed text counts to now on the client from the start time.",
 	}
 }

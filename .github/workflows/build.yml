@@ -53,6 +53,13 @@ jobs:
       - name: Go vet
         run: go vet -tags "helm webkit2_41" ./...
 
+      # Same tags and the same GTK/WebKit dev packages as vet above, so the
+      # desktop package compiles and links on the runner (the frontend build
+      # above provides the embedded assets). -race needs CGO, which the Linux
+      # runner has by default. -count=1 bypasses the test cache.
+      - name: Go test
+        run: go test -tags "helm webkit2_41" -race -count=1 -timeout 15m ./...
+
   build-linux:
     needs: test
     runs-on: ubuntu-latest

@@ -166,7 +166,7 @@ Rules for every `/_kubikles/` request: only GET and HEAD, `X-Kubikles: 1` plus `
 
 ## Windowed Views
 
-When the browser setting `performance.viewStore` is on (Settings > Performance), supported lists, including custom resources, are sorted, filtered and windowed in the server instead of in the browser. The browser asks for a window of rows and receives only the rows near the viewport.
+When the browser setting `performance.viewStore` is on (the default; Settings > Performance), supported lists, including custom resources, are sorted, filtered and windowed in the server instead of in the browser. The browser asks for a window of rows and receives only the rows near the viewport.
 
 | Route | Purpose |
 |-------|---------|

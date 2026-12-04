@@ -86,6 +86,10 @@ export function DeleteCRD(arg1) {
   return window['go']['main']['App']['DeleteCRD'](arg1);
 }
 
+export function DeleteCRDWithUID(arg1, arg2) {
+  return window['go']['main']['App']['DeleteCRDWithUID'](arg1, arg2);
+}
+
 export function DeleteCSIDriver(arg1) {
   return window['go']['main']['App']['DeleteCSIDriver'](arg1);
 }
@@ -116,6 +120,10 @@ export function DeleteCronJob(arg1, arg2) {
 
 export function DeleteCustomResource(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['DeleteCustomResource'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function DeleteCustomResourceWithUID(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['DeleteCustomResourceWithUID'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function DeleteDaemonSet(arg1, arg2) {
@@ -176,6 +184,10 @@ export function DeleteNetworkPolicy(arg1, arg2) {
 
 export function DeleteNode(arg1) {
   return window['go']['main']['App']['DeleteNode'](arg1);
+}
+
+export function DeleteObjectWithUID(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['DeleteObjectWithUID'](arg1, arg2, arg3, arg4);
 }
 
 export function DeletePDB(arg1, arg2) {
@@ -274,6 +286,10 @@ export function EvictPod(arg1, arg2) {
   return window['go']['main']['App']['EvictPod'](arg1, arg2);
 }
 
+export function EvictPodWithUID(arg1, arg2, arg3) {
+  return window['go']['main']['App']['EvictPodWithUID'](arg1, arg2, arg3);
+}
+
 export function ExecuteResourceAction(arg1) {
   return window['go']['main']['App']['ExecuteResourceAction'](arg1);
 }
@@ -284,6 +300,10 @@ export function ExpandDependencyNode(arg1, arg2, arg3, arg4, arg5) {
 
 export function ForceDeletePod(arg1, arg2) {
   return window['go']['main']['App']['ForceDeletePod'](arg1, arg2);
+}
+
+export function ForceDeletePodWithUID(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ForceDeletePodWithUID'](arg1, arg2, arg3);
 }
 
 export function ForceHelmReleaseStatus(arg1, arg2, arg3) {

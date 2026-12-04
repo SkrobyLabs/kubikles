@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/util/jsonpath"
@@ -139,7 +140,12 @@ func GenericCRDSpec(d CRDDescriptor, printer []PrinterColumn) *Spec {
 			spec.Columns[i].Label = "Age"
 		}
 	}
-	spec.Notes = "Generated from the custom resource's additionalPrinterColumns."
+	spec.Notes = "Generated from the custom resource's additionalPrinterColumns. " +
+		"Intentional difference from the legacy list: printer columns sort by their type, not as text. " +
+		"integer and number columns order numerically (a value the column cannot read as a number is empty), " +
+		"boolean columns order false before true, date columns order by instant while showing and filtering the text as the object has it (a value that is not an RFC 3339 timestamp orders as empty) " +
+		"and string columns by text; an empty value sorts before every value ascending and after every value descending. " +
+		"The legacy list compared every printer column as text, so 9 came after 10."
 	return spec
 }
 
@@ -228,11 +234,28 @@ func crdPrinterColumn(cc *crdColumn) Column {
 	case "date":
 		col.Kind, col.CellType, col.FilterType = KindTime, "string | null", FilterNone
 		col.Cell = func(r *Row) interface{} { return toStringCell(raw(r)) }
+		// The cell keeps the text as the object has it (display and text filters are the legacy ones); rows are
+		// ordered by instant (microseconds since the epoch), not by the text of the timestamp.
+		col.SortKey = func(r *Row) interface{} { return dateInstant(col.Cell(r)) }
 	default:
 		col.Kind, col.CellType, col.FilterType = KindString, "string | null", FilterSelect
 		col.Cell = func(r *Row) interface{} { return toStringCell(raw(r)) }
 	}
 	return col
+}
+
+// dateInstant is the instant of a timestamp cell in microseconds since the epoch, nil for a value
+// that is not an RFC 3339 timestamp (it then orders as empty).
+func dateInstant(v interface{}) interface{} {
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil
+	}
+	return float64(t.UnixMicro())
 }
 
 func toNumberCell(v interface{}) interface{} {

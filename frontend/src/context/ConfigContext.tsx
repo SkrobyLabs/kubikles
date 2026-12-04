@@ -167,9 +167,9 @@ const defaultConfig: AppConfig = {
         // in-app probe passes and falls back to the normal bindings per call;
         // "off" always uses the bindings.
         bulkTransport: 'auto',
-        // Windowed lists served by Go row views (experimental). Falls back to the
+        // Windowed lists served by Go row views (default on). Falls back to the
         // normal lists when the backend has views disabled (KUBIKLES_VIEWS=0).
-        viewStore: false,
+        viewStore: true,
         // Run the windowed-list engine in a Web Worker where the in-app probe shows it works.
         // "off" keeps the engine on the main thread. Applies to lists opened afterwards.
         viewWorker: 'auto',

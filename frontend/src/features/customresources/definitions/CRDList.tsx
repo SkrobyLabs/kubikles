@@ -4,23 +4,31 @@ import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import { useCRDs } from '~/hooks/useCRDs';
+import { defaultViewColumns } from '~/lib/views/viewColumns';
+import { crdSemantics, crdVersionBadges } from './semantics';
+import { buildCRDViewColumns, renderVersionBadges, CRD_HIDDEN_BY_DEFAULT, CRD_PINNED_COLUMNS } from './viewColumns';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteCRD, GetCRDYaml } from 'wailsjs/go/main/App';
+import { DeleteCRD, DeleteCRDWithUID, GetCRDYaml } from 'wailsjs/go/main/App';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import CRDActionsMenu from './CRDActionsMenu';
 import { useCRDActions } from './useCRDActions';
 
+const CRD_INITIAL_SORT = { key: 'age', direction: 'desc' };
+const CRD_VIEW_OPTIONS = { sort: CRD_INITIAL_SORT, columns: defaultViewColumns('crds', CRD_HIDDEN_BY_DEFAULT) };
+const NO_DATA: any[] = [];
+
 export default function CRDList({ isVisible }: { isVisible: boolean }) {
     const { currentContext } = useK8s();
-    const { crds, loading } = useCRDs(currentContext, isVisible) as any;
+    const { crds, loading, loadState, view } = useCRDs(currentContext, isVisible, CRD_VIEW_OPTIONS) as any;
     const { handleEditYaml } = useStableCallbacks(useCRDActions());
     const selection = useSelection();
 
     // Wrap APIs to match useBulkActions signature (context, name) for cluster-scoped
     const deleteApi = useCallback((_context: any, name: any) => DeleteCRD(name), []);
+    const deleteApiWithUid = useCallback((_namespace: string, name: string, uid: string) => DeleteCRDWithUID(name, uid), []);
     const getYamlApi = useCallback((name: any) => GetCRDYaml(name), []);
 
     const {
@@ -32,93 +40,41 @@ export default function CRDList({ isVisible }: { isVisible: boolean }) {
         resourceType: 'crds',
         isNamespaced: false,
         deleteApi,
+        deleteApiWithUid,
         getYamlApi,
 
     });
-
-    // Get the served versions as a comma-separated string
-    const getVersions = (crd: any) => {
-        const versions = crd.spec?.versions || [];
-        const served = versions.filter((v: any) => v.served).map((v: any) => v.name);
-        return served.join(', ') || '-';
-    };
-
-    // Get the storage version (the one that is stored)
-    const getStorageVersion = (crd: any) => {
-        const versions = crd.spec?.versions || [];
-        const storage = versions.find((v: any) => v.storage);
-        return storage?.name || '-';
-    };
 
     const columns = useMemo(() => [
         {
             key: 'resource',
             label: 'Resource',
             render: (item: any) => item.spec?.names?.kind || '-',
-            getValue: (item: any) => item.spec?.names?.kind || ''
+            getValue: crdSemantics.resource.getValue
         },
         {
             key: 'group',
             label: 'Group',
             render: (item: any) => item.spec?.group || '-',
-            getValue: (item: any) => item.spec?.group || ''
+            getValue: crdSemantics.group.getValue
         },
         {
             key: 'version',
             label: 'Version',
-            render: (item: any) => {
-                const versions = item.spec?.versions || [];
-                const storageVersion = versions.find((v: any) => v.storage);
-                const servedVersions = versions.filter((v: any) => v.served && !v.storage && !v.deprecated);
-                const deprecatedVersions = versions.filter((v: any) => v.served && v.deprecated);
-
-                // Order: storage first, then served, then deprecated
-                const orderedVersions = [
-                    ...(storageVersion ? [storageVersion] : []),
-                    ...servedVersions,
-                    ...deprecatedVersions
-                ];
-
-                const maxDisplay = 3;
-                const displayVersions = orderedVersions.slice(0, maxDisplay);
-                const remaining = orderedVersions.length - maxDisplay;
-
-                return (
-                    <div className="flex flex-wrap gap-1 max-w-[200px]">
-                        {displayVersions.map((v: any) => (
-                            <span
-                                key={v.name}
-                                className={`text-xs px-1.5 py-0.5 rounded ${
-                                    v.storage
-                                        ? 'bg-blue-500/20 text-blue-400'
-                                        : v.deprecated
-                                            ? 'bg-yellow-500/20 text-yellow-400'
-                                            : 'bg-gray-500/20 text-gray-400'
-                                }`}
-                                title={v.storage ? 'Storage version' : v.deprecated ? 'Deprecated' : 'Served'}
-                            >
-                                {v.name}
-                            </span>
-                        ))}
-                        {remaining > 0 && (
-                            <span className="text-xs text-gray-500">+{remaining}</span>
-                        )}
-                    </div>
-                );
-            },
-            getValue: (item: any) => getStorageVersion(item)
+            render: (item: any) => renderVersionBadges(crdVersionBadges(item)),
+            getValue: crdSemantics.version.getValue
         },
         {
             key: 'scope',
             label: 'Scope',
             render: (item: any) => item.spec?.scope || '-',
-            getValue: (item: any) => item.spec?.scope || ''
+            getValue: crdSemantics.scope.getValue
         },
         {
             key: 'age',
             label: 'Age',
             render: (item: any) => formatAge(item.metadata?.creationTimestamp),
-            getValue: (item: any) => item.metadata?.creationTimestamp
+            getValue: crdSemantics.age.getValue
         },
         {
             key: 'actions',
@@ -139,15 +95,22 @@ export default function CRDList({ isVisible }: { isVisible: boolean }) {
         }
     ], [handleEditYaml, openBulkDelete]);
 
+    const viewColumns = useMemo(
+        () => buildCRDViewColumns({ onEditYaml: handleEditYaml, onDelete: (crd: any) => openBulkDelete([crd]) }),
+        [handleEditYaml, openBulkDelete]);
+
     return (
         <>
             <ResourceList
                 title="Custom Resource Definitions"
-                columns={columns}
-                data={crds}
+                loadState={loadState}
+                columns={view ? viewColumns : columns}
+                source={view ?? null}
+                viewPinnedColumns={CRD_PINNED_COLUMNS}
+                data={view ? NO_DATA : crds}
                 isLoading={loading}
                 showNamespaceSelector={false}
-                initialSort={{ key: 'age', direction: 'desc' }}
+                initialSort={CRD_INITIAL_SORT}
                 resourceType="crds"
                 onRowClick={handleEditYaml}
                 selectable={true}

@@ -51,6 +51,32 @@ export interface ConfigmapsCells {
     size: number;
 }
 
+export interface CrdsCells {
+    resource: string;
+    group: string;
+    version: string;
+    scope: string;
+    age: string | null;
+    versionBadges: string;
+}
+
+export interface CronjobsCells {
+    name: string;
+    namespace: string | null;
+    schedule: string;
+    suspend: string;
+    lastRun: string;
+    nextRun: string;
+    age: string | null;
+    activeJobs: number;
+    concurrencyPolicy: string;
+    successfulJobsLimit: number;
+    failedJobsLimit: number;
+    image: string;
+    nextRunAt: number;
+    imageList: string;
+}
+
 export interface CsidriversCells {
     name: string;
     attachRequired: string;
@@ -354,6 +380,7 @@ export interface SecretsCells {
     type: string | null;
     age: string | null;
     keys: number;
+    size: number | null;
 }
 
 export interface ServiceaccountsCells {
@@ -492,6 +519,68 @@ export const rowSchemas = {
             { name: 'binarykeys', aliases: ['binarykey', 'binary'] },
         ],
         presets: ['system'],
+    },
+    crds: {
+        type: 'crds',
+        namespaced: false,
+        schemaVersion: '203f3068',
+        migrated: true,
+        columns: [
+            { key: 'resource', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'group', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'version', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'scope', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
+            { key: 'versionBadges', kind: 'string', filterType: 'none', predefined: [], volatile: false },
+        ],
+        search: [
+            { name: 'name', aliases: ['n'] },
+            { name: 'namespace', aliases: ['ns'] },
+            { name: 'labels', aliases: ['label', 'l'] },
+            { name: 'annotations', aliases: ['annotation', 'a'] },
+            { name: 'uid', aliases: [] },
+        ],
+        presets: [],
+    },
+    cronjobs: {
+        type: 'cronjobs',
+        namespaced: true,
+        schemaVersion: '3821339d',
+        migrated: true,
+        columns: [
+            { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
+            { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
+            { key: 'schedule', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'suspend', kind: 'string', filterType: 'select', predefined: ['true', 'false'], volatile: false },
+            { key: 'lastRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'nextRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
+            { key: 'activeJobs', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'concurrencyPolicy', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'successfulJobsLimit', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'failedJobsLimit', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'image', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'nextRunAt', kind: 'number', filterType: 'none', predefined: [], volatile: false },
+            { key: 'imageList', kind: 'string', filterType: 'none', predefined: [], volatile: false },
+        ],
+        search: [
+            { name: 'name', aliases: ['n'] },
+            { name: 'namespace', aliases: ['ns'] },
+            { name: 'labels', aliases: ['label', 'l'] },
+            { name: 'annotations', aliases: ['annotation', 'a'] },
+            { name: 'uid', aliases: [] },
+            { name: 'schedule', aliases: ['cron'] },
+            { name: 'suspend', aliases: ['suspended', 'paused'] },
+            { name: 'concurrencypolicy', aliases: ['concurrency'] },
+            { name: 'lastscheduled', aliases: ['lastrun', 'lastschedule'] },
+            { name: 'successfuljobs', aliases: ['successhistory'] },
+            { name: 'failedjobs', aliases: ['failhistory'] },
+            { name: 'activejobs', aliases: ['active', 'running'] },
+            { name: 'image', aliases: ['images'] },
+            { name: 'container', aliases: ['containers'] },
+            { name: 'serviceaccount', aliases: ['sa'] },
+        ],
+        presets: [],
     },
     csidrivers: {
         type: 'csidrivers',
@@ -1287,7 +1376,7 @@ export const rowSchemas = {
     secrets: {
         type: 'secrets',
         namespaced: true,
-        schemaVersion: '65b7ad5f',
+        schemaVersion: 'ac96758a',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
@@ -1295,6 +1384,7 @@ export const rowSchemas = {
             { key: 'type', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'keys', kind: 'number', filterType: 'none', predefined: [], volatile: false },
+            { key: 'size', kind: 'number', filterType: 'select', predefined: [], volatile: false },
         ],
         search: [
             { name: 'name', aliases: ['n'] },
@@ -1469,6 +1559,8 @@ export interface RowCellTypes {
     clusterrolebindings: ClusterrolebindingsCells;
     clusterroles: ClusterrolesCells;
     configmaps: ConfigmapsCells;
+    crds: CrdsCells;
+    cronjobs: CronjobsCells;
     csidrivers: CsidriversCells;
     csinodes: CsinodesCells;
     daemonsets: DaemonsetsCells;

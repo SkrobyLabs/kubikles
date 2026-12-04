@@ -46,6 +46,8 @@ type compiled struct {
 	ovPlans   []overlayPlan // one per Spec.Overlays entry, same order
 	// dvPlan says which parts of the view the derived pod source touches; nil without one.
 	dvPlan *overlayPlan
+	// clkPlans say which parts of the view each Spec.Clocks entry touches, same order.
+	clkPlans []overlayPlan
 	// notifyPods says the view reports pod transitions (ViewSpec.NotifyOn "pods").
 	notifyPods bool
 }
@@ -281,6 +283,9 @@ func compileView(spec ViewSpec, def *Spec) (*compiled, error) {
 		}
 		cfg.ovPlans = append(cfg.ovPlans, plan)
 	}
+	for _, clk := range def.Clocks {
+		cfg.clkPlans = append(cfg.clkPlans, cfg.planFor(overlayPlan{}, clk.Columns))
+	}
 	if len(def.Derived) > 0 {
 		plan := overlayPlan{name: def.Derived[0].From}
 		fed := make(map[string]bool)
@@ -310,6 +315,56 @@ func compileView(spec ViewSpec, def *Spec) (*compiled, error) {
 	return cfg, nil
 }
 
+// sortKeyOf is the value rows are ordered by: the sort column's SortKey when it has one, else its
+// cell (read from the projected cells when the column is projected).
+func (cfg *compiled) sortKeyOf(cells []interface{}, r *Row) interface{} {
+	switch {
+	case cfg.sortCol == nil:
+		return nil
+	case cfg.sortCol.SortKey != nil:
+		return cfg.sortCol.SortKey(r)
+	case cfg.sortIdx >= 0:
+		return cells[cfg.sortIdx]
+	}
+	return cfg.sortCol.Cell(r)
+}
+
+// planFor fills in which parts of the view read the columns a source feeds: the projected cells,
+// the sort, the column filters and the select facets.
+func (cfg *compiled) planFor(plan overlayPlan, feeds []string) overlayPlan {
+	fed := make(map[string]bool, len(feeds))
+	for _, k := range feeds {
+		fed[k] = true
+	}
+	for i, k := range cfg.colKeys {
+		if fed[k] {
+			plan.cols = append(plan.cols, i)
+		}
+	}
+	plan.sort = cfg.sortCol != nil && fed[cfg.sortCol.Key]
+	for _, f := range cfg.spec.ColumnFilters {
+		if fed[f.Col] && cfg.def.Column(f.Col) != nil {
+			plan.filter = true
+		}
+	}
+	for i, col := range cfg.facetCols {
+		if fed[col.Key] {
+			plan.facets = append(plan.facets, i)
+		}
+	}
+	return plan
+}
+
+// clockActive reports whether any clock source has something to re-derive in this view.
+func (cfg *compiled) clockActive() bool {
+	for i := range cfg.clkPlans {
+		if p := &cfg.clkPlans[i]; len(p.cols) > 0 || p.sort || p.filter || len(p.facets) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // build creates the row for an entry, or nil when the entry is outside the view's scope.
 func (c *core) build(e *store.Entry, tcols map[string]int, now time.Time) *viewRow {
 	r := c.newRow(e, tcols, now)
@@ -329,13 +384,7 @@ func (c *core) build(e *store.Entry, tcols map[string]int, now time.Time) *viewR
 	for i, col := range cfg.cols {
 		vr.cells[i] = col.Cell(&r)
 	}
-	switch {
-	case cfg.sortCol == nil:
-	case cfg.sortIdx >= 0:
-		vr.sortKey = vr.cells[cfg.sortIdx]
-	default:
-		vr.sortKey = cfg.sortCol.Cell(&r)
-	}
+	vr.sortKey = cfg.sortKeyOf(vr.cells, &r)
 	if len(cfg.facetCols) > 0 {
 		vr.fvals = make([]string, len(cfg.facetCols))
 		for i, col := range cfg.facetCols {
@@ -578,6 +627,28 @@ func (c *core) applyPods(deltas []podDelta, all bool, tcols map[string]int, now 
 	c.refreshRows(plan, targets, tcols, now, version, eff)
 }
 
+// applyClock re-derives the clock columns of the live rows against the current time, like an
+// overlay tick: the cells always, the position only while the sort reads them, membership only
+// while a column filter does.
+func (c *core) applyClock(i int, tcols map[string]int, now time.Time, version func() uint64, eff *effect) {
+	plan := &c.cfg.clkPlans[i]
+	if len(plan.cols) == 0 && len(plan.facets) == 0 && !plan.sort && !plan.filter {
+		return
+	}
+	live := c.cfg.def.Clocks[i].Live
+	targets := make([]*viewRow, 0, len(c.rows))
+	for _, vr := range c.rows {
+		if live != nil {
+			r := c.newRow(vr.e, tcols, now)
+			if !live(&r) {
+				continue
+			}
+		}
+		targets = append(targets, vr)
+	}
+	c.refreshRows(plan, targets, tcols, now, version, eff)
+}
+
 // refreshRows re-derives the columns of a plan for the target rows and folds the replacements
 // into the index (see applyOverlay for the cost rules).
 func (c *core) refreshRows(plan *overlayPlan, targets []*viewRow, tcols map[string]int, now time.Time, version func() uint64, eff *effect) {
@@ -591,11 +662,7 @@ func (c *core) refreshRows(plan *overlayPlan, targets []*viewRow, tcols map[stri
 			nr.cells[ci] = c.cfg.cols[ci].Cell(&r)
 		}
 		if plan.sort {
-			if c.cfg.sortIdx >= 0 {
-				nr.sortKey = nr.cells[c.cfg.sortIdx]
-			} else {
-				nr.sortKey = c.cfg.sortCol.Cell(&r)
-			}
+			nr.sortKey = c.cfg.sortKeyOf(nr.cells, &r)
 		}
 		if len(plan.facets) > 0 {
 			nr.fvals = append([]string(nil), old.fvals...)

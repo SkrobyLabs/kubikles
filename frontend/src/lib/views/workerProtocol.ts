@@ -26,7 +26,7 @@ export interface WorkerInit {
     heartbeatMs: number;
 }
 
-export type RequestOp = 'refs' | 'selectAll' | 'facet' | 'getObject' | 'getObjects' | 'open';
+export type RequestOp = 'refs' | 'selectAll' | 'confirmSelection' | 'facet' | 'getObject' | 'getObjects' | 'open';
 
 export type ToWorker =
     | WorkerInit

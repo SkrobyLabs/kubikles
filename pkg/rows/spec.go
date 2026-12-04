@@ -158,6 +158,9 @@ type Column struct {
 	// Cell is the column's getValue: the projected cell and the primary sort key. A nil
 	// result stands for a JavaScript undefined or null.
 	Cell func(r *Row) interface{}
+	// SortKey overrides the value rows are ordered by when it is not the cell itself (a date
+	// ordered by instant while its cell is the timestamp text). Nil orders by the cell.
+	SortKey func(r *Row) interface{}
 	// Filter overrides the string select and regex filters see. When nil the legacy default
 	// applies: the name and namespace columns use metadata, any other column its Cell when that
 	// is a string and "" otherwise.
@@ -194,6 +197,17 @@ type Derived struct {
 	Selector func(r *Row) map[string]string
 }
 
+// ClockSource declares columns whose value moves with the wall clock while the object does not change:
+// the duration of a running job, the time until the next run of a cron job. The cell functions
+// read Row.Now. A view re-evaluates them on every time tick, for the rows Live selects, and
+// re-sorts or re-filters only while the sort or a column filter reads one of them, like an
+// overlay tick. Rows for which Live is false are final and are not visited.
+type ClockSource struct {
+	Columns []string
+	// Live reports whether the row's clock columns can still change with time. Nil means every row.
+	Live func(r *Row) bool
+}
+
 // Overlay declares columns fed by a periodic out-of-band source (pod and node metrics). The
 // source publishes records through an OverlayHub under Name; Key maps an object to the record
 // key. Every column that reads the record (cells, sort values, numeric filter values) is listed
@@ -221,14 +235,22 @@ type Spec struct {
 	// Type is the store/watcher type string ("namespaces", "configmaps").
 	Type       string
 	Namespaced bool
+	// StoreType is the store type the view's shards are keyed by when it differs from Type (the
+	// definitions list is "crds", read from the dynamic "crd:apiextensions.k8s.io/..." shard).
+	StoreType string
 	// Needs is the lightest store representation the columns and search fields can be derived
 	// from. A Table or metadata shard that degrades to full objects must still work, so cell
 	// functions handle both.
-	Needs    store.Mode
+	Needs store.Mode
+	// NeedsFor, when set, raises Needs for a particular view: a spec whose rarely shown column
+	// can only be derived from full objects (the secret size) asks for them only while a view
+	// projects, sorts or filters by that column. It never lowers the mode below Needs.
+	NeedsFor func(ViewSpec) store.Mode
 	Columns  []Column
 	Search   []SearchField
 	Derived  []Derived
 	Overlays []Overlay
+	Clocks   []ClockSource
 	Presets  []Preset
 	// FullPrune, when set, is the list of top-level fields a full-object shard keeps besides
 	// metadata (apiVersion and kind are kept too). It bounds memory for custom resources whose
@@ -236,6 +258,25 @@ type Spec struct {
 	FullPrune []string
 	// Notes records intentional differences from the legacy list.
 	Notes string
+}
+
+// storeType is the type string of the store shards the spec reads.
+func (s *Spec) storeType() string {
+	if s.StoreType != "" {
+		return s.StoreType
+	}
+	return s.Type
+}
+
+// ModeFor is the store representation a view of the spec needs: Needs, or what NeedsFor asks for.
+func (s *Spec) ModeFor(vs ViewSpec) store.Mode {
+	m := s.Needs
+	if s.NeedsFor != nil {
+		if want := s.NeedsFor(vs); want < m {
+			m = want // ModeFull is the zero value and the strongest
+		}
+	}
+	return m
 }
 
 // Column returns the column with the key, or nil.
