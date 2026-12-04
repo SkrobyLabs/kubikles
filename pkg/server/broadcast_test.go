@@ -158,8 +158,11 @@ func TestBroadcastStalledClientDoesNotBlockOthers(t *testing.T) {
 		}
 	}()
 
-	_ = healthy.SetReadDeadline(time.Now().Add(15 * time.Second))
+	// The deadline is per event, not for the whole run: what is asserted is that
+	// the healthy client keeps receiving while the other one is stalled, not how
+	// fast 38 MB moves through the race detector on a busy machine.
 	for want := 0; want < events; want++ {
+		_ = healthy.SetReadDeadline(time.Now().Add(30 * time.Second))
 		var ev struct {
 			Data struct {
 				Seq int `json:"seq"`

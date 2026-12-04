@@ -403,12 +403,17 @@ func TestEventCoalescerBackgroundIsSlowThenFlushesOnForeground(t *testing.T) {
 		t.Fatalf("DELETED should bypass background coalescing, got %v", typesOf(got))
 	}
 
-	start := time.Now()
 	c.SetBackground(false)
-	c.waitDrained(2 * time.Second)
-	if time.Since(start) > 500*time.Millisecond {
-		t.Fatal("foreground flush was not immediate")
+	// Immediate means the pending map was handed to the delivery queue before
+	// SetBackground returned, not at the next timer tick. Check that state
+	// directly instead of measuring wall-clock time.
+	c.mu.Lock()
+	left := len(c.events)
+	c.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("foreground flush was not immediate: %d events still pending", left)
 	}
+	c.waitDrained(30 * time.Second)
 	names := map[string]bool{}
 	for _, e := range g.events() {
 		names[e.Name] = true

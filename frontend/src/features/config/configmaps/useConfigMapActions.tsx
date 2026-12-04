@@ -3,6 +3,7 @@ import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
 import { DeleteConfigMap } from 'wailsjs/go/main/App';
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import ConfigMapEditor from '~/components/shared/ConfigMapEditor';
 import DependencyGraph from '~/components/shared/DependencyGraph';
 import Logger from '~/utils/Logger';
@@ -94,10 +95,15 @@ export const useConfigMapActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async (): Promise<void> => {
                 try {
-                    await (DeleteConfigMap as (namespace: string, name: string) => Promise<void>)(namespace!, name);
+                    await deleteChecked('configmap', namespace!, name, selectedUid(configMap), () => (DeleteConfigMap as (namespace: string, name: string) => Promise<void>)(namespace!, name));
                     Logger.info("ConfigMap deleted successfully", { namespace, name }, 'config');
                     closeModal();
                 } catch (err: unknown) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'ConfigMap not deleted', message: String(err) });
+                        return;
+                    }
                     Logger.error("Failed to delete configmap", err, 'config');
                     addNotification({ type: 'error', title: 'Failed to delete configmap', message: String(err) });
                 }

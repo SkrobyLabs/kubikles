@@ -199,3 +199,6 @@ func podRefsCell(pods []PodRef) interface{} {
 func readyText(ready, total int32) string {
 	return strconv.Itoa(int(ready)) + "/" + strconv.Itoa(int(total))
 }
+
+// joinSpace is values.join(' ').
+func joinSpace(values []string) string { return strings.Join(values, " ") }

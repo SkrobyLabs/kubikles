@@ -13,7 +13,8 @@ import { createFilter, getFieldsMetadata } from '~/utils/search';
 import { namespaceSelection } from '~/utils/namespaceQuery';
 import { useSavedViews } from '~/hooks/useSavedViews';
 import type { SavedView } from '~/hooks/useSavedViews';
-import { useConfig, useUI } from '~/context';
+import { useConfig, useNotification, useUI } from '~/context';
+import { confirmedRefs } from '~/lib/views/confirmedRefs';
 import { useK8sActions } from '~/context/K8sContext';
 import { type ColumnDef, type ColumnWidths, MIN_COLUMN_WIDTHS, DEFAULT_COLUMN_WIDTHS, calculateColumnWidths, formatCount } from './resourceListColumns';
 import { SearchHighlightOverlay } from './ResourceListControls';
@@ -257,6 +258,7 @@ export default function ResourceList({
     const { pendingSearch, consumePendingSearch } = useUI();
     const { getConfig } = useConfig();
     const { refreshNamespaces } = useK8sActions();
+    const { addNotification } = useNotification();
 
     // View mode: the backend owns sorting, filtering, searching and windowing.
     const viewMode = !!source;
@@ -966,7 +968,9 @@ export default function ResourceList({
             if (sel.selectedCount > 0) {
                 sel.deselectAll();
             } else {
-                void src.selectAllRefs().then(refs => sel.setRefs?.(refs.map(r => refItem(r.uid, r.ns, r.name)))).catch(() => {});
+                void src.selectAllRefs().then(refs => {
+                    if (sourceRef.current === src) selectionRef.current?.setRefs?.(refs.map(r => refItem(r.uid, r.ns, r.name)));
+                }).catch(() => {});
             }
             return;
         }
@@ -984,7 +988,9 @@ export default function ResourceList({
             if (e.shiftKey && last !== null) {
                 const from = Math.min(last, index);
                 const to = Math.max(last, index);
-                void src.refs(from, to).then(refs => sel.addRefs?.(refs.map(r => refItem(r.uid, r.ns, r.name)), index)).catch(() => {});
+                void src.refs(from, to).then(refs => {
+                    if (sourceRef.current === src) selectionRef.current?.addRefs?.(refs.map(r => refItem(r.uid, r.ns, r.name)), index);
+                }).catch(() => {});
             } else {
                 sel.toggleRef?.(refItem(uid, item.metadata.namespace ?? '', item.metadata.name), index);
             }
@@ -993,26 +999,40 @@ export default function ResourceList({
         selectionRef.current?.toggleItem(uid, index, sortedDataRef.current, e.shiftKey);
     }, []);
 
-    const selectedForBulk = useCallback((): any[] => {
-        if (!selection) return [];
-        return viewMode && selection.getRefItems ? selection.getRefItems() : selection.getSelectedItems(sortedData);
-    }, [selection, sortedData, viewMode]);
+    // Runs a bulk action on the selection as it is at click time. A windowed list verifies the
+    // selected uids against the backend's filtered list first (after every query change the user
+    // made has reached it) and drops what is no longer in it, so the action never reaches an
+    // object that is not in the list. When that cannot be verified nothing runs.
+    const runBulk = useCallback((action: (items: any[]) => void) => {
+        const sel = selectionRef.current;
+        if (!sel) return;
+        const src = sourceRef.current;
+        if (!src || !sel.getRefItems) {
+            action(sel.getSelectedItems(sortedDataRef.current));
+            return;
+        }
+        const items = sel.getRefItems();
+        if (items.length === 0) return;
+        void confirmedRefs(src, sel, items, n => addNotification(n), () => sourceRef.current === src).then(keep => {
+            if (keep) action(keep);
+        });
+    }, [addNotification]);
 
     // Bulk action handlers - pass selected items to callbacks
     const handleBulkDelete = useCallback(() => {
         if (!selection || !onBulkDelete) return;
-        onBulkDelete(selectedForBulk());
-    }, [selection, selectedForBulk, onBulkDelete]);
+        runBulk(onBulkDelete);
+    }, [selection, runBulk, onBulkDelete]);
 
     const handleBulkRestart = useCallback(() => {
         if (!selection || !onBulkRestart) return;
-        onBulkRestart(selectedForBulk());
-    }, [selection, selectedForBulk, onBulkRestart]);
+        runBulk(onBulkRestart);
+    }, [selection, runBulk, onBulkRestart]);
 
     const handleBulkExportYaml = useCallback(() => {
         if (!selection || !onBulkExportYaml) return;
-        onBulkExportYaml(selectedForBulk());
-    }, [selection, selectedForBulk, onBulkExportYaml]);
+        runBulk(onBulkExportYaml);
+    }, [selection, runBulk, onBulkExportYaml]);
 
     const handleClearSelection = useCallback(() => {
         if (!selection) return;

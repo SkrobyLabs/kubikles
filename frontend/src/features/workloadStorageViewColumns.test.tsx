@@ -11,7 +11,7 @@ import { buildReplicaSetViewColumns } from './workloads/replicasets/viewColumns'
 import { buildJobViewColumns } from './workloads/jobs/viewColumns';
 import { buildDaemonSetViewColumns } from './workloads/daemonsets/viewColumns';
 import { buildPVCViewColumns } from './storage/pvc/viewColumns';
-import { formatJobDuration } from './workloads/jobs/semantics';
+import { formatJobDuration, liveJobDuration } from './workloads/jobs/semantics';
 import { getJobConditionColor } from '~/utils/k8s-helpers';
 import { text, recordingItem } from './viewColumnTestSupport';
 
@@ -110,6 +110,19 @@ describe('jobs', () => {
         expect(formatJobDuration('2025-06-01T11:59:50Z', '2025-06-01T12:00:00Z')).toBe('10s');
         expect(formatJobDuration('2025-06-01T11:55:00Z', '2025-06-01T12:00:05Z')).toBe('5m 5s');
         expect(text(col(cols, 'duration').render(recordingItem({ startTime: '', completionTime: '' }).item))).toBe('-');
+    });
+    it('keeps counting a running job on the client from its start time', () => {
+        const start = '2025-06-01T11:59:30Z';
+        const now = Date.parse('2025-06-01T12:00:00.250Z');
+        expect(liveJobDuration(start, undefined, now)).toEqual({ text: '30s', nextChangeMs: 750 });
+        // Past an hour only the minutes change.
+        expect(liveJobDuration('2025-06-01T10:00:00Z', undefined, Date.parse('2025-06-01T12:00:20Z'))).toEqual({ text: '2h 0m', nextChangeMs: 40_000 });
+        // A finished or an unstarted job never changes.
+        expect(liveJobDuration(start, '2025-06-01T12:00:00Z', now).nextChangeMs).toBeNull();
+        expect(liveJobDuration(undefined, undefined, now)).toEqual({ text: null, nextChangeMs: null });
+        const el: any = col(cols, 'duration').render(recordingItem({ startTime: start, completionTime: '' }).item);
+        expect(el.props.compute).toBeTypeOf('function');
+        expect(el.props.compute().nextChangeMs).toBeGreaterThan(0);
     });
     it('shows dashes for the optional spec fields', () => {
         expect(text(col(cols, 'activeDeadline').render(recordingItem({ activeDeadline: 0 }).item))).toBe('-');

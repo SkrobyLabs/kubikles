@@ -359,8 +359,8 @@ export default function ConfigEditor() {
                                 },
                                 viewStore: {
                                     type: 'boolean',
-                                    description: 'Render supported lists, including custom resources, from backend row views (experimental). The backend sorts, filters and windows the list.',
-                                    default: false
+                                    description: 'Render supported lists, including custom resources, from backend row views. The backend sorts, filters and windows the list. Turn off to use the legacy lists.',
+                                    default: true
                                 },
                                 viewWorker: {
                                     type: 'string',

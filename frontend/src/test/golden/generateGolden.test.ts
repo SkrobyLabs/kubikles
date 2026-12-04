@@ -48,6 +48,8 @@ import { roleSemantics } from '~/features/access-control/roles/semantics';
 import { roleBindingSemantics } from '~/features/access-control/rolebindings/semantics';
 import { replicaSetSemantics } from '~/features/workloads/replicasets/semantics';
 import { jobSemantics } from '~/features/workloads/jobs/semantics';
+import { cronJobSemantics } from '~/features/workloads/cronjobs/semantics';
+import { crdSemantics } from '~/features/customresources/definitions/semantics';
 import { daemonSetSemantics } from '~/features/workloads/daemonsets/semantics';
 import { createDeploymentSemantics, deploymentSemantics } from '~/features/workloads/deployments/semantics';
 import { createStatefulSetSemantics, statefulSetSemantics } from '~/features/workloads/statefulsets/semantics';
@@ -92,6 +94,8 @@ import {
     secretFixtures,
     replicaSetFixtures,
     jobFixtures,
+    crdFixtures,
+    cronJobFixtures,
     daemonSetFixtures,
     deploymentFixtures,
     statefulSetFixtures,
@@ -106,7 +110,7 @@ import {
     type OverlayRaw,
     type NamespaceOverlayRaw,
 } from './fixtures';
-import { readGolden, regenerate, writeGolden } from './goldenIo';
+import { pinTimeZoneToUTC, readGolden, regenerate, writeGolden } from './goldenIo';
 
 const COMMON_QUERIES = [
     'alp', 'ALP', 'beta', 'eta', 'kube', 'x', '', '   ', 'zzzz-no-match', '10', 'caf', 'CAF\u00c9', 'emoji',
@@ -209,6 +213,10 @@ const TYPE_QUERIES: Record<string, string[]> = {
         'selector:app=web', 'sel:/tier=/', 'selector:10=ten', 'selector:"1=one a=1"', 'controlledby:deployment', 'controller:Rollout', 'owner:/^Cron/', 'controlledby:ConfigMap', 'controllername:web', 'ownername:/^c/', 'controllername:\u00e9clair',
         'replicas:3', 'desired:0', 'current:1', 'currentreplicas:3', 'ready:0', 'readyreplicas:2', 'available:2', 'availablereplicas:0', 'fulllabeled:3', 'labeled:0', 'image:busybox OR container:init',
     ],
+    cronjobs: [
+        'schedule:*/5', 'cron:@daily', 'cron:/^0 /', 'suspend:true', 'suspended:false', 'paused:true', 'concurrencypolicy:forbid', 'concurrency:Replace', 'lastscheduled:2025-06-01T11', 'lastrun:/T11:/', 'lastschedule:2025',
+        'successfuljobs:3', 'successhistory:0', 'failedjobs:1', 'failhistory:5', 'activejobs:1', 'active:2', 'running:0', 'image:nginx', 'images:envoy', 'image:busybox', 'container:sidecar', 'containers:init', 'serviceaccount:cron-sa', 'sa:legacy-sa', 'sa:old-sa',
+    ],
     jobs: [
         'completions:1', 'completions:10', 'parallelism:1', 'parallelism:5', 'succeeded:3', 'success:0', 'failed:4', 'failures:0', 'active:2', 'running:1',
         'condition:complete', 'status:failed', 'state:/^Susp/', 'condition:', 'backofflimit:6', 'backoff:3', 'backoff:0',
@@ -254,7 +262,7 @@ const TYPE_QUERIES: Record<string, string[]> = {
     ],
 };
 
-const NAMESPACE_REGEX_TYPES = new Set(['pods', 'hpas', 'pdbs', 'resourcequotas', 'limitranges', 'leases', 'networkpolicies', 'serviceaccounts', 'roles', 'rolebindings', 'endpoints', 'endpointslices', 'services', 'ingresses', 'replicasets', 'jobs', 'daemonsets', 'persistentvolumeclaims', 'deployments', 'statefulsets']);
+const NAMESPACE_REGEX_TYPES = new Set(['pods', 'hpas', 'pdbs', 'resourcequotas', 'limitranges', 'leases', 'networkpolicies', 'serviceaccounts', 'roles', 'rolebindings', 'endpoints', 'endpointslices', 'services', 'ingresses', 'replicasets', 'jobs', 'cronjobs', 'daemonsets', 'persistentvolumeclaims', 'deployments', 'statefulsets']);
 
 type FilterCase = { name: string; filters: Record<string, any> };
 
@@ -307,8 +315,10 @@ function filterCases(type: string, columns: string[]): FilterCase[] {
         statefulsets: [['serviceName', ['db-headless']], ['serviceName', ['', 'cache']], ['updateStrategy', ['OnDelete']], ['updateStrategy', ['OnDelete', 'RollingUpdate']], ['image', ['nginx:1.25']], ['namespace', ['prod']]] as any,
         daemonsets: [['updateStrategy', ['RollingUpdate']], ['updateStrategy', ['OnDelete', 'RollingUpdate']], ['image', ['nginx:1.25']], ['selector', ['app=web']], ['nodeSelector', ['kubernetes.io/os=linux']], ['nodeSelector', ['']], ['desired', ['3']], ['namespace', ['prod']]] as any,
         jobs: [['controlledBy', ['CronJob']], ['controlledBy', ['CronJob', 'Rollout', '']], ['parallelism', ['1']], ['image', ['nginx:1.25']], ['startTime', ['']], ['namespace', ['prod']], ['completions', ['x']]] as any,
+        cronjobs: [['suspend', ['Yes']], ['suspend', ['No', 'Yes']], ['concurrencyPolicy', ['Forbid']], ['concurrencyPolicy', ['Allow', 'Replace']], ['schedule', ['*/5 * * * *']], ['schedule', ['@daily', '']], ['nextRun', ['Suspended']], ['nextRun', ['Invalid schedule', 'No schedule']], ['nextRun', ['1m']], ['nextRun', ['1h']], ['lastRun', ['']], ['image', ['nginx:1.25']], ['namespace', ['prod']], ['activeJobs', ['1']]] as any,
         replicasets: [['controlledBy', ['Deployment']], ['controlledBy', ['Deployment', 'Rollout', '']], ['controlledBy', ['ConfigMap']], ['desired', ['3']], ['namespace', ['prod']]] as any,
         roles: [['rules', ['2']]] as any,
+        crds: [['scope', ['Namespaced']], ['scope', ['Cluster', '']], ['group', ['example.io']], ['group', ['', 'cert-manager.io']], ['resource', ['Widget']], ['resource', ['Widget', 'widget', 'Café']], ['version', ['v1']], ['version', ['-', 'v1']]] as any,
         ingresses: [['status', ['Active']], ['status', ['Pending', 'No Rules']], ['class', ['nginx']], ['class', ['-', 'traefik']], ['hosts', ['*']], ['hosts', ['app.example.com']], ['address', ['34.1.2.3']], ['address', ['-']], ['paths', ['-']], ['paths', ['/', '/api']], ['tls', ['Yes']], ['tls', ['No']], ['defaultBackend', ['fallback']], ['defaultBackend', ['']], ['rules', ['1']]] as any,
         services: [['type', ['ClusterIP']], ['type', ['LoadBalancer', 'NodePort']], ['clusterIP', ['None']], ['clusterIP', ['10.96.0.1', '']], ['ports', ['80/TCP']], ['externalIP', ['34.1.2.3']], ['externalIP', ['']], ['selector', ['app=web']], ['sessionAffinity', ['None']], ['sessionAffinity', ['ClientIP']], ['externalName', ['db.example.com']]] as any,
         endpointslices: [['service', ['web']], ['service', ['-', 'db']], ['addressType', ['IPv4']], ['addressType', ['IPv6', '']], ['ports', ['80/TCP']], ['ports', ['-']]] as any,
@@ -422,6 +432,12 @@ function filterCases(type: string, columns: string[]): FilterCase[] {
         cases.push({ name: 'startTime regex', filters: { startTime: { type: 'regex', conditions: ['T1[0-9]:'] } } });
         cases.push({ name: 'image regex', filters: { image: { type: 'regex', conditions: ['^nginx'] } } });
         cases.push({ name: 'controlledBy regex', filters: { controlledBy: { type: 'regex', conditions: ['^Cron'] } } });
+    }
+    if (type === 'cronjobs') {
+        cases.push({ name: 'activeJobs numeric', filters: { activeJobs: { type: 'numeric', conditions: [{ operator: '>=', value: 1 }] } } });
+        cases.push({ name: 'schedule regex', filters: { schedule: { type: 'regex', conditions: ['^\\*/'] } } });
+        cases.push({ name: 'nextRun regex', filters: { nextRun: { type: 'regex', conditions: ['^\\d+m$'] } } });
+        cases.push({ name: 'image regex', filters: { image: { type: 'regex', conditions: ['^nginx'] } } });
     }
     if (type === 'daemonsets') {
         cases.push({ name: 'desired numeric', filters: { desired: { type: 'numeric', conditions: [{ operator: '>=', value: 3 }] } } });
@@ -620,6 +636,8 @@ const SETUPS: TypeSetup[] = [
     { resourceType: 'rolebindings', fixtures: roleBindingFixtures(), semantics: roleBindingSemantics },
     { resourceType: 'replicasets', fixtures: replicaSetFixtures(), semantics: replicaSetSemantics },
     { resourceType: 'jobs', fixtures: jobFixtures(), semantics: jobSemantics },
+    { resourceType: 'cronjobs', fixtures: cronJobFixtures(), semantics: cronJobSemantics },
+    { resourceType: 'crds', fixtures: crdFixtures(), semantics: crdSemantics },
     { resourceType: 'daemonsets', fixtures: daemonSetFixtures(), semantics: daemonSetSemantics },
     { resourceType: 'persistentvolumeclaims', fixtures: pvcFixtures(), semantics: pvcSemantics },
     { resourceType: 'deployments', fixtures: deploymentSet, semantics: deploymentSemantics, derived: deploymentDerived },
@@ -817,9 +835,13 @@ const localeIsEnglish = new Intl.Collator().resolvedOptions().locale.toLowerCase
 
 describe('golden parity files', () => {
     beforeAll(() => {
+        pinTimeZoneToUTC();
+        // The cron job list logs every schedule it cannot parse; the fixtures include invalid ones on purpose.
+        vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.useFakeTimers({ now: GOLDEN_NOW, toFake: ['Date'] });
     });
     afterAll(() => {
+        vi.restoreAllMocks();
         vi.useRealTimers();
     });
 

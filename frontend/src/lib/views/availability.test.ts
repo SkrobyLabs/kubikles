@@ -11,7 +11,7 @@ describe('decideAvailability', () => {
     });
 
     it('is off for types without a generated schema, without waiting for the backend', () => {
-        expect(decideAvailability('cronjobs', true, null, none)).toBe('off');
+        expect(decideAvailability('helmreleases', true, null, none)).toBe('off');
     });
 
     it('is pending until the backend answered', () => {

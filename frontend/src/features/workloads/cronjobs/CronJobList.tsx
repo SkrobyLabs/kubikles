@@ -1,6 +1,5 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo } from 'react';
 import { EllipsisVerticalIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
-import { CronExpressionParser } from 'cron-parser';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -14,6 +13,14 @@ import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
 import { DeleteCronJob, GetCronJobYaml } from 'wailsjs/go/main/App';
 import { formatAge } from '~/utils/formatting';
+import { calculateNextRun, cronJobSemantics } from './semantics';
+import { defaultViewColumns } from '~/lib/views/viewColumns';
+import { buildCronJobViewColumns, cronJobFromRow, CRONJOB_HIDDEN_BY_DEFAULT, CRONJOB_PINNED_COLUMNS } from './viewColumns';
+import { useWithFullObject } from '~/hooks/useViewObject';
+
+const CRONJOB_INITIAL_SORT = { key: 'age', direction: 'desc' };
+const CRONJOB_VIEW_OPTIONS = { sort: CRONJOB_INITIAL_SORT, columns: defaultViewColumns('cronjobs', CRONJOB_HIDDEN_BY_DEFAULT) };
+const NO_DATA: any[] = [];
 
 export default function CronJobList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
@@ -31,56 +38,12 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
         getYamlApi: GetCronJobYaml,
 
     });
-    const { cronJobs, loading, loadState } = useCronJobs(currentContext, selectedNamespaces, isVisible) as any;
+    const { cronJobs, loading, loadState, view } = useCronJobs(currentContext, selectedNamespaces, isVisible, CRONJOB_VIEW_OPTIONS) as any;
     const { handleShowDetails, handleViewLogs, handleEditYaml, handleShowDependencies, handleRunNow, handleSuspend } = useStableCallbacks(useCronJobActions());
 
-    // Format duration for future time (reverse of formatAge)
-    const formatDuration = (milliseconds: number) => {
-        const seconds = Math.floor(milliseconds / 1000);
-        if (seconds < 60) return `${seconds}s`;
-
-        const minutes = Math.floor(seconds / 60);
-        if (minutes < 60) return `${minutes}m`;
-
-        const hours = Math.floor(minutes / 60);
-        const remainingMinutes = minutes % 60;
-        if (hours < 24) {
-            return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
-        }
-
-        const days = Math.floor(hours / 24);
-        const remainingHours = hours % 24;
-        return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days}d`;
-    };
-
-    // Calculate next run time based on cron schedule
-    const calculateNextRun = (cronJob: any) => {
-        const isSuspended = cronJob.spec?.suspend || false;
-        if (isSuspended) return 'Suspended';
-
-        const schedule = cronJob.spec?.schedule;
-        if (!schedule) return 'No schedule';
-
-        try {
-            // Parse the cron expression
-            // Kubernetes uses standard 5-field cron format (minute hour day month weekday)
-            const options = {
-                currentDate: new Date()
-            };
-
-            const interval = CronExpressionParser.parse(schedule, options);
-
-            // Get the next occurrence
-            const nextRun = interval.next().toDate();
-            const now = new Date();
-            const diff = nextRun.getTime() - now.getTime();
-
-            return formatDuration(diff);
-        } catch (err: any) {
-            console.error('Failed to parse cron schedule:', { schedule, error: err.message, stack: err.stack });
-            return 'Invalid schedule';
-        }
-    };
+    const withObject = useWithFullObject(view ?? null);
+    // Details need the object itself; windowed rows only carry identity and cells.
+    const showDetails = useMemo(() => withObject(handleShowDetails), [withObject, handleShowDetails]);
 
     const formatLastRun = (lastScheduleTime: any) => {
         if (!lastScheduleTime) return 'Never';
@@ -92,14 +55,14 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
             key: 'name',
             label: 'Name',
             render: (item: any) => item.metadata?.name,
-            getValue: (item: any) => item.metadata?.name,
+            getValue: cronJobSemantics.name.getValue,
             initialSort: 'asc'
         },
         {
             key: 'namespace',
             label: 'Namespace',
             render: (item: any) => item.metadata?.namespace,
-            getValue: (item: any) => item.metadata?.namespace
+            getValue: cronJobSemantics.namespace.getValue
         },
         {
             key: 'schedule',
@@ -107,7 +70,7 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
             render: (item: any) => (
                 <span className="font-mono text-xs">{item.spec?.schedule || '-'}</span>
             ),
-            getValue: (item: any) => item.spec?.schedule || ''
+            getValue: cronJobSemantics.schedule.getValue
         },
         {
             key: 'suspend',
@@ -120,25 +83,25 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
                     <span className="text-gray-500">-</span>
                 );
             },
-            getValue: (item: any) => item.spec?.suspend ? 'Yes' : 'No'
+            getValue: cronJobSemantics.suspend.getValue
         },
         {
             key: 'lastRun',
             label: 'Last Run',
             render: (item: any) => formatLastRun(item.status?.lastScheduleTime),
-            getValue: (item: any) => item.status?.lastScheduleTime || ''
+            getValue: cronJobSemantics.lastRun.getValue
         },
         {
             key: 'nextRun',
             label: 'Next Run',
             render: (item: any) => calculateNextRun(item),
-            getValue: (item: any) => calculateNextRun(item)
+            getValue: cronJobSemantics.nextRun.getValue
         },
         {
             key: 'age',
             label: 'Age',
             render: (item: any) => formatAge(item.metadata?.creationTimestamp),
-            getValue: (item: any) => item.metadata?.creationTimestamp
+            getValue: cronJobSemantics.age.getValue
         },
         // Hidden by default columns
         {
@@ -146,28 +109,28 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
             label: 'Active Jobs',
             defaultHidden: true,
             render: (item: any) => (item.status?.active || []).length,
-            getValue: (item: any) => (item.status?.active || []).length,
+            getValue: cronJobSemantics.activeJobs.getValue,
         },
         {
             key: 'concurrencyPolicy',
             label: 'Concurrency',
             defaultHidden: true,
             render: (item: any) => item.spec?.concurrencyPolicy || 'Allow',
-            getValue: (item: any) => item.spec?.concurrencyPolicy || 'Allow',
+            getValue: cronJobSemantics.concurrencyPolicy.getValue,
         },
         {
             key: 'successfulJobsLimit',
             label: 'Keep Success',
             defaultHidden: true,
             render: (item: any) => item.spec?.successfulJobsHistoryLimit ?? 3,
-            getValue: (item: any) => item.spec?.successfulJobsHistoryLimit ?? 3,
+            getValue: cronJobSemantics.successfulJobsLimit.getValue,
         },
         {
             key: 'failedJobsLimit',
             label: 'Keep Failed',
             defaultHidden: true,
             render: (item: any) => item.spec?.failedJobsHistoryLimit ?? 1,
-            getValue: (item: any) => item.spec?.failedJobsHistoryLimit ?? 1,
+            getValue: cronJobSemantics.failedJobsLimit.getValue,
         },
         {
             key: 'image',
@@ -179,7 +142,7 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
                 if (containers.length === 1) return <span title={containers[0].image}>{containers[0].image?.split('/').pop()}</span>;
                 return <span title={containers.map((c: any) => c.image).join('\n')}>{containers.length} images</span>;
             },
-            getValue: (item: any) => item.spec?.jobTemplate?.spec?.template?.spec?.containers?.[0]?.image || '',
+            getValue: cronJobSemantics.image.getValue,
         },
         {
             key: 'actions',
@@ -203,21 +166,34 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
         },
     ], [handleViewLogs, handleEditYaml, handleShowDependencies, handleRunNow, handleSuspend, openBulkDelete]);
 
+    const viewColumns = useMemo(
+        () => buildCronJobViewColumns({
+            onViewLogs: handleViewLogs as (item: any) => void,
+            onEditYaml: handleEditYaml as (item: any) => void,
+            onShowDependencies: handleShowDependencies as (item: any) => void,
+            onRunNow: handleRunNow as (item: any) => void,
+            onSuspend: handleSuspend as (item: any) => void,
+            onDelete: item => openBulkDelete([item]),
+        }),
+        [handleViewLogs, handleEditYaml, handleShowDependencies, handleRunNow, handleSuspend, openBulkDelete]);
+
     return (
         <>
             <ResourceList loadState={loadState}
                 title="CronJobs"
-                columns={columns}
-                data={cronJobs}
+                columns={view ? viewColumns : columns}
+                source={view ?? null}
+                viewPinnedColumns={CRONJOB_PINNED_COLUMNS}
+                data={view ? NO_DATA : cronJobs}
                 isLoading={loading}
                 namespaces={namespaces}
                 currentNamespace={selectedNamespaces}
                 onNamespaceChange={setSelectedNamespaces}
                 showNamespaceSelector={true}
                 multiSelectNamespaces={true}
-                initialSort={{ key: 'age', direction: 'desc' }}
+                initialSort={CRONJOB_INITIAL_SORT}
                 resourceType="cronjobs"
-                onRowClick={handleShowDetails}
+                onRowClick={view ? showDetails : handleShowDetails}
                 selectable={true}
                 selection={selection}
                 onBulkDelete={openBulkDelete}

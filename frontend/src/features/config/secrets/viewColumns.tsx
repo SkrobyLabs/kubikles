@@ -4,6 +4,7 @@ import MenuBound from '~/components/shared/MenuBound';
 import { formatAge } from '~/utils/formatting';
 import { defineViewColumns, type ViewColumn } from '~/lib/views/viewColumns';
 import SecretActionsMenu from './SecretActionsMenu';
+import { formatSecretSize } from './semantics';
 
 export interface SecretViewColumnDeps {
     onEditYaml: (item: any) => void;
@@ -12,8 +13,9 @@ export interface SecretViewColumnDeps {
 }
 
 /**
- * Presentation of the windowed Secret list. Rows come from a metadata-only listing, so Keys shows
- * the number of data keys and there is no Size column.
+ * Presentation of the windowed Secret list. Keys shows the number of data keys (the key names need
+ * the object). Size is computed in Go from the data, which never leaves the backend; it is empty until
+ * the backend holds the data, which it does only while the Size column is shown.
  */
 export function buildSecretViewColumns(deps: SecretViewColumnDeps): ViewColumn[] {
     return defineViewColumns('secrets', [
@@ -31,6 +33,8 @@ export function buildSecretViewColumns(deps: SecretViewColumnDeps): ViewColumn[]
                 return <span>{n} key{n > 1 ? 's' : ''}</span>;
             },
         },
+        // No value (a dash) until the backend holds the data to sum.
+        { key: 'size', label: 'Size', defaultHidden: true, render: item => (item.cells.size == null ? <span className="text-gray-500">-</span> : formatSecretSize(item.cells.size)) },
     ], [{
         key: 'actions',
         label: <EllipsisVerticalIcon className="h-5 w-5" />,

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     k8s: {} as any,
     ui: { pendingSearch: null as string | null },
     degraded: vi.fn(),
+    healthy: vi.fn(),
     makeHandle: null as null | (() => any),
 }));
 
@@ -58,7 +59,7 @@ vi.mock('../context', () => ({ useK8s: () => mocks.k8s, useUI: () => mocks.ui })
 // Hooks without an injected transport take their handle from the factory, which is the path that parks views.
 vi.mock('../lib/views/viewClientFactory', () => ({ createViewHandle: () => mocks.makeHandle!() }));
 vi.mock('../lib/wailsjs-adapter/runtime/runtime', () => ({ getClientId: () => 'client-1' }));
-vi.mock('../lib/views/availability', () => ({ markKindDegraded: (...a: any[]) => mocks.degraded(...a) }));
+vi.mock('../lib/views/availability', () => ({ markKindDegraded: (...a: any[]) => mocks.degraded(...a), noteKindHealthy: (...a: any[]) => mocks.healthy(...a) }));
 
 type Handler = () => void;
 function installDom(visible: boolean) {
@@ -120,6 +121,7 @@ beforeEach(() => {
     backend = new FakeBackend();
     feed = new FakeFeed();
     mocks.degraded.mockReset();
+    mocks.healthy.mockReset();
     mocks.ui = { pendingSearch: null };
     mocks.makeHandle = () => createViewClient({ transport: backend, notices: feed });
     mocks.k8s = {
@@ -358,7 +360,52 @@ describe('load state', () => {
         await vi.advanceTimersByTimeAsync(60_000);
         res = render();
         expect(res.snapshot?.permanent).toBe(true);
-        expect(mocks.degraded).toHaveBeenCalledWith('configmaps');
+        expect(mocks.degraded).toHaveBeenCalledWith('configmaps', 'open failed');
+    });
+
+    it('does not mark the kind legacy for a failure that happened while the window was hidden, and opens again when it is back', async () => {
+        backend.failOpen = 99;
+        render();
+        await settle();
+        dom.set(false);
+        render();
+        await vi.advanceTimersByTimeAsync(60_000);
+        let res = render();
+        expect(res.snapshot?.permanent).toBe(true);
+        expect(mocks.degraded).not.toHaveBeenCalled();
+
+        backend.failOpen = 0;
+        backend.add(2);
+        const opens = backend.openCalls.length;
+        dom.set(true);
+        render();
+        res = await settle();
+        expect(backend.openCalls.length).toBe(opens + 1);
+        expect(res.snapshot?.status).toBe('open');
+        expect(mocks.degraded).not.toHaveBeenCalled();
+    });
+
+    it('does not mark the kind legacy while the network is down', async () => {
+        const nav = (globalThis as any).navigator;
+        Object.defineProperty(globalThis, 'navigator', { value: { ...nav, onLine: false }, configurable: true });
+        try {
+            backend.failOpen = 99;
+            render();
+            await settle();
+            await vi.advanceTimersByTimeAsync(60_000);
+            const res = render();
+            expect(res.snapshot?.permanent).toBe(true);
+            expect(mocks.degraded).not.toHaveBeenCalled();
+        } finally {
+            Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true });
+        }
+    });
+
+    it('reports a working view so the failure history of its kind is forgotten', async () => {
+        backend.add(2);
+        render();
+        await settle();
+        expect(mocks.healthy).toHaveBeenCalledWith('configmaps');
     });
 
     it('surfaces a backend error from the view state', async () => {
@@ -422,5 +469,73 @@ describe('reusing the view of a list that was just left', () => {
         await settle();
         expect(backend.openCalls).toHaveLength(2);
         expect(backend.closeCalls).toHaveLength(1);
+    });
+
+    it('opens a fresh view when the namespace selection differs from the parked one', async () => {
+        viaFactory();
+        backend.add(3);
+        render();
+        await settle();
+        unmount();
+        current = { enabled: true, context: 'ctx-a', namespaces: ['b'] };
+        const first = render();
+        expect(first.view === null || first.filtered === 0).toBe(true);
+        await settle();
+        expect(backend.openCalls).toHaveLength(2);
+        expect(backend.openCalls[1].namespaces).toEqual(['b']);
+        expect(backend.closeCalls).toHaveLength(1);
+    });
+
+    it('never hands the parked view of one context to the same list in another context', async () => {
+        viaFactory();
+        backend.add(3);
+        render();
+        await settle();
+        unmount();
+        current = { enabled: true, context: 'ctx-b', namespaces: ['a'] };
+        const first = render();
+        expect(first.view === null || first.filtered === 0).toBe(true);
+        await settle();
+        expect(backend.openCalls).toHaveLength(2);
+        // The old context's view is closed when its time is up, not leaked.
+        expect(backend.closeCalls).toHaveLength(0);
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect(backend.closeCalls).toHaveLength(1);
+    });
+
+    it('does not bring the selection back with a reused view', async () => {
+        viaFactory();
+        backend.add(3);
+        render();
+        const res = await settle();
+        res.view!.setSelection(['r1']);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(lastOf(backend.selectionCalls)).toEqual(['r1']);
+        unmount();
+        await vi.advanceTimersByTimeAsync(300);
+        expect(lastOf(backend.selectionCalls)).toEqual([]);
+        render();
+        await settle();
+        backend.openCalls.length = 0;
+        // A later re-open of the reused view (an expired lease) must not re-send the old selection.
+        const reused = render().view!;
+        backend.selectionCalls.length = 0;
+        reused.reopen();
+        await settle();
+        expect(backend.selectionCalls.every(c => c.length === 0)).toBe(true);
+    });
+
+    it('does not reuse a parked view the backend closed while it was parked', async () => {
+        viaFactory();
+        backend.add(3);
+        render();
+        await settle();
+        const id = backend.openCalls[0].viewId;
+        unmount();
+        feed.emit(notice({ v: id, version: backend.version, closed: 'context' }));
+        const first = render();
+        expect(first.view === null || first.filtered === 0).toBe(true);
+        await settle();
+        expect(backend.openCalls).toHaveLength(2);
     });
 });

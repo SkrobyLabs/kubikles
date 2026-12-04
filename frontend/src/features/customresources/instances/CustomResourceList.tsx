@@ -9,7 +9,7 @@ import { useCRDPrinterColumns } from '~/hooks/useCRDPrinterColumns';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteCustomResource, GetCustomResourceYaml } from 'wailsjs/go/main/App';
+import { DeleteCustomResource, DeleteCustomResourceWithUID, GetCustomResourceYaml } from 'wailsjs/go/main/App';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import CustomResourceActionsMenu from './CustomResourceActionsMenu';
@@ -86,6 +86,13 @@ export default function CustomResourceList({ crdInfo, isVisible }: any) {
         }
     }, [crdInfo.group, crdInfo.version, crdInfo.resource, crdInfo.namespaced]);
 
+    // Identity-checked delete (uid precondition). Always explicit here: a custom
+    // resource plural can equal a built-in one (batch jobs vs volcano jobs), so
+    // the kind lookup by resourceType must never apply.
+    const deleteApiWithUid = useCallback((namespace: string, name: string, uid: string) => (
+        DeleteCustomResourceWithUID(crdInfo.group, crdInfo.version, crdInfo.resource, crdInfo.namespaced ? namespace : '', name, uid)
+    ), [crdInfo.group, crdInfo.version, crdInfo.resource, crdInfo.namespaced]);
+
     const getYamlApi = useCallback((namespaceOrName: any, maybeName: any) => {
         if (crdInfo.namespaced) {
             return GetCustomResourceYaml(crdInfo.group, crdInfo.version, crdInfo.resource, namespaceOrName, maybeName);
@@ -104,6 +111,7 @@ export default function CustomResourceList({ crdInfo, isVisible }: any) {
         resourceType: crdInfo.resource,
         isNamespaced: crdInfo.namespaced,
         deleteApi: deleteApi as any,
+        deleteApiWithUid,
         getYamlApi,
 
     });

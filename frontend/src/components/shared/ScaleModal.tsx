@@ -45,7 +45,7 @@ export default function ScaleModal({
                 const pdbs = await ListPDBs('', namespace);
 
                 // Find PDB that matches this workload's selector
-                for (const pdb of pdbs) {
+                for (const pdb of pdbs ?? []) {
                     const pdbSelector = pdb.spec?.selector?.matchLabels || {};
 
                     // Check if PDB selector matches workload selector

@@ -315,3 +315,34 @@ describe('bulkFetchBytes', () => {
         expect(new TextDecoder().decode(r.bytes)).toBe('abc');
     });
 });
+
+describe('getBulkCaps after a failed info load', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('asks again after a pause instead of staying off for the session', async () => {
+        vi.useFakeTimers();
+        let calls = 0;
+        setBulkInfoLoader(async () => {
+            calls++;
+            if (calls === 1) throw new Error('backend busy');
+            return info();
+        });
+        expect((await getBulkCaps()).enabled).toBe(false);
+        // Within the pause the failed answer is reused.
+        expect((await getBulkCaps()).enabled).toBe(false);
+        expect(calls).toBe(1);
+        vi.advanceTimersByTime(2000);
+        expect((await getBulkCaps()).enabled).toBe(true);
+        expect(calls).toBe(2);
+    });
+
+    it('keeps an explicit "disabled by backend" answer', async () => {
+        vi.useFakeTimers();
+        let calls = 0;
+        setBulkInfoLoader(async () => { calls++; return info({ enabled: false }); });
+        expect((await getBulkCaps()).enabled).toBe(false);
+        vi.advanceTimersByTime(10000);
+        expect((await getBulkCaps()).enabled).toBe(false);
+        expect(calls).toBe(1);
+    });
+});

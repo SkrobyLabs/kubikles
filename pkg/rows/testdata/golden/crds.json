@@ -1,0 +1,3847 @@
+{
+ "type": "crds",
+ "now": 1748779200000,
+ "columns": ["resource","group","version","scope","age","versionBadges"],
+ "filterTypes": {
+  "resource": "select",
+  "group": "select",
+  "version": "select",
+  "scope": "select",
+  "age": "numeric",
+  "versionBadges": false
+ },
+ "fixtures": [
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Gadget",
+     "plural": "gadgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "alpha",
+    "uid": "uid-0000",
+    "creationTimestamp": "2025-05-30T00:04:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Gadget",
+     "plural": "gadgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Alpha",
+    "uid": "uid-0001",
+    "creationTimestamp": "2025-05-29T23:29:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Certificate",
+     "plural": "certificates"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "ALPHA",
+    "uid": "uid-0002",
+    "creationTimestamp": "2025-05-31T10:18:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "beta",
+    "uid": "uid-0003",
+    "creationTimestamp": "2025-05-30T02:27:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Beta-2",
+    "uid": "uid-0004",
+    "creationTimestamp": "2025-05-29T20:07:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "beta-10",
+    "uid": "uid-0005",
+    "creationTimestamp": "2025-05-30T00:44:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "beta-9",
+    "uid": "uid-0006",
+    "creationTimestamp": "2025-05-30T23:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Certificate",
+     "plural": "certificates"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "10-item",
+    "uid": "uid-0007",
+    "creationTimestamp": "2025-05-30T19:00:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "9-item",
+    "uid": "uid-0008",
+    "creationTimestamp": "2025-05-29T21:12:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Café",
+     "plural": "cafés"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "item-a",
+    "uid": "uid-0009",
+    "creationTimestamp": "2025-05-31T12:11:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "item_b",
+    "uid": "uid-0010",
+    "creationTimestamp": "2025-05-31T09:12:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "kube-system",
+    "uid": "uid-0011",
+    "creationTimestamp": "2025-05-30T05:14:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "Example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Gadget",
+     "plural": "gadgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "kube-public",
+    "uid": "uid-0012",
+    "creationTimestamp": "2025-05-29T21:33:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "Example.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "default",
+    "uid": "uid-0013",
+    "creationTimestamp": "2025-05-30T08:59:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Cluster",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "x",
+    "uid": "uid-0014",
+    "creationTimestamp": "2025-05-30T17:37:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Certificate",
+     "plural": "certificates"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "X",
+    "uid": "uid-0015",
+    "creationTimestamp": "2025-05-31T11:33:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Certificate",
+     "plural": "certificates"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "zeta",
+    "uid": "uid-0016",
+    "creationTimestamp": "2025-05-31T06:52:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Café",
+     "plural": "cafés"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "eta.v1",
+    "uid": "uid-0017",
+    "creationTimestamp": "2025-05-31T06:43:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "cert-manager.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "eta-v1",
+    "uid": "uid-0018",
+    "creationTimestamp": "2025-05-30T11:49:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "eta v2",
+    "uid": "uid-0019",
+    "creationTimestamp": "2025-05-30T17:38:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "cafe",
+    "uid": "uid-0020",
+    "creationTimestamp": "2025-05-30T20:36:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "café",
+    "uid": "uid-0021",
+    "creationTimestamp": "2025-05-30T07:34:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Gadget",
+     "plural": "gadgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Café",
+    "uid": "uid-0022",
+    "creationTimestamp": "2025-05-29T22:09:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "zebra",
+    "uid": "uid-0023",
+    "creationTimestamp": "2025-05-31T19:11:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "éclair",
+    "uid": "uid-0024",
+    "creationTimestamp": "2025-05-31T15:24:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Éclair",
+    "uid": "uid-0025",
+    "creationTimestamp": "2025-06-01T10:49:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "resume",
+    "uid": "uid-0026",
+    "creationTimestamp": "2025-05-31T02:22:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "Issuer",
+     "plural": "issuers"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "résumé",
+    "uid": "uid-0027",
+    "creationTimestamp": "2025-06-01T05:01:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "日本語",
+    "uid": "uid-0028",
+    "creationTimestamp": "2025-05-29T22:32:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Certificate",
+     "plural": "certificates"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "emoji-😀",
+    "uid": "uid-0029",
+    "creationTimestamp": "2025-05-30T13:14:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "monitoring.coreos.com",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     },
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Ａfullwidth",
+    "uid": "uid-0030",
+    "creationTimestamp": "2025-05-31T18:15:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Cluster",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1alpha1",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "name.with.dots",
+    "uid": "uid-0031",
+    "creationTimestamp": "2025-05-30T14:13:00Z",
+    "labels": {
+     "10": "ten",
+     "tier": "x"
+    }
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "NoVersions",
+     "plural": "noversionss"
+    },
+    "versions": []
+   },
+   "metadata": {
+    "name": "no-versions",
+    "uid": "uid-edge-1",
+    "creationTimestamp": "2025-06-01T10:40:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Same",
+     "plural": "sames"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "same-a",
+    "uid": "uid-edge-10",
+    "creationTimestamp": "2025-06-01T10:31:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "NoTimestamp",
+     "plural": "notimestamps"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "no-timestamp",
+    "uid": "uid-edge-11",
+    "creationTimestamp": null
+   }
+  },
+  {
+   "spec": {},
+   "metadata": {
+    "name": "empty-spec",
+    "uid": "uid-edge-2",
+    "creationTimestamp": "2025-06-01T10:39:00Z"
+   }
+  },
+  {
+   "metadata": {
+    "name": "no-spec",
+    "uid": "uid-edge-3",
+    "creationTimestamp": "2025-06-01T10:38:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Cluster",
+    "names": {
+     "kind": "NoStorage",
+     "plural": "nostorages"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v2",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "no-storage",
+    "uid": "uid-edge-4",
+    "creationTimestamp": "2025-06-01T10:37:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Twice",
+     "plural": "twices"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true,
+      "deprecated": true
+     },
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "storage-deprecated",
+    "uid": "uid-edge-5",
+    "creationTimestamp": "2025-06-01T10:36:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Many",
+     "plural": "manys"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     },
+     {
+      "name": "v2",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v3",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v4",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v5",
+      "served": true,
+      "storage": false,
+      "deprecated": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "many-versions",
+    "uid": "uid-edge-6",
+    "creationTimestamp": "2025-06-01T10:35:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Unserved",
+     "plural": "unserveds"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": false,
+      "storage": true
+     },
+     {
+      "name": "v0",
+      "served": false,
+      "storage": false
+     }
+    ]
+   },
+   "metadata": {
+    "name": "storage-unserved",
+    "uid": "uid-edge-7",
+    "creationTimestamp": "2025-06-01T10:34:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Text<&>",
+     "plural": "text<&>s"
+    },
+    "versions": [
+     {
+      "name": "v1<&>",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "html-characters",
+    "uid": "uid-edge-8",
+    "creationTimestamp": "2025-06-01T10:33:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "example.io",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "Same",
+     "plural": "sames"
+    },
+    "versions": [
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "same-b",
+    "uid": "uid-edge-9",
+    "creationTimestamp": "2025-06-01T10:32:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-a",
+    "uid": "uid-tie-00",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-A",
+    "uid": "uid-tie-01",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-á",
+    "uid": "uid-tie-02",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-à",
+    "uid": "uid-tie-03",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-ä",
+    "uid": "uid-tie-04",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-b",
+    "uid": "uid-tie-05",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "Tie-b",
+    "uid": "uid-tie-06",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie_b",
+    "uid": "uid-tie-07",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie b",
+    "uid": "uid-tie-08",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-10",
+    "uid": "uid-tie-09",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie-2",
+    "uid": "uid-tie-10",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tie z",
+    "uid": "uid-tie-11",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  },
+  {
+   "spec": {
+    "group": "",
+    "scope": "Namespaced",
+    "names": {
+     "kind": "widget",
+     "plural": "widgets"
+    },
+    "versions": [
+     {
+      "name": "v1alpha1",
+      "served": true,
+      "storage": false
+     },
+     {
+      "name": "v1beta1",
+      "served": true,
+      "storage": false,
+      "deprecated": false
+     },
+     {
+      "name": "v1",
+      "served": true,
+      "storage": true
+     }
+    ]
+   },
+   "metadata": {
+    "name": "tié",
+    "uid": "uid-tie-12",
+    "creationTimestamp": "2025-05-30T10:00:00Z"
+   }
+  }
+ ],
+ "noSort": ["uid-edge-11"],
+ "cells": {
+  "uid-0000": {
+   "resource": "Gadget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T00:04:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0001": {
+   "resource": "Gadget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T23:29:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0002": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T10:18:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0003": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T02:27:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0004": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-29T20:07:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0005": {
+   "resource": "Issuer",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T00:44:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0006": {
+   "resource": "Widget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T23:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0007": {
+   "resource": "Certificate",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T19:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0008": {
+   "resource": "Widget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-29T21:12:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0009": {
+   "resource": "Café",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T12:11:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0010": {
+   "resource": "Issuer",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T09:12:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0011": {
+   "resource": "Widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T05:14:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0012": {
+   "resource": "Gadget",
+   "group": "Example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T21:33:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0013": {
+   "resource": "Issuer",
+   "group": "Example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T08:59:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0014": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T17:37:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0015": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T11:33:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0016": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T06:52:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0017": {
+   "resource": "Café",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T06:43:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0018": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T11:49:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0019": {
+   "resource": "Issuer",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T17:38:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0020": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T20:36:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0021": {
+   "resource": "Widget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T07:34:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0022": {
+   "resource": "Gadget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T22:09:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0023": {
+   "resource": "Widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T19:11:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0024": {
+   "resource": "Issuer",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T15:24:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0025": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:49:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0026": {
+   "resource": "Widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T02:22:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0027": {
+   "resource": "Issuer",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-06-01T05:01:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0028": {
+   "resource": "Widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T22:32:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0029": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T13:14:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0030": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T18:15:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0031": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T14:13:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-edge-1": {
+   "resource": "NoVersions",
+   "group": "example.io",
+   "version": "-",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:40:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-10": {
+   "resource": "Same",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:31:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-11": {
+   "resource": "NoTimestamp",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": null,
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-2": {
+   "resource": "",
+   "group": "",
+   "version": "-",
+   "scope": "",
+   "age": "2025-06-01T10:39:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-3": {
+   "resource": "",
+   "group": "",
+   "version": "-",
+   "scope": "",
+   "age": "2025-06-01T10:38:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-4": {
+   "resource": "NoStorage",
+   "group": "example.io",
+   "version": "-",
+   "scope": "Cluster",
+   "age": "2025-06-01T10:37:00Z",
+   "versionBadges": "[[\"v1\",\"served\"]]"
+  },
+  "uid-edge-5": {
+   "resource": "Twice",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:36:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-6": {
+   "resource": "Many",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:35:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v3\",\"served\"],[\"v4\",\"served\"],[\"v5\",\"deprecated\"]]"
+  },
+  "uid-edge-7": {
+   "resource": "Unserved",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:34:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-8": {
+   "resource": "Text<&>",
+   "group": "example.io",
+   "version": "v1<&>",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:33:00Z",
+   "versionBadges": "[[\"v1<&>\",\"storage\"]]"
+  },
+  "uid-edge-9": {
+   "resource": "Same",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:32:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-tie-00": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-01": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-02": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-03": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-04": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-05": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-06": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-07": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-08": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-09": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-10": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-11": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-12": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  }
+ },
+ "filterValues": {
+  "uid-0000": {
+   "resource": "Gadget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T00:04:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0001": {
+   "resource": "Gadget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T23:29:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0002": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T10:18:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0003": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T02:27:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0004": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-29T20:07:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0005": {
+   "resource": "Issuer",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T00:44:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0006": {
+   "resource": "Widget",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T23:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0007": {
+   "resource": "Certificate",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T19:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0008": {
+   "resource": "Widget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-29T21:12:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0009": {
+   "resource": "Café",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T12:11:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0010": {
+   "resource": "Issuer",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T09:12:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0011": {
+   "resource": "Widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T05:14:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0012": {
+   "resource": "Gadget",
+   "group": "Example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T21:33:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0013": {
+   "resource": "Issuer",
+   "group": "Example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T08:59:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0014": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T17:37:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0015": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T11:33:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0016": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T06:52:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0017": {
+   "resource": "Café",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T06:43:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0018": {
+   "resource": "Issuer",
+   "group": "cert-manager.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T11:49:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0019": {
+   "resource": "Issuer",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T17:38:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0020": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T20:36:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0021": {
+   "resource": "Widget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T07:34:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0022": {
+   "resource": "Gadget",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T22:09:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0023": {
+   "resource": "Widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T19:11:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0024": {
+   "resource": "Issuer",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-31T15:24:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0025": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:49:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0026": {
+   "resource": "Widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T02:22:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-0027": {
+   "resource": "Issuer",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-06-01T05:01:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0028": {
+   "resource": "Widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-29T22:32:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0029": {
+   "resource": "Certificate",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T13:14:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-0030": {
+   "resource": "widget",
+   "group": "monitoring.coreos.com",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-31T18:15:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1beta1\",\"deprecated\"]]"
+  },
+  "uid-0031": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "2025-05-30T14:13:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-edge-1": {
+   "resource": "NoVersions",
+   "group": "example.io",
+   "version": "-",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:40:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-10": {
+   "resource": "Same",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:31:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-11": {
+   "resource": "NoTimestamp",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Cluster",
+   "age": "",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-2": {
+   "resource": "",
+   "group": "",
+   "version": "-",
+   "scope": "",
+   "age": "2025-06-01T10:39:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-3": {
+   "resource": "",
+   "group": "",
+   "version": "-",
+   "scope": "",
+   "age": "2025-06-01T10:38:00Z",
+   "versionBadges": ""
+  },
+  "uid-edge-4": {
+   "resource": "NoStorage",
+   "group": "example.io",
+   "version": "-",
+   "scope": "Cluster",
+   "age": "2025-06-01T10:37:00Z",
+   "versionBadges": "[[\"v1\",\"served\"]]"
+  },
+  "uid-edge-5": {
+   "resource": "Twice",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:36:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-6": {
+   "resource": "Many",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:35:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v2\",\"served\"],[\"v3\",\"served\"],[\"v4\",\"served\"],[\"v5\",\"deprecated\"]]"
+  },
+  "uid-edge-7": {
+   "resource": "Unserved",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:34:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-edge-8": {
+   "resource": "Text<&>",
+   "group": "example.io",
+   "version": "v1<&>",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:33:00Z",
+   "versionBadges": "[[\"v1<&>\",\"storage\"]]"
+  },
+  "uid-edge-9": {
+   "resource": "Same",
+   "group": "example.io",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-06-01T10:32:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"]]"
+  },
+  "uid-tie-00": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-01": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-02": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-03": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-04": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-05": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-06": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-07": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-08": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-09": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-10": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-11": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  },
+  "uid-tie-12": {
+   "resource": "widget",
+   "group": "",
+   "version": "v1",
+   "scope": "Namespaced",
+   "age": "2025-05-30T10:00:00Z",
+   "versionBadges": "[[\"v1\",\"storage\"],[\"v1alpha1\",\"served\"],[\"v1beta1\",\"served\"]]"
+  }
+ },
+ "numeric": {
+  "uid-0000": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 59.93333333333333,
+   "versionBadges": null
+  },
+  "uid-0001": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 60.516666666666666,
+   "versionBadges": null
+  },
+  "uid-0002": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 25.7,
+   "versionBadges": null
+  },
+  "uid-0003": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 57.55,
+   "versionBadges": null
+  },
+  "uid-0004": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 63.88333333333333,
+   "versionBadges": null
+  },
+  "uid-0005": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 59.266666666666666,
+   "versionBadges": null
+  },
+  "uid-0006": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 37,
+   "versionBadges": null
+  },
+  "uid-0007": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 41,
+   "versionBadges": null
+  },
+  "uid-0008": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 62.8,
+   "versionBadges": null
+  },
+  "uid-0009": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 23.816666666666666,
+   "versionBadges": null
+  },
+  "uid-0010": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 26.8,
+   "versionBadges": null
+  },
+  "uid-0011": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 54.766666666666666,
+   "versionBadges": null
+  },
+  "uid-0012": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 62.45,
+   "versionBadges": null
+  },
+  "uid-0013": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 51.016666666666666,
+   "versionBadges": null
+  },
+  "uid-0014": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 42.38333333333333,
+   "versionBadges": null
+  },
+  "uid-0015": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 24.45,
+   "versionBadges": null
+  },
+  "uid-0016": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 29.133333333333333,
+   "versionBadges": null
+  },
+  "uid-0017": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 29.283333333333335,
+   "versionBadges": null
+  },
+  "uid-0018": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 48.18333333333333,
+   "versionBadges": null
+  },
+  "uid-0019": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 42.36666666666667,
+   "versionBadges": null
+  },
+  "uid-0020": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 39.4,
+   "versionBadges": null
+  },
+  "uid-0021": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 52.43333333333333,
+   "versionBadges": null
+  },
+  "uid-0022": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 61.85,
+   "versionBadges": null
+  },
+  "uid-0023": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 16.816666666666666,
+   "versionBadges": null
+  },
+  "uid-0024": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 20.6,
+   "versionBadges": null
+  },
+  "uid-0025": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.1833333333333333,
+   "versionBadges": null
+  },
+  "uid-0026": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 33.63333333333333,
+   "versionBadges": null
+  },
+  "uid-0027": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 6.983333333333333,
+   "versionBadges": null
+  },
+  "uid-0028": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 61.46666666666667,
+   "versionBadges": null
+  },
+  "uid-0029": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 46.766666666666666,
+   "versionBadges": null
+  },
+  "uid-0030": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 17.75,
+   "versionBadges": null
+  },
+  "uid-0031": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 45.78333333333333,
+   "versionBadges": null
+  },
+  "uid-edge-1": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.3333333333333333,
+   "versionBadges": null
+  },
+  "uid-edge-10": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.4833333333333334,
+   "versionBadges": null
+  },
+  "uid-edge-11": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": null,
+   "versionBadges": null
+  },
+  "uid-edge-2": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.35,
+   "versionBadges": null
+  },
+  "uid-edge-3": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.3666666666666667,
+   "versionBadges": null
+  },
+  "uid-edge-4": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.3833333333333333,
+   "versionBadges": null
+  },
+  "uid-edge-5": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.4,
+   "versionBadges": null
+  },
+  "uid-edge-6": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.4166666666666667,
+   "versionBadges": null
+  },
+  "uid-edge-7": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.4333333333333333,
+   "versionBadges": null
+  },
+  "uid-edge-8": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.45,
+   "versionBadges": null
+  },
+  "uid-edge-9": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 1.4666666666666666,
+   "versionBadges": null
+  },
+  "uid-tie-00": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-01": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-02": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-03": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-04": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-05": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-06": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-07": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-08": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-09": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-10": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-11": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  },
+  "uid-tie-12": {
+   "resource": null,
+   "group": null,
+   "version": null,
+   "scope": null,
+   "age": 50,
+   "versionBadges": null
+  }
+ },
+ "sortOrders": {
+  "resource": {
+   "asc": ["uid-edge-2","uid-edge-3","uid-0009","uid-0017","uid-0015","uid-0002","uid-0016","uid-0007","uid-0029","uid-0000","uid-0001","uid-0022","uid-0012","uid-0027","uid-0024","uid-0010","uid-0019","uid-0018","uid-0013","uid-0003","uid-0005","uid-0004","uid-edge-6","uid-edge-4","uid-edge-1","uid-edge-9","uid-edge-10","uid-edge-8","uid-edge-5","uid-edge-7","uid-0023","uid-0026","uid-0006","uid-0021","uid-0011","uid-0028","uid-0008","uid-0025","uid-0030","uid-0020","uid-0014","uid-0031","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06"],
+   "desc": ["uid-0025","uid-0030","uid-0020","uid-0014","uid-0031","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0023","uid-0026","uid-0006","uid-0021","uid-0011","uid-0028","uid-0008","uid-edge-7","uid-edge-5","uid-edge-8","uid-edge-9","uid-edge-10","uid-edge-1","uid-edge-4","uid-edge-6","uid-0027","uid-0024","uid-0010","uid-0019","uid-0018","uid-0013","uid-0003","uid-0005","uid-0004","uid-0000","uid-0001","uid-0022","uid-0012","uid-0015","uid-0002","uid-0016","uid-0007","uid-0029","uid-0009","uid-0017","uid-edge-2","uid-edge-3"]
+  },
+  "group": {
+   "asc": ["uid-edge-2","uid-edge-3","uid-0024","uid-0017","uid-0026","uid-0007","uid-0019","uid-0031","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0011","uid-0013","uid-0012","uid-0006","uid-0018","uid-0003","uid-0000","uid-0001","uid-0004","uid-edge-1","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-0027","uid-0021","uid-0022","uid-0008","uid-0025","uid-0023","uid-0030","uid-0009","uid-0015","uid-0002","uid-0010","uid-0016","uid-0020","uid-0014","uid-0029","uid-0005","uid-0028"],
+   "desc": ["uid-0025","uid-0023","uid-0030","uid-0009","uid-0015","uid-0002","uid-0010","uid-0016","uid-0020","uid-0014","uid-0029","uid-0005","uid-0028","uid-edge-1","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-0027","uid-0021","uid-0022","uid-0008","uid-0006","uid-0018","uid-0003","uid-0000","uid-0001","uid-0004","uid-0013","uid-0012","uid-edge-2","uid-edge-3","uid-0024","uid-0017","uid-0026","uid-0007","uid-0019","uid-0031","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0011"]
+  },
+  "version": {
+   "asc": ["uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-0025","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-9","uid-edge-10","uid-0027","uid-0023","uid-0030","uid-0024","uid-0009","uid-0015","uid-0002","uid-0010","uid-0016","uid-0017","uid-0026","uid-0006","uid-0020","uid-0007","uid-0019","uid-0014","uid-0031","uid-0029","uid-0018","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0013","uid-0021","uid-0011","uid-0003","uid-0005","uid-0000","uid-0001","uid-0028","uid-0022","uid-0012","uid-0008","uid-0004","uid-edge-8"],
+   "desc": ["uid-edge-8","uid-0025","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-9","uid-edge-10","uid-0027","uid-0023","uid-0030","uid-0024","uid-0009","uid-0015","uid-0002","uid-0010","uid-0016","uid-0017","uid-0026","uid-0006","uid-0020","uid-0007","uid-0019","uid-0014","uid-0031","uid-0029","uid-0018","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0013","uid-0021","uid-0011","uid-0003","uid-0005","uid-0000","uid-0001","uid-0028","uid-0022","uid-0012","uid-0008","uid-0004","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4"]
+  },
+  "scope": {
+   "asc": ["uid-edge-2","uid-edge-3","uid-edge-4","uid-0027","uid-0024","uid-0002","uid-0017","uid-0014","uid-0031","uid-0018","uid-0013","uid-0011","uid-0005","uid-0008","uid-0004","uid-0025","uid-edge-1","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-0023","uid-0030","uid-0009","uid-0015","uid-0010","uid-0016","uid-0026","uid-0006","uid-0020","uid-0007","uid-0019","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0021","uid-0003","uid-0000","uid-0001","uid-0028","uid-0022","uid-0012"],
+   "desc": ["uid-0025","uid-edge-1","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-0023","uid-0030","uid-0009","uid-0015","uid-0010","uid-0016","uid-0026","uid-0006","uid-0020","uid-0007","uid-0019","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0021","uid-0003","uid-0000","uid-0001","uid-0028","uid-0022","uid-0012","uid-edge-4","uid-0027","uid-0024","uid-0002","uid-0017","uid-0014","uid-0031","uid-0018","uid-0013","uid-0011","uid-0005","uid-0008","uid-0004","uid-edge-2","uid-edge-3"]
+  },
+  "age": {
+   "asc": ["uid-0004","uid-0008","uid-0012","uid-0022","uid-0028","uid-0001","uid-0000","uid-0005","uid-0003","uid-0011","uid-0021","uid-0013","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0018","uid-0029","uid-0031","uid-0014","uid-0019","uid-0007","uid-0020","uid-0006","uid-0026","uid-0017","uid-0016","uid-0010","uid-0002","uid-0015","uid-0009","uid-0024","uid-0030","uid-0023","uid-0027","uid-edge-10","uid-edge-9","uid-edge-8","uid-edge-7","uid-edge-6","uid-edge-5","uid-edge-4","uid-edge-3","uid-edge-2","uid-edge-1","uid-0025"],
+   "desc": ["uid-0025","uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-edge-10","uid-0027","uid-0023","uid-0030","uid-0024","uid-0009","uid-0015","uid-0002","uid-0010","uid-0016","uid-0017","uid-0026","uid-0006","uid-0020","uid-0007","uid-0019","uid-0014","uid-0031","uid-0029","uid-0018","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0013","uid-0021","uid-0011","uid-0003","uid-0005","uid-0000","uid-0001","uid-0028","uid-0022","uid-0012","uid-0008","uid-0004"]
+  },
+  "versionBadges": {
+   "asc": ["uid-edge-1","uid-edge-2","uid-edge-3","uid-edge-4","uid-0015","uid-0016","uid-0019","uid-0003","uid-0001","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0020","uid-0022","uid-0023","uid-0009","uid-0010","uid-0017","uid-0026","uid-0014","uid-0031","uid-0011","uid-edge-5","uid-0024","uid-0005","uid-0030","uid-0004","uid-0006","uid-edge-6","uid-0025","uid-edge-7","uid-edge-9","uid-edge-10","uid-0027","uid-0002","uid-0007","uid-0029","uid-0018","uid-0013","uid-0021","uid-0000","uid-0028","uid-0012","uid-0008","uid-edge-8"],
+   "desc": ["uid-edge-8","uid-0025","uid-edge-7","uid-edge-9","uid-edge-10","uid-0027","uid-0002","uid-0007","uid-0029","uid-0018","uid-0013","uid-0021","uid-0000","uid-0028","uid-0012","uid-0008","uid-edge-6","uid-0006","uid-0030","uid-0004","uid-0024","uid-0005","uid-edge-5","uid-0023","uid-0009","uid-0010","uid-0017","uid-0026","uid-0014","uid-0031","uid-0011","uid-0020","uid-0022","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0015","uid-0016","uid-0019","uid-0003","uid-0001","uid-edge-4","uid-edge-1","uid-edge-2","uid-edge-3"]
+  }
+ },
+ "searchCases": [
+  {
+   "query": "alp",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "ALP",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "beta",
+   "matches": ["uid-0003","uid-0004","uid-0005","uid-0006"]
+  },
+  {
+   "query": "eta",
+   "matches": ["uid-0003","uid-0004","uid-0005","uid-0006","uid-0016","uid-0017","uid-0018","uid-0019"]
+  },
+  {
+   "query": "kube",
+   "matches": ["uid-0011","uid-0012"]
+  },
+  {
+   "query": "x",
+   "matches": ["uid-0014","uid-0015"]
+  },
+  {
+   "query": "",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "query": "   ",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "query": "zzzz-no-match",
+   "matches": []
+  },
+  {
+   "query": "10",
+   "matches": ["uid-0005","uid-0007","uid-tie-09"]
+  },
+  {
+   "query": "caf",
+   "matches": ["uid-0020","uid-0021","uid-0022"]
+  },
+  {
+   "query": "CAFÉ",
+   "matches": ["uid-0021","uid-0022"]
+  },
+  {
+   "query": "emoji",
+   "matches": ["uid-0029"]
+  },
+  {
+   "query": "name:alp",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "name:\"beta\"",
+   "matches": ["uid-0003","uid-0004","uid-0005","uid-0006"]
+  },
+  {
+   "query": "name:'item'",
+   "matches": ["uid-0007","uid-0008","uid-0009","uid-0010"]
+  },
+  {
+   "query": "n:/^a/",
+   "matches": ["uid-0000"]
+  },
+  {
+   "query": "name:/^A/i",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "name:/alpha|zeta/",
+   "matches": ["uid-0000","uid-0016"]
+  },
+  {
+   "query": "name:/ALPHA/",
+   "matches": ["uid-0002"]
+  },
+  {
+   "query": "/ALPHA/i",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "/^beta-\\d+$/",
+   "matches": ["uid-0005","uid-0006"]
+  },
+  {
+   "query": "/(/",
+   "matches": []
+  },
+  {
+   "query": "name:/(/",
+   "matches": []
+  },
+  {
+   "query": "name:/[/i",
+   "matches": []
+  },
+  {
+   "query": "/(?<=a)l/",
+   "matches": ["uid-0000"]
+  },
+  {
+   "query": "name:/^(?!alpha).*a$/",
+   "matches": ["uid-0001","uid-0003","uid-0009","uid-0016","uid-0023","uid-edge-10","uid-tie-00"]
+  },
+  {
+   "query": "name:/a.b/s",
+   "matches": []
+  },
+  {
+   "query": "name:/^b/y",
+   "matches": ["uid-0003","uid-0005","uid-0006"]
+  },
+  {
+   "query": "name:/a/gg",
+   "matches": []
+  },
+  {
+   "query": "name:/a/x",
+   "matches": []
+  },
+  {
+   "query": "name:alpha OR name:zeta",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0016"]
+  },
+  {
+   "query": "alpha OR zeta OR x",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0014","uid-0015","uid-0016"]
+  },
+  {
+   "query": "alpha or zeta",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0016"]
+  },
+  {
+   "query": "name:/^a/ OR name:/^b/ kube",
+   "matches": ["uid-0000"]
+  },
+  {
+   "query": "alpha  OR  beta",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006"]
+  },
+  {
+   "query": " OR alpha",
+   "matches": []
+  },
+  {
+   "query": "alpha OR ",
+   "matches": []
+  },
+  {
+   "query": "foo:bar",
+   "matches": []
+  },
+  {
+   "query": "foo:bar OR alpha",
+   "matches": ["uid-0000","uid-0001","uid-0002"]
+  },
+  {
+   "query": "uid:uid-0003",
+   "matches": ["uid-0003"]
+  },
+  {
+   "query": "uid:edge",
+   "matches": ["uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9"]
+  },
+  {
+   "query": "label:app=web",
+   "matches": []
+  },
+  {
+   "query": "l:app=",
+   "matches": []
+  },
+  {
+   "query": "l:10=ten",
+   "matches": ["uid-0001","uid-0003","uid-0004","uid-0007","uid-0011","uid-0013","uid-0017","uid-0021","uid-0022","uid-0029","uid-0031"]
+  },
+  {
+   "query": "labels:tier",
+   "matches": ["uid-0001","uid-0003","uid-0004","uid-0007","uid-0011","uid-0013","uid-0017","uid-0021","uid-0022","uid-0029","uid-0031"]
+  },
+  {
+   "query": "annotation:note",
+   "matches": []
+  },
+  {
+   "query": "a:a/b",
+   "matches": []
+  },
+  {
+   "query": "ns:prod",
+   "matches": []
+  },
+  {
+   "query": "namespace:Prod",
+   "matches": []
+  },
+  {
+   "query": "ns:/^team/",
+   "matches": []
+  },
+  {
+   "query": "ns:team-a name:same",
+   "matches": []
+  },
+  {
+   "query": "NS:default",
+   "matches": []
+  },
+  {
+   "query": "status:active",
+   "matches": []
+  },
+  {
+   "query": "phase:terminating",
+   "matches": []
+  },
+  {
+   "query": "state:weird",
+   "matches": []
+  },
+  {
+   "query": "finalizer:kube",
+   "matches": []
+  },
+  {
+   "query": "type:opaque",
+   "matches": []
+  },
+  {
+   "query": "type:/^kubernetes\\.io/",
+   "matches": []
+  },
+  {
+   "query": "secrettype:tls",
+   "matches": []
+  },
+  {
+   "query": "keycount:3",
+   "matches": []
+  },
+  {
+   "query": "count:2",
+   "matches": []
+  },
+  {
+   "query": "datakeys:0",
+   "matches": []
+  },
+  {
+   "query": "keys:config",
+   "matches": []
+  },
+  {
+   "query": "key:10",
+   "matches": []
+  },
+  {
+   "query": "binary:blob",
+   "matches": []
+  },
+  {
+   "query": "binarykey:5",
+   "matches": []
+  },
+  {
+   "query": "value:1000",
+   "matches": []
+  },
+  {
+   "query": "priority:7",
+   "matches": []
+  },
+  {
+   "query": "default:true",
+   "matches": []
+  },
+  {
+   "query": "isdefault:false",
+   "matches": []
+  },
+  {
+   "query": "preemption:never",
+   "matches": []
+  },
+  {
+   "query": "desc:critical",
+   "matches": []
+  },
+  {
+   "query": "description:batch",
+   "matches": []
+  },
+  {
+   "query": "globaldefault:true",
+   "matches": []
+  },
+  {
+   "query": "reason:backoff",
+   "matches": []
+  },
+  {
+   "query": "r:/^Fail/",
+   "matches": []
+  },
+  {
+   "query": "message:probe",
+   "matches": []
+  },
+  {
+   "query": "msg:/503/",
+   "matches": []
+  },
+  {
+   "query": "m:\"restarting failed\"",
+   "matches": []
+  },
+  {
+   "query": "object:pod",
+   "matches": []
+  },
+  {
+   "query": "obj:/^Node\\//",
+   "matches": []
+  },
+  {
+   "query": "involved:deployment",
+   "matches": []
+  },
+  {
+   "query": "objectkind:pod",
+   "matches": []
+  },
+  {
+   "query": "ok:node",
+   "matches": []
+  },
+  {
+   "query": "objectname:alpha",
+   "matches": []
+  },
+  {
+   "query": "on:beta",
+   "matches": []
+  },
+  {
+   "query": "source:kubelet",
+   "matches": []
+  },
+  {
+   "query": "src:/\\/node-1$/",
+   "matches": []
+  },
+  {
+   "query": "c:1",
+   "matches": []
+  },
+  {
+   "query": "kind:warning",
+   "matches": []
+  },
+  {
+   "query": "t:normal",
+   "matches": []
+  },
+  {
+   "query": "name:\"unterminated",
+   "matches": []
+  },
+  {
+   "query": "name:'unterminated",
+   "matches": []
+  },
+  {
+   "query": "name:,",
+   "matches": []
+  },
+  {
+   "query": "name:/",
+   "matches": []
+  },
+  {
+   "query": "a:b:c",
+   "matches": []
+  },
+  {
+   "query": "http://x",
+   "matches": []
+  },
+  {
+   "query": "a-b:c",
+   "matches": []
+  },
+  {
+   "query": "x:y z",
+   "matches": []
+  },
+  {
+   "query": "/abc",
+   "matches": []
+  },
+  {
+   "query": "abc/",
+   "matches": []
+  },
+  {
+   "query": "name:/a/ , beta",
+   "matches": []
+  },
+  {
+   "query": "name:é",
+   "matches": ["uid-0021","uid-0022","uid-0024","uid-0025","uid-0027","uid-tie-12"]
+  },
+  {
+   "query": "name:Éclair",
+   "matches": ["uid-0024","uid-0025"]
+  },
+  {
+   "query": "name:/é/i",
+   "matches": ["uid-0021","uid-0022","uid-0024","uid-0025","uid-0027","uid-tie-12"]
+  },
+  {
+   "query": "name:/^\\p{L}/u",
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "query": "name:/\\w+-\\d/",
+   "matches": ["uid-0004","uid-0005","uid-0006","uid-tie-09","uid-tie-10"]
+  },
+  {
+   "query": "name:/\\bbeta\\b/",
+   "matches": ["uid-0003","uid-0005","uid-0006"]
+  }
+ ],
+ "columnFilterCases": [
+  {
+   "name": "name regex",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^a"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex or",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^a","zeta"],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex and",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["a","e"],
+     "logic": "and"
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex invalid ignored",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["("]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex invalid or valid",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["(","zeta"],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex empty conditions",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": []
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex empty conditions or",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": [],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex pattern field",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "pattern": "ALPHA"
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex lookahead",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["^(?=.*a)b"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "name regex unicode",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["é"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "unknown column ignored",
+   "filters": {
+    "nope": {
+     "type": "select",
+     "values": ["x"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "age older than a day",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">",
+       "value": 24
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0026","uid-0028","uid-0029","uid-0031","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "age between",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">=",
+       "value": 2
+      },
+      {
+       "operator": "<",
+       "value": 30
+      }
+     ],
+     "logic": "and"
+    }
+   },
+   "matches": ["uid-0002","uid-0009","uid-0010","uid-0015","uid-0016","uid-0017","uid-0023","uid-0024","uid-0027","uid-0030"]
+  },
+  {
+   "name": "age either",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "<",
+       "value": 1
+      },
+      {
+       "operator": ">",
+       "value": 60
+      }
+     ],
+     "logic": "or"
+    }
+   },
+   "matches": ["uid-0001","uid-0004","uid-0008","uid-0012","uid-0022","uid-0028"]
+  },
+  {
+   "name": "age unknown operator",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "~",
+       "value": 1
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "age single operator fields",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "operator": "<=",
+     "value": 12
+    }
+   },
+   "matches": ["uid-0025","uid-0027","uid-edge-1","uid-edge-10","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9"]
+  },
+  {
+   "name": "age equals NaN never",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "=",
+       "value": null
+      }
+     ]
+    }
+   },
+   "matches": []
+  },
+  {
+   "name": "age not equals",
+   "filters": {
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": "!=",
+       "value": 0
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "scope select Namespaced",
+   "filters": {
+    "scope": {
+     "type": "select",
+     "values": ["Namespaced"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0003","uid-0006","uid-0007","uid-0009","uid-0010","uid-0012","uid-0015","uid-0016","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0025","uid-0026","uid-0028","uid-0029","uid-0030","uid-edge-1","uid-edge-10","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "scope select Cluster|",
+   "filters": {
+    "scope": {
+     "type": "select",
+     "values": ["Cluster",""]
+    }
+   },
+   "matches": ["uid-0002","uid-0004","uid-0005","uid-0008","uid-0011","uid-0013","uid-0014","uid-0017","uid-0018","uid-0024","uid-0027","uid-0031","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4"]
+  },
+  {
+   "name": "group select example.io",
+   "filters": {
+    "group": {
+     "type": "select",
+     "values": ["example.io"]
+    }
+   },
+   "matches": ["uid-0008","uid-0021","uid-0022","uid-0027","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-8","uid-edge-9"]
+  },
+  {
+   "name": "group select |cert-manager.io",
+   "filters": {
+    "group": {
+     "type": "select",
+     "values": ["","cert-manager.io"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0003","uid-0004","uid-0006","uid-0007","uid-0011","uid-0017","uid-0018","uid-0019","uid-0024","uid-0026","uid-0031","uid-edge-2","uid-edge-3","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "resource select Widget",
+   "filters": {
+    "resource": {
+     "type": "select",
+     "values": ["Widget"]
+    }
+   },
+   "matches": ["uid-0006","uid-0008","uid-0011","uid-0021","uid-0023","uid-0026","uid-0028"]
+  },
+  {
+   "name": "resource select Widget|widget|Café",
+   "filters": {
+    "resource": {
+     "type": "select",
+     "values": ["Widget","widget","Café"]
+    }
+   },
+   "matches": ["uid-0006","uid-0008","uid-0009","uid-0011","uid-0014","uid-0017","uid-0020","uid-0021","uid-0023","uid-0025","uid-0026","uid-0028","uid-0030","uid-0031","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "version select v1",
+   "filters": {
+    "version": {
+     "type": "select",
+     "values": ["v1"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-10","uid-edge-11","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "version select -|v1",
+   "filters": {
+    "version": {
+     "type": "select",
+     "values": ["-","v1"]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0025","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-edge-1","uid-edge-10","uid-edge-11","uid-edge-2","uid-edge-3","uid-edge-4","uid-edge-5","uid-edge-6","uid-edge-7","uid-edge-9","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  },
+  {
+   "name": "combined name and age",
+   "filters": {
+    "name": {
+     "type": "regex",
+     "conditions": ["a"]
+    },
+    "age": {
+     "type": "numeric",
+     "conditions": [
+      {
+       "operator": ">",
+       "value": 5
+      }
+     ]
+    }
+   },
+   "matches": ["uid-0000","uid-0001","uid-0002","uid-0003","uid-0004","uid-0005","uid-0006","uid-0007","uid-0008","uid-0009","uid-0010","uid-0011","uid-0012","uid-0013","uid-0014","uid-0015","uid-0016","uid-0017","uid-0018","uid-0019","uid-0020","uid-0021","uid-0022","uid-0023","uid-0024","uid-0026","uid-0027","uid-0028","uid-0029","uid-0030","uid-0031","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-tie-07","uid-tie-08","uid-tie-09","uid-tie-10","uid-tie-11","uid-tie-12"]
+  }
+ ],
+ "uniqueValues": {
+  "resource": {
+   "values": ["Café","Certificate","Gadget","Issuer","Many","NoStorage","NoTimestamp","NoVersions","Same","Text<&>","Twice","Unserved","widget","Widget"],
+   "counts": {
+    "Gadget": 4,
+    "Certificate": 5,
+    "Issuer": 9,
+    "Widget": 7,
+    "Café": 2,
+    "widget": 18,
+    "NoVersions": 1,
+    "Same": 2,
+    "NoTimestamp": 1,
+    "NoStorage": 1,
+    "Twice": 1,
+    "Many": 1,
+    "Unserved": 1,
+    "Text<&>": 1
+   }
+  },
+  "group": {
+   "values": ["cert-manager.io","example.io","Example.io","monitoring.coreos.com"],
+   "counts": {
+    "cert-manager.io": 6,
+    "monitoring.coreos.com": 13,
+    "example.io": 13,
+    "Example.io": 2
+   }
+  },
+  "version": {
+   "values": ["-","v1","v1<&>"],
+   "counts": {
+    "v1": 51,
+    "-": 4,
+    "v1<&>": 1
+   }
+  },
+  "scope": {
+   "values": ["Cluster","Namespaced"],
+   "counts": {
+    "Namespaced": 40,
+    "Cluster": 14
+   }
+  }
+ }
+}

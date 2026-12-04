@@ -74,8 +74,8 @@ describe('useRemoteOrLegacy', () => {
 describe('view capable wrappers', () => {
     it('leave unmigrated types exactly as they are', () => {
         const legacy = vi.fn();
-        expect(viewCapableNamespaced('cronjobs', 'cronJobs', legacy as any)).toBe(legacy);
-        expect(viewCapableCluster('crds', 'crds', legacy as any)).toBe(legacy);
+        expect(viewCapableNamespaced('helmreleases', 'helmReleases', legacy as any)).toBe(legacy);
+        expect(viewCapableCluster('chartsources', 'chartSources', legacy as any)).toBe(legacy);
     });
 
     it('wrap migrated types and pass their arguments through', () => {

@@ -44,6 +44,8 @@ function emptyCaps(): BulkCaps {
     };
 }
 
+/** Pause before a failed GetBulkInfo is asked again. */
+const INFO_RETRY_MS = 2000;
 let infoLoader: (() => Promise<BulkInfo>) | null = null;
 let info: BulkInfo | null = null;
 let capsPromise: Promise<BulkCaps> | null = null;
@@ -107,6 +109,14 @@ export function getBulkCaps(): Promise<BulkCaps> {
             if (readStoredBulkPreference() === 'off' || !i || !i.enabled || !i.token) {
                 c.notes.push(i && !i.enabled ? 'disabled by backend' : 'bulk info unavailable');
                 caps = c;
+                // A failed load of the info (as opposed to "disabled") is not remembered for the
+                // session: the next caller asks again once a short pause has passed.
+                if (!i && readStoredBulkPreference() !== 'off') {
+                    const failed = capsPromise;
+                    setTimeout(() => {
+                        if (capsPromise === failed) capsPromise = null;
+                    }, INFO_RETRY_MS);
+                }
                 return caps;
             }
             c.enabled = true;

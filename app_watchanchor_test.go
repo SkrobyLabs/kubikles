@@ -147,7 +147,10 @@ func TestSubscribeFromRejectedOpenFallsBackImmediately(t *testing.T) {
 				t.Fatalf("resourceVersions = %q then %q, want 7 then none", conns[0].resourceVersion, conns[1].resourceVersion)
 			}
 			// A stale anchor is not a connectivity failure: no exponential backoff.
-			if elapsed := time.Since(started); elapsed > 900*time.Millisecond {
+			// The shortest backoff would be 2s (1s base, doubled for the first
+			// failure), so anything under 1.5s proves it was skipped, with room
+			// for a slow runner.
+			if elapsed := time.Since(started); elapsed > 1500*time.Millisecond {
 				t.Fatalf("fallback took %v, want an immediate retry", elapsed)
 			}
 			waitUntil(t, "reconnecting status", 5*time.Second, func() bool {

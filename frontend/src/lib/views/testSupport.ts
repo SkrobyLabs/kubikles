@@ -37,6 +37,19 @@ export class FakeBackend implements ViewTransport {
     failOpen = 0;
     windowError: unknown = null;
     selectionStale: string[] = [];
+    /** When set, only these uids are in the filtered list: selection acks and refs answer by it. */
+    visible: Set<string> | null = null;
+    /** Runs when an update patch arrives, to script how it changes the filtered list. */
+    onUpdate: ((patch: ViewPatch) => void) | null = null;
+    /** Number of upcoming update calls that fail with a plain error. */
+    failUpdates = 0;
+    /** Number of upcoming setSelection calls that never answer on their own. */
+    hangSelection = 0;
+    /** Holds update responses until releaseUpdates() is called. */
+    private updateGate: Promise<void> | null = null;
+    private updateRelease: (() => void) | null = null;
+    private refsGate: Promise<void> | null = null;
+    private refsRelease: (() => void) | null = null;
     columns = [...COLUMNS];
     /** Row schema returned with the open result (dynamic types). */
     schema: ViewOpenResult['schema'] = undefined;
@@ -53,6 +66,30 @@ export class FakeBackend implements ViewTransport {
     releaseHold(): void {
         this.release?.();
         this.gate = null;
+    }
+
+    holdUpdates(): void {
+        this.updateGate = new Promise(r => { this.updateRelease = r; });
+    }
+
+    releaseUpdates(): void {
+        this.updateRelease?.();
+        this.updateGate = null;
+    }
+
+    /** Refs calls read the list when they arrive and answer only after releaseRefs(). */
+    holdRefs(): void {
+        this.refsGate = new Promise(r => { this.refsRelease = r; });
+    }
+
+    releaseRefs(): void {
+        this.refsRelease?.();
+        this.refsGate = null;
+    }
+
+    private shown(): FakeItem[] {
+        const v = this.visible;
+        return v ? this.items.filter(i => v.has(i.uid)) : this.items;
     }
 
     add(n: number, prefix = 'r'): void {
@@ -85,6 +122,12 @@ export class FakeBackend implements ViewTransport {
     async update(id: string, patch: ViewPatch): Promise<ViewState> {
         this.updateCalls.push({ id, patch });
         if (!this.exists) throw new ViewGoneError();
+        if (this.updateGate) await this.updateGate;
+        if (this.failUpdates > 0) {
+            this.failUpdates--;
+            throw new Error('update failed');
+        }
+        this.onUpdate?.(patch);
         if (patch.columns) this.columns = [...new Set(patch.columns)];
         this.version++;
         this.lastServed.clear();
@@ -132,8 +175,11 @@ export class FakeBackend implements ViewTransport {
             this.staleRefs = false;
             throw new ViewStaleError();
         }
-        const end = limit > 0 ? offset + limit : this.items.length;
-        return this.items.slice(offset, end).map(i => ({ uid: i.uid, ns: i.ns, name: i.name }));
+        const list = this.shown();
+        const end = limit > 0 ? offset + limit : list.length;
+        const out = list.slice(offset, end).map(i => ({ uid: i.uid, ns: i.ns, name: i.name }));
+        if (this.refsGate) await this.refsGate;
+        return out;
     }
 
     async facet(_id: string, column: string) {
@@ -142,6 +188,14 @@ export class FakeBackend implements ViewTransport {
 
     async setSelection(_id: string, uids: string[]) {
         this.selectionCalls.push(uids);
+        if (this.hangSelection > 0) {
+            this.hangSelection--;
+            await new Promise<never>(() => {});
+        }
+        if (this.visible) {
+            const stale = uids.filter(u => !this.visible!.has(u));
+            return { selected: uids.length - stale.length, stale };
+        }
         return { selected: uids.length, stale: this.selectionStale };
     }
 

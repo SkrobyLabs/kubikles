@@ -164,9 +164,9 @@ func (v *View) owner() (token, clientID string) {
 
 // connect acquires leases for keys and subscribes to each. On failure everything acquired is
 // released.
-func (v *View) connect(keys []store.Key) (subs []*viewSub, entries []*store.Entry, err error) {
+func (v *View) connect(keys []store.Key, mode store.Mode) (subs []*viewSub, entries []*store.Entry, err error) {
 	for _, k := range keys {
-		lease, aerr := v.m.cfg.Provider.Acquire(k, store.Hint{Mode: v.def.Needs, Linger: store.ViewLinger, Prune: v.def.FullPrune})
+		lease, aerr := v.m.cfg.Provider.Acquire(k, store.Hint{Mode: mode, Linger: store.ViewLinger, Prune: v.def.FullPrune})
 		if aerr != nil {
 			err = aerr
 			break
@@ -251,7 +251,7 @@ func (v *View) rebuildOnce(cfg *compiled, reconnect bool) (again bool, err error
 	)
 	if reconnect {
 		keys := v.m.planKeys(v.def, cfg.spec, broadDenied)
-		subs, entries, err = v.connect(keys)
+		subs, entries, err = v.connect(keys, v.def.ModeFor(cfg.spec))
 		if err != nil {
 			v.mu.Lock()
 			v.rebuilding = false
@@ -1034,16 +1034,23 @@ func (v *View) close(reason string) {
 	}
 }
 
-// reevaluateTime re-runs time-dependent filters (age) against the current time.
+// reevaluateTime re-runs what depends on the clock: time-bound filters (age) and the clock
+// columns of the spec (the duration of a running job, the time to the next run of a cron job).
 func (v *View) reevaluateTime() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.closed || v.rebuilding || !v.cfg.timeBound {
+	if v.closed || v.rebuilding || (!v.cfg.timeBound && !v.cfg.clockActive()) {
 		return
 	}
 	eff := newEffect()
 	ver := v.versioner()
-	v.core.reevaluate(v.tcols, v.m.now(), ver, &eff)
+	now := v.m.now()
+	for i := range v.cfg.clkPlans {
+		v.core.applyClock(i, v.tcols, now, ver, &eff)
+	}
+	if v.cfg.timeBound {
+		v.core.reevaluate(v.tcols, now, ver, &eff)
+	}
 	v.afterApplyLocked(&eff, ver, false)
 }
 

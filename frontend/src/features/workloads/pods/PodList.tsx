@@ -12,6 +12,7 @@ import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { useWithFullObject } from '~/hooks/useViewObject';
 import { useMetricsOverlayConfig, useOverlayAvailability } from '~/hooks/useViewOverlay';
 import { OVERLAY_POD_METRICS } from '~/lib/views/protocol';
+import { confirmedRefs } from '~/lib/views/confirmedRefs';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import PodPortForwardDialog from '~/components/shared/PodPortForwardDialog';
 import NotificationSettingsMenu from '~/components/shared/NotificationSettingsMenu';
@@ -24,7 +25,7 @@ import { useK8s } from '~/context';
 import { useUI, useNotification } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeletePod, EvictPod, GetPodYaml, ListPods } from 'wailsjs/go/main/App';
+import { DeletePod, EvictPod, EvictPodWithUID, GetPodYaml, ListPods } from 'wailsjs/go/main/App';
 import { formatAge } from '~/utils/formatting';
 import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
@@ -69,6 +70,9 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
         deleteApi: DeletePod,
         customApis: {
             evict: EvictPod,
+        },
+        customApisWithUid: {
+            evict: EvictPodWithUID,
         },
         getYamlApi: GetPodYaml,
 
@@ -153,7 +157,10 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
             return;
         }
         const refs = selection.getRefItems ? selection.getRefItems() : [];
-        view.getObjects(refs).then((objects: any[]) => {
+        // The target set is confirmed against the filtered list at click time, like the built-in
+        // bulk actions, so a pod that left the list is never evicted.
+        confirmedRefs(view, selection, refs, addNotification).then(kept => (kept ? view.getObjects(kept) : null)).then((objects: any[] | null) => {
+            if (!objects) return;
             const evictable = evictablePods(objects);
             if (evictable.length === 0) {
                 addNotification({ type: 'info', title: 'Nothing to evict', message: 'None of the selected pods can be evicted' });

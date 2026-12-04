@@ -3,6 +3,7 @@ import { ListCRDs } from 'wailsjs/go/main/App';
 import { useK8s } from '../context';
 import { K8sCustomResourceDefinition } from '../types/k8s';
 import { useCompletionPolling } from './useCompletionPolling';
+import { viewCapableCluster } from './useRemoteOrLegacy';
 
 interface UseCRDsResult {
     crds: K8sCustomResourceDefinition[];
@@ -10,7 +11,7 @@ interface UseCRDsResult {
     error: Error | null;
 }
 
-export const useCRDs = (
+const useCRDsLegacy = (
     currentContext: string | null,
     isVisible: boolean
 ): UseCRDsResult => {
@@ -44,3 +45,9 @@ export const useCRDs = (
 
     return { crds, loading, error };
 };
+
+/**
+ * The CustomResourceDefinition list. With the windowed views setting on, the backend serves it from
+ * the shared store (definitions trimmed to what the list reads); otherwise this is the legacy fetch.
+ */
+export const useCRDs = viewCapableCluster('crds', 'crds', useCRDsLegacy);

@@ -19,3 +19,11 @@ export function readGolden(type) {
     const file = goldenPath(type);
     return existsSync(file) ? readFileSync(file, 'utf8') : null;
 }
+
+/**
+ * Pins the process time zone to UTC. The cron job list computes the next run of a schedule in the
+ * local zone, so the recorded values would otherwise depend on the machine that regenerates them.
+ */
+export function pinTimeZoneToUTC() {
+    process.env.TZ = 'UTC';
+}

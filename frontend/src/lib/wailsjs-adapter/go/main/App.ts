@@ -114,6 +114,7 @@ export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
 export function DeleteCRD(...args) { return AppProxy.DeleteCRD(...args); }
+export function DeleteCRDWithUID(...args) { return AppProxy.DeleteCRDWithUID(...args); }
 export function DeleteCSIDriver(...args) { return AppProxy.DeleteCSIDriver(...args); }
 export function DeleteCSINode(...args) { return AppProxy.DeleteCSINode(...args); }
 export function DeleteClusterRole(...args) { return AppProxy.DeleteClusterRole(...args); }
@@ -121,6 +122,7 @@ export function DeleteClusterRoleBinding(...args) { return AppProxy.DeleteCluste
 export function DeleteConfigMap(...args) { return AppProxy.DeleteConfigMap(...args); }
 export function DeleteCronJob(...args) { return AppProxy.DeleteCronJob(...args); }
 export function DeleteCustomResource(...args) { return AppProxy.DeleteCustomResource(...args); }
+export function DeleteCustomResourceWithUID(...args) { return AppProxy.DeleteCustomResourceWithUID(...args); }
 export function DeleteDaemonSet(...args) { return AppProxy.DeleteDaemonSet(...args); }
 export function DeleteDeployment(...args) { return AppProxy.DeleteDeployment(...args); }
 export function DeleteEndpointSlice(...args) { return AppProxy.DeleteEndpointSlice(...args); }
@@ -136,6 +138,7 @@ export function DeleteMutatingWebhookConfiguration(...args) { return AppProxy.De
 export function DeleteNamespace(...args) { return AppProxy.DeleteNamespace(...args); }
 export function DeleteNetworkPolicy(...args) { return AppProxy.DeleteNetworkPolicy(...args); }
 export function DeleteNode(...args) { return AppProxy.DeleteNode(...args); }
+export function DeleteObjectWithUID(...args) { return AppProxy.DeleteObjectWithUID(...args); }
 export function DeletePDB(...args) { return AppProxy.DeletePDB(...args); }
 export function DeletePV(...args) { return AppProxy.DeletePV(...args); }
 export function DeletePVC(...args) { return AppProxy.DeletePVC(...args); }
@@ -160,8 +163,10 @@ export function DownloadPodFile(...args) { return AppProxy.DownloadPodFile(...ar
 export function DownloadPodFiles(...args) { return AppProxy.DownloadPodFiles(...args); }
 export function DownloadPodFolder(...args) { return AppProxy.DownloadPodFolder(...args); }
 export function EvictPod(...args) { return AppProxy.EvictPod(...args); }
+export function EvictPodWithUID(...args) { return AppProxy.EvictPodWithUID(...args); }
 export function ExpandDependencyNode(...args) { return AppProxy.ExpandDependencyNode(...args); }
 export function ForceDeletePod(...args) { return AppProxy.ForceDeletePod(...args); }
+export function ForceDeletePodWithUID(...args) { return AppProxy.ForceDeletePodWithUID(...args); }
 export function ForceHelmReleaseStatus(...args) { return AppProxy.ForceHelmReleaseStatus(...args); }
 export function GetAIModels(...args) { return AppProxy.GetAIModels(...args); }
 export function GetAIProviders(...args) { return AppProxy.GetAIProviders(...args); }

@@ -4,7 +4,9 @@ package helm
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,7 +147,8 @@ func (c *Client) ListRepositories() ([]Repository, error) {
 	repoFile := c.settings.RepositoryConfig
 	f, err := repo.LoadFile(repoFile)
 	if err != nil {
-		if os.IsNotExist(err) {
+		// Helm wraps the open error, so os.IsNotExist does not see it.
+		if errors.Is(err, fs.ErrNotExist) {
 			return []Repository{}, nil
 		}
 		return nil, fmt.Errorf("failed to load repository file: %w", err)

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getBulkStats, getBulkVersion, peekBulkCaps, subscribeBulk } from '~/lib/bulk/transport';
 import { hostLevel, runBulkProbe } from '~/lib/bulk/probe';
 import { getViewFactory } from '~/lib/views/viewClientFactory';
+import { clearKindDegradation, getAvailabilityVersion, getDegradedKinds, subscribeAvailability } from '~/lib/views/availability';
 
 const yesNo = (v: boolean) => (v ? 'yes' : 'no');
 
@@ -42,10 +43,42 @@ function ViewWorkerSection() {
             <Row label="Worker decode time" value={st.worker ? `${st.worker.decodeMs} ms` : 'n/a'} />
             <Row label="Rows resident in worker" value={st.worker ? st.worker.rowsResident : 'n/a'} />
             <Row label="Worker fetches / failures (all bulk calls, lists without a view too)" value={st.worker ? `${st.worker.fetches} / ${st.worker.fetchFailures}` : 'n/a'} />
+            <Row label="State" value={st.degradedReason ? `degraded: ${st.degradedReason}` : st.ceiling === 'W' ? 'healthy' : 'level limited by setting or probe'} />
+            {st.nextProbeAt !== null && (
+                <Row label="Next try of a higher level" value={`${new Date(st.nextProbeAt).toLocaleTimeString()} (failure ${st.strikes})`} />
+            )}
+            {st.ceiling !== 'W' && (
+                <>
+                    <Row label="Failed automatic probes" value={st.probesExhausted ? `${st.failedProbes} (automatic probing stopped)` : st.failedProbes} />
+                    <button type="button" className="mt-1 mb-1 text-xs text-primary hover:underline" onClick={() => factory.retryNow()}>
+                        Retry now
+                    </button>
+                </>
+            )}
+            <Row label="Failures forgiven (page hidden, offline or just resumed)" value={st.ignoredFailures} />
             <Row label="Watchdog events" value={st.watchdog.length} />
             {st.watchdog.map((w, i) => (
-                <Row key={i} label={new Date(w.at).toLocaleTimeString()} value={`${w.mode} -> ${w.to}: ${w.reason}`} />
+                <Row key={i} label={new Date(w.at).toLocaleTimeString()} value={`${w.kind ?? 'degrade'} ${w.mode} -> ${w.to}: ${w.reason}`} />
             ))}
+        </div>
+    );
+}
+
+/** Kinds whose windowed list failed repeatedly and run the legacy list for a while. */
+function DegradedKindsSection() {
+    useSyncExternalStore(subscribeAvailability, getAvailabilityVersion, getAvailabilityVersion);
+    const kinds = getDegradedKinds();
+    return (
+        <div className="bg-surface-light rounded-lg border border-border p-3 mb-2">
+            <Row label="Lists on the legacy path after a failure" value={kinds.length} />
+            {kinds.map((k) => (
+                <Row key={k.kind} label={k.kind} value={`${k.reason || 'failed repeatedly'}; ${k.retryAt === null ? 'no automatic retry' : `retry ${new Date(k.retryAt).toLocaleTimeString()}`}`} />
+            ))}
+            {kinds.length > 0 && (
+                <button type="button" className="mt-2 text-xs text-primary hover:underline" onClick={() => clearKindDegradation()}>
+                    Retry now
+                </button>
+            )}
         </div>
     );
 }
@@ -119,6 +152,8 @@ export default function TransportSection() {
             </div>
             <h3 className="text-xs font-semibold text-gray-400 mb-2 mt-4 uppercase tracking-wider">View worker</h3>
             <ViewWorkerSection />
+            <h3 className="text-xs font-semibold text-gray-400 mb-2 mt-4 uppercase tracking-wider">Windowed lists</h3>
+            <DegradedKindsSection />
             <pre className="bg-surface-light rounded-lg border border-border p-3 text-xs font-mono text-gray-300 max-h-64 overflow-auto">{json}</pre>
         </div>
     );

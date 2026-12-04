@@ -11,6 +11,7 @@ import { EllipsisVerticalIcon, TableCellsIcon, Squares2X2Icon, NoSymbolIcon, Che
 import { SetNodeSchedulable, DeleteNode, GetNodeYaml } from 'wailsjs/go/main/App';
 import NodeActionsMenu from './NodeActionsMenu';
 import { hasCordonTargets } from './bulkCordon';
+import { useSelectedNodeCordonState } from './useSelectedNodeCordonState';
 import { useNodeActions } from './useNodeActions';
 import MenuBound from '~/components/shared/MenuBound';
 import { NodeMetricCell, NodeMetricViewCell, type NodeMetricsSnapshot } from './NodeMetricCells';
@@ -21,6 +22,7 @@ import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { useAllViewObjects, useWithFullObject } from '~/hooks/useViewObject';
 import { useMetricsOverlayConfig, useOverlayAvailability } from '~/hooks/useViewOverlay';
 import { OVERLAY_NODE_METRICS } from '~/lib/views/protocol';
+import { confirmedRefs } from '~/lib/views/confirmedRefs';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import { useValueStore, useSyncValueStore } from '~/utils/valueStore';
 import NodeTopology from '../topology/NodeTopology';
@@ -96,14 +98,16 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
         getYamlApi: GetNodeYaml,
     });
 
-    // Compute cordon/uncordon button visibility from selected items. A windowed list holds only
-    // the identity of selected rows, so both buttons show for any selection and the click picks
-    // the nodes the action applies to from their objects.
+    // Cordon/uncordon button visibility follows the schedulable state of the selected nodes, as in
+    // the legacy list. A windowed list holds only the identity of selected rows, so the state is
+    // read from the selected nodes' objects through the view (both buttons show until it is known).
     const windowed = !!view && viewMode === 'list';
     const selectedItems = windowed ? [] : selection.getSelectedItems(nodes);
+    const selectedRefs = useMemo(() => (windowed ? selection.getRefItems() : []), [windowed, selection.selectedIds]); // eslint-disable-line react-hooks/exhaustive-deps
+    const windowedCordon = useSelectedNodeCordonState(view ?? null, viewSnapshot ?? null, selectedRefs, windowed);
     const hasSelection = windowed ? selection.selectedIds.size > 0 : selectedItems.length > 0;
-    const hasSchedulable = windowed || selectedItems.some((n: any) => !n.spec?.unschedulable);
-    const hasCordoned = windowed || selectedItems.some((n: any) => n.spec?.unschedulable === true);
+    const hasSchedulable = windowed ? windowedCordon.hasSchedulable : selectedItems.some((n: any) => !n.spec?.unschedulable);
+    const hasCordoned = windowed ? windowedCordon.hasCordoned : selectedItems.some((n: any) => n.spec?.unschedulable === true);
 
     const runBulkCordon = useCallback((action: 'cordon' | 'uncordon') => {
         if (!windowed) {
@@ -111,10 +115,12 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
             return;
         }
         const refs = selection.getRefItems ? selection.getRefItems() : [];
-        view.getObjects(refs).then((objects: any[]) => {
-            // Like the legacy list, the modal gets every selected node. The legacy list hides a
-            // button when no selected node qualifies; here the buttons always show, so say why
-            // nothing opens instead.
+        // Confirmed against the filtered list at click time, like the built-in bulk actions.
+        confirmedRefs(view, selection, refs, addNotification).then(kept => (kept ? view.getObjects(kept) : null)).then((objects: any[] | null) => {
+            if (!objects) return;
+            // Like the legacy list, the modal gets every selected node. The buttons follow the
+            // selection's state, but it may have changed since (or not been known yet), so say
+            // why nothing opens when no selected node qualifies.
             if (!hasCordonTargets(objects, action)) {
                 addNotification({ type: 'info', title: action === 'cordon' ? 'Nothing to cordon' : 'Nothing to uncordon', message: action === 'cordon' ? 'All selected nodes are already cordoned' : 'None of the selected nodes are cordoned' });
                 return;

@@ -34,7 +34,8 @@ import {
 import PodDetails from '~/components/shared/PodDetails';
 import { useUI } from '~/context';
 import { useNotification } from '~/context/NotificationContext';
-import { GetPodEvictionInfo, EvictPod, ListPodsForNode } from 'wailsjs/go/main/App';
+import { GetPodEvictionInfo, EvictPod, EvictPodWithUID, ListPodsForNode } from 'wailsjs/go/main/App';
+import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
 import { CubeIcon, SwatchIcon, SignalIcon } from '@heroicons/react/24/outline';
 
@@ -609,9 +610,14 @@ export default function NodeTopology({
         const doEvict = async () => {
             closeModal();
             try {
-                await EvictPod(ns, name);
+                const uid = selectedUid(pod);
+                await (uid ? EvictPodWithUID(ns, name, uid) : EvictPod(ns, name));
                 addNotification({ type: 'success', message: `Pod "${name}" evicted` });
             } catch (err: any) {
+                if (isReplacedError(err)) {
+                    addNotification({ type: 'warning', message: `Pod not evicted: ${err?.message || err}` });
+                    return;
+                }
                 addNotification({ type: 'error', message: `Eviction failed: ${err?.message || err}` });
             }
         };

@@ -220,7 +220,8 @@ func TestCancellationStopsProducer(t *testing.T) {
 	fw := &failAfterWriter{hdr: http.Header{}, limit: 200 << 10}
 	start := time.Now()
 	h.ServeHTTP(fw, authed(http.MethodGet, Base+"/probe/bench?objects=100000&mode=ndjson"))
-	if time.Since(start) > 2*time.Second {
+	// Generous: stopping takes milliseconds; generating all 100000 objects takes far longer.
+	if time.Since(start) > 10*time.Second {
 		t.Fatalf("producer kept running for %v", time.Since(start))
 	}
 	// 100000 objects are well over 100MB; stopping after the error means only
