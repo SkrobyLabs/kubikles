@@ -19,6 +19,8 @@ a double-click selects all of it, and chat tools do not turn it into a URL or ch
   sidebar item links that view. Anywhere else, the link is the current view.
 - After keyboard navigation (Tab, arrow keys), the focused element counts, not the pointer.
 - The shortcut does nothing while a dialog is open, or while you type in an editor or a terminal.
+- In the Embedded Browser view the web page has the keyboard, so the shortcut does not reach
+  Kubikles. Use the command palette or, on macOS, the Link menu.
 - Other ways: the command palette ("Copy Kubikles Link"), and on macOS the Link menu.
 
 ## Open a link
@@ -30,9 +32,24 @@ a double-click selects all of it, and chat tools do not turn it into a URL or ch
 - Other ways: the command palette ("Open Kubikles Link from Clipboard"), and on macOS the Link
   menu.
 - A notice shows the progress and has a Cancel button. When the link is open, the notice can
-  take you back to where you were ("Go back").
+  take you back to where you were ("Go back": context, view, namespaces and details sub-tab).
+  When a link cannot open, its notice stays until you close it.
+- When the object was deleted and created again after the link was made, an edit, shell or file
+  link stops, and the notice offers the new object ("Open the current one"). "Go back" then
+  still returns to where you started.
+- When the wand cannot tell what the clipboard holds (some browsers allow a read only on a
+  click), it shows a question mark. Click it to open the link.
 - A link to a shell or a file browser opens the tab but does not connect. Click Connect in the
   tab to start it. A link cannot start a shell in a container by itself.
+- A shell link copied from the Containers tab of a pod opens the shell tab of that pod, set to
+  that container.
+- A Secret link opens the Secret in its list and can open its dependencies. It never opens an
+  editor, because an editor shows the values.
+- A row link moves the keyboard focus to the row, and a tab link to the tab (a shell or file tab
+  keeps it on Connect), unless you type in a field. The row stays marked until you click or press
+  a key in the list.
+- When your search hides the row of a row link, Kubikles clears the search and the notice says
+  so. A tab link leaves your search as it is.
 
 ## How Kubikles finds the cluster
 
@@ -60,18 +77,23 @@ match. A context whose cluster ID differs is never used.
 ## What a link never holds
 
 - Object content: no YAML, no Secret data, no ConfigMap values, no logs, no terminal text.
-- The server URL, the kubeconfig cluster name, user names, tokens or certificates.
+- The server URL, the kubeconfig cluster name, or the user names, tokens and certificates of
+  the kubeconfig.
+- The context name and object names are free text: they hold what their owners typed. The copy
+  notice shows every field, so check it before you send a link.
 - Search text and column filters (they can hold anything you typed).
 
-Every field is checked against the rule for its kind on write and on read. A field that fails is
+Every field is checked against the rule for its kind (a pattern, a length limit or an
+allowlist) on write and on read. A field that fails is
 left out, and the copy notice names it. The format is specified in
 [kubikles-link-format.md](kubikles-link-format.md).
 
 ## Notable constraints
 
 - The cluster ID needs read access to the `kube-system` namespace. Without it the link has no
-  cluster ID, and only a strong match (see above) opens it. A cluster on a private address whose
-  users cannot read `kube-system` cannot be found from a link.
+  cluster ID, and only a strong match (see above) opens it. So a cluster on a private address,
+  without a provider-unique cluster name, cannot be found from a link when the sender or the
+  receiver cannot read `kube-system`.
 - Not linked: the shell working directory, Helm releases, the topology view, all-pods logs tabs,
   and the debug cluster of development builds.
 - Timeouts: 45 seconds to connect to the context, 45 seconds to find the row in the list,
