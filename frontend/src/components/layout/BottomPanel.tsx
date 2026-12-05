@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TabActiveContext } from '../shared/log-viewer/TabActiveContext';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
-import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon } from '@heroicons/react/24/outline';
+import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
+import { TabIdContext } from '~/lib/squirt/openers';
+import { copyTabLink } from '~/lib/squirt/bus';
 import { useConfig } from '~/context';
 import { getTabIcon } from '~/utils/resourceIcons';
 
@@ -226,6 +228,9 @@ export default function BottomPanel({
             case 'closeAll':
                 onCloseAll?.();
                 break;
+            case 'copyLink':
+                copyTabLink(tabId, tabRefs.current[tabId]);
+                break;
         }
         setContextMenu(null);
     };
@@ -276,6 +281,8 @@ export default function BottomPanel({
                             `}
                             onClick={() => onTabChange(tab.id)}
                             title={stale ? `From context: ${tab.context} (read-only)` : undefined}
+                            data-ks="tab"
+                            data-ks-tab={tab.id}
                         >
                             {tab.pinned && (
                                 <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
@@ -327,10 +334,14 @@ export default function BottomPanel({
                             data-selectable-region
                             tabIndex={-1}
                             onScrollCapture={(e) => handleScrollCapture(tab.id, e)}
+                            data-ks="tab"
+                            data-ks-tab={tab.id}
                         >
-                            <TabActiveContext.Provider value={isActive}>
-                                {tab.content}
-                            </TabActiveContext.Provider>
+                            <TabIdContext.Provider value={tab.id}>
+                                <TabActiveContext.Provider value={isActive}>
+                                    {tab.content}
+                                </TabActiveContext.Provider>
+                            </TabIdContext.Provider>
                         </div>
                     );
                 })}
@@ -349,6 +360,14 @@ export default function BottomPanel({
                     >
                         <BookmarkIcon className="h-3 w-3" />
                         {contextMenuTab?.pinned ? 'Unpin Tab' : 'Pin Tab'}
+                    </button>
+                    <button
+                        className="w-full px-3 py-1.5 text-left text-xs hover:bg-background text-text flex items-center gap-2"
+                        onClick={() => menuAction('copyLink')}
+                        title="Copy a Kubikles link to this tab (or point at it and press Cmd/Ctrl+Shift+L)"
+                    >
+                        <LinkIcon className="h-3 w-3" />
+                        Copy Kubikles Link
                     </button>
                     <div className="border-t border-border my-1" />
                     <button

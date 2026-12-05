@@ -464,3 +464,86 @@ details:not([open]) > :not(summary) {
 @media (prefers-reduced-motion: reduce) {
   .age-digit { animation: none; }
 }
+
+/* Kubikles links. The element a link points at shimmers when the link is copied and when a
+   received link arrives at it: an overlay (squirtUi.shimmerElement) with a fill that breathes
+   twice and a light that sweeps twice along a ring at its edges. The ring is a padded box whose
+   content area is masked out, so only its edge band shows the moving gradient. */
+@keyframes kubikles-shimmer-life {
+  0% { opacity: 0; }
+  8%, 78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes kubikles-shimmer-breathe {
+  0% { opacity: 0.2; }
+  25% { opacity: 1; }
+  50% { opacity: 0.35; }
+  75% { opacity: 0.9; }
+  100% { opacity: 0.3; }
+}
+@keyframes kubikles-shimmer-sweep {
+  from { background-position: 100% 0, 0 0; }
+  to { background-position: 0% 0, 0 0; }
+}
+.kubikles-shimmer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9998; /* Above dropdowns, below toasts. */
+  pointer-events: none;
+  will-change: transform;
+  animation: kubikles-shimmer-life var(--ks-shimmer-ms, 1800ms) ease-out forwards;
+}
+.kubikles-shimmer-fill,
+.kubikles-shimmer-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.kubikles-shimmer-fill {
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  box-shadow: 0 0 18px 3px color-mix(in srgb, var(--color-primary) 45%, transparent),
+              inset 0 0 14px color-mix(in srgb, var(--color-primary) 35%, transparent);
+  animation: kubikles-shimmer-breathe var(--ks-shimmer-ms, 1800ms) ease-in-out forwards;
+}
+.kubikles-shimmer-ring {
+  padding: 2px;
+  background:
+    linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%) 100% 0 / 250% 100% no-repeat,
+    color-mix(in srgb, var(--color-primary) 80%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: kubikles-shimmer-sweep calc(var(--ks-shimmer-ms, 1800ms) / 2) linear 2;
+}
+
+/* The receive button glows while the clipboard holds a Kubikles link. */
+@keyframes kubikles-link-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent),
+                0 0 6px 1px color-mix(in srgb, var(--color-primary) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 90%, transparent),
+                0 0 14px 4px color-mix(in srgb, var(--color-primary) 70%, transparent);
+  }
+}
+@keyframes kubikles-link-sparkle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-12deg) scale(1.15); }
+}
+.kubikles-link-ready {
+  background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  animation: kubikles-link-glow 1.4s ease-in-out infinite;
+}
+.kubikles-link-ready svg {
+  animation: kubikles-link-sparkle 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kubikles-shimmer-fill { animation: none; opacity: 0.6; }
+  .kubikles-shimmer-ring { animation: none; }
+  .kubikles-link-ready,
+  .kubikles-link-ready svg { animation: none; }
+  .kubikles-link-ready { box-shadow: 0 0 0 2px var(--color-primary); }
+}

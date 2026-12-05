@@ -6,6 +6,7 @@ import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { TagIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { K8sIngressClass } from '~/types/k8s';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 export interface IngressClassActionsReturn {
     handleEditYaml: (ingressClass: K8sIngressClass) => void;
@@ -36,6 +37,8 @@ export const useIngressClassActions = (): any => {
             resourceMeta: { kind: 'IngressClass', name: ingressClass.metadata.name },
         });
     };
+
+    useShareOpener('IngressClass', 'edit', handleEditYaml);
 
     const handleDelete = (ingressClass: K8sIngressClass): void => {
         Logger.info("Delete requested for IngressClass", { name: ingressClass.metadata.name }, 'k8s');

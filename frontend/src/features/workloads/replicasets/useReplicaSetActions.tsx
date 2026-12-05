@@ -6,6 +6,7 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sReplicaSet, K8sPod } from '~/types/k8s';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 export interface ReplicaSetActionsReturn extends BaseResourceActionsReturn<K8sReplicaSet> {
     handleDelete: (replicaSet: K8sReplicaSet) => void;
@@ -69,6 +70,9 @@ export const useReplicaSetActions = (): any => {
             resourceMeta: { kind: 'ReplicaSet', name: replicaSet.metadata.name, namespace },
         });
     };
+
+    // Kubikles links open the logs tab of a ReplicaSet through the same handler.
+    useShareOpener('ReplicaSet', 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

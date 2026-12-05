@@ -2,7 +2,7 @@ import ResourceLoadingStatus from './ResourceLoadingStatus';
 import type { ResourceLoadState } from '~/hooks/useResource';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, type TableVirtuosoHandle } from 'react-virtuoso';
 import { MagnifyingGlassIcon, InformationCircleIcon, FunnelIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import SearchSelect from './SearchSelect';
@@ -25,6 +25,7 @@ import { resolveSchema, filterTypeIn, columnKeysIn } from '~/lib/views/schema';
 import { toColumnFilterSpecs } from '~/lib/views/viewColumns';
 import { refItem } from '~/lib/views/rowItem';
 import type { Facet } from '~/lib/views/protocol';
+import { registerOpener } from '~/lib/squirt/openers';
 import {
     type ColumnFilter,
     type ColumnFiltersMap,
@@ -39,6 +40,9 @@ import {
 
 // Heartbeat for time-dependent cells (age) now that rows are memoised.
 const ROW_CLOCK_MS = 5000;
+// How long a list waits for the row a Kubikles link points at (data still loading).
+const LINK_FOCUS_WAIT_MS = 15_000;
+const LINK_FLASH_MS = 2600;
 
 // Pixels rendered beyond the viewport.
 const VIRTUOSO_OVERSCAN_PX = 400;
@@ -255,7 +259,9 @@ export default function ResourceList({
         const carriers = new Set<string>(hidden);
         return columnsProp.filter((col: any) => !carriers.has(col.key));
     }, [columnsProp, viewPinnedColumns, viewCarrierColumns, source]);
-    const { pendingSearch, consumePendingSearch } = useUI();
+    const { pendingSearch, consumePendingSearch, listFocusNonce, consumeListFocus, activeView } = useUI();
+    // The view this list was mounted for (the main view id); links open details through its row click.
+    const mountedViewRef = useRef(activeView);
     const { getConfig } = useConfig();
     const { refreshNamespaces } = useK8sActions();
     const { addNotification } = useNotification();
@@ -1252,9 +1258,10 @@ export default function ResourceList({
     const rowAt = useMemo(() => (source ? (index: number) => source.rowAt(index) : null), [source]);
     // Virtuoso only re-renders rows when its context changes, so a window update (viewEpoch)
     // has to travel through it for rows to leave the skeleton state.
+    const [flashUid, setFlashUid] = useState<string | null>(null);
     const tableContext = useMemo(() => ({
-        highlightedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
-    }), [highlightedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
+        highlightedUid, flashUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
+    }), [highlightedUid, flashUid, selectable, selection, rowClick, rowAt, viewEpoch]);
 
     // Age cells format "now - creationTimestamp", so memoised rows need a heartbeat to keep
     // them current. It only runs while this list is actually on screen.
@@ -1268,6 +1275,72 @@ export default function ResourceList({
         }, ROW_CLOCK_MS);
         return () => clearInterval(id);
     }, []);
+
+    // Kubikles links: the list of the main view takes a focus request (search, sort, the row to
+    // show), scrolls the row to the middle and flashes it.
+    const virtuosoRef = useRef<TableVirtuosoHandle>(null);
+    const focusRef = useRef<{ target: NonNullable<ReturnType<typeof consumeListFocus>>['target']; onResult?: (found: boolean) => void } | null>(null);
+    const [focusTick, setFocusTick] = useState(0);
+    useEffect(() => {
+        const root = rootRef.current;
+        if (!root || !root.closest('[data-ks="main"]')) return;
+        const request = consumeListFocus();
+        if (!request) return;
+        setSearchInput(request.search ?? '');
+        setSearchTerm(request.search ?? '');
+        if (request.sort) setSortConfig(request.sort);
+        if (!request.target) return;
+        const pending = { target: request.target, onResult: request.onResult };
+        focusRef.current = pending;
+        setFocusTick(t => t + 1);
+        const timer = setTimeout(() => {
+            if (focusRef.current !== pending) return;
+            focusRef.current = null;
+            pending.onResult?.(false);
+        }, LINK_FOCUS_WAIT_MS);
+        return () => clearTimeout(timer);
+    }, [listFocusNonce, consumeListFocus]);
+
+    useEffect(() => {
+        if (!hasRowClick) return;
+        const root = rootRef.current;
+        if (!root || !root.closest('[data-ks="main"]')) return;
+        return registerOpener(`@list:${mountedViewRef.current}`, 'details', item => onRowClickRef.current?.(item));
+    }, [hasRowClick]);
+
+    useEffect(() => {
+        if (!flashUid) return;
+        const timer = setTimeout(() => setFlashUid(null), LINK_FLASH_MS);
+        return () => clearTimeout(timer);
+    }, [flashUid]);
+
+    const viewVersion = viewSnap?.state?.version ?? 0;
+    useEffect(() => {
+        const pending = focusRef.current;
+        if (!pending?.target) return;
+        const target = pending.target;
+        const matches = (uid?: string, ns?: string, name?: string) =>
+            (!!target.uid && uid === target.uid) || (name === target.name && (ns || '') === (target.namespace || ''));
+        const reveal = (index: number, uid: string | undefined) => {
+            focusRef.current = null;
+            requestAnimationFrame(() => virtuosoRef.current?.scrollToIndex({ index, align: 'center' }));
+            setFlashUid(uid ?? null);
+            pending.onResult?.(true);
+        };
+        if (!viewMode) {
+            const index = sortedData.findIndex((item: any) => matches(item.metadata?.uid, item.metadata?.namespace, item.metadata?.name));
+            if (index >= 0) reveal(index, sortedData[index].metadata?.uid);
+            return;
+        }
+        if (!source || viewPending) return;
+        let cancelled = false;
+        source.selectAllRefs().then(refs => {
+            if (cancelled || focusRef.current !== pending) return;
+            const index = refs.findIndex(r => matches(r.uid, r.ns, r.name));
+            if (index >= 0) reveal(index, refs[index].uid);
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [focusTick, sortedData, viewMode, source, viewPending, viewFiltered, viewVersion]);
 
     const itemContent = useCallback((index: number, item: any) => (
         <RowCells
@@ -1307,7 +1380,14 @@ export default function ResourceList({
     }, []);
 
     return (
-        <div ref={rootRef} className="flex flex-col h-full bg-background relative">
+        <div
+            ref={rootRef}
+            className="flex flex-col h-full bg-background relative"
+            data-ks="list"
+            data-ks-type={resourceType || ''}
+            data-ks-search={searchInput}
+            data-ks-sort={sortConfig.key ? `${sortConfig.key}:${sortConfig.direction}` : ''}
+        >
             {/* Header - split into draggable and non-draggable regions as siblings */}
             <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">
                 {/* Left side - draggable titlebar region */}
@@ -1514,6 +1594,7 @@ export default function ResourceList({
                     </div>
                 ) : viewMode ? (
                     <TableVirtuoso
+                        ref={virtuosoRef}
                         style={VIEW_SCROLLER_STYLE}
                         totalCount={viewFiltered}
                         overscan={VIRTUOSO_OVERSCAN_PX}
@@ -1526,6 +1607,7 @@ export default function ResourceList({
                     />
                 ) : (
                     <TableVirtuoso
+                        ref={virtuosoRef}
                         style={{ height: '100%' }}
                         data={sortedData}
                         // A few rows beyond the viewport: enough that fast scrolling in WKWebView does not

@@ -7,6 +7,7 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sJob } from '~/types/k8s';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 interface JobActionsReturn extends BaseResourceActionsReturn<K8sJob> {
     handleDelete: (job: K8sJob) => void;
@@ -84,6 +85,9 @@ export const useJobActions = (onRefresh?: () => void): any => {
             resourceMeta: { kind: 'Job', name: job.metadata.name, namespace },
         });
     };
+
+    // Kubikles links open the logs tab of a Job through the same handler.
+    useShareOpener('Job', 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

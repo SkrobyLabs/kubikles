@@ -9,6 +9,7 @@ import DependencyGraph from '~/components/shared/DependencyGraph';
 import Logger from '~/utils/Logger';
 import { DocumentTextIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sConfigMap } from '~/types/k8s';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 export interface ConfigMapActionsReturn {
     handleEditYaml: (configMap: K8sConfigMap) => void;
@@ -82,6 +83,9 @@ export const useConfigMapActions = (): any => {
             resourceMeta: { kind: 'ConfigMap', name: configMap.metadata.name, namespace: configMap.metadata.namespace },
         });
     };
+
+    useShareOpener('ConfigMap', 'edit', handleEditYaml);
+    useShareOpener('ConfigMap', 'deps', handleShowDependencies);
 
     const handleDelete = (configMap: K8sConfigMap): void => {
         const name = configMap.metadata.name;

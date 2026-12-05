@@ -7,6 +7,8 @@ import Logger from '../utils/Logger';
 import { getResourceIcon } from '../utils/resourceIcons';
 import { K8sResource } from '../types/k8s';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid, deleteChecked } from '../utils/checkedDelete';
+import { useShareOpener } from '../lib/squirt/openers';
+import { normalizeKind } from '../lib/squirt/kinds';
 
 /**
  * Configuration for useBaseResourceActions hook
@@ -224,6 +226,12 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
       });
     };
   };
+
+  // Kubikles links open these tabs through the same handlers.
+  const shareKind = normalizeKind(resourceLabel) ?? resourceLabel;
+  useShareOpener(shareKind, 'details', handleShowDetails);
+  useShareOpener(shareKind, 'edit', handleEditYaml);
+  useShareOpener(shareKind, 'deps', handleShowDependencies);
 
   return {
     handleShowDetails,

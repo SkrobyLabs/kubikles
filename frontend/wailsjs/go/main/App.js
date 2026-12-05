@@ -298,6 +298,10 @@ export function ExpandDependencyNode(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['ExpandDependencyNode'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function FindContextByClusterUID(arg1, arg2) {
+  return window['go']['main']['App']['FindContextByClusterUID'](arg1, arg2);
+}
+
 export function ForceDeletePod(arg1, arg2) {
   return window['go']['main']['App']['ForceDeletePod'](arg1, arg2);
 }
@@ -408,6 +412,10 @@ export function GetCachedPrometheusConfig() {
 
 export function GetCertificateInfo(arg1) {
   return window['go']['main']['App']['GetCertificateInfo'](arg1);
+}
+
+export function GetClusterIdentity(arg1) {
+  return window['go']['main']['App']['GetClusterIdentity'](arg1);
 }
 
 export function GetClusterRoleBindingYaml(arg1) {

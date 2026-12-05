@@ -106,6 +106,26 @@ func (a *App) GetContextDetails() ([]k8s.ContextDetail, error) {
 	return a.k8sClient.GetContextDetails()
 }
 
+// GetClusterIdentity returns the identity of the cluster behind a context
+// (empty name: the current context). Kubikles links carry it so that another
+// machine can find the same cluster under its own context names.
+func (a *App) GetClusterIdentity(contextName string) (k8s.ClusterIdentity, error) {
+	if a.k8sClient == nil {
+		return k8s.ClusterIdentity{}, fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.ClusterIdentity(context.Background(), contextName)
+}
+
+// FindContextByClusterUID returns a context of the cluster whose kube-system
+// namespace has the given uid, or "". It probes only contexts that log in
+// without a helper program, and not the contexts in skip.
+func (a *App) FindContextByClusterUID(uid string, skip []string) (string, error) {
+	if a.k8sClient == nil {
+		return "", fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.FindContextByClusterUID(context.Background(), uid, skip)
+}
+
 func (a *App) DeleteContext(name string) error {
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")

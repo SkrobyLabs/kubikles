@@ -31,6 +31,7 @@ import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
 import { ALL_PODS } from '~/components/shared/log-viewer';
 import { getLogContainerNames } from '~/components/shared/log-viewer/logTarget';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 // Owner link cell. CRDs arrive asynchronously, so it reads them from a store: when they load
 // only these cells re-render, the columns are not rebuilt.
@@ -255,6 +256,18 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
 
         openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp);
     }, [openLogs]);
+
+    // Kubikles links open pod logs like the Logs action of a row: siblings listed at open time.
+    const openLinkedLogs = useCallback((pod: any) => {
+        if (!getPodController(pod)) {
+            openPodLogs(pod, []);
+            return;
+        }
+        Promise.resolve(ListPods('', pod.metadata.namespace))
+            .then((list: any) => openPodLogs(pod, list || []))
+            .catch(() => openPodLogs(pod, []));
+    }, [openPodLogs]);
+    useShareOpener('Pod', 'logs', openLinkedLogs);
 
     const columns = useMemo(() => [
         { key: 'name', label: 'Name', render: (item: any) => item.metadata?.name, getValue: semantics.name.getValue, initialSort: 'asc' },

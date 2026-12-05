@@ -794,6 +794,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.ExpandDependencyNode(p0, p1, p2, p3, p4)
 		return result, err
+	case "FindContextByClusterUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[[]string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.FindContextByClusterUID(p0, p1)
+		return result, err
 	case "ForceDeletePod":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -1186,6 +1197,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.GetCertificateInfo(p0)
+		return result, err
+	case "GetClusterIdentity":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetClusterIdentity(p0)
 		return result, err
 	case "GetClusterRoleBindingYaml":
 		p0, err := unmarshalArg[string](args, 0)

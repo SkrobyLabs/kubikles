@@ -664,6 +664,24 @@ export namespace k8s {
 	        this.disableCompression = source["disableCompression"];
 	    }
 	}
+	export class ClusterIdentity {
+	    context: string;
+	    cluster: string;
+	    server: string;
+	    uid: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ClusterIdentity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.cluster = source["cluster"];
+	        this.server = source["server"];
+	        this.uid = source["uid"];
+	    }
+	}
 	export class MetricsDataPoint {
 	    timestamp: number;
 	    value: number;

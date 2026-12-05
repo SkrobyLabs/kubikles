@@ -11,6 +11,7 @@ import PodDetails from '~/components/shared/PodDetails';
 import Logger from '~/utils/Logger';
 import { CubeIcon } from '@heroicons/react/24/outline';
 import { K8sPod, K8sContainerStatus } from '~/types/k8s';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 interface ContainerWithStatus {
     name: string;
@@ -323,6 +324,13 @@ export const usePodActions = (): any => {
             });
         }
     };
+
+    // Kubikles links open these tabs through the same handlers (logs: PodList, for the siblings).
+    useShareOpener('Pod', 'details', handleShowDetails);
+    useShareOpener('Pod', 'edit', handleEditYaml);
+    useShareOpener('Pod', 'deps', handleShowDependencies);
+    useShareOpener('Pod', 'shell', handleShell);
+    useShareOpener('Pod', 'files', handleFiles);
 
     return {
         openLogs,
