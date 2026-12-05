@@ -32,6 +32,7 @@ export interface FollowPorts {
     probe(context: string, allowExec: boolean): Promise<string>;
     search(uid: string, skip: string[]): Promise<SearchSummary>;
 
+    /** The context of the UI state. It shows a switch only after the next render, not when switchContext resolves. */
     currentContext(): string;
     /** The context whose namespaces are loaded ('' while loading). */
     readyContext(): string;
@@ -217,7 +218,9 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     }
 
     // 2. Switch and wait until the context has loaded its namespaces.
+    let from: string | null = null;
     if (p.currentContext() !== name) {
+        from = p.currentContext();
         p.progress(`Connecting to ${name}`);
         const switched = await p.switchContext(name);
         if (!switched.ok) {
@@ -226,7 +229,11 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
         changed = true;
         if (p.serverMode) notes.push('In server mode this changes the context for every connected browser.');
     }
-    const ready = await waitUntil(() => p.readyContext() === name || !!p.connectionError() || p.currentContext() !== name, CONNECT_TIMEOUT_MS);
+    const connectBy = p.now() + CONNECT_TIMEOUT_MS;
+    // The UI state shows a switch one render after switchContext resolves. Until then it shows
+    // the old context and its connection error; they are not a change by the user.
+    if (from !== null) await waitUntil(() => p.currentContext() !== from, CONNECT_TIMEOUT_MS);
+    const ready = await waitUntil(() => p.readyContext() === name || !!p.connectionError() || p.currentContext() !== name, Math.max(0, connectBy - p.now()));
     reason = cancelled();
     if (reason) return stopped(reason);
     if (p.currentContext() !== name) {

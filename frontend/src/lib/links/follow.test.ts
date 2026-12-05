@@ -19,6 +19,8 @@ interface World {
     switchError?: string;
     /** The context the backend lands in when a switch succeeds (for a user who switches meanwhile). */
     switchLandsIn?: string;
+    /** React renders after switchContext resolves: until then the UI state shows the old context. */
+    renderLagMs: number;
     readyAfterMs: number;
     objects: Record<string, unknown>;
     fetchError?: string;
@@ -42,6 +44,7 @@ function world(over: Partial<World> = {}): World {
         error: null,
         view: 'deployments',
         namespaces: ['default'],
+        renderLagMs: 50,
         readyAfterMs: 300,
         objects: {},
         mounted: true,
@@ -58,17 +61,22 @@ function world(over: Partial<World> = {}): World {
 
 function ports(w: World): FollowPorts {
     let switchedAt = -1;
+    // The UI state before the last switch, shown until the render.
+    let shown: { current: string; ready: string; error: string | null } | null = null;
+    const old = () => (shown && w.t - switchedAt < w.renderLagMs ? shown : null);
     return {
         linkContexts: async () => w.contexts,
         probe: async name => w.uids[name] ?? '',
         search: async () => ({ context: '', probed: 0, skippedInteractive: 0, notProbed: 0, timedOut: false }),
-        currentContext: () => w.current,
-        readyContext: () => (switchedAt >= 0 && w.t - switchedAt < w.readyAfterMs ? '' : w.ready),
-        connectionError: () => w.error,
+        currentContext: () => old()?.current ?? w.current,
+        readyContext: () => old()?.ready ?? (switchedAt >= 0 && w.t - switchedAt < w.readyAfterMs ? '' : w.ready),
+        connectionError: () => (old() ? old()!.error : w.error),
         switchContext: async name => {
             if (w.switchError) return { ok: false, error: w.switchError };
+            shown = { current: w.current, ready: w.ready, error: w.error };
             w.current = w.switchLandsIn ?? name;
             w.ready = w.current;
+            w.error = null;
             switchedAt = w.t;
             return { ok: true };
         },
@@ -169,9 +177,22 @@ describe('followLink', () => {
     });
 
     it('stops when the user switches to another context meanwhile', async () => {
-        const w = world({ switchLandsIn: 'home' });
+        const w = world({ switchLandsIn: 'staging' });
         const res = await followLink(podLogs, ports(w), never);
         expect(res).toMatchObject({ status: 'failed', title: 'Kubikles link not opened' });
+        expect(res.message).toContain('The context changed to "staging"');
+        // Back to the first context: the UI state never shows the switch, so the connect time runs out first.
+        const back = world({ switchLandsIn: 'home' });
+        const r2 = await followLink(podLogs, ports(back), never);
+        expect(r2.message).toContain('The context changed to "home"');
+    });
+
+    it('does not take the old UI state before the render for a context change or a connection error', async () => {
+        const w = world({ error: 'home: connection refused', renderLagMs: 250, objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { kind: 'Pod' } } });
+        w.openers['pods|logs'] = () => {};
+        const res = await followLink(podLogs, ports(w), never);
+        expect(res).toMatchObject({ status: 'opened', title: 'Kubikles link opened' });
+        expect(w.opened).toHaveLength(1);
     });
 
     it('reports a connection error of the new context', async () => {
