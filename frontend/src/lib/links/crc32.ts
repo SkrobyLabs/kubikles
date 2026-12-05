@@ -1,4 +1,8 @@
-/** CRC-32 (IEEE, the zlib polynomial). Detects a link that was cut or changed in transit. */
+/**
+ * CRC-32 (IEEE 802.3, the zlib polynomial 0xEDB88320, reflected, initial and final value
+ * 0xFFFFFFFF). It detects a link that was cut or changed in transit. It is not a signature: anyone
+ * can compute it.
+ */
 
 const TABLE = (() => {
     const t = new Uint32Array(256);
