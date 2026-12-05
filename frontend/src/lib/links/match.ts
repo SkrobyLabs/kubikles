@@ -1,12 +1,12 @@
 /**
- * Finds the recipient's context for the cluster a squirt names. Context names are personal, so
+ * Finds the recipient's context for the cluster a link names. Context names are personal, so
  * they count least. The API server URL and the kubeconfig cluster name (EKS ARN, GKE id) are
  * strong evidence. A loopback server (an SSH or kubectl tunnel) says nothing about the cluster
  * behind it, so it is weak evidence. The kube-system namespace UID, when both sides can read it,
  * confirms or rejects a candidate (see resolveContext).
  */
 
-import { sanitizeServer, type SquirtCluster } from './codec';
+import { sanitizeServer, type LinkCluster } from './codec';
 
 export interface ContextInfo {
     name: string;
@@ -38,8 +38,8 @@ export function isLoopbackServer(value: string | undefined): boolean {
     return LOOPBACK.test(new URL(norm).hostname);
 }
 
-/** Candidates for the squirt's cluster, best first. Contexts with no evidence are left out. */
-export function rankContexts(ref: SquirtCluster, contexts: ContextInfo[], current?: string): ContextCandidate[] {
+/** Candidates for the link's cluster, best first. Contexts with no evidence are left out. */
+export function rankContexts(ref: LinkCluster, contexts: ContextInfo[], current?: string): ContextCandidate[] {
     const wantServer = normalizeServer(ref.server);
     const wantLoopback = isLoopbackServer(ref.server);
     const out: ContextCandidate[] = [];
@@ -103,11 +103,11 @@ export interface ResolveDeps {
 }
 
 /**
- * Picks the context to open the squirt in, or null. With a cluster UID in the squirt, candidates
+ * Picks the context to open the link in, or null. With a cluster UID in the link, candidates
  * are probed best first: the first that confirms the UID wins, a candidate whose UID differs is
  * rejected. Without a confirmation the best strong candidate wins, then the best weak one.
  */
-export async function resolveContext(ref: SquirtCluster, deps: ResolveDeps): Promise<ResolvedContext | null> {
+export async function resolveContext(ref: LinkCluster, deps: ResolveDeps): Promise<ResolvedContext | null> {
     const ranked = rankContexts(ref, deps.contexts, deps.current);
     if (ranked.length === 0 && !ref.uid) return null;
     if (!ref.uid) {

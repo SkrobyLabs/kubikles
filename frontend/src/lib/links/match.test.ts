@@ -73,7 +73,7 @@ describe('resolveContext', () => {
         expect(res).toMatchObject({ name: 'tunnel', verified: 'unknown', weak: true });
     });
 
-    it('takes the best candidate when the squirt has no UID', async () => {
+    it('takes the best candidate when the link has no UID', async () => {
         const res = await resolveContext({ context: 'x', cluster: 'dev-cluster' }, deps);
         expect(res).toMatchObject({ name: 'my-dev', verified: 'unknown', weak: false });
     });

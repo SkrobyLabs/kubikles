@@ -9,7 +9,7 @@ import DependencyGraph from '~/components/shared/DependencyGraph';
 import Logger from '~/utils/Logger';
 import { DocumentTextIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sConfigMap } from '~/types/k8s';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 export interface ConfigMapActionsReturn {
     handleEditYaml: (configMap: K8sConfigMap) => void;

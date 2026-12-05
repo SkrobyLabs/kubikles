@@ -6,9 +6,9 @@ function el(attrs: Record<string, string>, parent: ElementLike | null = null): E
 }
 
 describe('captureAt', () => {
-    const main = el({ 'data-ks': 'main' });
-    const list = el({ 'data-ks': 'list', 'data-ks-type': 'pods', 'data-ks-search': 'api', 'data-ks-sort': 'age:desc' }, main);
-    const row = el({ 'data-ks': 'row', 'data-ks-uid': 'u1', 'data-ks-name': 'api-1', 'data-ks-ns': 'prod' }, list);
+    const main = el({ 'data-link': 'main' });
+    const list = el({ 'data-link': 'list', 'data-link-type': 'pods', 'data-link-search': 'api', 'data-link-sort': 'age:desc' }, main);
+    const row = el({ 'data-link': 'row', 'data-link-uid': 'u1', 'data-link-name': 'api-1', 'data-link-ns': 'prod' }, list);
     const cell = el({}, row);
 
     it('takes a row of the main list with its list', () => {
@@ -25,16 +25,16 @@ describe('captureAt', () => {
     });
 
     it('takes the tab for a row inside a tab', () => {
-        const tab = el({ 'data-ks': 'tab', 'data-ks-tab': 'details-deployment-ctx-prod/api' });
-        const tabList = el({ 'data-ks': 'list', 'data-ks-type': 'pods' }, tab);
-        const tabRow = el({ 'data-ks': 'row', 'data-ks-name': 'api-1' }, tabList);
+        const tab = el({ 'data-link': 'tab', 'data-link-tab': 'details-deployment-ctx-prod/api' });
+        const tabList = el({ 'data-link': 'list', 'data-link-type': 'pods' }, tab);
+        const tabRow = el({ 'data-link': 'row', 'data-link-name': 'api-1' }, tabList);
         const c = captureAt(el({}, tabRow));
         expect(c).toMatchObject({ kind: 'tab', tabId: 'details-deployment-ctx-prod/api' });
     });
 
     it('takes contexts and menu items', () => {
-        expect(captureAt(el({ 'data-ks': 'context', 'data-ks-context': 'prod' }))).toMatchObject({ kind: 'context', context: 'prod' });
-        expect(captureAt(el({}, el({ 'data-ks': 'menu', 'data-ks-view': 'deployments' })))).toMatchObject({ kind: 'menu', view: 'deployments' });
+        expect(captureAt(el({ 'data-link': 'context', 'data-link-context': 'prod' }))).toMatchObject({ kind: 'context', context: 'prod' });
+        expect(captureAt(el({}, el({ 'data-link': 'menu', 'data-link-view': 'deployments' })))).toMatchObject({ kind: 'menu', view: 'deployments' });
     });
 
     it('falls back to the main pane and then to the app', () => {

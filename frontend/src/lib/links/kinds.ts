@@ -3,7 +3,7 @@
  * lookup (GetResourceObject) takes. Custom resources carry their view id (cr:...) instead.
  */
 
-import type { SquirtAction } from './codec';
+import type { LinkAction } from './codec';
 
 interface KindPlace {
     view: string;
@@ -98,8 +98,8 @@ export function detailTabKey(kind: string | undefined, view: string | undefined)
     return kind ? kind.toLowerCase() : undefined;
 }
 
-/** Tab action labels (BottomTab.actionLabel) to squirt actions. No label means details. */
-export function actionFromLabel(label: string | undefined): SquirtAction | undefined {
+/** Tab action labels (BottomTab.actionLabel) to link actions. No label means details. */
+export function actionFromLabel(label: string | undefined): LinkAction | undefined {
     switch (label) {
         case undefined: case '': return 'details';
         case 'Edit': return 'edit';

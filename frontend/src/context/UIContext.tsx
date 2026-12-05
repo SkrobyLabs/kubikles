@@ -1,13 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useK8s } from './K8sContext';
-import type { SquirtAction } from '../lib/squirt/codec';
-import { actionFromLabel, normalizeKind, parseCRView, viewForKind } from '../lib/squirt/kinds';
+import type { LinkAction } from '../lib/links/codec';
+import { actionFromLabel, normalizeKind, parseCRView, viewForKind } from '../lib/links/kinds';
 
 // What a bottom tab shows, for Kubikles links: the object, the view of it and the list it lives in.
 export interface TabShare {
     kind: string;
     view?: string;
-    action: SquirtAction;
+    action: LinkAction;
     namespace?: string;
     name: string;
     /** Container of a tab bound to one container (a shell opened from the containers list). */
@@ -39,7 +39,7 @@ export interface BottomTab {
 }
 
 // Some tabs carry no action label; their ids follow the action ('deps-...', '...-cr-yaml-...').
-function actionFromTabId(id: string): SquirtAction | undefined {
+function actionFromTabId(id: string): LinkAction | undefined {
     if (id.startsWith('deps-')) return 'deps';
     if (id.startsWith('yaml-') || id.includes('-cr-yaml-')) return 'edit';
     if (id.startsWith('details-')) return 'details';

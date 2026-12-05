@@ -29,7 +29,7 @@ import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/main/App';
 import DebugClusterPanel from './DebugClusterPanel';
-import SquirtReceiveButton from '../squirt/SquirtReceiveButton';
+import OpenLinkButton from '../links/OpenLinkButton';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 
 interface VersionInfo {
@@ -48,7 +48,7 @@ interface SidebarProps {
 }
 
 // Context options carry share markers: pointing at one and pressing the link shortcut links that context.
-const contextOptionAttributes = (option: string) => ({ 'data-ks': 'context', 'data-ks-context': option });
+const contextOptionAttributes = (option: string) => ({ 'data-link': 'context', 'data-link-context': option });
 
 export default function Sidebar({
     activeView,
@@ -288,7 +288,7 @@ export default function Sidebar({
                         Context
                     </label>
                     <div className="flex items-center gap-1">
-                        <SquirtReceiveButton />
+                        <OpenLinkButton />
                         <button
                             onClick={() => setShowContextManager(true)}
                             className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
@@ -298,7 +298,7 @@ export default function Sidebar({
                         </button>
                     </div>
                 </div>
-                <div data-ks="context" data-ks-context={currentContext}>
+                <div data-link="context" data-link-context={currentContext}>
                     <SearchSelect
                         options={contexts}
                         value={currentContext}
@@ -377,8 +377,8 @@ export default function Sidebar({
                                             <button
                                                 ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
-                                                data-ks="menu"
-                                                data-ks-view="crds"
+                                                data-link="menu"
+                                                data-link-view="crds"
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
                                                     ? 'bg-primary/10 text-primary font-medium'
                                                     : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -419,8 +419,8 @@ export default function Sidebar({
                                                                         <button
                                                                             ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
-                                                                            data-ks="menu"
-                                                                            data-ks-view={viewId}
+                                                                            data-link="menu"
+                                                                            data-link-view={viewId}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
                                                                                 ? 'bg-primary/10 text-primary font-medium'
                                                                                 : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -467,8 +467,8 @@ export default function Sidebar({
                                                 <button
                                                     ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
-                                                    data-ks="menu"
-                                                    data-ks-view={item.id}
+                                                    data-link="menu"
+                                                    data-link-view={item.id}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
                                                         ? 'bg-primary/10 text-primary font-medium'
                                                         : 'text-gray-400 hover:text-text hover:bg-white/5'

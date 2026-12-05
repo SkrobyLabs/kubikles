@@ -3,7 +3,7 @@ import { formatWhen } from '~/utils/formatting';
 import React, { forwardRef } from 'react';
 import { MIN_COLUMN_WIDTHS, type ColumnWidths } from './resourceListColumns';
 import { RowCheckbox } from './ResourceListControls';
-import { shimmerRef } from '../squirt/squirtUi';
+import { shimmerRef } from '../links/linkUi';
 
 export interface SelectionLike {
     isSelected: (uid: string) => boolean;
@@ -53,12 +53,12 @@ const TableRow = React.memo(({ item, context, ...props }: any) => {
     const isHighlighted = highlightedUid === item?.metadata?.uid;
     const isSelected = selectable && selection?.isSelected(item?.metadata?.uid);
     const meta = item?.metadata;
-    // Share markers for Kubikles links (see lib/squirt/capture.ts).
+    // Share markers for Kubikles links (see lib/links/capture.ts).
     const shareAttrs = meta?.name ? {
-        'data-ks': 'row',
-        'data-ks-uid': meta.uid || undefined,
-        'data-ks-name': meta.name,
-        'data-ks-ns': meta.namespace || undefined,
+        'data-link': 'row',
+        'data-link-uid': meta.uid || undefined,
+        'data-link-name': meta.name,
+        'data-link-ns': meta.namespace || undefined,
     } : null;
     const isFlashing = !!flashUid && flashUid === meta?.uid;
     return (

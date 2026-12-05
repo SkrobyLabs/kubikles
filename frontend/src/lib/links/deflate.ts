@@ -1,6 +1,6 @@
 /**
- * Raw DEFLATE (RFC 1951) for the squirt payload, synchronous and without platform APIs, so the
- * same input gives the same squirt on every platform and every Kubikles can read every squirt.
+ * Raw DEFLATE (RFC 1951) for the link payload, synchronous and without platform APIs, so the
+ * same input gives the same link on every platform and every Kubikles can read every link.
  *
  * deflateRaw writes one final block with the fixed Huffman codes and greedy LZ77 matches. For
  * inputs of a few hundred bytes the fixed codes are as small as dynamic ones (no code table to

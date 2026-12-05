@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { LazyTerminal as Terminal } from '~/components/lazy';
 import ContainerSelector from '~/components/shared/ContainerSelector';
-import { takePendingContainer, useTabShareState } from '~/lib/squirt/openers';
+import { takePendingContainer, useTabShareState } from '~/lib/links/openers';
 
 /**
  * Get container name from container (supports both string and object format)

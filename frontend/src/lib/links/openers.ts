@@ -10,18 +10,18 @@
  */
 
 import { createContext, useContext, useEffect, useRef } from 'react';
-import type { SquirtAction } from './codec';
+import type { LinkAction } from './codec';
 
 export type Opener = (object: any) => void;
 
 const openers = new Map<string, Set<Opener>>();
 const waiters = new Set<() => void>();
 
-function key(kind: string, action: SquirtAction): string {
+function key(kind: string, action: LinkAction): string {
     return `${kind}|${action}`;
 }
 
-export function registerOpener(kind: string, action: SquirtAction, fn: Opener): () => void {
+export function registerOpener(kind: string, action: LinkAction, fn: Opener): () => void {
     const k = key(kind, action);
     let set = openers.get(k);
     if (!set) {
@@ -36,7 +36,7 @@ export function registerOpener(kind: string, action: SquirtAction, fn: Opener): 
     };
 }
 
-export function getOpener(kind: string, action: SquirtAction): Opener | undefined {
+export function getOpener(kind: string, action: LinkAction): Opener | undefined {
     const set = openers.get(key(kind, action));
     if (!set || set.size === 0) return undefined;
     let last: Opener | undefined;
@@ -45,7 +45,7 @@ export function getOpener(kind: string, action: SquirtAction): Opener | undefine
 }
 
 /** The opener once a list that has it mounts, or undefined after the timeout. */
-export function waitForOpener(kind: string, action: SquirtAction, timeoutMs: number): Promise<Opener | undefined> {
+export function waitForOpener(kind: string, action: LinkAction, timeoutMs: number): Promise<Opener | undefined> {
     const now = getOpener(kind, action);
     if (now) return Promise.resolve(now);
     return new Promise(resolve => {
@@ -71,7 +71,7 @@ export function waitForOpener(kind: string, action: SquirtAction, timeoutMs: num
  * Registers an opener while the calling component is mounted. The latest fn is always called,
  * so callers can pass a new function each render.
  */
-export function useShareOpener(kind: string, action: SquirtAction, fn: Opener | null | undefined): void {
+export function useShareOpener(kind: string, action: LinkAction, fn: Opener | null | undefined): void {
     const ref = useRef(fn);
     ref.current = fn;
     const enabled = !!fn;
@@ -117,17 +117,17 @@ export function useTabShareState(state: TabShareState): void {
 const PENDING_TTL_MS = 30_000;
 const pendingContainers = new Map<string, { container: string; until: number }>();
 
-function pendingKey(action: SquirtAction, namespace: string | undefined, name: string): string {
+function pendingKey(action: LinkAction, namespace: string | undefined, name: string): string {
     return `${action}|${namespace ?? ''}/${name}`;
 }
 
 /** A received link asks for this container in the shell or logs tab it opens next. */
-export function setPendingContainer(action: SquirtAction, namespace: string | undefined, name: string, container: string): void {
+export function setPendingContainer(action: LinkAction, namespace: string | undefined, name: string, container: string): void {
     pendingContainers.set(pendingKey(action, namespace, name), { container, until: Date.now() + PENDING_TTL_MS });
 }
 
 /** The container a received link asks for, once. */
-export function takePendingContainer(action: SquirtAction, namespace: string | undefined, name: string): string | undefined {
+export function takePendingContainer(action: LinkAction, namespace: string | undefined, name: string): string | undefined {
     const k = pendingKey(action, namespace, name);
     const entry = pendingContainers.get(k);
     pendingContainers.delete(k);

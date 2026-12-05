@@ -25,7 +25,7 @@ import { resolveSchema, filterTypeIn, columnKeysIn } from '~/lib/views/schema';
 import { toColumnFilterSpecs } from '~/lib/views/viewColumns';
 import { refItem } from '~/lib/views/rowItem';
 import type { Facet } from '~/lib/views/protocol';
-import { registerOpener } from '~/lib/squirt/openers';
+import { registerOpener } from '~/lib/links/openers';
 import {
     type ColumnFilter,
     type ColumnFiltersMap,
@@ -1283,7 +1283,7 @@ export default function ResourceList({
     const [focusTick, setFocusTick] = useState(0);
     useEffect(() => {
         const root = rootRef.current;
-        if (!root || !root.closest('[data-ks="main"]')) return;
+        if (!root || !root.closest('[data-link="main"]')) return;
         const request = consumeListFocus();
         if (!request) return;
         setSearchInput(request.search ?? '');
@@ -1304,7 +1304,7 @@ export default function ResourceList({
     useEffect(() => {
         if (!hasRowClick) return;
         const root = rootRef.current;
-        if (!root || !root.closest('[data-ks="main"]')) return;
+        if (!root || !root.closest('[data-link="main"]')) return;
         return registerOpener(`@list:${mountedViewRef.current}`, 'details', item => onRowClickRef.current?.(item));
     }, [hasRowClick]);
 
@@ -1383,10 +1383,10 @@ export default function ResourceList({
         <div
             ref={rootRef}
             className="flex flex-col h-full bg-background relative"
-            data-ks="list"
-            data-ks-type={resourceType || ''}
-            data-ks-search={searchInput}
-            data-ks-sort={sortConfig.key ? `${sortConfig.key}:${sortConfig.direction}` : ''}
+            data-link="list"
+            data-link-type={resourceType || ''}
+            data-link-search={searchInput}
+            data-link-sort={sortConfig.key ? `${sortConfig.key}:${sortConfig.direction}` : ''}
         >
             {/* Header - split into draggable and non-draggable regions as siblings */}
             <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">

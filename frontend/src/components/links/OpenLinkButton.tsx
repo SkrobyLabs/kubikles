@@ -2,14 +2,14 @@ import { useCallback, useRef, useState } from 'react';
 import { ClipboardGetText } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { useNotification } from '~/context';
-import { describeSquirt, parseSquirt, type Squirt } from '~/lib/squirt/codec';
-import { followSquirt } from '~/lib/squirt/bus';
-import { SHARE_SHORTCUT_LABEL } from './squirtUi';
+import { describeLink, parseLink, type LinkSpec } from '~/lib/links/codec';
+import { followLink } from '~/lib/links/bus';
+import { SHARE_SHORTCUT_LABEL } from './linkUi';
 
 type ClipState =
     | { status: 'idle' }
     | { status: 'checking' }
-    | { status: 'valid'; squirt: Squirt }
+    | { status: 'valid'; link: LinkSpec }
     | { status: 'invalid'; message: string; broken: boolean };
 
 /** A wand: the link opens "by magic", without a dialog. */
@@ -45,7 +45,7 @@ async function readClipboard(fromClick: boolean): Promise<string | null> {
  * Receives a Kubikles link: hover it and it glows when the clipboard holds a link, click it and
  * Kubikles goes there. No dialog.
  */
-export default function SquirtReceiveButton() {
+export default function OpenLinkButton() {
     const { addNotification } = useNotification();
     const [clip, setClip] = useState<ClipState>({ status: 'idle' });
     const hovering = useRef(false);
@@ -59,9 +59,9 @@ export default function SquirtReceiveButton() {
             if (text === null) {
                 next = { status: 'idle' };
             } else {
-                const parsed = parseSquirt(text);
+                const parsed = parseLink(text);
                 next = parsed.ok
-                    ? { status: 'valid', squirt: parsed.squirt }
+                    ? { status: 'valid', link: parsed.link }
                     : { status: 'invalid', message: parsed.message, broken: parsed.reason !== 'none' };
             }
         } catch {
@@ -86,7 +86,7 @@ export default function SquirtReceiveButton() {
     const onClick = async () => {
         const state = clip.status === 'valid' ? clip : await check(true);
         if (state.status === 'valid') {
-            followSquirt(state.squirt);
+            followLink(state.link);
             setClip({ status: 'idle' });
             return;
         }
@@ -99,7 +99,7 @@ export default function SquirtReceiveButton() {
     };
 
     const title = clip.status === 'valid'
-        ? `Open: ${describeSquirt(clip.squirt)}`
+        ? `Open: ${describeLink(clip.link)}`
         : clip.status === 'invalid'
             ? clip.message
             : `Open the Kubikles link on the clipboard. To copy a link, point at something and press ${SHARE_SHORTCUT_LABEL}.`;

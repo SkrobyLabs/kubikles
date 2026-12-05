@@ -1,26 +1,26 @@
 /**
- * Requests to the Kubikles link controller (components/squirt/SquirtController.tsx) from places
+ * Requests to the Kubikles link controller (components/links/LinkController.tsx) from places
  * outside it: the receive button follows a link, a tab menu copies the link of its tab.
  */
 
-import type { Squirt } from './codec';
+import type { LinkSpec } from './codec';
 
 type Handlers = {
-    follow?: (squirt: Squirt) => void;
+    follow?: (link: LinkSpec) => void;
     copyTab?: (tabId: string, anchor?: Element | null) => void;
 };
 
 let handlers: Handlers = {};
 
-export function setSquirtHandlers(next: Handlers): () => void {
+export function setLinkHandlers(next: Handlers): () => void {
     handlers = next;
     return () => {
         if (handlers === next) handlers = {};
     };
 }
 
-export function followSquirt(squirt: Squirt): void {
-    handlers.follow?.(squirt);
+export function followLink(link: LinkSpec): void {
+    handlers.follow?.(link);
 }
 
 export function copyTabLink(tabId: string, anchor?: Element | null): void {

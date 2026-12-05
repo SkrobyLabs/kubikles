@@ -2,8 +2,8 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TabActiveContext } from '../shared/log-viewer/TabActiveContext';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
 import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
-import { TabIdContext } from '~/lib/squirt/openers';
-import { copyTabLink } from '~/lib/squirt/bus';
+import { TabIdContext } from '~/lib/links/openers';
+import { copyTabLink } from '~/lib/links/bus';
 import { useConfig } from '~/context';
 import { getTabIcon } from '~/utils/resourceIcons';
 
@@ -281,8 +281,8 @@ export default function BottomPanel({
                             `}
                             onClick={() => onTabChange(tab.id)}
                             title={stale ? `From context: ${tab.context} (read-only)` : undefined}
-                            data-ks="tab"
-                            data-ks-tab={tab.id}
+                            data-link="tab"
+                            data-link-tab={tab.id}
                         >
                             {tab.pinned && (
                                 <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
@@ -334,8 +334,8 @@ export default function BottomPanel({
                             data-selectable-region
                             tabIndex={-1}
                             onScrollCapture={(e) => handleScrollCapture(tab.id, e)}
-                            data-ks="tab"
-                            data-ks-tab={tab.id}
+                            data-link="tab"
+                            data-link-tab={tab.id}
                         >
                             <TabIdContext.Provider value={tab.id}>
                                 <TabActiveContext.Provider value={isActive}>

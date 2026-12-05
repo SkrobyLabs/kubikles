@@ -466,7 +466,7 @@ details:not([open]) > :not(summary) {
 }
 
 /* Kubikles links. The element a link points at shimmers when the link is copied and when a
-   received link arrives at it: an overlay (squirtUi.shimmerElement) with a fill that breathes
+   received link arrives at it: an overlay (linkUi.shimmerElement) with a fill that breathes
    twice and a light that sweeps twice along a ring at its edges. The ring is a padded box whose
    content area is masked out, so only its edge band shows the moving gradient. */
 @keyframes kubikles-shimmer-life {

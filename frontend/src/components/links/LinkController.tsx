@@ -3,13 +3,13 @@ import { useK8s, useNotification, useUI } from '~/context';
 import { ClipboardSetText } from 'wailsjs/runtime/runtime';
 import { FindContextByClusterUID, GetClusterIdentity, GetContextDetails, GetResourceObject } from 'wailsjs/go/main/App';
 import Logger from '~/utils/Logger';
-import { describeSquirt, encodeSquirt, viewText, type Squirt, type SquirtAction, type SquirtCluster } from '~/lib/squirt/codec';
-import { captureAt, listState, type Captured } from '~/lib/squirt/capture';
-import { detailTabKey, kindForView, storeTypeFor, viewForKind } from '~/lib/squirt/kinds';
-import { getOpener, getTabShareState, setPendingContainer, type Opener } from '~/lib/squirt/openers';
-import { resolveContext } from '~/lib/squirt/match';
-import { setSquirtHandlers } from '~/lib/squirt/bus';
-import { isShareShortcut, shimmerElement } from './squirtUi';
+import { describeLink, encodeLink, viewText, type LinkSpec, type LinkAction, type LinkCluster } from '~/lib/links/codec';
+import { captureAt, listState, type Captured } from '~/lib/links/capture';
+import { detailTabKey, kindForView, storeTypeFor, viewForKind } from '~/lib/links/kinds';
+import { getOpener, getTabShareState, setPendingContainer, type Opener } from '~/lib/links/openers';
+import { resolveContext } from '~/lib/links/match';
+import { setLinkHandlers } from '~/lib/links/bus';
+import { isShareShortcut, shimmerElement } from './linkUi';
 
 const CONNECT_TIMEOUT_MS = 45_000;
 const OPENER_TIMEOUT_MS = 10_000;
@@ -28,9 +28,9 @@ async function waitFor(predicate: () => boolean, timeoutMs: number, cancelled: (
 }
 
 // Cluster identities of contexts, per context. A failed lookup is not kept.
-const identityCache = new Map<string, Promise<SquirtCluster>>();
+const identityCache = new Map<string, Promise<LinkCluster>>();
 
-function clusterIdentity(context: string): Promise<SquirtCluster> {
+function clusterIdentity(context: string): Promise<LinkCluster> {
     let entry = identityCache.get(context);
     if (!entry) {
         entry = Promise.resolve(GetClusterIdentity(context))
@@ -46,10 +46,10 @@ function clusterIdentity(context: string): Promise<SquirtCluster> {
 
 /**
  * Kubikles links. Point at something and press Cmd/Ctrl+Shift+L: a link to it goes to the
- * clipboard. A link handed to followSquirt (the receive button) is followed: the right context,
+ * clipboard. A link handed to followLink (the receive button) is followed: the right context,
  * the view, the row of the list and the tab.
  */
-export default function SquirtController() {
+export default function LinkController() {
     const k8s = useK8s();
     const ui = useUI();
     const { addNotification } = useNotification();
@@ -105,8 +105,8 @@ export default function SquirtController() {
         return () => window.removeEventListener('keydown', onKey, true);
     }, []);
 
-    useEffect(() => setSquirtHandlers({
-        follow: squirt => { void follow(squirt); },
+    useEffect(() => setLinkHandlers({
+        follow: link => { void follow(link); },
         copyTab: (tabId, anchor) => {
             void shareCaptured({ kind: 'tab', el: (anchor as Element) ?? null as any, tabId });
         },
@@ -116,11 +116,11 @@ export default function SquirtController() {
     // Copy
     // -----------------------------------------------------------------------------------------
 
-    async function buildSquirt(c: Captured<Element>): Promise<{ squirt: Squirt; flash: Element | null } | { error: string }> {
+    async function buildLink(c: Captured<Element>): Promise<{ link: LinkSpec; flash: Element | null } | { error: string }> {
         const { k8s: k, ui: u } = live.current;
         const current = k.currentContext;
-        const mainPane = document.querySelector('[data-ks="main"]');
-        const viewSquirt = async (view: string, listEl: Element | null): Promise<Squirt> => ({
+        const mainPane = document.querySelector('[data-link="main"]');
+        const viewLink = async (view: string, listEl: Element | null): Promise<LinkSpec> => ({
             target: 'view',
             cluster: await clusterIdentity(current),
             view,
@@ -130,15 +130,15 @@ export default function SquirtController() {
 
         switch (c.kind) {
             case 'context':
-                return { squirt: { target: 'context', cluster: await clusterIdentity(c.context) }, flash: c.el };
+                return { link: { target: 'context', cluster: await clusterIdentity(c.context) }, flash: c.el };
             case 'menu':
-                return { squirt: await viewSquirt(c.view, null), flash: c.el };
+                return { link: await viewLink(c.view, null), flash: c.el };
             case 'list':
-                return { squirt: await viewSquirt(u.activeView, c.el), flash: c.el };
+                return { link: await viewLink(u.activeView, c.el), flash: c.el };
             case 'row': {
-                const squirt = await viewSquirt(u.activeView, c.list);
-                squirt.resource = { kind: kindForView(u.activeView), name: c.row.name, namespace: c.row.namespace, uid: c.row.uid };
-                return { squirt, flash: c.el };
+                const link = await viewLink(u.activeView, c.list);
+                link.resource = { kind: kindForView(u.activeView), name: c.row.name, namespace: c.row.namespace, uid: c.row.uid };
+                return { link, flash: c.el };
             }
             case 'tab': {
                 const tab = u.bottomTabs.find(t => t.id === c.tabId);
@@ -149,7 +149,7 @@ export default function SquirtController() {
                 // container on open, so their link names the workload only.
                 const isPod = share.kind === 'Pod';
                 const name = isPod && share.action === 'logs' && state?.pod ? state.pod : share.name;
-                const squirt: Squirt = {
+                const link: LinkSpec = {
                     target: 'tab',
                     cluster: await clusterIdentity(tab.context || current),
                     view: share.view,
@@ -157,20 +157,20 @@ export default function SquirtController() {
                     action: share.action,
                 };
                 const container = state?.container ?? share.container;
-                if (isPod && container && (share.action === 'shell' || share.action === 'logs' || share.action === 'files')) squirt.container = container;
+                if (isPod && container && (share.action === 'shell' || share.action === 'logs' || share.action === 'files')) link.container = container;
                 if (share.action === 'details') {
                     const key = detailTabKey(share.kind, share.view);
                     const sub = key ? u.getDetailTab(key, '') : '';
-                    if (sub) squirt.detailTab = sub;
+                    if (sub) link.detailTab = sub;
                 }
-                const header = document.querySelector(`[data-ks="tab"][data-ks-tab="${CSS.escape(tab.id)}"]`);
-                return { squirt, flash: c.el ?? header };
+                const header = document.querySelector(`[data-link="tab"][data-link-tab="${CSS.escape(tab.id)}"]`);
+                return { link, flash: c.el ?? header };
             }
             case 'main':
             case 'app':
             default: {
-                const listEl = mainPane?.querySelector('[data-ks="list"]') ?? null;
-                return { squirt: await viewSquirt(u.activeView, listEl), flash: mainPane };
+                const listEl = mainPane?.querySelector('[data-link="list"]') ?? null;
+                return { link: await viewLink(u.activeView, listEl), flash: mainPane };
             }
         }
     }
@@ -178,16 +178,16 @@ export default function SquirtController() {
     async function shareCaptured(c: Captured<Element>): Promise<void> {
         const notify = live.current.addNotification;
         try {
-            const built = await buildSquirt(c);
+            const built = await buildLink(c);
             if ('error' in built) {
                 notify({ type: 'warning', title: 'Nothing to link', message: built.error, duration: 5000 });
                 return;
             }
-            const text = encodeSquirt(built.squirt);
+            const text = encodeLink(built.link);
             await ClipboardSetText(text);
             shimmerElement(built.flash);
-            notify({ type: 'success', title: 'Kubikles link copied', message: describeSquirt(built.squirt), duration: 4000 });
-            Logger.info('Kubikles link copied', { target: built.squirt.target, view: built.squirt.view }, 'ui');
+            notify({ type: 'success', title: 'Kubikles link copied', message: describeLink(built.link), duration: 4000 });
+            Logger.info('Kubikles link copied', { target: built.link.target, view: built.link.view }, 'ui');
         } catch (err: any) {
             notify({ type: 'error', title: 'Could not copy the Kubikles link', message: String(err?.message ?? err) });
         }
@@ -197,7 +197,7 @@ export default function SquirtController() {
     // Follow
     // -----------------------------------------------------------------------------------------
 
-    async function waitForOpeners(keys: Array<[string, SquirtAction]>, cancelled: () => boolean): Promise<Opener | undefined> {
+    async function waitForOpeners(keys: Array<[string, LinkAction]>, cancelled: () => boolean): Promise<Opener | undefined> {
         let found: Opener | undefined;
         await waitFor(() => {
             for (const [kind, action] of keys) {
@@ -217,11 +217,11 @@ export default function SquirtController() {
         k.setSelectedNamespaces([...sel, namespace]);
     }
 
-    async function follow(s: Squirt): Promise<void> {
+    async function follow(s: LinkSpec): Promise<void> {
         const token = ++followToken.current;
         const cancelled = () => followToken.current !== token;
         const notify = live.current.addNotification;
-        notify({ type: 'info', title: 'Opening Kubikles link', message: describeSquirt(s), duration: 3500 });
+        notify({ type: 'info', title: 'Opening Kubikles link', message: describeLink(s), duration: 3500 });
 
         // 1. The context of the cluster.
         let details: any[] = [];
@@ -299,7 +299,7 @@ export default function SquirtController() {
             notify({ type: 'warning', title: 'Link not supported', message: 'The link does not say which object to open.' });
             return;
         }
-        const action: SquirtAction = s.action ?? 'details';
+        const action: LinkAction = s.action ?? 'details';
         const view = s.view ?? viewForKind(res.kind);
         if (!view) {
             notify({ type: 'warning', title: 'Link not supported', message: `Kubikles does not know where ${res.kind} objects are listed.` });
@@ -309,7 +309,7 @@ export default function SquirtController() {
         u.requestListFocus({ view, target: { uid: res.uid, name: res.name, namespace: res.namespace } });
         u.setActiveView(view);
 
-        const keys: Array<[string, SquirtAction]> = action === 'details' ? [[`@list:${view}`, 'details'], [res.kind, 'details']] : [[res.kind, action]];
+        const keys: Array<[string, LinkAction]> = action === 'details' ? [[`@list:${view}`, 'details'], [res.kind, 'details']] : [[res.kind, action]];
         const opener = await waitForOpeners(keys, cancelled);
         if (cancelled()) return;
         if (!opener) {

@@ -7,8 +7,8 @@ import Logger from '../utils/Logger';
 import { getResourceIcon } from '../utils/resourceIcons';
 import { K8sResource } from '../types/k8s';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid, deleteChecked } from '../utils/checkedDelete';
-import { useShareOpener } from '../lib/squirt/openers';
-import { normalizeKind } from '../lib/squirt/kinds';
+import { useShareOpener } from '../lib/links/openers';
+import { normalizeKind } from '../lib/links/kinds';
 
 /**
  * Configuration for useBaseResourceActions hook

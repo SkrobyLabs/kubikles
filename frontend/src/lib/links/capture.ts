@@ -1,11 +1,11 @@
 /**
- * Decides what the pointer points at. Share scopes are marked in the DOM with data-ks:
+ * Decides what the pointer points at. Share scopes are marked in the DOM with data-link:
  *
- *   row      a row of a list:       data-ks-uid, data-ks-name, data-ks-ns
- *   list     a resource list:       data-ks-type, data-ks-search, data-ks-sort ("key:asc")
- *   tab      a bottom tab (header or content): data-ks-tab
- *   context  a context (dropdown option or the selector): data-ks-context
- *   menu     a sidebar menu item:   data-ks-view
+ *   row      a row of a list:       data-link-uid, data-link-name, data-link-ns
+ *   list     a resource list:       data-link-type, data-link-search, data-link-sort ("key:asc")
+ *   tab      a bottom tab (header or content): data-link-tab
+ *   context  a context (dropdown option or the selector): data-link-context
+ *   menu     a sidebar menu item:   data-link-view
  *   main     the main view pane
  *
  * The innermost scope wins, with one exception: a row inside a tab is part of that tab, because
@@ -35,7 +35,7 @@ export type Captured<E extends ElementLike = ElementLike> =
 function scopes<E extends ElementLike>(start: E | null): E[] {
     const out: E[] = [];
     for (let el: ElementLike | null = start; el; el = el.parentElement) {
-        if (el.getAttribute('data-ks')) out.push(el as E);
+        if (el.getAttribute('data-link')) out.push(el as E);
     }
     return out;
 }
@@ -44,33 +44,33 @@ export function captureAt<E extends ElementLike>(start: E | null): Captured<E> {
     const chain = scopes(start);
     const inner = chain[0];
     if (!inner) return { kind: 'app', el: null };
-    const type = inner.getAttribute('data-ks');
-    const enclosingTab = chain.find(el => el.getAttribute('data-ks') === 'tab');
+    const type = inner.getAttribute('data-link');
+    const enclosingTab = chain.find(el => el.getAttribute('data-link') === 'tab');
     switch (type) {
         case 'context': {
-            const context = inner.getAttribute('data-ks-context');
+            const context = inner.getAttribute('data-link-context');
             return context ? { kind: 'context', el: inner, context } : { kind: 'app', el: inner };
         }
         case 'menu': {
-            const view = inner.getAttribute('data-ks-view');
+            const view = inner.getAttribute('data-link-view');
             return view ? { kind: 'menu', el: inner, view } : { kind: 'app', el: inner };
         }
         case 'tab':
-            return { kind: 'tab', el: inner, tabId: inner.getAttribute('data-ks-tab') || '' };
+            return { kind: 'tab', el: inner, tabId: inner.getAttribute('data-link-tab') || '' };
         case 'row': {
-            if (enclosingTab) return { kind: 'tab', el: enclosingTab, tabId: enclosingTab.getAttribute('data-ks-tab') || '' };
-            const name = inner.getAttribute('data-ks-name');
-            const list = chain.find(el => el.getAttribute('data-ks') === 'list') ?? null;
+            if (enclosingTab) return { kind: 'tab', el: enclosingTab, tabId: enclosingTab.getAttribute('data-link-tab') || '' };
+            const name = inner.getAttribute('data-link-name');
+            const list = chain.find(el => el.getAttribute('data-link') === 'list') ?? null;
             if (!name) return list ? { kind: 'list', el: list } : { kind: 'main', el: inner };
             const row: CapturedRow = { name };
-            const uid = inner.getAttribute('data-ks-uid');
+            const uid = inner.getAttribute('data-link-uid');
             if (uid) row.uid = uid;
-            const ns = inner.getAttribute('data-ks-ns');
+            const ns = inner.getAttribute('data-link-ns');
             if (ns) row.namespace = ns;
             return { kind: 'row', el: inner, row, list };
         }
         case 'list':
-            if (enclosingTab) return { kind: 'tab', el: enclosingTab, tabId: enclosingTab.getAttribute('data-ks-tab') || '' };
+            if (enclosingTab) return { kind: 'tab', el: enclosingTab, tabId: enclosingTab.getAttribute('data-link-tab') || '' };
             return { kind: 'list', el: inner };
         case 'main':
             return { kind: 'main', el: inner };
@@ -79,13 +79,13 @@ export function captureAt<E extends ElementLike>(start: E | null): Captured<E> {
     }
 }
 
-/** List state from the data-ks attributes of a list element. */
+/** List state from the data-link attributes of a list element. */
 export function listState(list: ElementLike | null): { search?: string; sort?: { key: string; direction: 'asc' | 'desc' } } {
     if (!list) return {};
     const out: { search?: string; sort?: { key: string; direction: 'asc' | 'desc' } } = {};
-    const search = list.getAttribute('data-ks-search');
+    const search = list.getAttribute('data-link-search');
     if (search) out.search = search;
-    const sort = list.getAttribute('data-ks-sort');
+    const sort = list.getAttribute('data-link-sort');
     if (sort) {
         const i = sort.lastIndexOf(':');
         const key = i > 0 ? sort.slice(0, i) : sort;
