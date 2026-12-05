@@ -6,7 +6,7 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sDeployment, K8sPod } from '~/types/k8s';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 export interface DeploymentActionsReturn extends BaseResourceActionsReturn<K8sDeployment> {
     handleRestart: (deployment: K8sDeployment) => Promise<void>;

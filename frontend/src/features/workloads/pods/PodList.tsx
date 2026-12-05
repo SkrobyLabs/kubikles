@@ -31,7 +31,7 @@ import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
 import { ALL_PODS } from '~/components/shared/log-viewer';
 import { getLogContainerNames } from '~/components/shared/log-viewer/logTarget';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 // Owner link cell. CRDs arrive asynchronously, so it reads them from a store: when they load
 // only these cells re-render, the columns are not rebuilt.

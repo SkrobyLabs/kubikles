@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipBox } from './squirtUi';
+import { clipBox } from './linkUi';
 
 describe('clipBox', () => {
     const row = { left: 0, top: 100, right: 800, bottom: 136 };

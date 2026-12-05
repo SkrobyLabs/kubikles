@@ -1,6 +1,6 @@
 /**
- * Base62 (0-9, A-Z, a-z) for the squirt payload. Only letters and digits, so one double-click
- * selects the whole squirt in editors and chat apps. The payload never starts with a zero byte
+ * Base62 (0-9, A-Z, a-z) for the link payload. Only letters and digits, so one double-click
+ * selects the whole link in editors and chat apps. The payload never starts with a zero byte
  * (its first byte is the format version), so the big-endian number is unambiguous.
  */
 

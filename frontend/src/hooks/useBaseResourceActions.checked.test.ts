@@ -14,7 +14,7 @@ vi.mock('../components/lazy', () => ({ LazyYamlEditor: () => null, LazyDependenc
 vi.mock('../utils/resourceIcons', () => ({ getResourceIcon: () => null }));
 vi.mock('../utils/Logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 // The hook is called outside React here; link opener registration needs a mounted component.
-vi.mock('../lib/squirt/openers', () => ({ useShareOpener: () => undefined }));
+vi.mock('../lib/links/openers', () => ({ useShareOpener: () => undefined }));
 const app = vi.hoisted(() => ({ DeleteObjectWithUID: vi.fn(async (..._a: any[]) => undefined) }));
 vi.mock('wailsjs/go/main/App', () => app);
 

@@ -8,7 +8,7 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sCronJob } from '~/types/k8s';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 interface CronJobActionsReturn extends BaseResourceActionsReturn<K8sCronJob> {
     handleViewLogs: (cronJob: K8sCronJob) => void;

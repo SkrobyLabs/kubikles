@@ -1,4 +1,4 @@
-/** CRC-32 (IEEE, the zlib polynomial). Detects a squirt that was cut or changed in transit. */
+/** CRC-32 (IEEE, the zlib polynomial). Detects a link that was cut or changed in transit. */
 
 const TABLE = (() => {
     const t = new Uint32Array(256);

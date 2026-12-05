@@ -1,5 +1,5 @@
 /**
- * Squirt: a Kubikles link. It describes a place in the UI (a context, a view, a row of a list,
+ * LinkSpec: a Kubikles link. It describes a place in the UI (a context, a view, a row of a list,
  * a bottom tab) so another Kubikles can go to the same place. It is encoded, not encrypted.
  *
  * Visible form:   KUBIKLES_LINK_<Label>_<payload>_END
@@ -10,7 +10,7 @@
  *     CRC-32 of the bytes before it.
  *
  * The body is a list of tagged fields. Each field holds one identity or view parameter that
- * passed the checks in sanitizeSquirt. No field can hold object content: no Secret data, no
+ * passed the checks in sanitizeLink. No field can hold object content: no Secret data, no
  * YAML, no log lines, no terminal text, no tokens or credentials.
  */
 
@@ -18,14 +18,14 @@ import { encodeBase62, decodeBase62 } from './base62';
 import { crc32 } from './crc32';
 import { deflateRaw, inflateRaw } from './deflate';
 
-export const SQUIRT_PREFIX = 'KUBIKLES_LINK';
-export const SQUIRT_SUFFIX = 'END';
-export const SQUIRT_VERSION = 1;
+export const LINK_PREFIX = 'KUBIKLES_LINK';
+export const LINK_SUFFIX = 'END';
+export const LINK_VERSION = 1;
 
-export type SquirtAction = 'details' | 'edit' | 'deps' | 'logs' | 'shell' | 'files';
-export type SquirtTarget = 'context' | 'view' | 'tab';
+export type LinkAction = 'details' | 'edit' | 'deps' | 'logs' | 'shell' | 'files';
+export type LinkTarget = 'context' | 'view' | 'tab';
 
-export interface SquirtCluster {
+export interface LinkCluster {
     /** Context name on the sharer's machine. */
     context: string;
     /** Cluster entry name of the kubeconfig (an EKS ARN, a GKE id, an AKS name). */
@@ -36,16 +36,16 @@ export interface SquirtCluster {
     uid?: string;
 }
 
-export interface SquirtResource {
+export interface LinkResource {
     kind?: string;
     namespace?: string;
     name: string;
     uid?: string;
 }
 
-export interface Squirt {
-    target: SquirtTarget;
-    cluster: SquirtCluster;
+export interface LinkSpec {
+    target: LinkTarget;
+    cluster: LinkCluster;
     /** Main view id (activeView): 'pods', 'metrics-overview', 'cr:group:version:plural:Kind:true'. */
     view?: string;
     /** Namespace selection of the view ('*' is all namespaces). */
@@ -53,8 +53,8 @@ export interface Squirt {
     search?: string;
     sort?: { key: string; direction: 'asc' | 'desc' };
     /** The row of the list (target 'view') or the object of the tab (target 'tab'). */
-    resource?: SquirtResource;
-    action?: SquirtAction;
+    resource?: LinkResource;
+    action?: LinkAction;
     container?: string;
     detailTab?: string;
 }
@@ -62,7 +62,7 @@ export interface Squirt {
 export type ParseFailure = 'none' | 'incomplete' | 'corrupt' | 'newer';
 
 export type ParseResult =
-    | { ok: true; squirt: Squirt; text: string }
+    | { ok: true; link: LinkSpec; text: string }
     | { ok: false; reason: ParseFailure; message: string };
 
 // ---------------------------------------------------------------------------------------------
@@ -76,8 +76,8 @@ const CR_VIEW_RE = /^cr:[A-Za-z0-9.-]{0,253}:[A-Za-z0-9.-]{1,63}:[a-z0-9.-]{1,25
 const SORT_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SUBTAB_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTIONS: SquirtAction[] = ['details', 'edit', 'deps', 'logs', 'shell', 'files'];
-const TARGETS: SquirtTarget[] = ['context', 'view', 'tab'];
+const ACTIONS: LinkAction[] = ['details', 'edit', 'deps', 'logs', 'shell', 'files'];
+const TARGETS: LinkTarget[] = ['context', 'view', 'tab'];
 const MAX_NAMESPACES = 64;
 
 function text(value: unknown, max: number): string | undefined {
@@ -116,13 +116,13 @@ function view(value: unknown): string | undefined {
 }
 
 /**
- * A copy of the squirt with only the fields that pass their checks. Unknown fields are dropped.
+ * A copy of the link with only the fields that pass their checks. Unknown fields are dropped.
  * The encoder runs this before writing and the decoder runs it after reading.
  */
-export function sanitizeSquirt(input: Squirt): Squirt {
+export function sanitizeLink(input: LinkSpec): LinkSpec {
     const target = TARGETS.includes(input?.target) ? input.target : 'view';
     const context = text(input?.cluster?.context, 253) ?? '';
-    const cluster: SquirtCluster = { context };
+    const cluster: LinkCluster = { context };
     const clusterName = text(input?.cluster?.cluster, 256);
     if (clusterName) cluster.cluster = clusterName;
     const server = sanitizeServer(input?.cluster?.server);
@@ -130,7 +130,7 @@ export function sanitizeSquirt(input: Squirt): Squirt {
     const cuid = uuid(input?.cluster?.uid);
     if (cuid) cluster.uid = cuid;
 
-    const out: Squirt = { target, cluster };
+    const out: LinkSpec = { target, cluster };
     if (target === 'context') return out;
 
     const v = view(input.view);
@@ -146,7 +146,7 @@ export function sanitizeSquirt(input: Squirt): Squirt {
 
     const name = match(input.resource?.name, NAME_RE);
     if (name) {
-        const res: SquirtResource = { name };
+        const res: LinkResource = { name };
         const kind = match(input.resource?.kind, KIND_RE);
         if (kind) res.kind = kind;
         const ns = match(input.resource?.namespace, NAME_RE);
@@ -245,7 +245,7 @@ function bytesUuid(b: Uint8Array): string | undefined {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function writeBody(s: Squirt): Uint8Array {
+function writeBody(s: LinkSpec): Uint8Array {
     const w = new Writer();
     w.str(T_CONTEXT, s.cluster.context);
     w.str(T_CLUSTER, s.cluster.cluster);
@@ -277,7 +277,7 @@ function writeBody(s: Squirt): Uint8Array {
     return Uint8Array.from(w.bytes);
 }
 
-function readBody(body: Uint8Array): Squirt {
+function readBody(body: Uint8Array): LinkSpec {
     const r = new Reader(body);
     const raw: any = { cluster: {}, resource: {} };
     while (!r.done) {
@@ -312,14 +312,14 @@ function readBody(body: Uint8Array): Squirt {
         }
     }
     if (!raw.target) throw new Error('no target');
-    return sanitizeSquirt(raw as Squirt);
+    return sanitizeLink(raw as LinkSpec);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Visible form
 // ---------------------------------------------------------------------------------------------
 
-const ACTION_LABEL: Record<SquirtAction, string> = {
+const ACTION_LABEL: Record<LinkAction, string> = {
     details: 'Details', edit: 'Yaml', deps: 'Deps', logs: 'Logs', shell: 'Shell', files: 'Files',
 };
 
@@ -327,8 +327,8 @@ function pascal(value: string): string {
     return value.split(/[^A-Za-z0-9]+/).filter(Boolean).map(p => p[0].toUpperCase() + p.slice(1)).join('');
 }
 
-/** The readable label inside the squirt: PodLogs, Deployments, Context. Letters and digits only. */
-export function squirtLabel(s: Squirt): string {
+/** The readable label inside the link: PodLogs, Deployments, Context. Letters and digits only. */
+export function linkLabel(s: LinkSpec): string {
     let label = 'View';
     if (s.target === 'context') label = 'Context';
     else if (s.target === 'tab' && s.resource?.kind && s.action) label = s.resource.kind + ACTION_LABEL[s.action];
@@ -338,16 +338,16 @@ export function squirtLabel(s: Squirt): string {
     return label || 'View';
 }
 
-export function encodeSquirt(input: Squirt): string {
-    const s = sanitizeSquirt(input);
+export function encodeLink(input: LinkSpec): string {
+    const s = sanitizeLink(input);
     const body = writeBody(s);
     const packed = deflateRaw(body);
     const useDeflate = packed.length < body.length;
     const stored = useDeflate ? packed : body;
-    const head = Uint8Array.from([SQUIRT_VERSION, useDeflate ? FLAG_DEFLATE : 0, ...stored]);
+    const head = Uint8Array.from([LINK_VERSION, useDeflate ? FLAG_DEFLATE : 0, ...stored]);
     const sum = crc32(head);
     const all = Uint8Array.from([...head, (sum >>> 24) & 0xff, (sum >>> 16) & 0xff, (sum >>> 8) & 0xff, sum & 0xff]);
-    return `${SQUIRT_PREFIX}_${squirtLabel(s)}_${encodeBase62(all)}_${SQUIRT_SUFFIX}`;
+    return `${LINK_PREFIX}_${linkLabel(s)}_${encodeBase62(all)}_${LINK_SUFFIX}`;
 }
 
 const FULL_RE = /KUBIKLES_LINK_([A-Za-z0-9]{1,40})_([0-9A-Za-z]{8,})_END/;
@@ -366,26 +366,26 @@ function decodePayload(payload: string): ParseResult {
     if (crc32(head) !== expected) {
         return { ok: false, reason: 'corrupt', message: 'The Kubikles link is damaged: its checksum does not match. Copy it again.' };
     }
-    if (head[0] > SQUIRT_VERSION) {
+    if (head[0] > LINK_VERSION) {
         return { ok: false, reason: 'newer', message: 'The Kubikles link comes from a newer Kubikles. Update Kubikles to open it.' };
     }
     try {
         const stored = head.subarray(2);
         const body = head[1] & FLAG_DEFLATE ? inflateRaw(stored) : stored;
-        return { ok: true, squirt: readBody(body), text: '' };
+        return { ok: true, link: readBody(body), text: '' };
     } catch {
         return { ok: false, reason: 'corrupt', message: 'The Kubikles link could not be read.' };
     }
 }
 
 /**
- * Finds a squirt in free text (a chat message, a document). The first complete squirt wins.
- * Line breaks or spaces that a chat app put inside the squirt are tolerated.
+ * Finds a link in free text (a chat message, a document). The first complete link wins.
+ * Line breaks or spaces that a chat app put inside the link are tolerated.
  */
-export function parseSquirt(input: string | null | undefined): ParseResult {
-    if (!input || !input.includes(SQUIRT_PREFIX)) {
+export function parseLink(input: string | null | undefined): ParseResult {
+    if (!input || !input.includes(LINK_PREFIX)) {
         const squeezed = input ? input.replace(/\s+/g, '') : '';
-        if (!squeezed.includes(SQUIRT_PREFIX)) {
+        if (!squeezed.includes(LINK_PREFIX)) {
             return { ok: false, reason: 'none', message: 'The clipboard holds no Kubikles link.' };
         }
     }
@@ -408,11 +408,11 @@ export function parseSquirt(input: string | null | undefined): ParseResult {
 // Description for people
 // ---------------------------------------------------------------------------------------------
 
-const ACTION_TEXT: Record<SquirtAction, string> = {
+const ACTION_TEXT: Record<LinkAction, string> = {
     details: 'details', edit: 'YAML', deps: 'dependencies', logs: 'logs', shell: 'shell', files: 'files',
 };
 
-function resourceText(r: SquirtResource): string {
+function resourceText(r: LinkResource): string {
     const where = r.namespace ? `${r.namespace}/${r.name}` : r.name;
     return r.kind ? `${r.kind} ${where}` : where;
 }
@@ -424,8 +424,8 @@ export function viewText(viewId: string | undefined): string {
     return `${name.charAt(0).toUpperCase()}${name.slice(1)} list`;
 }
 
-/** One line that says what the squirt opens, for toasts and tooltips. */
-export function describeSquirt(s: Squirt): string {
+/** One line that says what the link opens, for toasts and tooltips. */
+export function describeLink(s: LinkSpec): string {
     const on = s.cluster.context ? ` on ${s.cluster.context}` : '';
     if (s.target === 'context') return `Context ${s.cluster.context || '(unknown)'}`;
     if (s.target === 'tab' && s.resource) {

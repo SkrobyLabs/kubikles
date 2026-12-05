@@ -11,7 +11,7 @@ import PodDetails from '~/components/shared/PodDetails';
 import Logger from '~/utils/Logger';
 import { CubeIcon } from '@heroicons/react/24/outline';
 import { K8sPod, K8sContainerStatus } from '~/types/k8s';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 interface ContainerWithStatus {
     name: string;

@@ -10,7 +10,7 @@ import Logger from '~/utils/Logger';
 import { LockClosedIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sSecret } from '~/types/k8s';
 import { BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 export interface SecretActionsReturn {
     handleEditYaml: (secret: K8sSecret) => void;

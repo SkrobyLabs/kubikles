@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { takePendingContainer, useTabShareState } from '~/lib/squirt/openers';
+import { takePendingContainer, useTabShareState } from '~/lib/links/openers';
 import { Virtuoso } from 'react-virtuoso';
 import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/main/App';
 import { useK8s, useConfig } from '~/context';

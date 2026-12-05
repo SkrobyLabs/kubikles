@@ -8,7 +8,7 @@ import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { K8sCustomResourceDefinition } from '~/types/k8s';
 import { BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 
 /**
  * Return type for useCRDActions

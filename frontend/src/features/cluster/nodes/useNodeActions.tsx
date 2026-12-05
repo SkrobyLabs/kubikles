@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { useShareOpener } from '~/lib/squirt/openers';
+import { useShareOpener } from '~/lib/links/openers';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { useK8s } from '~/context';
 import { DeleteNode, SetNodeSchedulable } from 'wailsjs/go/main/App';
