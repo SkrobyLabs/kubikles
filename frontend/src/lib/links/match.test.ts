@@ -98,7 +98,8 @@ describe('resolveContext', () => {
     it('moves on when the top candidate reaches another cluster and a lower one matches', async () => {
         const d = deps({ prod: OTHER_UID, staging: UID });
         const res = await resolveContext({ context: 'staging', clusterKey: PROD_ARN, uid: UID }, d);
-        expect(d.calls.map(c => c[0])).toEqual(['prod', 'staging']);
+        // The current context is asked first; then the candidates in rank order.
+        expect(d.calls.map(c => c[0])).toEqual(['my-dev', 'prod', 'staging']);
         expect(res).toMatchObject({ ok: true, name: 'staging', verified: true });
     });
 
@@ -162,7 +163,7 @@ describe('resolveContext', () => {
         };
         const res = await resolveContext({ context: 'k3s', serverKey: '888888888888888888888888', uid: UID }, deps({}, { search }));
         expect(res).toMatchObject({ ok: true, name: 'my-dev', verified: true });
-        expect(skipped[0]).toEqual(['tunnel']);
+        expect(skipped[0]).toEqual(['my-dev', 'tunnel']);
     });
 
     it('ignores a search result that is unknown or was rejected', async () => {
@@ -194,6 +195,34 @@ describe('resolveContext', () => {
         const summary = { context: '', probed: 4, skippedInteractive: 2, notProbed: 1, timedOut: true };
         const res = await resolveContext({ context: 'x', uid: UID }, deps({}, { search: async () => summary }));
         expect(res).toMatchObject({ ok: false, reason: 'not-found', search: summary });
+    });
+
+    it('keeps the user on the current context when its UID matches, even with weaker evidence', async () => {
+        const contexts: LinkContextInfo[] = [
+            { name: 'prod-admin', serverKey: PROD_SERVER },
+            { name: 'prod-ro-private', serverKey: '999999999999999999999999', weakServer: true, current: true },
+        ];
+        const d = deps({ 'prod-admin': UID, 'prod-ro-private': UID }, { contexts });
+        const res = await resolveContext({ context: 'prod-admin', serverKey: PROD_SERVER, uid: UID }, d);
+        expect(res).toMatchObject({ ok: true, name: 'prod-ro-private', verified: true });
+        expect(d.calls).toEqual([['prod-ro-private', true]]);
+    });
+
+    it('of several tunnel matches takes the most recently used one', async () => {
+        const contexts: LinkContextInfo[] = [
+            { name: 'a-admin', serverKey: '555555555555555555555555', loopback: true, weakServer: true, lastUsed: 5 },
+            { name: 'b-readonly', serverKey: '666666666666666666666666', loopback: true, weakServer: true, lastUsed: 90 },
+        ];
+        const res = await resolveContext({ context: 'x', serverKey: '777777777777777777777777', uid: UID }, deps({ 'a-admin': UID, 'b-readonly': UID }, { contexts }));
+        expect(res).toMatchObject({ ok: true, name: 'b-readonly', verified: true });
+    });
+
+    it('prefers the most recently used strong candidate over more name evidence', () => {
+        const contexts: LinkContextInfo[] = [
+            { name: 'admin', serverKey: PROD_SERVER, clusterKey: PROD_ARN, uniqueCluster: true, lastUsed: 10 },
+            { name: 'readonly', serverKey: PROD_SERVER, lastUsed: 500 },
+        ];
+        expect(rankContexts({ context: 'admin', serverKey: PROD_SERVER, clusterKey: PROD_ARN }, contexts).map(c => c.name)).toEqual(['readonly', 'admin']);
     });
 
     it('treats a probe or search that throws as no answer', async () => {

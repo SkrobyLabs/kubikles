@@ -28,11 +28,11 @@ import (
 )
 
 // Kubikles links name a cluster with digests, not with clear names. The
-// sharer sends the digests and the kube-system uid. The receiver computes the
+// sender sends the digests and the kube-system uid. The receiver computes the
 // same digests for its own contexts and compares them. No server URL and no
 // cluster entry name leaves this package.
 
-// LinkIdentity is what a sharer puts into a Kubikles link for one context.
+// LinkIdentity is what a sender puts into a Kubikles link for one context.
 type LinkIdentity struct {
 	Context string `json:"context"`
 	// ServerKey is the digest of the normalized API server URL (see
@@ -668,7 +668,7 @@ func (c *Client) rawKubeconfig() (clientcmdapi.Config, error) {
 	return loader.RawConfig()
 }
 
-// --- Sharer side ---
+// --- Sender side ---
 
 // LinkIdentity returns the identity of one context for a Kubikles link. The
 // current context uses the active clientset, so no new login runs. Another
@@ -705,27 +705,33 @@ func (c *Client) LinkIdentity(contextName string) (LinkIdentity, error) {
 	return id, nil
 }
 
-// probeContextUID probes one context of a parsed kubeconfig. A context that
-// needs an exec or auth-provider plugin is probed only when allowExec is
-// true. The current context uses the active clientset.
+// probeContextUID probes one context of a parsed kubeconfig. The current
+// context uses the active clientset, which is already logged in, so it is
+// always probed. Any other context that needs an exec or auth-provider
+// plugin is probed only when allowExec is true.
 func (c *Client) probeContextUID(ctx context.Context, raw clientcmdapi.Config, contextName, serverKey, current string, allowExec bool) (string, string) {
+	if contextName == current {
+		return probeUID(ctx, contextName, serverKey, c.activeProbeConnect(contextName))
+	}
 	if !allowExec && !silentAuth(raw, contextName) {
 		return "", UIDStatusSkipped
 	}
-	connect := func() (kubernetes.Interface, func(), error) {
+	return probeUID(ctx, contextName, serverKey, func() (kubernetes.Interface, func(), error) {
 		config, err := linkRESTConfig(raw, contextName)
 		if err != nil {
 			return nil, nil, err
 		}
 		return newProbeClient(config)
+	})
+}
+
+// activeProbeConnect connects a probe through the active clientset of a
+// context. The clientset stays open: the app owns it.
+func (c *Client) activeProbeConnect(contextName string) probeConnect {
+	return func() (kubernetes.Interface, func(), error) {
+		cs, err := c.getClientsetForContext(contextName)
+		return cs, func() {}, err
 	}
-	if contextName == current {
-		connect = func() (kubernetes.Interface, func(), error) {
-			cs, err := c.getClientsetForContext(contextName)
-			return cs, func() {}, err
-		}
-	}
-	return probeUID(ctx, contextName, serverKey, connect)
 }
 
 // --- Receiver side ---
@@ -799,12 +805,14 @@ func (c *Client) FindContextByClusterUID(uid string, skip []string) (ClusterSear
 	for _, name := range skip {
 		skipped[name] = true
 	}
+	current := c.GetCurrentContext()
 	names := make([]string, 0, len(raw.Contexts))
 	for name, kctx := range raw.Contexts {
 		if kctx == nil || skipped[name] || IsDebugClusterContext(name) {
 			continue
 		}
-		if !silentAuth(raw, name) {
+		// The current context is already logged in: its probe starts no login.
+		if name != current && !silentAuth(raw, name) {
 			res.SkippedInteractive++
 			continue
 		}
@@ -825,6 +833,10 @@ func (c *Client) FindContextByClusterUID(uid string, skip []string) (ClusterSear
 	}
 	targets := make(map[string]target, len(names))
 	for _, name := range names {
+		if name == current {
+			targets[name] = target{serverKey: ServerKey(contextServer(raw, raw.Contexts[name]))}
+			continue
+		}
 		t := target{serverKey: ServerKey(contextServer(raw, raw.Contexts[name]))}
 		t.config, t.err = linkRESTConfig(raw, name)
 		targets[name] = t
@@ -834,14 +846,18 @@ func (c *Client) FindContextByClusterUID(uid string, skip []string) (ClusterSear
 	defer done()
 	ctx, cancel := context.WithTimeout(searchCtx, limits.searchTimeout)
 	defer cancel()
-	out := searchContexts(ctx, names, uid, c.GetCurrentContext(), limits, func(ctx context.Context, name string) string {
+	out := searchContexts(ctx, names, uid, current, limits, func(ctx context.Context, name string) string {
 		t := targets[name]
-		got, _ := probeUID(ctx, name, t.serverKey, func() (kubernetes.Interface, func(), error) {
+		connect := func() (kubernetes.Interface, func(), error) {
 			if t.err != nil {
 				return nil, nil, t.err
 			}
 			return newProbeClient(t.config)
-		})
+		}
+		if name == current {
+			connect = c.activeProbeConnect(name)
+		}
+		got, _ := probeUID(ctx, name, t.serverKey, connect)
 		return got
 	})
 	res.Context = out.context

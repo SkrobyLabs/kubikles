@@ -11,9 +11,11 @@
  * name without a unique shape, and the context name (it is personal). A weak candidate wins only
  * when its cluster UID matches. A candidate whose UID differs never wins.
  *
- * Among candidates of one cluster the current context comes first, then the one the user used
- * most recently, so a link does not move the user from one credential to another (a read-only
- * context to an admin one) because of a name. The context name only breaks the last ties.
+ * With a cluster UID in the link, the current context is asked first: when it reaches the cluster,
+ * the link opens there, whatever the other evidence says. Among the other candidates the current
+ * context comes first, then the one the user used most recently, so a link does not move the user
+ * from one credential to another (a read-only context to an admin one) because of a name. The
+ * evidence and the context name only break the last ties.
  */
 
 import type { LinkCluster } from './codec';
@@ -76,13 +78,13 @@ export function rankContexts(ref: LinkCluster, contexts: LinkContextInfo[]): Con
         if (score === 0) continue;
         out.push({ name: ctx.name, score, strong, reasons, current: !!ctx.current, evidence, named, lastUsed: ctx.lastUsed ?? 0 });
     }
-    // Strong first; then the current context; then the evidence about the cluster; then recent
-    // use. The context name decides only between candidates that are equal in all of these.
+    // Strong first; then the current context; then recent use; then the evidence about the
+    // cluster. The context name decides only between candidates that are equal in all of these.
     return out
         .sort((a, b) => Number(b.strong) - Number(a.strong)
             || Number(b.current) - Number(a.current)
-            || b.evidence - a.evidence
             || b.lastUsed - a.lastUsed
+            || b.evidence - a.evidence
             || Number(b.named) - Number(a.named)
             || a.name.localeCompare(b.name))
         .map(({ name, score, strong, reasons }) => ({ name, score, strong, reasons }));
@@ -133,10 +135,9 @@ export type ResolveResult =
         search?: SearchSummary;
     };
 
-/** Of the contexts the search confirmed: the current one, else the most recently used, else by name. */
-function pickMatch(summary: SearchSummary | undefined, contexts: LinkContextInfo[], mismatched: string[]): string | undefined {
-    if (!summary) return undefined;
-    const names = new Set(summary.matches?.length ? summary.matches : summary.context ? [summary.context] : []);
+/** Of the contexts a probe or the search confirmed: the current one, else the most recently used, else by name. */
+function pickMatch(matches: readonly string[], contexts: LinkContextInfo[], mismatched: string[]): string | undefined {
+    const names = new Set(matches);
     const found = contexts.filter(c => names.has(c.name) && !mismatched.includes(c.name));
     found.sort((a, b) => Number(!!b.current) - Number(!!a.current) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return found[0]?.name;
@@ -174,10 +175,26 @@ export async function resolveContext(ref: LinkCluster, deps: ResolveDeps): Promi
     };
 
     const probed = new Set<string>();
+    const answers = new Map<string, string>();
+    const ask = async (name: string, allowExec: boolean): Promise<string> => {
+        probed.add(name);
+        if (!answers.has(name)) answers.set(name, await probe(name, allowExec));
+        return answers.get(name) ?? '';
+    };
+    // The current context first: the user is logged in there, so the backend asks it without a
+    // new login, and a match keeps the user on the credential they chose.
+    const current = deps.contexts.find(c => c.current);
+    if (current) {
+        const uid = await ask(current.name, true);
+        if (cancelled()) return fail('cancelled');
+        if (uid === want) {
+            const cand = ranked.find(c => c.name === current.name);
+            return { ok: true, name: current.name, verified: true, reasons: [...(cand?.reasons ?? []), 'same cluster UID'] };
+        }
+    }
     let strongUnverified: ContextCandidate | undefined;
     for (const cand of ranked.slice(0, deps.maxProbes ?? 4)) {
-        probed.add(cand.name);
-        const uid = await probe(cand.name, cand.strong);
+        const uid = await ask(cand.name, cand.strong);
         if (cancelled()) return fail('cancelled');
         if (uid === want) {
             return { ok: true, name: cand.name, verified: true, reasons: [...cand.reasons, 'same cluster UID'] };
@@ -203,8 +220,8 @@ export async function resolveContext(ref: LinkCluster, deps: ResolveDeps): Promi
         const uids = await Promise.all(tunnels.map(c => probe(c.name, false)));
         if (cancelled()) return fail('cancelled');
         tunnels.forEach(c => probed.add(c.name));
-        const hit = tunnels.find((_, i) => uids[i] === want);
-        if (hit) return { ok: true, name: hit.name, verified: true, reasons: ['same cluster UID behind a tunnel'] };
+        const hit = pickMatch(tunnels.filter((_, i) => uids[i] === want).map(c => c.name), deps.contexts, mismatched);
+        if (hit) return { ok: true, name: hit, verified: true, reasons: ['same cluster UID behind a tunnel'] };
     }
 
     // The same cluster can have another address here (a DNS name for an IP, a load balancer).
@@ -216,7 +233,8 @@ export async function resolveContext(ref: LinkCluster, deps: ResolveDeps): Promi
             summary = undefined;
         }
         if (cancelled()) return fail('cancelled');
-        const name = pickMatch(summary, deps.contexts, mismatched);
+        const matches = summary?.matches?.length ? summary.matches : summary?.context ? [summary.context] : [];
+        const name = pickMatch(matches, deps.contexts, mismatched);
         if (name) return { ok: true, name, verified: true, reasons: ['same cluster UID'] };
     }
     return fail(mismatched.length > 0 ? 'mismatch' : 'not-found', summary);
