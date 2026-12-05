@@ -1,4 +1,6 @@
 import React, { useCallback } from 'react';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { useK8s } from '~/context';
 import { DeleteNode, SetNodeSchedulable } from 'wailsjs/go/main/App';
@@ -71,6 +73,9 @@ export const useNodeActions = (refetch?: () => void): any => {
         },
         { confirmMessage: 'Are you sure you want to delete this node? This will remove the node from the cluster. Any pods running on this node will need to be rescheduled.' }
     );
+
+    // The node shell tab asks for a debug image before it creates a pod, so a link only opens the tab.
+    useLinkOpener(viewForKind('Node'), 'shell', handleShell);
 
     return {
         handleShowDetails,

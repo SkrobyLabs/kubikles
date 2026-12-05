@@ -26,6 +26,10 @@ export function CancelConnectionTest() {
   return window['go']['main']['App']['CancelConnectionTest']();
 }
 
+export function CancelLinkProbes() {
+  return window['go']['main']['App']['CancelLinkProbes']();
+}
+
 export function CancelListRequest(arg1) {
   return window['go']['main']['App']['CancelListRequest'](arg1);
 }
@@ -298,6 +302,10 @@ export function ExpandDependencyNode(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['ExpandDependencyNode'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function FindContextByClusterUID(arg1, arg2) {
+  return window['go']['main']['App']['FindContextByClusterUID'](arg1, arg2);
+}
+
 export function ForceDeletePod(arg1, arg2) {
   return window['go']['main']['App']['ForceDeletePod'](arg1, arg2);
 }
@@ -556,6 +564,14 @@ export function GetLeaseYaml(arg1, arg2) {
 
 export function GetLimitRangeYaml(arg1, arg2) {
   return window['go']['main']['App']['GetLimitRangeYaml'](arg1, arg2);
+}
+
+export function GetLinkContexts() {
+  return window['go']['main']['App']['GetLinkContexts']();
+}
+
+export function GetLinkIdentity(arg1) {
+  return window['go']['main']['App']['GetLinkIdentity'](arg1);
 }
 
 export function GetListOutcome(arg1) {
@@ -1076,6 +1092,10 @@ export function OpenView(arg1) {
 
 export function PrepareResourceAction(arg1, arg2, arg3) {
   return window['go']['main']['App']['PrepareResourceAction'](arg1, arg2, arg3);
+}
+
+export function ProbeClusterUID(arg1, arg2) {
+  return window['go']['main']['App']['ProbeClusterUID'](arg1, arg2);
 }
 
 export function RefreshIngressHostnames(arg1) {

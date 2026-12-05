@@ -106,6 +106,55 @@ func (a *App) GetContextDetails() ([]k8s.ContextDetail, error) {
 	return a.k8sClient.GetContextDetails()
 }
 
+// GetLinkIdentity returns the identity of a context for a Kubikles link:
+// digests of the server and the cluster entry name, and the kube-system uid.
+// The sender calls it. An empty name is an error.
+func (a *App) GetLinkIdentity(contextName string) (k8s.LinkIdentity, error) {
+	if a.k8sClient == nil {
+		return k8s.LinkIdentity{}, fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.LinkIdentity(contextName)
+}
+
+// GetLinkContexts describes every kubeconfig context with digests and flags,
+// sorted by name. The receiver of a link calls it.
+func (a *App) GetLinkContexts() ([]k8s.LinkContext, error) {
+	if a.k8sClient == nil {
+		return nil, fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.LinkContexts()
+}
+
+// ProbeClusterUID returns the kube-system uid of a context, or "". When
+// allowExec is false, a context that needs an exec or auth-provider plugin is
+// not contacted.
+func (a *App) ProbeClusterUID(contextName string, allowExec bool) (string, error) {
+	if a.k8sClient == nil {
+		return "", fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.ProbeClusterUID(contextName, allowExec)
+}
+
+// FindContextByClusterUID looks for a context of the cluster whose
+// kube-system namespace has the given uid. It probes only contexts that log
+// in without a helper program, and not the contexts in skip. A new call
+// cancels the running one.
+func (a *App) FindContextByClusterUID(uid string, skip []string) (k8s.ClusterSearchResult, error) {
+	if a.k8sClient == nil {
+		return k8s.ClusterSearchResult{}, fmt.Errorf("k8s client not initialized")
+	}
+	return a.k8sClient.FindContextByClusterUID(uid, skip)
+}
+
+// CancelLinkProbes cancels running ProbeClusterUID and
+// FindContextByClusterUID calls.
+func (a *App) CancelLinkProbes() {
+	if a.k8sClient == nil {
+		return
+	}
+	a.k8sClient.CancelLinkProbes()
+}
+
 func (a *App) DeleteContext(name string) error {
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")

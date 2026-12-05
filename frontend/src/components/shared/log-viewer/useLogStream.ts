@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ALL_PODS } from '~/constants/logs';
 import {
     GetPodLogs, GetAllPodLogs, GetPodLogsFromStart, GetPodLogsBefore, GetPodLogsAfter,
     StartLogStream, StopLogStream,
@@ -28,7 +29,7 @@ import { type FrameHandle, requestFrameOrTimeout } from '~/utils/frame';
 
 // Special constants for "All" modes
 export const ALL_CONTAINERS = '__ALL__';
-export const ALL_PODS = '__ALL_PODS__';
+export { ALL_PODS };
 
 const CHUNK_SIZE = 200; // Number of lines to load per chunk
 

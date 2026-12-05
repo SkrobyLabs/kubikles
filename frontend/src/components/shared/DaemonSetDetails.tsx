@@ -89,6 +89,8 @@ export default function DaemonSetDetails({ daemonSet, tabContext = '' }: { daemo
         const tabId = `${resourceContext}-yaml-daemonset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'DaemonSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -107,6 +109,8 @@ export default function DaemonSetDetails({ daemonSet, tabContext = '' }: { daemo
         const tabId = `${resourceContext}-deps-daemonset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'DaemonSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

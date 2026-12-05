@@ -9,6 +9,8 @@ import DependencyGraph from '~/components/shared/DependencyGraph';
 import Logger from '~/utils/Logger';
 import { DocumentTextIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sConfigMap } from '~/types/k8s';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 export interface ConfigMapActionsReturn {
     handleEditYaml: (configMap: K8sConfigMap) => void;
@@ -82,6 +84,11 @@ export const useConfigMapActions = (): any => {
             resourceMeta: { kind: 'ConfigMap', name: configMap.metadata.name, namespace: configMap.metadata.namespace },
         });
     };
+
+    // Kubikles links open these tabs through the same handlers. An edit link opens the key-value
+    // editor, as a row click does.
+    useLinkOpener(viewForKind('ConfigMap'), 'edit', handleEditKeyValue);
+    useLinkOpener(viewForKind('ConfigMap'), 'deps', handleShowDependencies);
 
     const handleDelete = (configMap: K8sConfigMap): void => {
         const name = configMap.metadata.name;

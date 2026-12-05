@@ -44,6 +44,8 @@ export default function EventDetails({ event, tabContext = '' }: { event: any; t
         const tabId = `${resourceContext}-yaml-event-${event.metadata?.namespace}/${event.metadata?.name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Event', name: event.metadata?.name, namespace: event.metadata?.namespace },
             context: resourceContext,
             title: `${event.metadata.name}`,
             content: (
@@ -62,6 +64,8 @@ export default function EventDetails({ event, tabContext = '' }: { event: any; t
         const tabId = `${resourceContext}-deps-event-${event.metadata?.namespace}/${event.metadata?.name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Event', name: event.metadata?.name, namespace: event.metadata?.namespace },
             context: resourceContext,
             title: `${event.metadata.name}`,
             content: (

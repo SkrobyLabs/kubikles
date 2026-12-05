@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Environment } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { isMacPlatform } from '~/utils/platform';
 import appIcon from '~/assets/images/appicon.svg';
 import {
     ChevronDownIcon,
@@ -29,6 +30,9 @@ import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/main/App';
 import DebugClusterPanel from './DebugClusterPanel';
+import OpenLinkButton from '../links/OpenLinkButton';
+import LinkBoundary from '../links/LinkBoundary';
+import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 
 interface VersionInfo {
@@ -46,6 +50,9 @@ interface SidebarProps {
     onContextSelectorOpen?: () => void;
 }
 
+// Context options carry link markers: pointing at one and pressing the link shortcut links that context.
+const contextOptionAttributes = (option: string) => contextLinkAttrs(option);
+
 export default function Sidebar({
     activeView,
     onViewChange,
@@ -61,7 +68,7 @@ export default function Sidebar({
     const isServerMode = isInServerMode();
     // Version info
     const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
-    const [isMac, setIsMac] = useState(() => navigator.platform.includes('Mac'));
+    const [isMac, setIsMac] = useState(() => isMacPlatform());
     const [debugClusterEnabled, setDebugClusterEnabled] = useState(false);
     const [showContextManager, setShowContextManager] = useState(false);
     const [menuSearch, setMenuSearch] = useState('');
@@ -283,22 +290,28 @@ export default function Sidebar({
                     <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                         Context
                     </label>
-                    <button
-                        onClick={() => setShowContextManager(true)}
-                        className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                        title="Manage contexts"
-                    >
-                        <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                        <LinkBoundary><OpenLinkButton /></LinkBoundary>
+                        <button
+                            onClick={() => setShowContextManager(true)}
+                            className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                            title="Manage contexts"
+                        >
+                            <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
-                <SearchSelect
-                    options={contexts}
-                    value={currentContext}
-                    onChange={handleContextChange}
-                    placeholder="Select Context..."
-                    onOpen={onContextSelectorOpen}
-                    preserveOrder
-                />
+                <div {...contextLinkAttrs(currentContext)}>
+                    <SearchSelect
+                        options={contexts}
+                        value={currentContext}
+                        onChange={handleContextChange}
+                        placeholder="Select Context..."
+                        onOpen={onContextSelectorOpen}
+                        preserveOrder
+                        optionAttributes={contextOptionAttributes}
+                    />
+                </div>
             </div>
 
             {/* Debug Cluster Config (dev builds only, debug-cluster context only) */}
@@ -367,6 +380,7 @@ export default function Sidebar({
                                             <button
                                                 ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
+                                                {...menuLinkAttrs('crds')}
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
                                                     ? 'bg-primary/10 text-primary font-medium'
                                                     : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -407,6 +421,7 @@ export default function Sidebar({
                                                                         <button
                                                                             ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
+                                                                            {...menuLinkAttrs(viewId)}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
                                                                                 ? 'bg-primary/10 text-primary font-medium'
                                                                                 : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -453,6 +468,7 @@ export default function Sidebar({
                                                 <button
                                                     ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
+                                                    {...menuLinkAttrs(item.id)}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
                                                         ? 'bg-primary/10 text-primary font-medium'
                                                         : 'text-gray-400 hover:text-text hover:bg-white/5'

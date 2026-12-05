@@ -47,6 +47,7 @@ export default function ClusterRoleDetails({ clusterRole, tabContext = '' }: any
         const tabId = `${resourceContext}-yaml-clusterrole-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'ClusterRole', name },
             context: resourceContext,
             title: `${name}`,
             actionLabel: 'Edit',
@@ -65,6 +66,8 @@ export default function ClusterRoleDetails({ clusterRole, tabContext = '' }: any
         const tabId = `${resourceContext}-deps-clusterrole-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ClusterRole', name },
             context: resourceContext,
             title: `${name}`,
             content: (

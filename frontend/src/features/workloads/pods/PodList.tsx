@@ -31,6 +31,8 @@ import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
 import { ALL_PODS } from '~/components/shared/log-viewer';
 import { getLogContainerNames } from '~/components/shared/log-viewer/logTarget';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 // Owner link cell. CRDs arrive asynchronously, so it reads them from a store: when they load
 // only these cells re-render, the columns are not rebuilt.
@@ -256,6 +258,18 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
         openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp);
     }, [openLogs]);
 
+    // The Logs action of a windowed row and of a Kubikles link: siblings are listed at open time.
+    const openPodLogsListingSiblings = useCallback((pod: any) => {
+        if (!getPodController(pod)) {
+            openPodLogs(pod, []);
+            return;
+        }
+        Promise.resolve(ListPods('', pod.metadata.namespace))
+            .then((list: any) => openPodLogs(pod, list || []))
+            .catch(() => openPodLogs(pod, []));
+    }, [openPodLogs]);
+    useLinkOpener(viewForKind('Pod'), 'logs', openPodLogsListingSiblings);
+
     const columns = useMemo(() => [
         { key: 'name', label: 'Name', render: (item: any) => item.metadata?.name, getValue: semantics.name.getValue, initialSort: 'asc' },
         { key: 'namespace', label: 'Namespace', render: (item: any) => item.metadata?.namespace, getValue: semantics.namespace.getValue },
@@ -399,15 +413,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     // View mode: handlers that read spec or status get the full object; the siblings of the
     // logs viewer are listed from the pod's namespace at click time.
     const viewColumns = useMemo(() => {
-        const logs = withObject((pod: any) => {
-            if (!getPodController(pod)) {
-                openPodLogs(pod, []);
-                return;
-            }
-            Promise.resolve(ListPods('', pod.metadata.namespace))
-                .then((list: any) => openPodLogs(pod, list || []))
-                .catch(() => openPodLogs(pod, []));
-        });
+        const logs = withObject(openPodLogsListingSiblings);
         return buildPodViewColumns({
             renderMetric: (item, kind) => <PodMetricViewCell availability={metricsAvailability} item={item} kind={kind} />,
             crdsStore,
@@ -422,7 +428,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
             onShowDetails: showDetails,
             onPortForward: withObject(handlePortForward),
         });
-    }, [metricsAvailability, crdsStore, stableNavigate, withObject, openPodLogs, handleShell, handleFiles, openBulkDelete, handleEvict, handleEditYaml, handleShowDependencies, showDetails, handlePortForward]);
+    }, [metricsAvailability, crdsStore, stableNavigate, withObject, openPodLogsListingSiblings, handleShell, handleFiles, openBulkDelete, handleEvict, handleEditYaml, handleShowDependencies, showDetails, handlePortForward]);
 
     return (
         <>

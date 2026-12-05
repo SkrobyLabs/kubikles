@@ -23,6 +23,7 @@ export default function HPADetails({ hpa, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-hpa-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'HorizontalPodAutoscaler', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ChartBarIcon,
@@ -43,6 +44,8 @@ export default function HPADetails({ hpa, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-hpa-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'HorizontalPodAutoscaler', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ChartBarIcon,

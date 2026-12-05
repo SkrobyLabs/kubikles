@@ -664,6 +664,28 @@ export namespace k8s {
 	        this.disableCompression = source["disableCompression"];
 	    }
 	}
+	export class ClusterSearchResult {
+	    context: string;
+	    matches: string[];
+	    probed: number;
+	    skippedInteractive: number;
+	    notProbed: number;
+	    timedOut: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ClusterSearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.matches = source["matches"];
+	        this.probed = source["probed"];
+	        this.skippedInteractive = source["skippedInteractive"];
+	        this.notProbed = source["notProbed"];
+	        this.timedOut = source["timedOut"];
+	    }
+	}
 	export class MetricsDataPoint {
 	    timestamp: number;
 	    value: number;
@@ -1255,6 +1277,54 @@ export namespace k8s {
 	        this.severity = source["severity"];
 	        this.message = source["message"];
 	        this.kind = source["kind"];
+	    }
+	}
+	export class LinkContext {
+	    name: string;
+	    serverKey: string;
+	    clusterKey: string;
+	    loopback: boolean;
+	    weakServer: boolean;
+	    genericCluster: boolean;
+	    uniqueCluster: boolean;
+	    silentAuth: boolean;
+	    current: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LinkContext(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.serverKey = source["serverKey"];
+	        this.clusterKey = source["clusterKey"];
+	        this.loopback = source["loopback"];
+	        this.weakServer = source["weakServer"];
+	        this.genericCluster = source["genericCluster"];
+	        this.uniqueCluster = source["uniqueCluster"];
+	        this.silentAuth = source["silentAuth"];
+	        this.current = source["current"];
+	    }
+	}
+	export class LinkIdentity {
+	    context: string;
+	    serverKey: string;
+	    clusterKey: string;
+	    uid: string;
+	    uidStatus: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LinkIdentity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.serverKey = source["serverKey"];
+	        this.clusterKey = source["clusterKey"];
+	        this.uid = source["uid"];
+	        this.uidStatus = source["uidStatus"];
 	    }
 	}
 	

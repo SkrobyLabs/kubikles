@@ -6,6 +6,8 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sDeployment, K8sPod } from '~/types/k8s';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 export interface DeploymentActionsReturn extends BaseResourceActionsReturn<K8sDeployment> {
     handleRestart: (deployment: K8sDeployment) => Promise<void>;
@@ -80,6 +82,9 @@ export const useDeploymentActions = (): any => {
             resourceMeta: { kind: 'Deployment', name: deployment.metadata.name, namespace },
         });
     };
+
+    // Kubikles links open the logs tab of a Deployment through the same handler.
+    useLinkOpener(viewForKind('Deployment'), 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

@@ -32,7 +32,7 @@ export default function ConfirmModal() {
         : 'bg-blue-600 hover:bg-blue-700 text-white';
 
     return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={handleCancel} />
             <div className="relative bg-surface-light border border-border rounded-lg shadow-xl max-w-md w-full mx-4">
                 <div className="p-4">

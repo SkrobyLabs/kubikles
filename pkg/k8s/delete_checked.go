@@ -285,6 +285,9 @@ func deleteDynamicChecked(ctx context.Context, dc dynamic.Interface, gvr schema.
 // DeleteCustomResourceChecked deletes a custom resource instance with an
 // optional UID precondition.
 func (c *Client) DeleteCustomResourceChecked(contextName, group, version, resource, namespace, name, uid string) error {
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return err
+	}
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return fmt.Errorf("failed to get dynamic client for context %s: %w", contextName, err)

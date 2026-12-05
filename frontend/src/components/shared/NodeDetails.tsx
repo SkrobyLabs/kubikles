@@ -146,6 +146,8 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-node-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Node', name },
             context: resourceContext,
             title: `${name}`,
             content: (

@@ -10,6 +10,7 @@ import {
     ClipboardDocumentCheckIcon
 } from '@heroicons/react/24/outline';
 import { useNotification } from '~/context';
+import type { Notification } from '~/context/NotificationContext';
 
 const typeStyles = {
     success: {
@@ -38,9 +39,9 @@ const typeStyles = {
     }
 };
 
-const Toast = memo(function Toast({ notification, onClose }: { notification: any; onClose: any }) {
+const Toast = memo(function Toast({ notification, onClose }: { notification: Notification; onClose: () => void }) {
     const [copied, setCopied] = useState(false);
-    const { type = 'info', title, message } = notification;
+    const { type = 'info', title, message, action, copyable = true } = notification;
     const styles = (typeStyles as Record<string, any>)[type] || typeStyles.info;
     const Icon = styles.icon;
 
@@ -76,23 +77,46 @@ const Toast = memo(function Toast({ notification, onClose }: { notification: any
                             {message}
                         </div>
                     )}
+                    {action && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {(Array.isArray(action) ? action : [action]).map(a => (
+                                <button
+                                    key={a.label}
+                                    type="button"
+                                    onClick={() => {
+                                        onClose();
+                                        a.onClick();
+                                    }}
+                                    className={`px-2 py-0.5 text-xs font-medium rounded border ${styles.borderClass} ${styles.iconClass} hover:bg-white/10 transition-colors`}
+                                >
+                                    {a.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                    {copyable && (
+                        <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                            title="Copy to clipboard"
+                            aria-label="Copy the message to the clipboard"
+                        >
+                            {copied ? (
+                                <ClipboardDocumentCheckIcon className="h-4 w-4 text-green-400" />
+                            ) : (
+                                <ClipboardIcon className="h-4 w-4" />
+                            )}
+                        </button>
+                    )}
                     <button
-                        onClick={handleCopy}
-                        className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                        title="Copy to clipboard"
-                    >
-                        {copied ? (
-                            <ClipboardDocumentCheckIcon className="h-4 w-4 text-green-400" />
-                        ) : (
-                            <ClipboardIcon className="h-4 w-4" />
-                        )}
-                    </button>
-                    <button
+                        type="button"
                         onClick={onClose}
                         className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                         title="Dismiss"
+                        aria-label="Dismiss"
                     >
                         <XMarkIcon className="h-4 w-4" />
                     </button>
@@ -102,21 +126,38 @@ const Toast = memo(function Toast({ notification, onClose }: { notification: any
     );
 });
 
+/** The words a screen reader announces for a toast. */
+export function announcement(n: Pick<Notification, 'title' | 'message'>): string {
+    return [n.title, n.message].filter(Boolean).join('. ');
+}
+
 export default function ToastContainer() {
     const { notifications, removeNotification } = useNotification();
-
-    if (notifications.length === 0) return null;
+    // The newest toast of each urgency. The live regions stay mounted: a region that mounts
+    // together with its text is often not announced.
+    const latestAlert = [...notifications].reverse().find(n => n.type === 'error');
+    const latestStatus = [...notifications].reverse().find(n => n.type !== 'error');
 
     return createPortal(
-        <div className="fixed bottom-4 right-4 z-[99999] flex flex-col gap-2">
-            {notifications.map((notification) => (
-                <Toast
-                    key={notification.id}
-                    notification={notification}
-                    onClose={() => removeNotification(notification.id)}
-                />
-            ))}
-        </div>,
+        <>
+            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                {latestStatus ? announcement(latestStatus) : ''}
+            </div>
+            <div className="sr-only" role="alert" aria-live="assertive" aria-atomic="true">
+                {latestAlert ? announcement(latestAlert) : ''}
+            </div>
+            {notifications.length > 0 && (
+                <div className="fixed bottom-4 right-4 z-[99999] flex flex-col gap-2">
+                    {notifications.map((notification) => (
+                        <Toast
+                            key={notification.id}
+                            notification={notification}
+                            onClose={() => removeNotification(notification.id)}
+                        />
+                    ))}
+                </div>
+            )}
+        </>,
         document.body
     );
 }

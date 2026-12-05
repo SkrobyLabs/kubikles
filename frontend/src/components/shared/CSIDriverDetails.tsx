@@ -36,6 +36,7 @@ export default function CSIDriverDetails({ csiDriver, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-csidriver-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'CSIDriver', name },
             context: resourceContext,
             title: `${name}`,
             icon: CpuChipIcon,
@@ -56,6 +57,8 @@ export default function CSIDriverDetails({ csiDriver, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-csidriver-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'CSIDriver', name },
             context: resourceContext,
             title: `${name}`,
             icon: CpuChipIcon,

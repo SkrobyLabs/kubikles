@@ -23,6 +23,7 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
         const tabId = `${resourceContext}-yaml-endpointslice-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'EndpointSlice', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: QueueListIcon,
@@ -43,6 +44,8 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
         const tabId = `${resourceContext}-deps-endpointslice-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'EndpointSlice', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: QueueListIcon,

@@ -3,6 +3,8 @@ import { formatWhen } from '~/utils/formatting';
 import React, { forwardRef } from 'react';
 import { MIN_COLUMN_WIDTHS, type ColumnWidths } from './resourceListColumns';
 import { RowCheckbox } from './ResourceListControls';
+import { shimmerRefFor } from '~/lib/shimmer';
+import { rowLinkAttrs } from '~/lib/links/capture';
 
 export interface SelectionLike {
     isSelected: (uid: string) => boolean;
@@ -10,6 +12,14 @@ export interface SelectionLike {
 
 export interface ResourceTableContext {
     highlightedUid?: string | null;
+    /** Row a Kubikles link pointed at; it shimmers when it renders. */
+    shimmerUid?: string | null;
+    /** Changes for each new shimmer, so the same row can shimmer again. */
+    shimmerNonce?: number;
+    /** The shimmering row also takes the keyboard focus (a row link, not a tab link). */
+    shimmerFocus?: boolean;
+    /** Row a Kubikles link opened at; it stays marked until the user acts in the list. */
+    linkedUid?: string | null;
     selectable: boolean;
     selection?: SelectionLike | null;
     onRowClick?: ((item: any) => void) | null;
@@ -42,17 +52,28 @@ function tableRowPropsEqual(prev: any, next: any): boolean {
 }
 
 const TableRow = React.memo(({ item, context, ...props }: any) => {
-    const { highlightedUid, selectable, selection, onRowClick, rowAt } = context as ResourceTableContext;
+    const { highlightedUid, shimmerUid, shimmerNonce = 0, shimmerFocus = false, linkedUid, selectable, selection, onRowClick, rowAt } = context as ResourceTableContext;
     if (item === undefined && rowAt) {
         const index = props['data-index'];
         item = typeof index === 'number' ? rowAt(index) : undefined;
     }
     const isHighlighted = highlightedUid === item?.metadata?.uid;
     const isSelected = selectable && selection?.isSelected(item?.metadata?.uid);
+    const meta = item?.metadata;
+    // Markers for Kubikles links (see lib/links/capture.ts).
+    const linkAttrs = rowLinkAttrs(meta);
+    const isShimmering = !!shimmerUid && shimmerUid === meta?.uid;
+    const isLinked = !!linkedUid && linkedUid === meta?.uid;
     return (
         <tr
             {...props}
-            className={`transition-colors ${
+            {...linkAttrs}
+            // One ref callback per shimmer: it runs when the row starts to shimmer or mounts while it
+            // shimmers. For a row link it also moves the focus there, so a screen reader reads the row.
+            ref={isShimmering ? shimmerRefFor(shimmerNonce, { focus: shimmerFocus }) : undefined}
+            tabIndex={isLinked ? -1 : undefined}
+            aria-current={isLinked ? 'true' : undefined}
+            className={`transition-colors ${isLinked ? 'kubikles-linked-row outline-none' : ''} ${
                 isSelected
                     ? 'bg-[color-mix(in_srgb,var(--color-primary)_12%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-primary)_24%,transparent)]'
                     : isHighlighted

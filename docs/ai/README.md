@@ -74,6 +74,7 @@ kubikles/
 │   ├── k8s/
 │   │   ├── client.go           # Core client struct, config, lifecycle, per-context clientsets
 │   │   ├── contexts.go         # Context DTOs + kubeconfig CRUD (get/delete/rename/update)
+│   │   ├── identity.go         # Kubikles link identity: server and cluster digests, kube-system uid probes (cached, cancelable), link contexts, FindContextByClusterUID
 │   │   ├── watch.go            # WatchResource + WatchCRD
 │   │   ├── apply.go            # ApplyYAML + kindToResource map
 │   │   ├── configmaps.go       # ConfigMaps & Secrets CRUD
@@ -254,6 +255,8 @@ kubikles/
 │   │   ├── MenuContext.tsx     # Context menus
 │   │   ├── DebugContext.tsx    # Debug logging
 │   │   ├── NotificationContext.tsx # Toast notifications
+│   │   ├── MainListContext.ts  # The view and context of the main pane list; only that list takes Kubikles link requests
+│   │   ├── TabIdContext.ts     # The id of the bottom tab a component renders in (tab link state)
 │   │   └── AIChatContext.tsx   # AI chat integration
 │   ├── features/
 │   │   ├── workloads/      # pods/, deployments/, statefulsets/, daemonsets/,
@@ -307,6 +310,7 @@ kubikles/
 │   │                       # usePortForwards.tsx, useIssueDetector.tsx, etc.
 │   ├── constants/
 │   │   ├── menuStructure.ts      # Sidebar menu items, default sections, reconciliation
+│   │   ├── logs.ts               # ALL_PODS: pod name of a logs tab that shows every pod of a workload
 │   │   └── sidebarLayoutUtils.ts # Pure sidebar layout manipulation functions
 │   ├── types/
 │   │   └── k8s.ts          # TypeScript K8s resource type definitions
@@ -326,6 +330,12 @@ kubikles/
 │   ├── features/workloads/cronjobs/semantics.ts, viewColumns.tsx  # Cron job list semantics (next run via cron-parser) shared with the golden generator; windowed columns
 │   ├── features/customresources/instances/  # CustomResourceList (legacy and windowed branches), viewColumns.tsx (columns from the dynamic schema), renderColumnValue.tsx
 │   ├── components/shared/TransportSection.tsx  # Transport tab of the PerformancePanel (bulk caps, probe, view worker level)
+│   ├── lib/links/         # Kubikles links: codec.ts (format, sanitize, parse, describe), base62.ts, crc32.ts, deflate.ts (own raw deflate/inflate),
+│   │                       # kinds.ts (kind, view, store type, CR view ids, actions), match.ts (context ranking by digests and uid), capture.ts (data-link DOM markers to a scope),
+│   │                       # copy.ts (captured target to link), follow.ts (link to context, view, row and tab, through ports), listFocus.ts (row focus requests to the main list),
+│   │                       # openers.ts (opener registry by view, tab link state, link intents), tabLink.ts (tab link targets), clipboard.ts, shortcut.ts, bus.ts (menu, palette and button requests)
+│   ├── lib/shimmer.ts     # Shimmer overlay for the element a link was copied from or arrives at
+│   ├── components/links/  # LinkController.tsx (shortcut, copy, follow, toasts), OpenLinkButton.tsx (wand next to Context), LinkConfirm.tsx (Connect step of link-opened shell and files tabs), LinkBoundary.tsx
 │   ├── components/shared/StoreViewsSection.tsx  # Store tab of the PerformancePanel (shards, views, rates); storeViewsStats.ts holds the pure helpers
 │   ├── hooks/useResourceView.tsx   # Opens/closes a view per context+type, patches scope changes, visibility, polling, load state
 │   ├── hooks/useRemoteOrLegacy.tsx # Seam used by hooks/resources/index.ts: Go view when available, legacy hook otherwise
@@ -337,6 +347,7 @@ kubikles/
 │       ├── windowVisibility.ts  # Shared visibility source (useSyncExternalStore compatible)
 │       ├── valueStore.ts        # External value store with selector subscriptions (cells read, columns stay stable)
 │       ├── metricsTransform.ts  # Pure pod, node and namespace metrics transforms (legacy hooks, golden generator) and the record encoding of view cells
+│       ├── platform.ts          # Platform detection (macOS) for keyboard shortcuts and their labels
 │       ├── checkedDelete.ts     # resource type to Kind table and deleteChecked: uid-carrying deletes use DeleteObjectWithUID, replaced-object error detection
 │       ├── frame.ts             # Animation frame raced against a timer, for work that must not stall in an inactive window
 │       ├── columnSemantics.ts   # Shape of the pure per-column sort/filter semantics modules (features/<area>/<type>/semantics.ts)
@@ -433,6 +444,16 @@ Identity-checked destructive actions: with windowed lists a name can outlive its
 Opt-in dedupe for the legacy watch path (`app_eventdedupe.go`, setting `performance.legacyEventDedupe`, default off): a MODIFIED event whose object equals the last emitted one apart from `resourceVersion` is dropped, while the tracked resumable version still advances. Objects that change on every update are unaffected.
 Kill switches and settings: env `KUBIKLES_VIEWS=0` (views off), `KUBIKLES_DISABLE_BULK=1` (bulk routes off), `KUBIKLES_DISABLE_TABLE=1` (store never uses Table or metadata sources), `KUBIKLES_STORE_MAX_BYTES` (store byte budget, 0 unlimited), `KUBIKLES_ALLOWED_HOSTS` (server-mode Host check). Settings: `performance.viewStore`, `performance.viewWorker`, `performance.bulkTransport`, `performance.legacyEventDedupe`. The PerformancePanel Store tab lists shards (phase, mode and requested mode, entries, estimated bytes, leases, degraded and lingering flags) and open views (rows, window size, version, notices and bytes per minute).
 Capability notes by platform (levels observed): Chrome via server mode, 2026-11-23: probe passed, auto selected W, `viewWorker=off` selected I with identical rows. macOS WKWebView desktop and Windows WebView2: not observed yet; run the Transport tab probe on each and record the level `auto` picks here (a failing worker fetch there means M or I by default with no further work).
+
+### 9d. Kubikles Links (`frontend/src/lib/links/`, `frontend/src/components/links/`, `pkg/k8s/identity.go`)
+User guide: `docs/features/kubikles-links.md`. Format spec with golden vectors: `docs/features/kubikles-link-format.md`.
+A link is text such as `KUBIKLES_LINK_PodLogs_<base62>_END`: only `[A-Za-z0-9_]`, so one double-click selects it. The label is for people; the payload is base62 of version, flags, a TLV body (raw deflate when shorter) and a CRC32, so a clipped or damaged link is detected. Unknown TLV tags are skipped; a newer version is refused with a message. `parseLink` reports `none`, `incomplete`, `corrupt` or `newer`.
+Content: target (context, view or tab), cluster (context name, server digest, cluster digest, kube-system uid), view id, namespaces, sort, resource (kind, namespace, name, uid), action, container, details sub-tab. `sanitizeLink` checks every field against the rule for its kind (a pattern, a length limit or an allowlist) on encode and on decode. The context name is free display text (control and format characters removed) and object names are free within the API rules, so they hold what their owners typed; the copy notice shows them. No object content (YAML, Secret data, logs, terminal text), no search text and no column filter is ever encoded. The digests are truncated SHA-256 with a domain prefix (`linkDigest`), so no server URL or kubeconfig cluster name leaves the machine. A context name with a cloud provider shape (`arn:aws...:eks:`, `gke_`) is left out (`copy.contextForLink`).
+Copy: Cmd+Shift+L (Ctrl+Shift+L elsewhere), the macOS Link menu, or the palette command. Keys typed in Monaco or a terminal, and keys while a dialog is open, are not taken. The scope comes from `data-link` markers (`capture.ts`): `row`, `list`, `tab`, `context`, `menu`, `main`; the innermost wins, and after keyboard input the focused marked element wins over the pointer. `copy.linkForTarget` builds the link from a snapshot taken at the key press; the debug cluster and an empty context are refused. A tab links its `BottomTab.linkTarget` (from `openTab`, else `tabLink.deriveTabLink`; custom resource tabs pass it explicitly) plus live state from `useTabLink` (container, pod).
+Follow: the wand (`OpenLinkButton`) reads the clipboard on hover or keyboard focus where that is quiet (`clipboard.canReadClipboardQuietly`: on macOS only after a click read worked, because WKWebView shows a paste prompt) and glows for a valid link; a click always reads the clipboard again. `follow.followLink` runs with ports from `LinkController`: rank contexts (`match.ts`: a server digest on a non-weak server or a unique cluster digest is strong; weak evidence wins only with a uid match; strong first, then the current context, recent use, evidence, name; with a uid the current context is probed first and wins on a match), confirm by uid, probe, then `FindContextByClusterUID` (only contexts without exec or auth-provider plugins are probed; only strong candidates may run a plugin). Then it switches context, waits for the connection, keeps only namespaces the receiver has, asks the main `ResourceList` to focus the row (`listFocus.requestListFocus`: sort, search clear for a row link, scroll, shimmer; uid first, a name match with another uid is "recreated"), and opens tabs through openers. A new follow cancels the old one, and a context change by the user stops it. The progress toast has Cancel; the result toast offers "Open the current one" (the object was recreated) and "Go back". A follow started from "Open the current one" keeps the first place for "Go back".
+Openers are the handlers a click uses, registered per view with `useLinkOpener(view, action, fn)` in the action hooks; they register only while their list is the main list (`MainListContext`). A link names only actions that the hooks of its kind register openers for (`kinds.actionsForKind`; `kinds.test.ts` checks this against the hook sources): Secret has deps only, so a link never opens a Secret editor; ConfigMap has edit (the key-value editor) and deps; Node, Namespace, Event and StorageClass have no deps; custom resources have details and edit. A tab gets the link's container through `setPendingIntent` and `useLinkIntent`; a shell or files tab opened by a link shows `LinkConfirm` and starts only after a Connect click. The pod shell and files openers take the intent when they open the tab (`takePendingIntent`) and pass it as a prop, so a tab that mounts late still waits. A link to a running shell shows a banner in the tab and never ends the session. Details-panel YAML and dependency tabs carry `resourceMeta`, so they can be linked when the kind allows the action; the custom resource YAML tab carries an explicit `linkTarget` with its view. Tabs opened from the dependency graph cannot be linked (a graph node has no API group). `App.tsx` routes custom resource views with `kinds.splitCrView` (shape only); `parseCrView` also checks each part for a link.
+Feedback: the source element and the target row shimmer (`lib/shimmer.ts`, CSS `.kubikles-shimmer*` in `index.css`, below dialogs); a toast says what was copied and what was left out. The target row then keeps `.kubikles-linked-row` until the user clicks or types in the list. Only a row link moves the keyboard focus to the row (`ListFocusRequest.takeFocus`, `shimmer.focusUnlessTyping`); a tab link moves it to the opened tab, and a Connect step keeps it. A failed follow's notice stays until closed, each step is logged, only a row link may clear a search that hides its row (`ListFocusRequest.mayClearSearch`) and the notice names it, and "Go back" also restores the details sub-tabs the follow changed (a sub-tab change counts as a change). Toasts can carry several actions (`NotificationAction[]`).
+Not linked: search text, column filters, the shell working directory, Helm releases, the topology view, all-pods logs tabs.
 
 ### 10. Server-Mode Fan-Out (`pkg/server/`)
 `EmitEvent` encodes each event once and enqueues it on every client's bounded queue (`client.go`) without blocking; a client that falls too far behind is disconnected and re-lists on reconnect. Large `/api` responses are gzipped when the client sends `Accept-Encoding: gzip`. Static files are pre-gzipped: hashed assets are served `immutable`, `index.html` is served `no-cache`.
