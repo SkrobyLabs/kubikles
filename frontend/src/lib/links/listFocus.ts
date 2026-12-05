@@ -6,12 +6,14 @@
 
 export type FocusOutcome =
     /** recreated: the row has the linked name but another uid (deleted and created again). */
-    | { found: true; recreated?: boolean }
+    | { found: true; recreated?: boolean; clearedSearch?: string }
     | {
         found: false;
         /** missing: not in the list. hidden: a filter or a layout hides it. error: the list failed. cancelled: replaced or expired. */
         reason: 'missing' | 'hidden' | 'error' | 'cancelled';
         detail?: string;
+        /** The search text the list cleared because it hid the row (mayClearSearch). */
+        clearedSearch?: string;
     };
 
 export interface ListFocusRequest {
@@ -20,6 +22,16 @@ export interface ListFocusRequest {
     context: string;
     sort?: { key: string; direction: 'asc' | 'desc' };
     target?: { uid?: string; name: string; namespace?: string };
+    /**
+     * Move the keyboard focus to the row. Only a row link asks: for a tab link the focus belongs
+     * to the tab (or to its Connect button).
+     */
+    takeFocus?: boolean;
+    /**
+     * Clear the user's search when it hides the row. Only a row link asks: a tab link does not
+     * change the list the user filtered.
+     */
+    mayClearSearch?: boolean;
     createdAt: number;
     /** Called once with the outcome. */
     onResult?: (outcome: FocusOutcome) => void;

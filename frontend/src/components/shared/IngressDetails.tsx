@@ -45,6 +45,8 @@ export default function IngressDetails({ ingress, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-ingress-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Ingress', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -63,6 +65,8 @@ export default function IngressDetails({ ingress, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-ingress-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Ingress', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

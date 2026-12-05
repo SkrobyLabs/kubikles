@@ -15,11 +15,11 @@ export interface ShortcutEvent {
 }
 
 /**
- * True for the share shortcut. The letter is the one the layout types, so it is the L key on
+ * True for the link shortcut. The letter is the one the layout types, so it is the L key on
  * QWERTY, Dvorak and Colemak alike. A layout without Latin letters (Cyrillic, Greek) types
  * another character there, so the physical L key counts too.
  */
-export function isShareShortcut(e: ShortcutEvent, mac: boolean = isMacPlatform()): boolean {
+export function isLinkShortcut(e: ShortcutEvent, mac: boolean = isMacPlatform()): boolean {
     const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     if (!mod || !e.shiftKey || e.altKey) return false;
     const key = e.key.length === 1 ? e.key.toLowerCase() : '';
@@ -27,12 +27,12 @@ export function isShareShortcut(e: ShortcutEvent, mac: boolean = isMacPlatform()
     return e.code === 'KeyL';
 }
 
-export function shareShortcutLabel(mac: boolean = isMacPlatform()): string {
+export function linkShortcutLabel(mac: boolean = isMacPlatform()): string {
     return mac ? '⌘⇧L' : 'Ctrl+Shift+L';
 }
 
-/** The share shortcut as text for this platform. */
-export const SHARE_SHORTCUT_LABEL = shareShortcutLabel();
+/** The link shortcut as text for this platform. */
+export const LINK_SHORTCUT_LABEL = linkShortcutLabel();
 
 /**
  * True when the keyboard focus is in a widget that owns this chord: Monaco uses it to select

@@ -481,12 +481,12 @@ describe('sanitizeLink: views, kinds and actions', () => {
         target: 'tab', cluster: { context: 'c' }, view, resource: { kind, namespace: 'shop', name: 'x' }, action, ...extra,
     });
 
-    it('allows only shareable views', () => {
+    it('allows only linkable views', () => {
         for (const view of ['embedded-browser', 'flow-timeline', 'multi-log-viewer', 'resource-diff', 'rbac-checker', 'metrics', 'unknown', '__proto__', 'constructor', 'cr:..:api:v1:Kind:false']) {
             expect(sanitizeLink({ target: 'view', cluster: { context: 'c' }, view }), view).toEqual({ target: 'context', cluster: { context: 'c' } });
         }
         const browser: LinkSpec = { target: 'view', cluster: { context: 'c' }, view: 'embedded-browser' };
-        expect(linkDrops(browser, sanitizeLink(browser))).toEqual(['the view (Embedded Browser cannot be shared)']);
+        expect(linkDrops(browser, sanitizeLink(browser))).toEqual(['the view (Embedded Browser cannot be linked)']);
         for (const view of ['pods', 'metrics-overview', 'helmreleases', 'crds', 'cr:cert-manager.io:v1:certificates:Certificate:true']) {
             expect(sanitizeLink({ target: 'view', cluster: { context: 'c' }, view }).view).toBe(view);
         }
@@ -517,14 +517,18 @@ describe('sanitizeLink: views, kinds and actions', () => {
         const ok: Array<[string, string, string]> = [
             ['pods', 'Pod', 'logs'], ['pods', 'Pod', 'shell'], ['pods', 'Pod', 'files'], ['deployments', 'Deployment', 'logs'],
             ['statefulsets', 'StatefulSet', 'logs'], ['daemonsets', 'DaemonSet', 'logs'], ['replicasets', 'ReplicaSet', 'logs'],
-            ['jobs', 'Job', 'logs'], ['cronjobs', 'CronJob', 'logs'], ['secrets', 'Secret', 'details'], ['secrets', 'Secret', 'edit'], ['secrets', 'Secret', 'deps'],
+            ['jobs', 'Job', 'logs'], ['cronjobs', 'CronJob', 'logs'], ['secrets', 'Secret', 'deps'], ['configmaps', 'ConfigMap', 'edit'],
         ];
         for (const [view, kind, action] of ok) expect(sanitizeLink(tab(view, kind, action)).action, `${kind} ${action}`).toBe(action);
         const node: LinkSpec = { target: 'tab', cluster: { context: 'c' }, view: 'nodes', resource: { name: 'n' }, action: 'shell' };
         expect(sanitizeLink(node).action).toBe('shell');
         expect(sanitizeLink({ ...node, action: 'files' }).target).toBe('view');
         expect(sanitizeLink({ ...node, action: 'logs' }).target).toBe('view');
-        const bad: Array<[string, string, string]> = [['configmaps', 'ConfigMap', 'logs'], ['deployments', 'Deployment', 'shell'], ['deployments', 'Deployment', 'files'], ['pods', 'Pod', 'yaml']];
+        const bad: Array<[string, string, string]> = [
+            ['configmaps', 'ConfigMap', 'logs'], ['deployments', 'Deployment', 'shell'], ['deployments', 'Deployment', 'files'], ['pods', 'Pod', 'yaml'],
+            // Kinds without a details panel, and Secret editors (they show the values).
+            ['configmaps', 'ConfigMap', 'details'], ['secrets', 'Secret', 'details'], ['secrets', 'Secret', 'edit'],
+        ];
         for (const [view, kind, action] of bad) {
             expect(sanitizeLink(tab(view, kind, action)), `${kind} ${action}`).toEqual({
                 target: 'view', cluster: { context: 'c' }, view, resource: { kind, namespace: 'shop', name: 'x' },
@@ -532,11 +536,14 @@ describe('sanitizeLink: views, kinds and actions', () => {
         }
         const cm = tab('configmaps', 'ConfigMap', 'logs');
         expect(linkDrops(cm, sanitizeLink(cm))).toEqual(['the Logs tab (ConfigMap objects have no Logs tab in a link)']);
+        const secret = tab('secrets', 'Secret', 'edit');
+        expect(linkDrops(secret, sanitizeLink(secret))).toEqual(['the Edit tab (a Secret link never opens its values)']);
     });
 
-    it('gives custom resources the base actions only, also for a Kind named like a built-in kind', () => {
+    it('gives custom resources the custom resource actions only, also for a Kind named like a built-in kind', () => {
         const volcano = 'cr:batch.volcano.sh:v1alpha1:jobs:Job:true';
         expect(sanitizeLink(tab(volcano, 'Job', 'logs')).target).toBe('view');
+        expect(sanitizeLink(tab(volcano, 'Job', 'deps')).target).toBe('view');
         expect(sanitizeLink(tab(volcano, 'Job', 'edit')).action).toBe('edit');
     });
 
@@ -553,8 +560,8 @@ describe('sanitizeLink: views, kinds and actions', () => {
     it('keeps only the details sub-tabs that the details panel of the kind has', () => {
         expect(sanitizeLink(tab('pods', 'Pod', 'details', { detailTab: 'events' })).detailTab).toBe('events');
         expect(sanitizeLink(tab('pods', 'Pod', 'details', { detailTab: 'volumes' })).detailTab).toBe('volumes');
-        expect(sanitizeLink(tab('configmaps', 'ConfigMap', 'details', { detailTab: 'data' })).detailTab).toBe('data');
-        expect(sanitizeLink(tab('configmaps', 'ConfigMap', 'details', { detailTab: 'events' })).detailTab).toBeUndefined();
+        expect(sanitizeLink(tab('deployments', 'Deployment', 'details', { detailTab: 'metrics' })).detailTab).toBe('metrics');
+        expect(sanitizeLink(tab('deployments', 'Deployment', 'details', { detailTab: 'volumes' })).detailTab).toBeUndefined();
         expect(sanitizeLink(tab('pods', 'Pod', 'logs', { detailTab: 'events' })).detailTab).toBeUndefined();
         expect(sanitizeLink(tab('cr:example.com:v1:widgets:Widget:true', 'Widget', 'details', { detailTab: 'events' })).detailTab).toBe('events');
         expect(sanitizeLink(tab('cr:example.com:v1:widgets:Widget:true', 'Widget', 'details', { detailTab: 'volumes' })).detailTab).toBeUndefined();
@@ -663,7 +670,7 @@ describe('secrets never enter a link', () => {
         }
     });
 
-    it('shows a token-shaped context or RBAC object name to the sharer verbatim', () => {
+    it('shows a token-shaped context or RBAC object name to the sender verbatim', () => {
         const link: LinkSpec = { target: 'tab', cluster: { context: TOKEN }, view: 'roles', resource: { namespace: 'shop', name: TOKEN }, action: 'edit' };
         expect(sanitizeLink(link).resource?.name).toBe(TOKEN);
         expect(describeLink(link)).toBe(`Role shop/${TOKEN}: Edit on ${TOKEN}`);

@@ -87,7 +87,8 @@ export default function PodFileBrowser({
     namespace,
     pod,
     containers = [],
-    tabContext = ''
+    tabContext = '',
+    linkIntent,
 }: any) {
     const { currentContext } = useK8s();
     const { openModal, closeModal } = useUI();
@@ -105,7 +106,8 @@ export default function PodFileBrowser({
         setSelectedContainer(next.container);
         setState(next.state);
     });
-    const [start] = useState(() => linkStart(openedBy));
+    // The opener passes the intent of the link that opened the tab (linkIntent); see takePendingIntent.
+    const [start] = useState(() => linkStart(linkIntent ?? openedBy));
     // Show container selector initially if multiple containers available
     const [state, setState] = useState(start.state);
     const [currentPath, setCurrentPath] = useState('/');

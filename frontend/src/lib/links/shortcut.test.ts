@@ -1,38 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { focusOwnsShortcut, isShareShortcut, modalOpen, shareShortcutLabel } from './shortcut';
+import { focusOwnsShortcut, isLinkShortcut, modalOpen, linkShortcutLabel } from './shortcut';
 import { isMacPlatform } from '~/utils/platform';
 
-const press = (over: Partial<Parameters<typeof isShareShortcut>[0]>) => ({
+const press = (over: Partial<Parameters<typeof isLinkShortcut>[0]>) => ({
     key: 'L', code: 'KeyL', metaKey: false, ctrlKey: false, shiftKey: true, altKey: false, ...over,
 });
 
-describe('isShareShortcut', () => {
+describe('isLinkShortcut', () => {
     it('uses Cmd on macOS and Ctrl elsewhere', () => {
-        expect(isShareShortcut(press({ metaKey: true }), true)).toBe(true);
-        expect(isShareShortcut(press({ ctrlKey: true }), true)).toBe(false);
-        expect(isShareShortcut(press({ ctrlKey: true }), false)).toBe(true);
-        expect(isShareShortcut(press({ metaKey: true }), false)).toBe(false);
+        expect(isLinkShortcut(press({ metaKey: true }), true)).toBe(true);
+        expect(isLinkShortcut(press({ ctrlKey: true }), true)).toBe(false);
+        expect(isLinkShortcut(press({ ctrlKey: true }), false)).toBe(true);
+        expect(isLinkShortcut(press({ metaKey: true }), false)).toBe(false);
     });
 
     it('needs Shift and refuses Alt', () => {
-        expect(isShareShortcut(press({ metaKey: true, shiftKey: false }), true)).toBe(false);
-        expect(isShareShortcut(press({ metaKey: true, altKey: true }), true)).toBe(false);
+        expect(isLinkShortcut(press({ metaKey: true, shiftKey: false }), true)).toBe(false);
+        expect(isLinkShortcut(press({ metaKey: true, altKey: true }), true)).toBe(false);
     });
 
     it('follows the letter the layout types (Dvorak puts L where QWERTY has P)', () => {
-        expect(isShareShortcut(press({ metaKey: true, key: 'l', code: 'KeyP' }), true)).toBe(true);
-        expect(isShareShortcut(press({ metaKey: true, key: 'n', code: 'KeyL' }), true)).toBe(false);
+        expect(isLinkShortcut(press({ metaKey: true, key: 'l', code: 'KeyP' }), true)).toBe(true);
+        expect(isLinkShortcut(press({ metaKey: true, key: 'n', code: 'KeyL' }), true)).toBe(false);
     });
 
     it('takes the physical L key on a layout without Latin letters', () => {
-        expect(isShareShortcut(press({ ctrlKey: true, key: 'Д', code: 'KeyL' }), false)).toBe(true);
+        expect(isLinkShortcut(press({ ctrlKey: true, key: 'Д', code: 'KeyL' }), false)).toBe(true);
     });
 });
 
 describe('labels and focus', () => {
     it('labels the shortcut per platform', () => {
-        expect(shareShortcutLabel(true)).toBe('⌘⇧L');
-        expect(shareShortcutLabel(false)).toBe('Ctrl+Shift+L');
+        expect(linkShortcutLabel(true)).toBe('⌘⇧L');
+        expect(linkShortcutLabel(false)).toBe('Ctrl+Shift+L');
     });
 
     it('detects macOS from user agent data, platform or user agent', () => {

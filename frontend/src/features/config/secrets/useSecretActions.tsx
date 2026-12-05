@@ -114,8 +114,8 @@ export const useSecretActions = (): any => {
         });
     };
 
-    // Kubikles links open these tabs through the same handlers. A row click opens the key-value editor.
-    useLinkOpener(viewForKind('Secret'), 'edit', handleEditKeyValue);
+    // A Kubikles link opens only the dependencies of a Secret: an editor would show the values
+    // (lib/links/kinds.ts allows no other action for Secret).
     useLinkOpener(viewForKind('Secret'), 'deps', handleShowDependencies);
 
     return {

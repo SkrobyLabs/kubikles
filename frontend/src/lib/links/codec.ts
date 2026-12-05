@@ -13,8 +13,9 @@
  * reads the version before anything else, then the flags, then the CRC.
  *
  * The body is a list of tagged fields. Each field holds one identity or view parameter that
- * passed the checks in sanitizeLink. No field can hold object content: no Secret data, no
- * YAML, no log lines, no terminal text, no search text, no server URL, no tokens.
+ * passed the checks in sanitizeLink. No field takes object content (Secret data, YAML, log
+ * lines, terminal text), search text, the server URL or kubeconfig credentials. The context
+ * name and object names are free text within their rules: they hold what their owners typed.
  */
 
 import { decodeBase62, encodeBase62 } from './base62';
@@ -27,7 +28,7 @@ import {
     actionsForKind,
     detailTabsForKind,
     isNamespacedView,
-    isShareableView,
+    isLinkableView,
     kindForView,
     parseCrView,
     takesContainer,
@@ -64,7 +65,7 @@ export type LinkTarget = 'context' | 'view' | 'tab';
 export type SortDirection = 'asc' | 'desc';
 
 export interface LinkCluster {
-    /** Context name on the sharer's machine. */
+    /** Context name on the sender's machine. */
     context: string;
     /** 24 lower-case hex characters: a digest of the API server URL (computed by the backend). */
     serverKey?: string;
@@ -309,7 +310,7 @@ function cleanFields(input: LinkSpec): LinkSpec {
     if (target === 'context') return { target, cluster };
 
     const res = src.resource;
-    let view = isShareableView(src.view) ? src.view : undefined;
+    let view = isLinkableView(src.view) ? src.view : undefined;
     // A tab names its object; the list of a built-in kind follows from the kind.
     if (!view && target === 'tab') view = viewForKind(givenKind(record(res).kind));
     if (!view) return { target: 'context', cluster };
@@ -403,7 +404,7 @@ function resourceReason(input: LinkSpec, clean: LinkSpec): string {
 }
 
 /**
- * Short phrases for each field of input that clean lost or changed in a way the sharer should
+ * Short phrases for each field of input that clean lost or changed in a way the sender should
  * know about. Empty when nothing was removed.
  */
 export function linkDrops(input: LinkSpec, clean: LinkSpec): string[] {
@@ -417,7 +418,7 @@ export function linkDrops(input: LinkSpec, clean: LinkSpec): string[] {
     if (present(cluster.serverKey) && !clean.cluster.serverKey) out.push('the API server key');
     if (present(cluster.clusterKey) && !clean.cluster.clusterKey) out.push('the cluster entry key');
     if (present(cluster.uid) && !clean.cluster.uid) out.push('the cluster UID');
-    if (present(src.view) && !isShareableView(src.view)) out.push(`the view (${viewLabel(String(src.view))} cannot be shared)`);
+    if (present(src.view) && !isLinkableView(src.view)) out.push(`the view (${viewLabel(String(src.view))} cannot be linked)`);
     else if (present(src.view) && clean.target === 'context' && src.target !== 'context') out.push('the view');
 
     if (present(src.namespaces) && !clean.namespaces) out.push(`the namespace selection (${namespacesReason(src as LinkSpec, clean)})`);
@@ -433,7 +434,9 @@ export function linkDrops(input: LinkSpec, clean: LinkSpec): string[] {
     if (src.target === 'tab' && clean.target !== 'tab') {
         const kind = clean.resource?.kind;
         if (clean.resource && kind && isAction(src.action)) {
-            out.push(`the ${ACTION_TEXT[src.action]} tab (${kind} objects have no ${ACTION_TEXT[src.action]} tab in a link)`);
+            out.push(kind === 'Secret' && (src.action === 'edit' || src.action === 'details')
+                ? `the ${ACTION_TEXT[src.action]} tab (a Secret link never opens its values)`
+                : `the ${ACTION_TEXT[src.action]} tab (${kind} objects have no ${ACTION_TEXT[src.action]} tab in a link)`);
         } else if (clean.resource) {
             out.push('the tab (the link names no tab action)');
         } else {

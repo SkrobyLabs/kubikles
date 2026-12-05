@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -216,5 +219,31 @@ func TestResourceForRefusesInvalidCRDCoordinates(t *testing.T) {
 				t.Fatalf("resourceFor(%q) = %v, want an error", tc.typ, gvr)
 			}
 		})
+	}
+}
+
+// The link kind table of the frontend names a store type and a scope for
+// each built-in kind. Each must resolve here, with the same scope, or a
+// link to that kind cannot load its object.
+func TestLinkKindTableMatchesResourceFor(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("frontend", "src", "lib", "links", "kinds.ts"))
+	if err != nil {
+		t.Fatalf("read kinds.ts: %v", err)
+	}
+	entry := regexp.MustCompile(`\{ kind: '(\w+)', view: '[\w-]+', storeType: '([\w-]+)', namespaced: (true|false) \}`)
+	found := entry.FindAllStringSubmatch(string(src), -1)
+	if len(found) < 30 {
+		t.Fatalf("found %d kinds in kinds.ts; the entry format changed", len(found))
+	}
+	for _, m := range found {
+		kind, storeType, wantNamespaced := m[1], m[2], m[3] == "true"
+		_, namespaced, err := resourceFor(storeType)
+		if err != nil {
+			t.Errorf("%s: store type %q does not resolve: %v", kind, storeType, err)
+			continue
+		}
+		if namespaced != wantNamespaced {
+			t.Errorf("%s: store type %q namespaced = %v here, %v in kinds.ts", kind, storeType, namespaced, wantNamespaced)
+		}
 	}
 }

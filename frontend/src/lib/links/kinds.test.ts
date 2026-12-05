@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 // Node built-ins: this project ships no Node typings, so the imports are untyped here.
 // @ts-expect-error untyped Node built-in
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 // @ts-expect-error untyped Node built-in
 import { join, dirname } from 'path';
 // @ts-expect-error untyped Node built-in
@@ -16,21 +16,26 @@ import {
     detailTabKey,
     detailTabsForKind,
     isNamespacedView,
-    isShareableView,
+    isLinkableView,
     kindForView,
     normalizeKind,
     parseCrView,
+    splitCrView,
     storeTypeForView,
     takesContainer,
     viewForKind,
     viewLabel,
 } from './kinds';
+import { getResourceByKind } from '../../utils/resourceRegistry';
+
+/** Built-in link kinds without a YAML registry entry (utils/resourceRegistry.ts). */
+const UNREGISTERED_KINDS: string[] = ['EndpointSlice'];
 
 describe('built-in kinds and views', () => {
     it('name views that the menu has and that a link can carry', () => {
         for (const place of BUILTIN_KINDS) {
             expect(Object.prototype.hasOwnProperty.call(ALL_MENU_ITEMS, place.view), place.view).toBe(true);
-            expect(isShareableView(place.view), place.view).toBe(true);
+            expect(isLinkableView(place.view), place.view).toBe(true);
         }
     });
 
@@ -47,7 +52,7 @@ describe('built-in kinds and views', () => {
 
     it('decide for every menu item whether a link can name it', () => {
         for (const id of Object.keys(ALL_MENU_ITEMS)) {
-            expect(isShareableView(id) !== REFUSED_VIEWS.has(id), id).toBe(true);
+            expect(isLinkableView(id) !== REFUSED_VIEWS.has(id), id).toBe(true);
         }
         for (const id of REFUSED_VIEWS) expect(Object.prototype.hasOwnProperty.call(ALL_MENU_ITEMS, id), id).toBe(true);
     });
@@ -56,7 +61,7 @@ describe('built-in kinds and views', () => {
         for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
             expect(viewForKind(key), key).toBeUndefined();
             expect(kindForView(key), key).toBeUndefined();
-            expect(isShareableView(key), key).toBe(false);
+            expect(isLinkableView(key), key).toBe(false);
             expect(storeTypeForView(key), key).toBeUndefined();
             expect(isNamespacedView(key), key).toBe(false);
             expect(viewLabel(key), key).toBe(key);
@@ -90,7 +95,7 @@ describe('custom resource views', () => {
             const info = parseCrView(view);
             expect(info, view).toBeDefined();
             expect(crViewId(info!)).toBe(view);
-            expect(isShareableView(view)).toBe(true);
+            expect(isLinkableView(view)).toBe(true);
         }
         expect(parseCrView(REAL[0])).toEqual({ group: 'cert-manager.io', version: 'v1', plural: 'certificates', kind: 'Certificate', namespaced: true });
         expect(storeTypeForView(REAL[0])).toBe('crd:cert-manager.io/v1/certificates');
@@ -133,7 +138,7 @@ describe('custom resource views', () => {
         ];
         for (const view of BAD) {
             expect(parseCrView(view), view).toBeUndefined();
-            expect(isShareableView(view), view).toBe(false);
+            expect(isLinkableView(view), view).toBe(false);
             expect(storeTypeForView(view), view).toBeUndefined();
         }
     });
@@ -142,12 +147,20 @@ describe('custom resource views', () => {
 describe('actions and details sub-tabs', () => {
     it('give each kind its tab actions', () => {
         expect(actionsForKind('Pod')).toEqual(['details', 'edit', 'deps', 'logs', 'shell', 'files']);
-        expect(actionsForKind('Node')).toEqual(['details', 'edit', 'deps', 'shell']);
+        // The hooks of Node, Namespace, Event and StorageClass register no dependency opener.
+        expect(actionsForKind('Node')).toEqual(['details', 'edit', 'shell']);
+        expect(actionsForKind('Namespace')).toEqual(['details', 'edit']);
+        expect(actionsForKind('Event')).toEqual(['details', 'edit']);
+        expect(actionsForKind('StorageClass')).toEqual(['details', 'edit']);
         for (const kind of ['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Job', 'CronJob']) {
             expect(actionsForKind(kind)).toEqual(['details', 'edit', 'deps', 'logs']);
         }
-        expect(actionsForKind('Secret')).toEqual(['details', 'edit', 'deps']);
-        expect(actionsForKind('Job', 'cr:batch.volcano.sh:v1alpha1:jobs:Job:true')).toEqual(['details', 'edit', 'deps']);
+        // A Secret link never opens an editor (the values); kinds without a details panel have no details.
+        expect(actionsForKind('Secret')).toEqual(['deps']);
+        expect(actionsForKind('ConfigMap')).toEqual(['edit', 'deps']);
+        expect(actionsForKind('IngressClass')).toEqual(['edit']);
+        expect(actionsForKind('CustomResourceDefinition')).toEqual(['edit']);
+        expect(actionsForKind('Job', 'cr:batch.volcano.sh:v1alpha1:jobs:Job:true')).toEqual(['details', 'edit']);
         expect(actionsForKind('__proto__')).toEqual([]);
         expect(actionsForKind(undefined)).toEqual([]);
     });
@@ -161,12 +174,71 @@ describe('actions and details sub-tabs', () => {
         expect(takesContainer('Pod', 'logs', 'cr:example.com:v1:pods:Pod:true')).toBe(false);
     });
 
+    it('name only the actions that the hooks of the kind register an opener for', () => {
+        const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
+        const files: string[] = (readdirSync(src, { recursive: true }) as string[])
+            .filter((f: string) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+            .map((f: string) => readFileSync(join(src, f), 'utf-8'));
+        const registered = new Map<string, Set<string>>();
+        const add = (kind: string | undefined, action: string) => {
+            if (!kind) return;
+            if (!registered.has(kind)) registered.set(kind, new Set());
+            registered.get(kind)?.add(action);
+        };
+        for (const text of files) {
+            // useBaseResourceActions registers details and edit, and deps unless hasDependencies is false.
+            for (const m of text.matchAll(/useBaseResourceActions(?:<[^>]*>)?\(\{([\s\S]*?)\}\)/g)) {
+                const label = /resourceLabel: *'([^']+)'/.exec(m[1])?.[1];
+                const kind = normalizeKind(label);
+                add(kind, 'details');
+                add(kind, 'edit');
+                if (!/hasDependencies: *false/.test(m[1])) add(kind, 'deps');
+            }
+            for (const m of text.matchAll(/useLinkOpener\(viewForKind\('([A-Za-z]+)'\), '([a-z]+)'/g)) add(m[1], m[2]);
+        }
+        for (const k of BUILTIN_KINDS) {
+            const missing = actionsForKind(k.kind).filter(a => !registered.get(k.kind)?.has(a));
+            expect(missing, k.kind).toEqual([]);
+        }
+        // Custom resources: useCustomResourceActions registers its openers by view.
+        const cr = files.find((t: string) => t.includes('export function useCustomResourceActions') || t.includes('export const useCustomResourceActions')) ?? '';
+        const crActions = [...cr.matchAll(/useLinkOpener\(linkView, '([a-z]+)'/g)].map((m: RegExpMatchArray) => m[1]);
+        expect(crActions.length).toBeGreaterThan(0);
+        for (const a of actionsForKind('Widget', 'cr:example.com:v1:widgets:Widget:true')) expect(crActions, a).toContain(a);
+    });
+
+    it('agree with the resource registry on every kind both know', () => {
+        const unknown: string[] = [];
+        for (const k of BUILTIN_KINDS) {
+            const def = getResourceByKind(k.kind);
+            if (!def) {
+                unknown.push(k.kind);
+                continue;
+            }
+            expect(def.namespaced, k.kind).toBe(k.namespaced);
+        }
+        // Kinds the YAML registry does not edit; a new one here needs a look at both tables.
+        expect(unknown.sort()).toEqual(UNREGISTERED_KINDS);
+    });
+
+    it('split a custom resource view id for routing and check it for links', () => {
+        const id = 'cr:example.com:v1:widgets:Widget:true';
+        expect(splitCrView(id)).toEqual({ group: 'example.com', version: 'v1', plural: 'widgets', kind: 'Widget', namespaced: true });
+        expect(parseCrView(id)).toEqual(splitCrView(id));
+        // A Kind with a hyphen is valid in Kubernetes: the app routes it, a link cannot name it.
+        const odd = 'cr:example.com:v1:widgets:My-Widget:false';
+        expect(splitCrView(odd)?.kind).toBe('My-Widget');
+        expect(parseCrView(odd)).toBeUndefined();
+        expect(splitCrView('cr:a:b')).toBeUndefined();
+        expect(splitCrView('pods')).toBeUndefined();
+    });
+
     it('list the sub-tab ids that the details panels define', () => {
         const here = dirname(fileURLToPath(import.meta.url));
         const panels: Record<string, string> = {
             Pod: 'PodDetails', Deployment: 'DeploymentDetails', StatefulSet: 'StatefulSetDetails', DaemonSet: 'DaemonSetDetails',
             ReplicaSet: 'ReplicaSetDetails', Job: 'JobDetails', CronJob: 'CronJobDetails', Node: 'NodeDetails',
-            Namespace: 'NamespaceDetails', ConfigMap: 'ConfigMapDetails',
+            Namespace: 'NamespaceDetails',
         };
         const tabsIn = (file: string): string[] => {
             const src: string = readFileSync(join(here, `../../components/shared/${file}.tsx`), 'utf-8');
@@ -178,6 +250,8 @@ describe('actions and details sub-tabs', () => {
         const cr = 'cr:example.com:v1:widgets:Widget:true';
         expect([...detailTabsForKind('Widget', cr)].sort()).toEqual(tabsIn('CustomResourceDetails').sort());
         expect(detailTabsForKind('Secret')).toEqual([]);
+        // ConfigMapDetails is not rendered anywhere: a ConfigMap row opens the key-value editor.
+        expect(detailTabsForKind('ConfigMap')).toEqual([]);
         expect(detailTabsForKind('__proto__')).toEqual([]);
     });
 
@@ -186,7 +260,6 @@ describe('actions and details sub-tabs', () => {
         expect(detailTabKey('Widget', 'cr:example.com:v1:widgets:Widget:true')).toBe('customresource');
         expect(normalizeKind('Network Policy')).toBe('NetworkPolicy');
         expect(normalizeKind('bad-kind')).toBeUndefined();
-        expect(actionFromLabel(undefined)).toBe('details');
         expect(actionFromLabel('Edit')).toBe('edit');
         expect(actionFromLabel('Deps')).toBe('deps');
         expect(actionFromLabel('Other')).toBeUndefined();

@@ -134,6 +134,8 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
         const tabId = `${resourceContext}-yaml-deployment-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Deployment', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -152,6 +154,8 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
         const tabId = `${resourceContext}-deps-deployment-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Deployment', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

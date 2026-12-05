@@ -487,13 +487,15 @@ details:not([open]) > :not(summary) {
   to { background-position: 0% 0, 0 0; }
 }
 .kubikles-shimmer {
+  /* lib/shimmer.ts sets the duration on each overlay; this is the default. */
+  --kubikles-shimmer-ms: 1800ms;
   position: fixed;
   left: 0;
   top: 0;
   z-index: 45; /* Above the page and its menus, below dialogs (z-50 and up) and toasts. */
   pointer-events: none;
   will-change: transform;
-  animation: kubikles-shimmer-life var(--kubikles-shimmer-ms, 1800ms) ease-out forwards;
+  animation: kubikles-shimmer-life var(--kubikles-shimmer-ms) ease-out forwards;
 }
 .kubikles-shimmer-fill,
 .kubikles-shimmer-ring {
@@ -507,7 +509,7 @@ details:not([open]) > :not(summary) {
   box-shadow: 0 0 18px 3px rgba(59, 130, 246, 0.45), inset 0 0 14px rgba(59, 130, 246, 0.35);
   box-shadow: 0 0 18px 3px color-mix(in srgb, var(--color-primary) 45%, transparent),
               inset 0 0 14px color-mix(in srgb, var(--color-primary) 35%, transparent);
-  animation: kubikles-shimmer-breathe var(--kubikles-shimmer-ms, 1800ms) ease-in-out forwards;
+  animation: kubikles-shimmer-breathe var(--kubikles-shimmer-ms) ease-in-out forwards;
 }
 /* A clipped overlay (under a sticky header or at a scroll edge) keeps its glow inside. */
 .kubikles-shimmer-clipped .kubikles-shimmer-fill {
@@ -522,12 +524,10 @@ details:not([open]) > :not(summary) {
   background:
     linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%) 100% 0 / 250% 100% no-repeat,
     color-mix(in srgb, var(--color-primary) 80%, transparent);
-  /* WebKit (macOS, Linux) needs the prefixed mask and its own composite keyword. */
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
+  /* Autoprefixer adds the WebKit mask and its composite keyword (xor) for macOS and Linux. */
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: kubikles-shimmer-sweep calc(var(--kubikles-shimmer-ms, 1800ms) / 2) linear 2;
+  animation: kubikles-shimmer-sweep calc(var(--kubikles-shimmer-ms) / 2) linear 2;
 }
 
 /* The open button glows while the clipboard holds a Kubikles link. Each state also has its own
@@ -555,7 +555,6 @@ details:not([open]) > :not(summary) {
   animation: kubikles-link-glow 1.4s ease-in-out infinite;
 }
 .kubikles-link-ready svg {
-  stroke-width: 2;
   animation: kubikles-link-sparkle 1.4s ease-in-out infinite;
 }
 .kubikles-link-broken {
@@ -563,15 +562,25 @@ details:not([open]) > :not(summary) {
   background-color: rgba(245, 166, 35, 0.12);
   background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
 }
-.kubikles-link-broken svg {
-  stroke-width: 2;
+.kubikles-link-unknown {
+  color: var(--color-text-muted);
+  /* An outline, not a border: the state must not change the size of the button. */
+  outline: 1px dashed currentColor;
+  outline-offset: -1px;
+}
+/* The row a link opened at, after its shimmer: a bar at its start until the user acts. */
+.kubikles-linked-row {
+  background-color: rgba(59, 130, 246, 0.08);
+  background-color: color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.kubikles-linked-row > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 @media (prefers-reduced-motion: reduce) {
   .kubikles-shimmer-fill { animation: none; opacity: 0.6; }
   .kubikles-shimmer-ring { animation: none; }
-  .kubikles-link-ready,
   .kubikles-link-ready svg { animation: none; }
-  .kubikles-link-ready { box-shadow: 0 0 0 2px var(--color-primary); }
+  .kubikles-link-ready { animation: none; box-shadow: 0 0 0 2px var(--color-primary); }
 }
 /* Forced colors (Windows high contrast) drop backgrounds and shadows: use system colors. */
 @media (forced-colors: active) {
@@ -579,4 +588,5 @@ details:not([open]) > :not(summary) {
   .kubikles-shimmer-ring { background: Highlight; forced-color-adjust: none; }
   .kubikles-link-ready { outline: 2px solid Highlight; }
   .kubikles-link-broken { outline: 2px dashed CanvasText; }
+  .kubikles-linked-row > td:first-child { box-shadow: none; border-left: 3px solid Highlight; }
 }

@@ -4,10 +4,7 @@
  * also reports here whether it is opening a link, so the open button can show it.
  */
 
-import type { LinkSpec } from './codec';
-
 export interface LinkHandlers {
-    follow(link: LinkSpec): void;
     /** Reads the clipboard and opens the link in it. Call it from the input event, before any await. */
     openFromClipboard(): void;
     /** Copies the link of the current view (no pointer target: menus and the palette). */
@@ -22,10 +19,6 @@ export function setLinkHandlers(next: LinkHandlers): () => void {
     return () => {
         if (handlers === next) handlers = null;
     };
-}
-
-export function requestFollow(link: LinkSpec): void {
-    handlers?.follow(link);
 }
 
 export function requestOpenFromClipboard(): void {

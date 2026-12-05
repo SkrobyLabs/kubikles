@@ -46,6 +46,7 @@ export default function RoleDetails({ role, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-role-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'Role', name, namespace },
             context: resourceContext,
             title: `${name}`,
             actionLabel: 'Edit',
@@ -65,6 +66,8 @@ export default function RoleDetails({ role, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-role-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Role', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

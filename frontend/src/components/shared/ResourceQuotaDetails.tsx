@@ -23,6 +23,7 @@ export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }:
         const tabId = `${resourceContext}-yaml-resourcequota-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'ResourceQuota', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: AdjustmentsHorizontalIcon,
@@ -43,6 +44,8 @@ export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }:
         const tabId = `${resourceContext}-deps-resourcequota-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ResourceQuota', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: AdjustmentsHorizontalIcon,

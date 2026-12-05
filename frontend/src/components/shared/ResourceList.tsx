@@ -25,7 +25,7 @@ import { resolveSchema, filterTypeIn, columnKeysIn } from '~/lib/views/schema';
 import { toColumnFilterSpecs } from '~/lib/views/viewColumns';
 import { refItem } from '~/lib/views/rowItem';
 import type { Facet } from '~/lib/views/protocol';
-import { markListMounted, useLinkOpener } from '~/lib/links/openers';
+import { markListMounted } from '~/lib/links/openers';
 import { findRow, hasListFocus, subscribeListFocus, takeListFocus, type FocusOutcome, type ListFocusRequest } from '~/lib/links/listFocus';
 import { listLinkAttrs } from '~/lib/links/capture';
 import { SHIMMER_MS } from '~/lib/shimmer';
@@ -48,6 +48,7 @@ const ROW_CLOCK_MS = 5000;
 // event can still bring it), and how often a windowed list asks the backend for its row refs.
 const LINK_ROW_GRACE_MS = 3000;
 const LINK_REFS_DEBOUNCE_MS = 300;
+const MODIFIER_KEYS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'AltGraph', 'CapsLock']);
 
 /** A Kubikles link request that this list took and has not answered yet. */
 interface FocusJob {
@@ -57,6 +58,8 @@ interface FocusJob {
     graceTimer: ReturnType<typeof setTimeout> | null;
     expired: boolean;
     searchCleared: boolean;
+    /** The search text this job cleared, for the result notice. */
+    clearedSearch?: string;
     settled: boolean;
 }
 
@@ -1284,12 +1287,20 @@ export default function ResourceList({
     const rowAt = useMemo(() => (source ? (index: number) => source.rowAt(index) : null), [source]);
     // Virtuoso only re-renders rows when its context changes, so a window update (viewEpoch)
     // has to travel through it for rows to leave the skeleton state.
-    const [flash, setFlash] = useState<{ uid: string; nonce: number } | null>(null);
-    const flashUid = flash?.uid ?? null;
-    const flashNonce = flash?.nonce ?? 0;
+    const [shimmer, setShimmer] = useState<{ uid: string; nonce: number; focus: boolean } | null>(null);
+    const shimmerUid = shimmer?.uid ?? null;
+    const shimmerFocus = shimmer?.focus ?? false;
+    // The row a link opened at stays marked after the shimmer, until the user acts in the list.
+    const [linkedUid, setLinkedUid] = useState<string | null>(null);
+    // A modifier key alone (the start of a shortcut such as Cmd+Shift+L) is not an action.
+    const clearLinked = useCallback((e: React.SyntheticEvent) => {
+        if ('key' in e && MODIFIER_KEYS.has((e as React.KeyboardEvent).key)) return;
+        setLinkedUid(null);
+    }, []);
+    const shimmerNonce = shimmer?.nonce ?? 0;
     const tableContext = useMemo(() => ({
-        highlightedUid, flashUid, flashNonce, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
-    }), [highlightedUid, flashUid, flashNonce, selectable, selection, rowClick, rowAt, viewEpoch]);
+        highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
+    }), [highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
 
     // Age cells format "now - creationTimestamp", so memoised rows need a heartbeat to keep
     // them current. It only runs while this list is actually on screen.
@@ -1304,15 +1315,14 @@ export default function ResourceList({
         return () => clearInterval(id);
     }, []);
 
-    // Kubikles links (main list only): the list marks its view as mounted, opens details through
-    // its row click, and takes focus requests: it applies the sort, finds the row, scrolls it to
-    // the middle, flashes it and reports the outcome.
+    // Kubikles links (main list only): the list marks its view as mounted and takes focus
+    // requests: it applies the sort, finds the row, scrolls it to the middle, shimmers it, marks
+    // it until the user acts, and reports the outcome.
     const virtuosoRef = useRef<TableVirtuosoHandle>(null);
     useEffect(() => {
         if (!linkView || !linkContext) return;
         return markListMounted({ view: linkView, context: linkContext });
     }, [linkView, linkContext]);
-    useLinkOpener(linkView, 'row', hasRowClick ? (item: any) => onRowClickRef.current?.(item) : null);
 
     const focusJob = useRef<FocusJob | null>(null);
     const [focusTick, setFocusTick] = useState(0);
@@ -1321,12 +1331,15 @@ export default function ResourceList({
         job.settled = true;
         if (job.graceTimer) clearTimeout(job.graceTimer);
         if (focusJob.current === job) focusJob.current = null;
-        job.request.onResult?.(outcome);
+        job.request.onResult?.(job.clearedSearch ? { ...outcome, clearedSearch: job.clearedSearch } : outcome);
     }, []);
     const revealRow = useCallback((job: FocusJob, index: number, uid: string | undefined, recreated: boolean) => {
         settleFocus(job, { found: true, recreated });
         requestAnimationFrame(() => virtuosoRef.current?.scrollToIndex({ index, align: 'center' }));
-        if (uid) setFlash(f => ({ uid, nonce: (f?.nonce ?? 0) + 1 }));
+        if (uid) {
+            setShimmer(f => ({ uid, nonce: (f?.nonce ?? 0) + 1, focus: !!job.request.takeFocus }));
+            setLinkedUid(uid);
+        }
     }, [settleFocus]);
     // The grace time starts when the list has loaded; at its end the row counts as missing.
     const startGrace = useCallback((job: FocusJob) => {
@@ -1337,8 +1350,9 @@ export default function ResourceList({
         }, LINK_ROW_GRACE_MS);
     }, []);
     // A search the receiver typed earlier can hide the row: clear it once and look again.
-    const clearSearchFor = useCallback((job: FocusJob) => {
+    const clearSearchFor = useCallback((job: FocusJob, text: string) => {
         job.searchCleared = true;
+        job.clearedSearch = text;
         if (job.graceTimer) clearTimeout(job.graceTimer);
         job.graceTimer = null;
         job.expired = false;
@@ -1358,6 +1372,7 @@ export default function ResourceList({
                 request.onResult?.({ found: true });
                 return;
             }
+            setLinkedUid(null);
             focusJob.current = { request, target: request.target, graceTimer: null, expired: false, searchCleared: false, settled: false };
             setFocusTick(t => t + 1);
         };
@@ -1371,10 +1386,10 @@ export default function ResourceList({
     }, [linkView, linkContext, settleFocus]);
 
     useEffect(() => {
-        if (!flash) return;
-        const timer = setTimeout(() => setFlash(null), SHIMMER_MS + 200);
+        if (!shimmer) return;
+        const timer = setTimeout(() => setShimmer(null), SHIMMER_MS + 200);
         return () => clearTimeout(timer);
-    }, [flash]);
+    }, [shimmer]);
 
     // The non-windowed list: look in the derived rows once they match the current inputs.
     const deferredCaughtUp = lagging === pipelineInputs;
@@ -1388,8 +1403,8 @@ export default function ResourceList({
             return;
         }
         if (findRow(data, job.target, itemRowRef)) {
-            if (searchTerm && !job.searchCleared) clearSearchFor(job);
-            else settleFocus(job, { found: false, reason: 'hidden', detail: 'a column filter' });
+            if (searchTerm && !job.searchCleared && job.request.mayClearSearch) clearSearchFor(job, searchTerm);
+            else settleFocus(job, { found: false, reason: 'hidden', detail: searchTerm && !job.searchCleared ? 'the search' : 'a column filter' });
             return;
         }
         if (job.expired) settleFocus(job, { found: false, reason: 'missing' });
@@ -1417,8 +1432,8 @@ export default function ResourceList({
                     revealRow(job, hit.index, refs[hit.index]?.uid, hit.recreated);
                     return;
                 }
-                if (searchTerm && !job.searchCleared) {
-                    clearSearchFor(job);
+                if (searchTerm && !job.searchCleared && job.request.mayClearSearch) {
+                    clearSearchFor(job, searchTerm);
                     return;
                 }
                 if (!job.expired) {
@@ -1483,6 +1498,8 @@ export default function ResourceList({
                 ref={rootRef}
                 className="flex flex-col h-full bg-background relative"
                 {...listLinkAttrs(sortConfig)}
+                onPointerDownCapture={linkedUid ? clearLinked : undefined}
+                onKeyDownCapture={linkedUid ? clearLinked : undefined}
             >
                 {/* Header - split into draggable and non-draggable regions as siblings */}
                 <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">

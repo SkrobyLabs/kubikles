@@ -40,14 +40,15 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     const { addNotification } = useNotification();
     const { nodes: listNodes, loading, refetch, loadState, view, viewSnapshot } = useNodes(currentContext, isVisible, NODE_VIEW_OPTIONS) as any;
 
-    // View mode: list or topology, persisted to localStorage
+    // View mode: list or topology. Only the user's choice is saved to localStorage; the list mode
+    // that a Kubikles link needs lasts for this visit.
     const [viewMode, setViewMode] = useState<'list' | 'topology'>(() =>
         (localStorage.getItem(STORAGE_KEY) as 'list' | 'topology') || 'list'
     );
-
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, viewMode);
-    }, [viewMode]);
+    const chooseViewMode = (mode: 'list' | 'topology') => {
+        setViewMode(mode);
+        localStorage.setItem(STORAGE_KEY, mode);
+    };
 
     // The topology diagram draws from the whole node list and the metrics map. With the Go view on,
     // the node objects come from the view (refs stream plus the object route over the shared store
@@ -328,14 +329,14 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     const viewToggle = (
         <div className="flex items-center gap-0.5 bg-surface rounded-md p-0.5 border border-border">
             <button
-                onClick={() => setViewMode('list')}
+                onClick={() => chooseViewMode('list')}
                 className={`p-1.5 rounded transition-colors ${viewMode === 'list' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
                 title="List view"
             >
                 <TableCellsIcon className="h-4 w-4" />
             </button>
             <button
-                onClick={() => setViewMode('topology')}
+                onClick={() => chooseViewMode('topology')}
                 className={`p-1.5 rounded transition-colors ${viewMode === 'topology' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
                 title="Topology view"
             >

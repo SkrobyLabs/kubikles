@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearPendingIntent, getOpener, intentKey, markListMounted, mountedList, peekPendingIntent, registerOpener, setPendingIntent, subscribeLinkIntent } from './openers';
+import { clearPendingIntent, getOpener, intentKey, markListMounted, mountedList, peekPendingIntent, registerOpener, setPendingIntent, subscribeLinkIntent, takePendingIntent } from './openers';
 
 describe('opener registry', () => {
     it('keys openers by view and action, so kinds with one name do not collide', () => {
@@ -80,6 +80,18 @@ describe('pending link intents', () => {
         expect(got).toHaveLength(1);
         expect(peekPendingIntent(k, 1)).toEqual({ confirm: true });
         clearPendingIntent(k);
+    });
+
+    it('hands the intent to the opener once, so a tab that mounts late still waits for a click', () => {
+        const k = intentKey('prod', 'shell', 'web', 'api-1');
+        setPendingIntent(k, { container: 'app', confirm: true }, 0);
+        // The opener takes it when it opens the tab; the tab can mount after the expiry.
+        expect(takePendingIntent(k, 5)).toEqual({ container: 'app', confirm: true });
+        expect(takePendingIntent(k, 6)).toBeUndefined();
+        expect(peekPendingIntent(k, 6)).toBeUndefined();
+        // An expired intent is not handed out.
+        setPendingIntent(k, { confirm: true }, 0);
+        expect(takePendingIntent(k, 10_001)).toBeUndefined();
     });
 
     it('expires', () => {

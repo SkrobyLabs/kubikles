@@ -35,6 +35,7 @@ export default function ClusterRoleBindingDetails({ clusterRoleBinding, tabConte
         const tabId = `${resourceContext}-yaml-clusterrolebinding-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'ClusterRoleBinding', name },
             context: resourceContext,
             title: `${name}`,
             actionLabel: 'Edit',
@@ -53,6 +54,8 @@ export default function ClusterRoleBindingDetails({ clusterRoleBinding, tabConte
         const tabId = `${resourceContext}-deps-clusterrolebinding-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ClusterRoleBinding', name },
             context: resourceContext,
             title: `${name}`,
             content: (

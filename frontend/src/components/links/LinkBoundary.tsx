@@ -1,5 +1,6 @@
 import React from 'react';
 import Logger from '~/utils/Logger';
+import { errorText } from '~/lib/links/follow';
 
 /**
  * Keeps an error in a Kubikles link component inside it: the component disappears and the rest of
@@ -14,7 +15,7 @@ export default class LinkBoundary extends React.Component<{ children: React.Reac
     }
 
     componentDidCatch(error: unknown, info: React.ErrorInfo): void {
-        Logger.error('Kubikles link component failed', { error: String((error as any)?.message ?? error), stack: info.componentStack }, 'ui');
+        Logger.error('Kubikles link component failed', { error: errorText(error), stack: info.componentStack }, 'ui');
     }
 
     render(): React.ReactNode {

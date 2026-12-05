@@ -31,6 +31,8 @@ export default function StorageClassDetails({ storageClass, tabContext = '' }: {
         const tabId = `${resourceContext}-yaml-storageclass-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'StorageClass', name },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -48,6 +50,8 @@ export default function StorageClassDetails({ storageClass, tabContext = '' }: {
         const tabId = `${resourceContext}-deps-storageclass-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'StorageClass', name },
             context: resourceContext,
             title: `${name}`,
             content: (

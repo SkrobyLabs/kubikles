@@ -8,16 +8,16 @@ import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import Logger from '~/utils/Logger';
 import { ACTION_TEXT, buildLink, describeLink, parseLink, type LinkSpec } from '~/lib/links/codec';
 import { captureAt, scopeSelector, type Captured } from '~/lib/links/capture';
-import { detailTabKey, detailTabsForKind, isNamespacedView, isShareableView, kindForView, viewLabel } from '~/lib/links/kinds';
+import { detailTabKey, detailTabsForKind, isNamespacedView, isLinkableView, kindForView, viewLabel } from '~/lib/links/kinds';
 import { getOpener, getTabLinkState, mountedList, setPendingIntent } from '~/lib/links/openers';
 import { cancelListFocus, requestListFocus, type FocusOutcome } from '~/lib/links/listFocus';
-import { followLink, type CancelReason, type FollowPorts, type FollowResult } from '~/lib/links/follow';
+import { errorText, followLink, type CancelReason, type FollowPorts, type FollowResult } from '~/lib/links/follow';
 import type { LinkContextInfo } from '~/lib/links/match';
 import { linkForTarget, type CopyPorts, type CopySnapshot, type LinkIdentityInfo } from '~/lib/links/copy';
 import { clipboardReadBlocked, readClipboard, writeClipboardLater, ClipboardUnavailableError } from '~/lib/links/clipboard';
-import { focusOwnsShortcut, isShareShortcut, modalOpen } from '~/lib/links/shortcut';
+import { focusOwnsShortcut, isLinkShortcut, modalOpen } from '~/lib/links/shortcut';
 import { setFollowing, setLinkHandlers } from '~/lib/links/bus';
-import { shimmerElement } from '~/lib/shimmer';
+import { focusUnlessTyping, shimmerElement } from '~/lib/shimmer';
 
 /** A follow that takes longer than this stops. Each step has its own shorter limit too. */
 const FOLLOW_DEADLINE_MS = 120_000;
@@ -41,9 +41,6 @@ function contextAccessTimes(): Record<string, number> {
     }
 }
 
-function errorText(err: unknown): string {
-    return String((err as any)?.message ?? err ?? 'unknown error');
-}
 
 /**
  * Kubikles links. Point at something (or focus it with the keyboard) and press Cmd/Ctrl+Shift+L:
@@ -147,7 +144,7 @@ export default function LinkController() {
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!isShareShortcut(e)) return;
+            if (!isLinkShortcut(e)) return;
             // The editor and the terminal use the same keys; a dialog owns the keyboard.
             if (focusOwnsShortcut(document.activeElement) || modalOpen(document)) return;
             e.preventDefault();
@@ -165,7 +162,6 @@ export default function LinkController() {
         const offCopy = EventsOn('kubikles-link:copy', () => copy(captureAt(pointedElement())));
         const offOpen = EventsOn('kubikles-link:open', () => openFromClipboard());
         const offHandlers = setLinkHandlers({
-            follow: link => { void follow(link); },
             openFromClipboard: () => openFromClipboard(),
             copyCurrent: () => copy({ kind: 'main', el: document.querySelector(scopeSelector('main')) ?? document.body }),
             copyTab: (tabId, anchor) => copy({ kind: 'tab', el: anchor ?? document.body, tabId }),
@@ -215,7 +211,7 @@ export default function LinkController() {
 
     const copyPorts: CopyPorts = {
         identity,
-        isShareableView,
+        isLinkableView,
         isNamespacedView,
         kindForView,
         viewName: view => viewLabel(view),
@@ -239,21 +235,21 @@ export default function LinkController() {
         };
         const mainPane = document.querySelector(scopeSelector('main'));
         const mainList = mainPane?.querySelector(scopeSelector('list')) ?? null;
-        let flash: Element | null = null;
+        let target: Element | null = null;
         let message = '';
         let notes: string[] = [];
         const text = (async () => {
             const built = await linkForTarget(c, snap, copyPorts, mainList, mainPane);
             if ('error' in built) throw new NothingToLink(built.error);
             const out = buildLink(built.link);
-            flash = built.flash ?? (c.kind === 'tab' ? document.querySelector(scopeSelector('tab', c.tabId)) : null);
+            target = built.shimmer ?? (c.kind === 'tab' ? document.querySelector(scopeSelector('tab', c.tabId)) : null);
             message = describeLink(out.link);
             notes = [...built.warnings, ...out.drops];
             return out.text;
         })();
         writeClipboardLater(text).then(
             () => {
-                shimmerElement(flash);
+                shimmerElement(target);
                 notifyCopy({
                     type: notes.length > 0 ? 'warning' : 'success',
                     title: 'Kubikles link copied',
@@ -287,8 +283,9 @@ export default function LinkController() {
                     void follow(parsed.link);
                     return;
                 }
+                // An empty clipboard is information; a damaged link and a failed read are warnings.
                 const title = parsed.reason === 'none' ? 'No Kubikles link in the clipboard' : 'Kubikles link not opened';
-                notify({ type: parsed.reason === 'newer' ? 'info' : 'warning', title, message: parsed.message, copyable: false });
+                notify({ type: parsed.reason === 'none' || parsed.reason === 'newer' ? 'info' : 'warning', title, message: parsed.message, copyable: false });
             },
             err => {
                 const message = err instanceof ClipboardUnavailableError ? err.message : `Kubikles could not read the clipboard: ${errorText(err)}`;
@@ -306,7 +303,7 @@ export default function LinkController() {
         return true;
     }
 
-    async function goBack(before: { context: string; view: string; namespaces: string[] }): Promise<void> {
+    async function goBack(before: Place): Promise<void> {
         const { k8s: k, ui: u, addNotification: notify } = live.current;
         if (k.currentContext !== before.context) {
             const switched = await k.switchContext(before.context);
@@ -321,9 +318,12 @@ export default function LinkController() {
             k.setSelectedNamespaces(before.namespaces);
         }
         u.setActiveView(before.view);
+        // '' (nothing was saved) goes back too: the panel then shows its default sub-tab again.
+        for (const [key, tab] of Object.entries(before.detailTabs)) u.setDetailTab(key, tab);
     }
 
-    function followPorts(progress: (text: string) => void): FollowPorts {
+    /** Ports for one follow. before records the details sub-tabs it changes, for "Go back". */
+    function followPorts(progress: (text: string) => void, before: Place): FollowPorts {
         const k = () => live.current.k8s;
         const u = () => live.current.ui;
         return {
@@ -345,11 +345,15 @@ export default function LinkController() {
             setActiveView: view => u().setActiveView(view),
             setNamespaces: next => k().setSelectedNamespaces(next),
             availableNamespaces: () => k().namespaces ?? [],
+            selectedNamespaces: () => k().selectedNamespaces ?? [],
             focusList: request => new Promise<FocusOutcome>(resolve => requestListFocus({ ...request, onResult: resolve })),
             mountedList,
             getOpener,
-            fetchObject: ref => GetResourceObject(ref as any),
-            setDetailTab: (key, tab) => u().setDetailTab(key, tab),
+            fetchObject: ref => GetResourceObject(ref),
+            setDetailTab: (key, tab) => {
+                if (!(key in before.detailTabs)) before.detailTabs[key] = u().getDetailTab(key, '');
+                u().setDetailTab(key, tab);
+            },
             open: async (opener, object, intent, key) => {
                 if (intent) setPendingIntent(key, intent);
                 opener(object);
@@ -365,7 +369,8 @@ export default function LinkController() {
         };
     }
 
-    async function follow(link: LinkSpec): Promise<void> {
+    /** Opens a link. from is the place before an earlier link of the same chain ("Open the current one"). */
+    async function follow(link: LinkSpec, from?: Place): Promise<void> {
         const { k8s: k, ui: u, addNotification: notify, updateNotification: update, removeNotification: remove } = live.current;
         // A new link replaces the one that is opening.
         if (run.current) {
@@ -377,7 +382,7 @@ export default function LinkController() {
         run.current = mine;
         setFollowing(true);
 
-        const before = { context: k.currentContext, view: u.activeView, namespaces: [...k.selectedNamespaces] };
+        const before: Place = { context: k.currentContext, view: u.activeView, namespaces: [...k.selectedNamespaces], detailTabs: {} };
         const description = describeLink(link);
         const stop = (reason: CancelReason) => {
             if (mine.reason) return;
@@ -387,12 +392,17 @@ export default function LinkController() {
         };
         const cancel: NotificationAction = { label: 'Cancel', onClick: () => stop('user') };
         const toast = notify({ type: 'info', title: 'Opening Kubikles link', message: description, duration: 0, action: cancel, copyable: false });
-        const progress = (text: string) => update(toast, { type: 'info', title: 'Opening Kubikles link', message: `${text}. ${description}`, duration: 0, action: cancel, copyable: false });
+        // Each step goes to the log too, so a follow that fails half way can be traced.
+        const progress = (text: string) => {
+            Logger.info('Kubikles link step', { step: text }, 'ui');
+            update(toast, { type: 'info', title: 'Opening Kubikles link', message: `${text}. ${description}`, duration: 0, action: cancel, copyable: false });
+        };
         const deadline = setTimeout(() => stop('deadline'), FOLLOW_DEADLINE_MS);
 
         let result: FollowResult;
         try {
-            result = await followLink(link, followPorts(progress), () => mine.reason);
+            // A follow from "Open the current one" records its sub-tab changes in the first place.
+            result = await followLink(link, followPorts(progress, from ?? before), () => mine.reason);
         } catch (err) {
             Logger.warn('Kubikles link failed', { error: errorText(err) }, 'ui');
             result = { status: 'failed', type: 'error', title: 'Kubikles link not opened', message: errorText(err), changed: true };
@@ -407,15 +417,44 @@ export default function LinkController() {
         // The link that replaced this one reports for itself.
         if (mine.reason === 'replaced') return;
 
-        let action: NotificationAction | undefined;
+        // "Go back" returns to where the user was before the first link of a chain: a follow that
+        // "Open the current one" starts keeps that place.
+        const origin = from ?? before;
+        const actions: NotificationAction[] = [];
         if (result.openCurrent) {
             const current = result.openCurrent;
-            action = { label: 'Open the current one', onClick: () => { void follow(current); } };
-        } else if (result.changed && before.context) {
-            action = { label: 'Go back', onClick: () => { void goBack(before); } };
+            actions.push({ label: 'Open the current one', onClick: () => { void follow(current, origin); } });
         }
-        live.current.addNotification({ type: result.type, title: result.title, message: result.message, duration: RESULT_TOAST_MS, action, copyable: result.status !== 'opened' });
+        if ((result.changed || from) && origin.context) {
+            actions.push({ label: 'Go back', onClick: () => { void goBack(origin); } });
+        }
+        // A failed follow can leave the UI half changed: its notice stays until the user closes it.
+        const duration = result.status === 'opened' ? RESULT_TOAST_MS : 0;
+        live.current.addNotification({ type: result.type, title: result.title, message: result.message, duration, action: actions.length > 0 ? actions : undefined, copyable: result.status !== 'opened' });
+        if (result.status === 'opened' && link.target === 'tab') focusActiveTab();
     }
 
     return null;
+}
+
+/** Where the user was: the context, the view, the namespace selection and the details sub-tabs a follow changed. */
+interface Place {
+    context: string;
+    view: string;
+    namespaces: string[];
+    /** Details sub-tab per key before the follow set it ('' when none was saved). */
+    detailTabs: Record<string, string>;
+}
+
+/**
+ * Moves the keyboard focus to the bottom tab a link opened, so a screen reader reads it. The tab
+ * renders after the state update, so this waits two frames. A Connect step (LinkConfirm) keeps
+ * the focus on its button.
+ */
+function focusActiveTab(): void {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (document.activeElement?.closest('[data-testid="kubikles-link-confirm"]')) return;
+        const tab = document.querySelector(`${scopeSelector('tab')}[role="tab"][aria-selected="true"]`);
+        if (tab) focusUnlessTyping(tab);
+    }));
 }
