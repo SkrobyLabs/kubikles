@@ -13,6 +13,7 @@ import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import CustomResourceDetails from '~/components/shared/CustomResourceDetails';
 import { K8sResource } from '~/types/k8s';
 import { getResourceIcon } from '~/utils/resourceIcons';
+import { useShareOpener } from '~/lib/squirt/openers';
 
 /**
  * CRD Information for custom resource operations
@@ -85,6 +86,9 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
             resourceMeta: { kind: crdInfo.kind, name, namespace: namespace || undefined },
         });
     };
+
+    useShareOpener(crdInfo.kind, 'details', handleShowDetails);
+    useShareOpener(crdInfo.kind, 'edit', handleEditYaml);
 
     const handleDelete = (resource: K8sResource): void => {
         const name = resource.metadata?.name;

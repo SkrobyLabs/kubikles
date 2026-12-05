@@ -29,6 +29,7 @@ import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/main/App';
 import DebugClusterPanel from './DebugClusterPanel';
+import SquirtReceiveButton from '../squirt/SquirtReceiveButton';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 
 interface VersionInfo {
@@ -45,6 +46,9 @@ interface SidebarProps {
     onContextChange: (ctx: string) => void;
     onContextSelectorOpen?: () => void;
 }
+
+// Context options carry share markers: pointing at one and pressing the link shortcut links that context.
+const contextOptionAttributes = (option: string) => ({ 'data-ks': 'context', 'data-ks-context': option });
 
 export default function Sidebar({
     activeView,
@@ -283,22 +287,28 @@ export default function Sidebar({
                     <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                         Context
                     </label>
-                    <button
-                        onClick={() => setShowContextManager(true)}
-                        className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                        title="Manage contexts"
-                    >
-                        <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                        <SquirtReceiveButton />
+                        <button
+                            onClick={() => setShowContextManager(true)}
+                            className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                            title="Manage contexts"
+                        >
+                            <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
-                <SearchSelect
-                    options={contexts}
-                    value={currentContext}
-                    onChange={handleContextChange}
-                    placeholder="Select Context..."
-                    onOpen={onContextSelectorOpen}
-                    preserveOrder
-                />
+                <div data-ks="context" data-ks-context={currentContext}>
+                    <SearchSelect
+                        options={contexts}
+                        value={currentContext}
+                        onChange={handleContextChange}
+                        placeholder="Select Context..."
+                        onOpen={onContextSelectorOpen}
+                        preserveOrder
+                        optionAttributes={contextOptionAttributes}
+                    />
+                </div>
             </div>
 
             {/* Debug Cluster Config (dev builds only, debug-cluster context only) */}
@@ -367,6 +377,8 @@ export default function Sidebar({
                                             <button
                                                 ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
+                                                data-ks="menu"
+                                                data-ks-view="crds"
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
                                                     ? 'bg-primary/10 text-primary font-medium'
                                                     : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -407,6 +419,8 @@ export default function Sidebar({
                                                                         <button
                                                                             ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
+                                                                            data-ks="menu"
+                                                                            data-ks-view={viewId}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
                                                                                 ? 'bg-primary/10 text-primary font-medium'
                                                                                 : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -453,6 +467,8 @@ export default function Sidebar({
                                                 <button
                                                     ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
+                                                    data-ks="menu"
+                                                    data-ks-view={item.id}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
                                                         ? 'bg-primary/10 text-primary font-medium'
                                                         : 'text-gray-400 hover:text-text hover:bg-white/5'

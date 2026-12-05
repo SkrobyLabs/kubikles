@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { takePendingContainer, useTabShareState } from '~/lib/squirt/openers';
 import { Virtuoso } from 'react-virtuoso';
 import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/main/App';
 import { useK8s, useConfig } from '~/context';
@@ -168,8 +169,15 @@ export default function LogViewer({
     // UI state
     // Always default to the specific pod that was requested
     const [selectedPod, setSelectedPod] = useState(initialPod);
-    // Default to first container for the selected pod
-    const [selectedContainer, setSelectedContainer] = useState(containers[0] || '');
+    // Default to first container for the selected pod, or to the one a Kubikles link names
+    const [selectedContainer, setSelectedContainer] = useState(() => {
+        const linked = takePendingContainer('logs', initialNamespace, initialPod);
+        return linked && containers.includes(linked) ? linked : (containers[0] || '');
+    });
+    useTabShareState({
+        container: selectedContainer && selectedContainer !== ALL_CONTAINERS ? selectedContainer : undefined,
+        pod: selectedPod && selectedPod !== ALL_PODS ? selectedPod : undefined,
+    });
     const [wrapLines, setWrapLines] = useState(() => getSafeConfig('logs.lineWrap', true, (v: any) => typeof v === 'boolean'));
     const [showTimestamps, setShowTimestamps] = useState(() => getSafeConfig('logs.showTimestamps', false, (v: any) => typeof v === 'boolean'));
     const [showPrevious, setShowPrevious] = useState(false);

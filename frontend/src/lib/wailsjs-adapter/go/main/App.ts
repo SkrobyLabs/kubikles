@@ -165,6 +165,7 @@ export function DownloadPodFolder(...args) { return AppProxy.DownloadPodFolder(.
 export function EvictPod(...args) { return AppProxy.EvictPod(...args); }
 export function EvictPodWithUID(...args) { return AppProxy.EvictPodWithUID(...args); }
 export function ExpandDependencyNode(...args) { return AppProxy.ExpandDependencyNode(...args); }
+export function FindContextByClusterUID(...args) { return AppProxy.FindContextByClusterUID(...args); }
 export function ForceDeletePod(...args) { return AppProxy.ForceDeletePod(...args); }
 export function ForceDeletePodWithUID(...args) { return AppProxy.ForceDeletePodWithUID(...args); }
 export function ForceHelmReleaseStatus(...args) { return AppProxy.ForceHelmReleaseStatus(...args); }
@@ -195,6 +196,7 @@ export function GetClusterRoleBindingYaml(...args) { return AppProxy.GetClusterR
 export function GetClusterRoleYaml(...args) { return AppProxy.GetClusterRoleYaml(...args); }
 export function GetConfigMapData(...args) { return AppProxy.GetConfigMapData(...args); }
 export function GetConfigMapYaml(...args) { return AppProxy.GetConfigMapYaml(...args); }
+export function GetClusterIdentity(...args) { return AppProxy.GetClusterIdentity(...args); }
 export function GetContextDetails(...args) { return AppProxy.GetContextDetails(...args); }
 export function GetFullContextDetail(...args) { return AppProxy.GetFullContextDetail(...args); }
 export function SetMetricsOverlayConfig(...args) { return AppProxy.SetMetricsOverlayConfig(...args); }

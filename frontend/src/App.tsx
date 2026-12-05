@@ -74,6 +74,7 @@ import { EventsOn } from 'wailsjs/runtime/runtime';
 import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';
 import ConnectionError from '~/components/shared/ConnectionError';
+import SquirtController from '~/components/squirt/SquirtController';
 
 // Resource templates by view
 const resourceTemplates: Record<string, (ns?: string) => string> = {
@@ -768,6 +769,7 @@ function MainLayout() {
                             <div
                                 className="flex-1 overflow-hidden"
                                 style={{ height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%' }}
+                                data-ks="main"
                                 data-selectable-region
                                 tabIndex={-1}
                             >
@@ -808,6 +810,7 @@ function MainLayout() {
                 </main>
                 {aiIsOpen && <AIPanel />}
             </div>
+            <SquirtController />
             <ConfirmModal />
             {showConfigEditor && (
                 <Suspense fallback={null}>

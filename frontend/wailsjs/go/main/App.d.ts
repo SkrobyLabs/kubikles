@@ -160,6 +160,8 @@ export function ExecuteResourceAction(arg1:resourceactions.Plan):Promise<Array<r
 
 export function ExpandDependencyNode(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<k8s.DependencyGraph>;
 
+export function FindContextByClusterUID(arg1:string,arg2:Array<string>):Promise<string>;
+
 export function ForceDeletePod(arg1:string,arg2:string):Promise<void>;
 
 export function ForceDeletePodWithUID(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -215,6 +217,8 @@ export function GetCSINodeYaml(arg1:string):Promise<string>;
 export function GetCachedPrometheusConfig():Promise<k8s.PrometheusInfo>;
 
 export function GetCertificateInfo(arg1:string):Promise<main.CertificateInfo>;
+
+export function GetClusterIdentity(arg1:string):Promise<k8s.ClusterIdentity>;
 
 export function GetClusterRoleBindingYaml(arg1:string):Promise<string>;
 
