@@ -1,10 +1,38 @@
-/**
- * Raw DEFLATE (RFC 1951) for the link payload, synchronous and without platform APIs, so the
- * same input gives the same link on every platform and every Kubikles can read every link.
+/*
+ * The decoder in this file (inflateRaw and its helpers) is an altered version of puff.c from the
+ * zlib distribution: a TypeScript port with an output limit and a check for trailing bytes. The
+ * encoder (deflateRaw) is not part of puff.c. The notice of puff.c follows.
  *
- * deflateRaw writes one final block with the fixed Huffman codes and greedy LZ77 matches. For
- * inputs of a few hundred bytes the fixed codes are as small as dynamic ones (no code table to
- * send). inflateRaw reads stored, fixed and dynamic blocks (a port of zlib's puff.c).
+ *   puff.c
+ *   Copyright (C) 2002-2013 Mark Adler, all rights reserved
+ *   version 2.3, 21 Jan 2013
+ *
+ *   This software is provided 'as-is', without any express or implied
+ *   warranty.  In no event will the author be held liable for any damages
+ *   arising from the use of this software.
+ *
+ *   Permission is granted to anyone to use this software for any purpose,
+ *   including commercial applications, and to alter it and redistribute it
+ *   freely, subject to the following restrictions:
+ *
+ *   1. The origin of this software must not be misrepresented; you must not
+ *      claim that you wrote the original software. If you use this software
+ *      in a product, an acknowledgment in the product documentation would be
+ *      appreciated but is not required.
+ *   2. Altered source versions must be plainly marked as such, and must not be
+ *      misrepresented as being the original software.
+ *   3. This notice may not be removed or altered from any source distribution.
+ *
+ *   Mark Adler    madler@alumni.caltech.edu
+ */
+
+/**
+ * Raw DEFLATE (RFC 1951) for the link payload. It is synchronous and uses no platform API, so
+ * the same input gives the same link on every platform.
+ *
+ * deflateRaw writes one final block with the fixed Huffman codes and greedy LZ77 matches found
+ * through hash chains. For inputs of a few hundred bytes the fixed codes are about as small as
+ * dynamic codes, because no code table is sent. inflateRaw reads stored, fixed and dynamic blocks.
  */
 
 const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
@@ -12,11 +40,17 @@ const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 
 const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
 const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
-const MAX_INPUT = 16 * 1024;
-const MAX_OUTPUT = 64 * 1024;
+/** deflateRaw refuses larger inputs. */
+export const DEFLATE_MAX_INPUT = 16 * 1024;
+/** inflateRaw stops at this output size unless the caller gives a smaller limit. */
+export const INFLATE_MAX_OUTPUT = 64 * 1024;
+
 const WINDOW = 32768;
 const MIN_MATCH = 3;
 const MAX_MATCH = 258;
+const HASH_BITS = 13;
+const HASH_SIZE = 1 << HASH_BITS;
+const MAX_CHAIN = 128;
 
 // ---------------------------------------------------------------------------------------------
 // Compression
@@ -44,6 +78,7 @@ class BitWriter {
         for (let i = len - 1; i >= 0; i--) this.bits((code >>> i) & 1, 1);
     }
 
+    /** The bytes. The unused bits of the last byte are 0. */
     finish(): Uint8Array {
         if (this.cnt > 0) this.out.push(this.buf);
         return Uint8Array.from(this.out);
@@ -64,22 +99,34 @@ function baseIndex(table: number[], value: number): number {
 }
 
 export function deflateRaw(input: Uint8Array): Uint8Array {
-    if (input.length > MAX_INPUT) throw new Error('deflate: input too large');
+    if (input.length > DEFLATE_MAX_INPUT) throw new Error('deflate: input too large');
     const w = new BitWriter();
     w.bits(1, 1); // BFINAL
     w.bits(1, 2); // BTYPE 01: fixed Huffman codes
+    const head = new Int32Array(HASH_SIZE).fill(-1);
+    const prev = new Int32Array(input.length).fill(-1);
+    const hashAt = (p: number) => ((input[p] << 10) ^ (input[p + 1] << 5) ^ input[p + 2]) & (HASH_SIZE - 1);
+    const insert = (p: number) => {
+        if (p + MIN_MATCH > input.length) return;
+        const h = hashAt(p);
+        prev[p] = head[h];
+        head[h] = p;
+    };
     let pos = 0;
     while (pos < input.length) {
         let bestLen = 0;
         let bestDist = 0;
         const maxLen = Math.min(MAX_MATCH, input.length - pos);
         if (maxLen >= MIN_MATCH) {
-            for (let start = Math.max(0, pos - WINDOW); start < pos; start++) {
+            // The chain holds earlier positions with the same hash, nearest first. The first
+            // longest match wins, so a tie goes to the shortest distance.
+            let chain = MAX_CHAIN;
+            for (let cand = head[hashAt(pos)]; cand >= 0 && pos - cand <= WINDOW && chain-- > 0; cand = prev[cand]) {
                 let len = 0;
-                while (len < maxLen && input[start + len] === input[pos + len]) len++;
-                if (len > bestLen || (len === bestLen && len > 0 && pos - start < bestDist)) {
+                while (len < maxLen && input[cand + len] === input[pos + len]) len++;
+                if (len > bestLen) {
                     bestLen = len;
-                    bestDist = pos - start;
+                    bestDist = pos - cand;
                     if (len === maxLen) break;
                 }
             }
@@ -91,9 +138,11 @@ export function deflateRaw(input: Uint8Array): Uint8Array {
             const di = baseIndex(DBASE, bestDist);
             w.code(di, 5);
             w.bits(bestDist - DBASE[di], DEXT[di]);
+            for (let i = 0; i < bestLen; i++) insert(pos + i);
             pos += bestLen;
         } else {
             writeLitLen(w, input[pos]);
+            insert(pos);
             pos++;
         }
     }
@@ -102,7 +151,7 @@ export function deflateRaw(input: Uint8Array): Uint8Array {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Decompression
+// Decompression (port of puff.c)
 // ---------------------------------------------------------------------------------------------
 
 class BitReader {
@@ -124,6 +173,7 @@ class BitReader {
         return val & ((1 << n) - 1);
     }
 
+    /** Drops the bits left in the current byte (stored blocks start on a byte boundary). */
     alignToByte(): void {
         this.buf = 0;
         this.cnt = 0;
@@ -133,6 +183,11 @@ class BitReader {
         if (this.pos >= this.data.length) throw new Error('inflate: unexpected end of data');
         return this.data[this.pos++];
     }
+
+    /** True when every input byte was read. */
+    get atEnd(): boolean {
+        return this.pos === this.data.length;
+    }
 }
 
 interface Huffman {
@@ -141,7 +196,7 @@ interface Huffman {
 }
 
 /** Canonical Huffman table from code lengths; returns the unused code space (0 when complete). */
-function construct(h: Huffman, lengths: number[], n: number): number {
+function construct(h: Huffman, lengths: ArrayLike<number>, n: number): number {
     h.count.fill(0);
     for (let s = 0; s < n; s++) h.count[lengths[s]]++;
     if (h.count[0] === n) return 0;
@@ -173,16 +228,22 @@ function decode(r: BitReader, h: Huffman): number {
     throw new Error('inflate: invalid code');
 }
 
-function push(out: number[], b: number): void {
-    if (out.length >= MAX_OUTPUT) throw new Error('inflate: output too large');
-    out.push(b);
+class Output {
+    readonly bytes: number[] = [];
+    constructor(private readonly max: number) {}
+
+    push(b: number): void {
+        if (this.bytes.length >= this.max) throw new Error('inflate: output too large');
+        this.bytes.push(b);
+    }
 }
 
-function codes(r: BitReader, out: number[], lencode: Huffman, distcode: Huffman): void {
+function codes(r: BitReader, out: Output, lencode: Huffman, distcode: Huffman): void {
+    const o = out.bytes;
     for (;;) {
         let sym = decode(r, lencode);
         if (sym < 256) {
-            push(out, sym);
+            out.push(sym);
             continue;
         }
         if (sym === 256) return;
@@ -192,8 +253,8 @@ function codes(r: BitReader, out: number[], lencode: Huffman, distcode: Huffman)
         const dsym = decode(r, distcode);
         if (dsym >= 30) throw new Error('inflate: invalid distance symbol');
         const dist = DBASE[dsym] + r.bits(DEXT[dsym]);
-        if (dist > out.length) throw new Error('inflate: distance too far back');
-        for (let i = 0; i < len; i++) push(out, out[out.length - dist]);
+        if (dist > o.length) throw new Error('inflate: distance too far back');
+        for (let i = 0; i < len; i++) out.push(o[o.length - dist]);
     }
 }
 
@@ -220,7 +281,7 @@ function fixed(): { len: Huffman; dist: Huffman } {
 
 const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
-function dynamic(r: BitReader, out: number[]): void {
+function dynamic(r: BitReader, out: Output): void {
     const nlen = r.bits(5) + 257;
     const ndist = r.bits(5) + 1;
     const ncode = r.bits(4) + 4;
@@ -228,6 +289,7 @@ function dynamic(r: BitReader, out: number[]): void {
     const lengths = new Array(320).fill(0);
     for (let i = 0; i < ncode; i++) lengths[ORDER[i]] = r.bits(3);
     const lencode = newHuffman(286);
+    // The code length code must be complete.
     if (construct(lencode, lengths, 19) !== 0) throw new Error('inflate: incomplete code length code');
     let index = 0;
     while (index < nlen + ndist) {
@@ -250,26 +312,33 @@ function dynamic(r: BitReader, out: number[]): void {
         while (sym--) lengths[index++] = len;
     }
     if (lengths[256] === 0) throw new Error('inflate: no end-of-block code');
-    const err = construct(lencode, lengths, nlen);
-    if (err && nlen - lencode.count[0] !== 1) throw new Error('inflate: incomplete literal/length code');
+    // An incomplete code is allowed only for a single code of length 1 (puff.c: n == count[0] + count[1]).
+    if (construct(lencode, lengths, nlen) && nlen !== lencode.count[0] + lencode.count[1]) {
+        throw new Error('inflate: incomplete literal/length code');
+    }
     const distcode = newHuffman(30);
     const distLengths = lengths.slice(nlen, nlen + ndist);
-    const derr = construct(distcode, distLengths, ndist);
-    if (derr && ndist - distcode.count[0] !== 1) throw new Error('inflate: incomplete distance code');
+    if (construct(distcode, distLengths, ndist) && ndist !== distcode.count[0] + distcode.count[1]) {
+        throw new Error('inflate: incomplete distance code');
+    }
     codes(r, out, lencode, distcode);
 }
 
-function stored(r: BitReader, out: number[]): void {
+function stored(r: BitReader, out: Output): void {
     r.alignToByte();
     const len = r.byte() | (r.byte() << 8);
     const nlen = r.byte() | (r.byte() << 8);
     if (len !== (~nlen & 0xffff)) throw new Error('inflate: stored block length mismatch');
-    for (let i = 0; i < len; i++) push(out, r.byte());
+    for (let i = 0; i < len; i++) out.push(r.byte());
 }
 
-export function inflateRaw(input: Uint8Array): Uint8Array {
+/**
+ * Decompresses raw DEFLATE data. It throws on damaged data, on output larger than maxOutput,
+ * and on bytes after the final block.
+ */
+export function inflateRaw(input: Uint8Array, maxOutput: number = INFLATE_MAX_OUTPUT): Uint8Array {
     const r = new BitReader(input);
-    const out: number[] = [];
+    const out = new Output(Math.min(maxOutput, INFLATE_MAX_OUTPUT));
     let last = 0;
     do {
         last = r.bits(1);
@@ -279,5 +348,6 @@ export function inflateRaw(input: Uint8Array): Uint8Array {
         else if (type === 2) dynamic(r, out);
         else throw new Error('inflate: invalid block type');
     } while (!last);
-    return Uint8Array.from(out);
+    if (!r.atEnd) throw new Error('inflate: bytes after the final block');
+    return Uint8Array.from(out.bytes);
 }
