@@ -79,6 +79,8 @@ export default function CronJobDetails({ cronJob, tabContext = '' }: { cronJob: 
         const tabId = `${resourceContext}-yaml-cronjob-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'CronJob', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -97,6 +99,8 @@ export default function CronJobDetails({ cronJob, tabContext = '' }: { cronJob: 
         const tabId = `${resourceContext}-deps-cronjob-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'CronJob', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

@@ -677,7 +677,7 @@ describe('ResourceList Kubikles link requests', () => {
         await flush();
         list.render();
         expect(outcomes).toEqual([{ found: true, recreated: false }]);
-        expect(list.table().props.context.flashUid).toBe('u2');
+        expect(list.table().props.context.shimmerUid).toBe('u2');
         expect(list.tree().props.children.props['data-link-sort']).toBe('name:desc');
     });
 

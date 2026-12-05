@@ -20,6 +20,7 @@ export default function PriorityClassDetails({ priorityClass, tabContext = '' }:
         const tabId = `${resourceContext}-yaml-priorityclass-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'PriorityClass', name },
             context: resourceContext,
             title: `${name}`,
             icon: BoltIcon,
@@ -40,6 +41,8 @@ export default function PriorityClassDetails({ priorityClass, tabContext = '' }:
         const tabId = `${resourceContext}-deps-priorityclass-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'PriorityClass', name },
             context: resourceContext,
             title: `${name}`,
             icon: BoltIcon,

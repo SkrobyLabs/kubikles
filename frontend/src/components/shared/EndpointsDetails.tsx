@@ -22,6 +22,7 @@ export default function EndpointsDetails({ endpoints, tabContext = '' }: { endpo
         const tabId = `${resourceContext}-yaml-endpoints-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'Endpoints', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: QueueListIcon,
@@ -42,6 +43,8 @@ export default function EndpointsDetails({ endpoints, tabContext = '' }: { endpo
         const tabId = `${resourceContext}-deps-endpoints-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Endpoints', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: QueueListIcon,

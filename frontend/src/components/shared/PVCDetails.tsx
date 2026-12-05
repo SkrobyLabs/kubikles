@@ -92,6 +92,8 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
         const tabId = `${resourceContext}-yaml-pvc-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'PersistentVolumeClaim', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -110,6 +112,8 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
         const tabId = `${resourceContext}-deps-pvc-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'PersistentVolumeClaim', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

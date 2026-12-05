@@ -12,7 +12,7 @@ import type { LinkAction, LinkSpec } from './codec';
 import { detailTabKey, storeTypeForView, viewForKind } from './kinds';
 import { resolveContext, type LinkContextInfo, type SearchSummary } from './match';
 import type { FocusOutcome, ListFocusRequest } from './listFocus';
-import { intentKey, type LinkIntent, type MountedList, type Opener, type OpenerAction } from './openers';
+import { intentKey, type LinkIntent, type MountedList, type Opener } from './openers';
 
 export const CONNECT_TIMEOUT_MS = 45_000;
 export const OPENER_TIMEOUT_MS = 10_000;
@@ -43,9 +43,11 @@ export interface FollowPorts {
     setNamespaces(next: string[] | ((prev: string[]) => string[])): void;
     /** The namespaces of the current context (empty when the account cannot list them). */
     availableNamespaces(): string[];
+    /** The namespace selection now. */
+    selectedNamespaces(): string[];
     focusList(request: Omit<ListFocusRequest, 'createdAt' | 'onResult'>): Promise<FocusOutcome>;
     mountedList(): MountedList | null;
-    getOpener(view: string, action: OpenerAction): Opener | undefined;
+    getOpener(view: string, action: LinkAction): Opener | undefined;
     fetchObject(ref: { type: string; namespace: string; name: string; uid?: string }): Promise<unknown>;
     setDetailTab(key: string, tab: string): void;
     /** Runs the opener. intent goes to the tab it opens (new or already open). */
@@ -77,8 +79,10 @@ function objectText(res: { namespace?: string; name: string }): string {
     return res.namespace ? `${res.namespace}/${res.name}` : res.name;
 }
 
-function errorText(err: unknown): string {
-    return String((err as any)?.message ?? err ?? 'unknown error');
+/** The message of a thrown value: Error, a Wails error object, or anything else as text. */
+export function errorText(err: unknown): string {
+    const message = typeof err === 'object' && err !== null ? (err as { message?: unknown }).message : undefined;
+    return String(message ?? err ?? 'unknown error');
 }
 
 const quoted = (names: string[]) => names.map(n => `"${n}"`).join(', ');
@@ -115,7 +119,8 @@ function notFoundMessage(link: LinkSpec, result: Extract<Awaited<ReturnType<type
     }
     const s = result.search;
     if (s?.skippedInteractive) parts.push(`${s.skippedInteractive} ${s.skippedInteractive > 1 ? 'contexts log' : 'context logs'} in through a plugin and ${s.skippedInteractive > 1 ? 'were' : 'was'} not checked.`);
-    if (s && (s.notProbed > 0 || s.timedOut)) parts.push(`Kubikles did not check ${s.notProbed || 'some'} more ${s.notProbed === 1 ? 'context' : 'contexts'} in time.`);
+    // The count holds contexts over the search limit and contexts left when the time ran out.
+    if (s && (s.notProbed > 0 || s.timedOut)) parts.push(`Kubikles did not check ${s.notProbed || 'some'} more ${s.notProbed === 1 ? 'context' : 'contexts'}: a search checks a limited number of contexts for a limited time.`);
     if (!link.cluster.uid) parts.push('A link has a cluster ID when the account of the sender can read the kube-system namespace.');
     parts.push('Ask the sender which cluster the link is for.');
     return parts.join(' ');
@@ -156,10 +161,13 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
         message: reason === 'deadline' ? 'Opening the link took too long, so Kubikles stopped.' : 'You stopped opening the link.',
         changed,
     });
+    // After the switch, the link works in this context only. A context change by the user stops it.
+    let home: string | null = null;
+    const left = () => home !== null && p.currentContext() !== home;
     const waitUntil = async <T>(check: () => T | null | undefined | false, timeoutMs: number): Promise<T | undefined> => {
         const until = p.now() + timeoutMs;
         for (;;) {
-            if (cancelled()) return undefined;
+            if (cancelled() || left()) return undefined;
             const value = check();
             if (value) return value;
             if (p.now() >= until) return undefined;
@@ -226,6 +234,16 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     }
     if (p.connectionError()) return fail('error', 'Could not connect', `Kubikles could not connect to context "${name}": ${p.connectionError()}`);
     if (!ready) return fail('error', 'Could not connect', `Context "${name}" did not finish loading in ${CONNECT_TIMEOUT_MS / 1000} seconds.`);
+    home = name;
+    /** A stop by the user, the deadline, a newer link, or a context change; checked after every await. */
+    const interrupted = (): FollowResult | null => {
+        const why = cancelled();
+        if (why) return stopped(why);
+        if (left()) return fail('info', 'Kubikles link not opened', `The context changed to "${p.currentContext()}" while the link was opening.`);
+        return null;
+    };
+    // A link without a context name (a cloud-shaped name is left out) says where it opened.
+    const where = link.cluster.context ? '' : ` in context "${name}"`;
 
     // 3a. A context link keeps the current view. A custom resource view can be missing in the
     // other cluster, so it falls back to the pods.
@@ -242,7 +260,11 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     const known = p.availableNamespaces();
     const exists = (n: string) => n === '*' || known.length === 0 || known.includes(n);
     const showNamespace = (ns: string | undefined) => {
-        if (ns && exists(ns)) p.setNamespaces(prev => (prev.includes('*') || prev.includes(ns) ? prev : [...prev, ns]));
+        if (!ns || !exists(ns)) return;
+        const now = p.selectedNamespaces();
+        if (now.includes('*') || now.includes(ns)) return;
+        p.setNamespaces(prev => (prev.includes('*') || prev.includes(ns) ? prev : [...prev, ns]));
+        changed = true;
     };
 
     // 3b. A view, possibly at a row.
@@ -257,7 +279,7 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
         let outcome: FocusOutcome | undefined;
         const wantsFocus = !!res || !!link.sort;
         if (wantsFocus) {
-            void p.focusList({ view: target, context: name, sort: link.sort, target: res ? { uid: res.uid, name: res.name, namespace: res.namespace } : undefined })
+            void p.focusList({ view: target, context: name, sort: link.sort, target: res ? { uid: res.uid, name: res.name, namespace: res.namespace } : undefined, takeFocus: true, mayClearSearch: true })
                 .then(o => { outcome = o; });
         }
         if (p.activeView() !== target) {
@@ -267,14 +289,15 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
         if (!res) return opened(`The ${p.viewName(target)} of context "${name}".`);
         p.progress(`Looking for ${objectText(res)}`);
         const got = await waitUntil(() => outcome, FOCUS_TIMEOUT_MS);
-        reason = cancelled();
-        if (reason) return stopped(reason);
+        const halt = interrupted();
+        if (halt) return halt;
         if (!got) return fail('warning', 'Row not found', `The ${p.viewName(target)} did not load in time.`);
+        if (got.clearedSearch) notes.push(`Kubikles cleared the search "${got.clearedSearch}" because it hid the row.`);
         if (got.found) {
-            if (got.recreated) notes.push(`${objectText(res)} was created again after the link was made; this is the current row.`);
-            return opened(`${objectText(res)} in the ${p.viewName(target)}.`);
+            if (got.recreated) notes.unshift(`${objectText(res)} was created again after the link was made; this is the current row.`);
+            return opened(`${objectText(res)} in the ${p.viewName(target)}${where}.`);
         }
-        return fail('warning', 'Row not found', focusMessage(got, objectText(res), p.viewName(target)));
+        return fail('warning', 'Row not found', withNotes(focusMessage(got, objectText(res), p.viewName(target))));
     }
 
     // 3c. A tab. Fetch the object first: a missing object then changes nothing.
@@ -303,8 +326,8 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
             return fail('error', 'Could not load the object', `${obj}: ${errorText(err)}`);
         }
     }
-    reason = cancelled();
-    if (reason) return stopped(reason);
+    const fetched = interrupted();
+    if (fetched) return fetched;
     if (!object) return fail('warning', `${res.kind} not found`, `${obj} does not exist in context "${name}".`);
     if (recreated) {
         if (action === 'edit' || action === 'shell' || action === 'files') {
@@ -328,10 +351,10 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     const opener = await waitUntil(() => {
         const list = p.mountedList();
         if (!list || list.view !== targetView || list.context !== name) return undefined;
-        return p.getOpener(targetView, targetAction) ?? (targetAction === 'details' ? p.getOpener(targetView, 'row') : undefined);
+        return p.getOpener(targetView, targetAction);
     }, OPENER_TIMEOUT_MS);
-    reason = cancelled();
-    if (reason) return stopped(reason);
+    const waited = interrupted();
+    if (waited) return waited;
     if (!opener) {
         const error = p.connectionError();
         if (error) return fail('error', 'Could not open the tab', `The ${p.viewName(view)} did not load: ${error}`);
@@ -342,7 +365,11 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
 
     if (action === 'details' && link.detailTab) {
         const key = detailTabKey(res.kind, view);
-        if (key) p.setDetailTab(key, link.detailTab);
+        if (key) {
+            p.setDetailTab(key, link.detailTab);
+            // The sub-tab is a saved choice of the user: "Go back" restores it.
+            changed = true;
+        }
     }
     const confirm = action === 'shell' || action === 'files';
     const intent: LinkIntent | null = link.container || confirm ? { container: link.container, confirm, context: name } : null;
@@ -351,5 +378,5 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     } catch (err) {
         return fail('error', 'Could not open the tab', `${obj}: ${errorText(err)}`);
     }
-    return opened(`${p.describe(link)}.`);
+    return opened(`${p.describe(link)}${where}.`);
 }

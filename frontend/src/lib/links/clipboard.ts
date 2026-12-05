@@ -135,8 +135,8 @@ export async function readClipboard(fromClick = false): Promise<string> {
         }
         try {
             text = await navigator.clipboard.readText();
-        } catch (err: any) {
-            if (err?.name === 'NotAllowedError') {
+        } catch (err: unknown) {
+            if ((err as { name?: unknown } | null)?.name === 'NotAllowedError') {
                 throw new ClipboardUnavailableError(document.hasFocus()
                     ? 'The browser did not allow Kubikles to read the clipboard.'
                     : 'Click in the Kubikles window first: the browser reads the clipboard only for the active window.');

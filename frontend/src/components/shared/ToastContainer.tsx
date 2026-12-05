@@ -78,16 +78,21 @@ const Toast = memo(function Toast({ notification, onClose }: { notification: Not
                         </div>
                     )}
                     {action && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onClose();
-                                action.onClick();
-                            }}
-                            className={`mt-2 px-2 py-0.5 text-xs font-medium rounded border ${styles.borderClass} ${styles.iconClass} hover:bg-white/10 transition-colors`}
-                        >
-                            {action.label}
-                        </button>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {(Array.isArray(action) ? action : [action]).map(a => (
+                                <button
+                                    key={a.label}
+                                    type="button"
+                                    onClick={() => {
+                                        onClose();
+                                        a.onClick();
+                                    }}
+                                    className={`px-2 py-0.5 text-xs font-medium rounded border ${styles.borderClass} ${styles.iconClass} hover:bg-white/10 transition-colors`}
+                                >
+                                    {a.label}
+                                </button>
+                            ))}
+                        </div>
                     )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

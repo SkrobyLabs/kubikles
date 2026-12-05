@@ -11,7 +11,7 @@ function setup(over: Partial<CopySnapshot> = {}, identity: LinkIdentityInfo = ID
     const asked: string[] = [];
     const ports: CopyPorts = {
         identity: async c => { asked.push(c); return { ...identity, context: c }; },
-        isShareableView: v => v !== 'flow-timeline',
+        isLinkableView: v => v !== 'flow-timeline',
         isNamespacedView: v => v === 'pods' || v === 'deployments',
         kindForView: v => ({ pods: 'Pod', nodes: 'Node', deployments: 'Deployment' } as Record<string, string>)[v],
         viewName: v => `${v} view`,
@@ -36,6 +36,19 @@ describe('buildLink', () => {
             },
             warnings: [],
         });
+    });
+
+    it('reads the sort of the list before it waits for the cluster identity', async () => {
+        const { ports, snap } = setup();
+        const attrs: Record<string, string> = { 'data-link-sort': 'age:desc' };
+        const list: ElementLike = { getAttribute: n => attrs[n] ?? null, parentElement: null };
+        // A header click while the identity is loading must not change the link.
+        ports.identity = async c => { attrs['data-link-sort'] = 'name:asc'; return { ...ID, context: c }; };
+        const row = await linkForTarget({ kind: 'row', el: el(), row: { name: 'api-0', namespace: 'web' }, list }, snap, ports, null, null);
+        expect(row).toMatchObject({ link: { sort: { key: 'age', direction: 'desc' } } });
+        attrs['data-link-sort'] = 'age:desc';
+        const view = await linkForTarget({ kind: 'list', el: list }, snap, ports, null, null);
+        expect(view).toMatchObject({ link: { sort: { key: 'age', direction: 'desc' } } });
     });
 
     it('leaves namespaces out of a cluster-scoped view', async () => {

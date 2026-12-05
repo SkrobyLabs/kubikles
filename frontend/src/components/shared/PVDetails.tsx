@@ -45,6 +45,8 @@ export default function PVDetails({ pv, tabContext = '' }: { pv: any; tabContext
         const tabId = `${resourceContext}-yaml-pv-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'PersistentVolume', name },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -62,6 +64,8 @@ export default function PVDetails({ pv, tabContext = '' }: { pv: any; tabContext
         const tabId = `${resourceContext}-deps-pv-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'PersistentVolume', name },
             context: resourceContext,
             title: `${name}`,
             content: (

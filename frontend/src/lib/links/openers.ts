@@ -18,17 +18,15 @@ import { MainListContext } from '~/context/MainListContext';
 
 export type Opener = (object: any) => void;
 
-/** 'row' is the row click of a list: the fallback for a details link. */
-export type OpenerAction = LinkAction | 'row';
 
 // The handlers per key, latest last. A details panel can register the same key as its list.
 const openers = new Map<string, Opener[]>();
 
-function key(view: string, action: OpenerAction): string {
+function key(view: string, action: LinkAction): string {
     return `${view}|${action}`;
 }
 
-export function registerOpener(view: string, action: OpenerAction, fn: Opener): () => void {
+export function registerOpener(view: string, action: LinkAction, fn: Opener): () => void {
     const k = key(view, action);
     const stack = openers.get(k) ?? [];
     stack.push(fn);
@@ -42,7 +40,7 @@ export function registerOpener(view: string, action: OpenerAction, fn: Opener): 
     };
 }
 
-export function getOpener(view: string, action: OpenerAction): Opener | undefined {
+export function getOpener(view: string, action: LinkAction): Opener | undefined {
     const stack = openers.get(key(view, action));
     return stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
 }
@@ -53,7 +51,7 @@ export function getOpener(view: string, action: OpenerAction): Opener | undefine
  * only for that view: action hooks also run in details panels and other views, and those must
  * not take the link. No view (an unknown kind) registers nothing.
  */
-export function useLinkOpener(view: string | undefined, action: OpenerAction, fn: Opener | null | undefined): void {
+export function useLinkOpener(view: string | undefined, action: LinkAction, fn: Opener | null | undefined): void {
     const ref = useRef(fn);
     useLayoutEffect(() => {
         ref.current = fn;
@@ -165,6 +163,17 @@ export function peekPendingIntent(k: string, now = Date.now()): LinkIntent | und
 
 export function clearPendingIntent(k: string): void {
     pending.delete(k);
+}
+
+/**
+ * Takes the intent for key k at once. An opener that runs a command in a pod (shell, file
+ * browser) calls this when it opens its tab and passes the intent as a prop: the tab can mount
+ * later than the intent lives (a closed bottom panel), and it must still wait for a click.
+ */
+export function takePendingIntent(k: string, now = Date.now()): LinkIntent | undefined {
+    const intent = peekPendingIntent(k, now);
+    pending.delete(k);
+    return intent;
 }
 
 /** Takes the intents for key k while subscribed; the hook below uses it. */

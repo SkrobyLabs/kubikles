@@ -77,7 +77,7 @@ const PLAIN_VIEWS: ReadonlySet<string> = new Set([
 /**
  * Menu views that a link must not name. The diagnostic views take their input from
  * diagnosticParams (App.tsx) and show nothing useful without it. The embedded browser shows a
- * URL of the sharer.
+ * URL of the sender.
  */
 export const REFUSED_VIEWS: ReadonlySet<string> = new Set([
     'flow-timeline', 'multi-log-viewer', 'resource-diff', 'rbac-checker', 'embedded-browser',
@@ -115,12 +115,30 @@ export function isDnsSubdomain(value: string): boolean {
     return value.split('.').every(label => DNS_LABEL_RE.test(label));
 }
 
-/** The parts of a custom resource view id, or undefined when the id is not valid. */
-export function parseCrView(view: string | undefined): CrViewInfo | undefined {
+// The five parts after `cr:`, or undefined when the id does not have that shape.
+function crParts(view: string | undefined): string[] | undefined {
     if (typeof view !== 'string' || !view.startsWith('cr:')) return undefined;
     const p = view.split(':');
-    if (p.length !== 6) return undefined;
-    const [, group, version, plural, kind, scope] = p;
+    return p.length === 6 ? p.slice(1) : undefined;
+}
+
+/**
+ * The parts of a custom resource view id (`cr:<group>:<version>:<plural>:<Kind>:<true|false>`),
+ * checked for shape only. The app routes with this; a link uses parseCrView, which also checks
+ * each part.
+ */
+export function splitCrView(view: string | undefined): CrViewInfo | undefined {
+    const p = crParts(view);
+    if (!p) return undefined;
+    const [group, version, plural, kind, scope] = p;
+    return { group, version, plural, kind, namespaced: scope === 'true' };
+}
+
+/** The parts of a custom resource view id, or undefined when the id is not valid for a link. */
+export function parseCrView(view: string | undefined): CrViewInfo | undefined {
+    const p = crParts(view);
+    if (!p) return undefined;
+    const [group, version, plural, kind, scope] = p;
     if (!isDnsSubdomain(group)) return undefined;
     if (!DNS_LABEL_RE.test(version) || !DNS_LABEL_RE.test(plural)) return undefined;
     if (!KIND_RE.test(kind)) return undefined;
@@ -138,7 +156,7 @@ export function crViewId(info: CrViewInfo): string {
 // ---------------------------------------------------------------------------------------------
 
 /** True for a view a link can name: an allowed built-in view or a valid custom resource view. */
-export function isShareableView(view: unknown): view is string {
+export function isLinkableView(view: unknown): view is string {
     if (typeof view !== 'string') return false;
     if (BY_VIEW.has(view) || PLAIN_VIEWS.has(view)) return true;
     return parseCrView(view) !== undefined;
@@ -198,18 +216,41 @@ export function viewLabel(view: string | undefined): string {
 // Actions and details sub-tabs
 // ---------------------------------------------------------------------------------------------
 
+/** The tabs of hooks/useBaseResourceActions.tsx. */
 const BASE_ACTIONS: readonly LinkAction[] = ['details', 'edit', 'deps'];
+/**
+ * Kinds whose links open other tabs than the base ones. Each list is a subset of the openers the
+ * hooks of the kind register (useLinkOpener; kinds.test.ts checks this against the sources), so a
+ * link never names a tab that cannot open.
+ */
+const OWN_ACTIONS: ReadonlyMap<string, readonly LinkAction[]> = new Map<string, readonly LinkAction[]>([
+    // A Secret link never opens an editor, which would show the values: only the dependencies.
+    ['Secret', ['deps']],
+    // No details panel: a row click and an edit link open the key-value editor.
+    ['ConfigMap', ['edit', 'deps']],
+    ['IngressClass', ['edit']],
+    ['CustomResourceDefinition', ['edit']],
+    // Their hooks have no dependency graph (hasDependencies: false).
+    ['Node', ['details', 'edit', 'shell']],
+    ['Namespace', ['details', 'edit']],
+    ['Event', ['details', 'edit']],
+    ['StorageClass', ['details', 'edit']],
+]);
+/** The tabs of features/customresources/instances/useCustomResourceActions.tsx. */
+const CUSTOM_RESOURCE_ACTIONS: readonly LinkAction[] = ['details', 'edit'];
 const LOG_KINDS: ReadonlySet<string> = new Set(['Pod', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Job', 'CronJob']);
 const SHELL_KINDS: ReadonlySet<string> = new Set(['Pod', 'Node']);
 const FILES_KINDS: ReadonlySet<string> = new Set(['Pod']);
 
 /**
- * The tab actions a link can open for objects of a kind. A custom resource view gets the base
- * actions only, also when its Kind has the name of a built-in kind.
+ * The tab actions a link can open for objects of a kind. A custom resource view gets the custom
+ * resource actions only, also when its Kind has the name of a built-in kind.
  */
 export function actionsForKind(kind: string | undefined, view?: string): readonly LinkAction[] {
     if (typeof kind !== 'string' || !KIND_RE.test(kind)) return [];
-    if (parseCrView(view) || !BY_KIND.has(kind)) return BASE_ACTIONS;
+    if (parseCrView(view) || !BY_KIND.has(kind)) return CUSTOM_RESOURCE_ACTIONS;
+    const own = OWN_ACTIONS.get(kind);
+    if (own) return own;
     const out: LinkAction[] = [...BASE_ACTIONS];
     if (LOG_KINDS.has(kind)) out.push('logs');
     if (SHELL_KINDS.has(kind)) out.push('shell');
@@ -234,7 +275,6 @@ const DETAIL_TABS = new Map<string, readonly string[]>([
     ['CronJob', ['basic', 'events']],
     ['Node', ['basic', 'metrics', 'diagnostics']],
     ['Namespace', ['basic', 'metrics']],
-    ['ConfigMap', ['info', 'data']],
 ]);
 const CUSTOM_RESOURCE_DETAIL_TABS: readonly string[] = ['basic', 'events'];
 const NO_TABS: readonly string[] = [];
@@ -262,10 +302,9 @@ export function normalizeKind(label: string | undefined): string | undefined {
     return KIND_RE.test(kind) ? kind : undefined;
 }
 
-/** Tab action labels (BottomTab.actionLabel) to link actions. No label means details. */
-export function actionFromLabel(label: string | undefined): LinkAction | undefined {
+/** Tab action labels (BottomTab.actionLabel) to link actions. A tab without a label is read from its id (tabLink.ts). */
+export function actionFromLabel(label: string): LinkAction | undefined {
     switch (label) {
-        case undefined: case '': return 'details';
         case 'Edit': return 'edit';
         case 'Deps': return 'deps';
         case 'Logs': return 'logs';

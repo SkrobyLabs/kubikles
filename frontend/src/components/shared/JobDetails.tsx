@@ -91,6 +91,8 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
         const tabId = `${resourceContext}-yaml-job-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Job', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -109,6 +111,8 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
         const tabId = `${resourceContext}-deps-job-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Job', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

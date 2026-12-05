@@ -22,6 +22,7 @@ export default function CSINodeDetails({ csiNode, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-csinode-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'CSINode', name },
             context: resourceContext,
             title: `${name}`,
             icon: ServerIcon,
@@ -42,6 +43,8 @@ export default function CSINodeDetails({ csiNode, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-csinode-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'CSINode', name },
             context: resourceContext,
             title: `${name}`,
             icon: ServerIcon,

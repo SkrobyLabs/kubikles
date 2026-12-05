@@ -78,6 +78,7 @@ import LinkController from '~/components/links/LinkController';
 import LinkBoundary from '~/components/links/LinkBoundary';
 import { MainListContext } from '~/context/MainListContext';
 import { mainLinkAttrs } from '~/lib/links/capture';
+import { splitCrView } from '~/lib/links/kinds';
 
 // Resource templates by view
 const resourceTemplates: Record<string, (ns?: string) => string> = {
@@ -660,18 +661,11 @@ function MainLayout() {
     // The main list takes Kubikles link requests for this view and context.
     const mainListInfo = useMemo(() => ({ view: activeView, context: currentContext }), [activeView, currentContext]);
 
-    // Parse custom resource view ID: cr:{group}:{version}:{plural}:{kind}:{namespaced}
+    // Custom resource view id: cr:{group}:{version}:{plural}:{kind}:{namespaced} (lib/links/kinds.ts).
     const parsedCRView = useMemo(() => {
-        if (!activeView?.startsWith('cr:')) return null;
-        const parts = activeView.split(':');
-        if (parts.length !== 6) return null;
-        return {
-            group: parts[1],
-            version: parts[2],
-            resource: parts[3], // plural name
-            kind: parts[4],
-            namespaced: parts[5] === 'true'
-        };
+        const cr = splitCrView(activeView);
+        if (!cr) return null;
+        return { group: cr.group, version: cr.version, resource: cr.plural, kind: cr.kind, namespaced: cr.namespaced };
     }, [activeView]);
 
     const renderContent = () => {

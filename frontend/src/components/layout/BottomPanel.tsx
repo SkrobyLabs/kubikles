@@ -4,7 +4,7 @@ import { BookmarkIcon } from '@heroicons/react/24/solid';
 import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
 import { TabIdContext } from '~/context/TabIdContext';
 import { requestTabCopy } from '~/lib/links/bus';
-import { SHARE_SHORTCUT_LABEL } from '~/lib/links/shortcut';
+import { LINK_SHORTCUT_LABEL } from '~/lib/links/shortcut';
 import { tabLinkAttrs } from '~/lib/links/capture';
 import { useConfig } from '~/context';
 import { getTabIcon } from '~/utils/resourceIcons';
@@ -374,7 +374,7 @@ export default function BottomPanel({
                         onClick={() => contextMenuTab?.linkTarget && menuAction('copyLink')}
                         disabled={!contextMenuTab?.linkTarget}
                         title={contextMenuTab?.linkTarget
-                            ? `Copy a Kubikles link to this tab (or point at it and press ${SHARE_SHORTCUT_LABEL})`
+                            ? `Copy a Kubikles link to this tab (or point at it and press ${LINK_SHORTCUT_LABEL})`
                             : 'A link cannot reopen this tab: it does not show one object of a list.'}
                     >
                         <LinkIcon className="h-3 w-3" />

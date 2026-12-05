@@ -21,6 +21,7 @@ export default function ValidatingWebhookDetails({ webhook, tabContext = '' }: a
         const tabId = `${resourceContext}-yaml-validatingwebhook-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'ValidatingWebhookConfiguration', name },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldCheckIcon,
@@ -41,6 +42,8 @@ export default function ValidatingWebhookDetails({ webhook, tabContext = '' }: a
         const tabId = `${resourceContext}-deps-validatingwebhook-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ValidatingWebhookConfiguration', name },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldCheckIcon,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipBox, shimmerRefFor, toOverlayBox } from './shimmer';
+import { clipBox, focusUnlessTyping, shimmerRefFor, toOverlayBox } from './shimmer';
 
 describe('clipBox', () => {
     const row = { left: 0, top: 100, right: 800, bottom: 136 };
@@ -45,5 +45,42 @@ describe('shimmerRefFor', () => {
         const a = shimmerRefFor(1);
         expect(shimmerRefFor(1)).toBe(a);
         expect(shimmerRefFor(2)).not.toBe(a);
+    });
+});
+
+describe('focusUnlessTyping', () => {
+    // A stand-in for the DOM: the test environment has none.
+    function withActive(active: { closest: (sel: string) => unknown } | null, run: () => void): void {
+        const g = globalThis as { document?: unknown };
+        const saved = g.document;
+        const body = { closest: () => null };
+        g.document = { activeElement: active ?? body, body };
+        try {
+            run();
+        } finally {
+            g.document = saved;
+        }
+    }
+    const target = () => {
+        const calls: unknown[] = [];
+        return { el: { focus: (opts: unknown) => calls.push(opts) } as unknown as Element, calls };
+    };
+
+    it('moves the focus without a scroll when nothing has it', () => {
+        const t = target();
+        withActive(null, () => focusUnlessTyping(t.el));
+        expect(t.calls).toEqual([{ preventScroll: true }]);
+    });
+
+    it('leaves the focus in a field, an editor or a terminal', () => {
+        const t = target();
+        withActive({ closest: (sel: string) => (sel.includes('.xterm') ? {} : null) }, () => focusUnlessTyping(t.el));
+        expect(t.calls).toEqual([]);
+    });
+
+    it('takes the focus from a button', () => {
+        const t = target();
+        withActive({ closest: () => null }, () => focusUnlessTyping(t.el));
+        expect(t.calls).toHaveLength(1);
     });
 });

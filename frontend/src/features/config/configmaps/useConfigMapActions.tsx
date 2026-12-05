@@ -85,7 +85,9 @@ export const useConfigMapActions = (): any => {
         });
     };
 
-    useLinkOpener(viewForKind('ConfigMap'), 'edit', handleEditYaml);
+    // Kubikles links open these tabs through the same handlers. An edit link opens the key-value
+    // editor, as a row click does.
+    useLinkOpener(viewForKind('ConfigMap'), 'edit', handleEditKeyValue);
     useLinkOpener(viewForKind('ConfigMap'), 'deps', handleShowDependencies);
 
     const handleDelete = (configMap: K8sConfigMap): void => {

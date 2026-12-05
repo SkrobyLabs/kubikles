@@ -53,6 +53,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
         openTab({
             id: `logs-pod-${currentContext}-${namespace}/${podName}`,
             title: podName,
+            actionLabel: 'Logs',
             keepAlive: true,
             content: (
                 <DeferredLogViewer

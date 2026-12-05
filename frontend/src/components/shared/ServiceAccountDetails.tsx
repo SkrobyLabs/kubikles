@@ -24,6 +24,7 @@ export default function ServiceAccountDetails({ serviceAccount, tabContext = '' 
         const tabId = `${resourceContext}-yaml-serviceaccount-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'ServiceAccount', name, namespace },
             context: resourceContext,
             title: `${name}`,
             actionLabel: 'Edit',
@@ -43,6 +44,8 @@ export default function ServiceAccountDetails({ serviceAccount, tabContext = '' 
         const tabId = `${resourceContext}-deps-serviceaccount-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ServiceAccount', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

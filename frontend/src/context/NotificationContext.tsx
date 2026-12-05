@@ -14,7 +14,8 @@ export interface Notification {
     title?: string;
     message: string;
     createdAt: number;
-    action?: NotificationAction;
+    /** One button, or a few in order. */
+    action?: NotificationAction | NotificationAction[];
     /** False hides the "copy to clipboard" button (a toast about the clipboard keeps it intact). */
     copyable?: boolean;
 }
@@ -25,7 +26,8 @@ export interface AddNotificationParams {
     message: string;
     /** Milliseconds until the toast closes; 0 keeps it open. */
     duration?: number;
-    action?: NotificationAction;
+    /** One button, or a few in order. */
+    action?: NotificationAction | NotificationAction[];
     copyable?: boolean;
 }
 

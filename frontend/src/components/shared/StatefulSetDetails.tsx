@@ -139,6 +139,8 @@ export default function StatefulSetDetails({ statefulSet: initialStatefulSet, ta
         const tabId = `${resourceContext}-yaml-statefulset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'StatefulSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -157,6 +159,8 @@ export default function StatefulSetDetails({ statefulSet: initialStatefulSet, ta
         const tabId = `${resourceContext}-deps-statefulset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'StatefulSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

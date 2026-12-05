@@ -18,7 +18,7 @@ export interface LinkIdentityInfo {
     uidStatus?: string;
 }
 
-/** The UI state at the moment of the key press. Nothing is read after the first await. */
+/** The UI state at the moment of the key press. Neither this nor the DOM is read after the first await. */
 export interface CopySnapshot {
     currentContext: string;
     activeView: string;
@@ -31,14 +31,14 @@ export interface CopySnapshot {
 
 export interface CopyPorts {
     identity(context: string): Promise<LinkIdentityInfo>;
-    isShareableView(view: string): boolean;
+    isLinkableView(view: string): boolean;
     isNamespacedView(view: string): boolean;
     kindForView(view: string): string | undefined;
     viewName(view: string): string;
 }
 
 export type BuiltLink<E extends ElementLike> =
-    | { link: LinkSpec; flash: E | null; warnings: string[] }
+    | { link: LinkSpec; shimmer: E | null; warnings: string[] }
     | { error: string };
 
 function uidWarning(id: LinkIdentityInfo): string | undefined {
@@ -97,34 +97,35 @@ export async function linkForTarget<E extends ElementLike>(
             uid: id.uid || undefined,
         };
     };
-    const viewLink = async (view: string, list: E | null, flash: E | null): Promise<BuiltLink<E>> => {
-        if (!ports.isShareableView(view)) {
+    const viewLink = async (view: string, list: E | null, shimmer: E | null): Promise<BuiltLink<E>> => {
+        if (!ports.isLinkableView(view)) {
             return { error: `Kubikles cannot link the ${ports.viewName(view)}: it shows something that a link cannot describe.` };
         }
+        // The DOM is read before the first await: a click meanwhile must not change the link.
+        const sort = listSort(list);
         const link: LinkSpec = { target: 'view', cluster: await cluster(snap.currentContext), view };
         if (ports.isNamespacedView(view)) link.namespaces = [...snap.selectedNamespaces];
-        const sort = listSort(list);
         if (sort) link.sort = sort;
-        return { link, flash, warnings };
+        return { link, shimmer, warnings };
     };
 
     switch (c.kind) {
         case 'context':
-            return { link: { target: 'context', cluster: await cluster(c.context) }, flash: c.el, warnings };
+            return { link: { target: 'context', cluster: await cluster(c.context) }, shimmer: c.el, warnings };
         case 'menu':
             return viewLink(c.view, null, c.el);
         case 'list':
             return viewLink(snap.activeView, c.el, c.el);
         case 'row': {
             const view = snap.activeView;
-            if (!ports.isShareableView(view)) return viewLink(view, c.list, c.el);
-            const link: LinkSpec = { target: 'view', cluster: await cluster(snap.currentContext), view };
-            // A row link needs the namespace of its row, not the sharer's whole selection.
-            if (ports.isNamespacedView(view) && c.row.namespace) link.namespaces = [c.row.namespace];
+            if (!ports.isLinkableView(view)) return viewLink(view, c.list, c.el);
             const sort = listSort(c.list);
+            const link: LinkSpec = { target: 'view', cluster: await cluster(snap.currentContext), view };
+            // A row link needs the namespace of its row, not the sender's whole selection.
+            if (ports.isNamespacedView(view) && c.row.namespace) link.namespaces = [c.row.namespace];
             if (sort) link.sort = sort;
             link.resource = { kind: ports.kindForView(view), name: c.row.name, namespace: c.row.namespace, uid: c.row.uid };
-            return { link, flash: c.el, warnings };
+            return { link, shimmer: c.el, warnings };
         }
         case 'tab': {
             const tab = snap.tabs.find(t => t.id === c.tabId);
@@ -148,7 +149,7 @@ export async function linkForTarget<E extends ElementLike>(
                 const sub = snap.detailTab(target.kind, target.view);
                 if (sub) link.detailTab = sub;
             }
-            return { link, flash: c.el, warnings };
+            return { link, shimmer: c.el, warnings };
         }
         case 'main':
         case 'app':

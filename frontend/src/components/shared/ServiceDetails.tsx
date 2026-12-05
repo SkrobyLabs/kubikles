@@ -57,6 +57,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-service-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'Service', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: GlobeAltIcon,
@@ -77,6 +78,8 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-service-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Service', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: GlobeAltIcon,

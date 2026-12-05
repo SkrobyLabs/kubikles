@@ -76,6 +76,7 @@ function ports(w: World): FollowPorts {
         setActiveView: v => { w.view = v; },
         setNamespaces: next => { w.namespaces = typeof next === 'function' ? next(w.namespaces) : next; },
         availableNamespaces: () => w.known,
+        selectedNamespaces: () => w.namespaces,
         focusList: async () => w.focus ?? { found: true },
         mountedList: () => (w.mounted ? { view: w.view, context: w.current } : null),
         getOpener: (view, action) => w.openers[`${view}|${action}`],
@@ -125,6 +126,37 @@ describe('followLink', () => {
         expect(w.opened).toEqual([{ object: { kind: 'Pod' }, intent: { container: 'app', confirm: false, context: 'work-prod' }, key: 'work-prod|logs|web/api-0' }]);
         expect(w.t).toBeGreaterThanOrEqual(300);
         expect(res.message).toContain('your context "work-prod"');
+    });
+
+    it('lets the row take the focus for a row link only, and names a search the list cleared', async () => {
+        const w = world({ current: 'work-prod', ready: 'work-prod', objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': {} } });
+        const asked: Array<[boolean | undefined, boolean | undefined]> = [];
+        const p = ports(w);
+        let outcome: FocusOutcome = { found: true, clearedSearch: 'nginx' };
+        p.focusList = async request => {
+            asked.push([request.takeFocus, request.mayClearSearch]);
+            return outcome;
+        };
+        const row = await followLink({ ...podLogs, target: 'view', action: undefined, container: undefined }, p, never);
+        expect(row.status).toBe('opened');
+        expect(row.message).toContain('Kubikles cleared the search "nginx" because it hid the row.');
+        // A row that is gone after the search was cleared: the notice still names the search.
+        outcome = { found: false, reason: 'missing', clearedSearch: 'nginx' };
+        const gone = await followLink({ ...podLogs, target: 'view', action: undefined, container: undefined }, p, never);
+        expect(gone.status).toBe('failed');
+        expect(gone.message).toContain('Kubikles cleared the search "nginx"');
+        w.openers['pods|logs'] = () => {};
+        await followLink(podLogs, p, never);
+        // The row link asks for the focus and may clear the search; the tab link does neither.
+        expect(asked).toEqual([[true, true], [true, true], [undefined, undefined]]);
+    });
+
+    it('counts a details sub-tab as a change, so the notice offers to go back', async () => {
+        const w = world({ current: 'work-prod', ready: 'work-prod', view: 'pods', namespaces: ['web'], objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': {} } });
+        w.openers['pods|details'] = () => {};
+        const res = await followLink({ ...podLogs, action: 'details', container: undefined, detailTab: 'events' }, ports(w), never);
+        expect(res).toMatchObject({ status: 'opened', changed: true });
+        expect(w.detailTabs).toEqual({ pod: 'events' });
     });
 
     it('reports a failed switch at once and says nothing changed', async () => {
@@ -208,13 +240,13 @@ describe('followLink', () => {
         expect(res).toMatchObject({ status: 'failed', title: 'Link not supported' });
     });
 
-    it('falls back to the row click for details and applies the sub-tab', async () => {
+    it('opens details through the details opener and applies the sub-tab', async () => {
         const w = world({ current: 'work-prod', ready: 'work-prod', objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': {} } });
-        let clicked = 0;
-        w.openers['pods|row'] = () => { clicked++; };
+        let opened = 0;
+        w.openers['pods|details'] = () => { opened++; };
         const res = await followLink({ ...podLogs, action: 'details', container: undefined, detailTab: 'events' }, ports(w), never);
         expect(res.status).toBe('opened');
-        expect(clicked).toBe(1);
+        expect(opened).toBe(1);
         expect(w.detailTabs).toEqual({ pod: 'events' });
     });
 
@@ -302,4 +334,43 @@ describe('followLink', () => {
         expect(res.message).toContain('"onprem" may be it');
         expect(res.message).toContain('read the kube-system namespace');
     });
+
+    it('stops when the user switches context while it waits for the row or the tab, and opens nothing', async () => {
+        const w = world({ view: 'deployments' });
+        const p = ports(w);
+        p.focusList = () => new Promise(() => {});
+        const sleep = p.sleep;
+        p.sleep = async ms => { await sleep(ms); if (w.t > 1000) w.current = 'home'; };
+        const res = await followLink({ ...podLogs, target: 'view', action: undefined, container: undefined }, p, never);
+        expect(res).toMatchObject({ status: 'failed', title: 'Kubikles link not opened' });
+        expect(res.message).toContain('The context changed to "home"');
+
+        const tab = world({ mounted: false, objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { ok: 1 } } });
+        const q = ports(tab);
+        q.sleep = async ms => { tab.t += ms; if (tab.t > 1000) tab.current = 'home'; };
+        const before = tab.opened.length;
+        const r2 = await followLink(podLogs, q, never);
+        expect(r2.message).toContain('The context changed to "home"');
+        expect(tab.opened.length).toBe(before);
+    });
+
+    it('counts an added namespace as a change, so the result can offer to go back', async () => {
+        const w = world({ current: 'work-prod', ready: 'work-prod', view: 'pods', namespaces: ['default'], objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { ok: 1 } }, openers: { 'pods|logs': () => {} } });
+        const res = await followLink(podLogs, ports(w), never);
+        expect(res).toMatchObject({ status: 'opened', changed: true });
+        expect(w.namespaces).toEqual(['default', 'web']);
+        const same = world({ current: 'work-prod', ready: 'work-prod', view: 'pods', namespaces: ['web'], objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { ok: 1 } }, openers: { 'pods|logs': () => {} } });
+        expect(await followLink(podLogs, ports(same), never)).toMatchObject({ status: 'opened', changed: false });
+    });
+
+    it('names the context it opened in when the link carries no context name', async () => {
+        const w = world({ objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { ok: 1 } }, openers: { 'pods|logs': () => {} } });
+        const res = await followLink({ ...podLogs, cluster: { ...podLogs.cluster, context: '' } }, ports(w), never);
+        expect(res).toMatchObject({ status: 'opened' });
+        expect(res.message).toContain('in context "work-prod"');
+        const row = world();
+        const r2 = await followLink({ target: 'view', cluster: { ...podLogs.cluster, context: '' }, view: 'pods', resource: { kind: 'Pod', namespace: 'web', name: 'api-0' } }, ports(row), never);
+        expect(r2.message).toContain('in the pods list in context "work-prod"');
+    });
 });
+
