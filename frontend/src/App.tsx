@@ -75,6 +75,9 @@ import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';
 import ConnectionError from '~/components/shared/ConnectionError';
 import LinkController from '~/components/links/LinkController';
+import LinkBoundary from '~/components/links/LinkBoundary';
+import { MainListContext } from '~/context/MainListContext';
+import { mainLinkAttrs } from '~/lib/links/capture';
 
 // Resource templates by view
 const resourceTemplates: Record<string, (ns?: string) => string> = {
@@ -654,6 +657,9 @@ function MainLayout() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab]);
 
+    // The main list takes Kubikles link requests for this view and context.
+    const mainListInfo = useMemo(() => ({ view: activeView, context: currentContext }), [activeView, currentContext]);
+
     // Parse custom resource view ID: cr:{group}:{version}:{plural}:{kind}:{namespaced}
     const parsedCRView = useMemo(() => {
         if (!activeView?.startsWith('cr:')) return null;
@@ -769,17 +775,19 @@ function MainLayout() {
                             <div
                                 className="flex-1 overflow-hidden"
                                 style={{ height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%' }}
-                                data-link="main"
+                                {...mainLinkAttrs}
                                 data-selectable-region
                                 tabIndex={-1}
                             >
-                                <Suspense key={activeView} fallback={
-                                    <div role="status" aria-live="polite" className="flex h-full items-center justify-center text-gray-400">
-                                        Loading view…
-                                    </div>
-                                }>
-                                    {renderContent()}
-                                </Suspense>
+                                <MainListContext.Provider value={mainListInfo}>
+                                    <Suspense key={activeView} fallback={
+                                        <div role="status" aria-live="polite" className="flex h-full items-center justify-center text-gray-400">
+                                            Loading view…
+                                        </div>
+                                    }>
+                                        {renderContent()}
+                                    </Suspense>
+                                </MainListContext.Provider>
                             </div>
 
                             {/* Bottom Pane */}
@@ -810,7 +818,9 @@ function MainLayout() {
                 </main>
                 {aiIsOpen && <AIPanel />}
             </div>
-            <LinkController />
+            <LinkBoundary>
+                <LinkController />
+            </LinkBoundary>
             <ConfirmModal />
             {showConfigEditor && (
                 <Suspense fallback={null}>

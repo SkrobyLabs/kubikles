@@ -3,7 +3,8 @@ import { formatWhen } from '~/utils/formatting';
 import React, { forwardRef } from 'react';
 import { MIN_COLUMN_WIDTHS, type ColumnWidths } from './resourceListColumns';
 import { RowCheckbox } from './ResourceListControls';
-import { shimmerRef } from '../links/linkUi';
+import { shimmerRefFor } from '~/lib/shimmer';
+import { rowLinkAttrs } from '~/lib/links/capture';
 
 export interface SelectionLike {
     isSelected: (uid: string) => boolean;
@@ -13,6 +14,8 @@ export interface ResourceTableContext {
     highlightedUid?: string | null;
     /** Row a Kubikles link pointed at; it shimmers when it renders. */
     flashUid?: string | null;
+    /** Changes for each new flash, so the same row can shimmer again. */
+    flashNonce?: number;
     selectable: boolean;
     selection?: SelectionLike | null;
     onRowClick?: ((item: any) => void) | null;
@@ -45,7 +48,7 @@ function tableRowPropsEqual(prev: any, next: any): boolean {
 }
 
 const TableRow = React.memo(({ item, context, ...props }: any) => {
-    const { highlightedUid, flashUid, selectable, selection, onRowClick, rowAt } = context as ResourceTableContext;
+    const { highlightedUid, flashUid, flashNonce = 0, selectable, selection, onRowClick, rowAt } = context as ResourceTableContext;
     if (item === undefined && rowAt) {
         const index = props['data-index'];
         item = typeof index === 'number' ? rowAt(index) : undefined;
@@ -53,20 +56,15 @@ const TableRow = React.memo(({ item, context, ...props }: any) => {
     const isHighlighted = highlightedUid === item?.metadata?.uid;
     const isSelected = selectable && selection?.isSelected(item?.metadata?.uid);
     const meta = item?.metadata;
-    // Share markers for Kubikles links (see lib/links/capture.ts).
-    const shareAttrs = meta?.name ? {
-        'data-link': 'row',
-        'data-link-uid': meta.uid || undefined,
-        'data-link-name': meta.name,
-        'data-link-ns': meta.namespace || undefined,
-    } : null;
+    // Markers for Kubikles links (see lib/links/capture.ts).
+    const linkAttrs = rowLinkAttrs(meta);
     const isFlashing = !!flashUid && flashUid === meta?.uid;
     return (
         <tr
             {...props}
-            {...shareAttrs}
-            // A stable ref callback: it runs when the row starts flashing or mounts while flashing.
-            ref={isFlashing ? shimmerRef : undefined}
+            {...linkAttrs}
+            // One ref callback per flash: it runs when the row starts flashing or mounts while flashing.
+            ref={isFlashing ? shimmerRefFor(flashNonce) : undefined}
             className={`transition-colors ${
                 isSelected
                     ? 'bg-[color-mix(in_srgb,var(--color-primary)_12%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-primary)_24%,transparent)]'

@@ -6,7 +6,8 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sDaemonSet } from '~/types/k8s';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 interface DaemonSetActionsReturn extends BaseResourceActionsReturn<K8sDaemonSet> {
     handleRestart: (daemonSet: K8sDaemonSet) => Promise<void>;
@@ -82,7 +83,7 @@ export const useDaemonSetActions = (): any => {
     };
 
     // Kubikles links open the logs tab of a DaemonSet through the same handler.
-    useShareOpener('DaemonSet', 'logs', handleViewLogs);
+    useLinkOpener(viewForKind('DaemonSet'), 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

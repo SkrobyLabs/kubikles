@@ -10,7 +10,8 @@ import Logger from '~/utils/Logger';
 import { LockClosedIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sSecret } from '~/types/k8s';
 import { BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 export interface SecretActionsReturn {
     handleEditYaml: (secret: K8sSecret) => void;
@@ -114,8 +115,8 @@ export const useSecretActions = (): any => {
     };
 
     // Kubikles links open these tabs through the same handlers. A row click opens the key-value editor.
-    useShareOpener('Secret', 'edit', handleEditKeyValue);
-    useShareOpener('Secret', 'deps', handleShowDependencies);
+    useLinkOpener(viewForKind('Secret'), 'edit', handleEditKeyValue);
+    useLinkOpener(viewForKind('Secret'), 'deps', handleShowDependencies);
 
     return {
         handleEditYaml,

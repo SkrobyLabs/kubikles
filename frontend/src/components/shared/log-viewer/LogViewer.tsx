@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { takePendingContainer, useTabShareState } from '~/lib/links/openers';
+import { intentKey, useLinkIntent, useTabLink } from '~/lib/links/openers';
 import { Virtuoso } from 'react-virtuoso';
 import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/main/App';
 import { useK8s, useConfig } from '~/context';
@@ -169,12 +169,18 @@ export default function LogViewer({
     // UI state
     // Always default to the specific pod that was requested
     const [selectedPod, setSelectedPod] = useState(initialPod);
-    // Default to first container for the selected pod, or to the one a Kubikles link names
+    // Default to first container for the selected pod, or to the one a Kubikles link names. A link
+    // to the open tab selects its container too.
+    const linkedIntent = useLinkIntent(tabContext ? intentKey(tabContext, 'logs', initialNamespace, initialPod) : null, intent => {
+        if (!intent.container || !containers.includes(intent.container)) return;
+        setSelectedPod(initialPod);
+        setSelectedContainer(intent.container);
+    });
     const [selectedContainer, setSelectedContainer] = useState(() => {
-        const linked = takePendingContainer('logs', initialNamespace, initialPod);
+        const linked = linkedIntent?.container;
         return linked && containers.includes(linked) ? linked : (containers[0] || '');
     });
-    useTabShareState({
+    useTabLink({
         container: selectedContainer && selectedContainer !== ALL_CONTAINERS ? selectedContainer : undefined,
         pod: selectedPod && selectedPod !== ALL_PODS ? selectedPod : undefined,
     });

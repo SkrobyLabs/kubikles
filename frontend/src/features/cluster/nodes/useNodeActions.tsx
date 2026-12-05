@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { useK8s } from '~/context';
 import { DeleteNode, SetNodeSchedulable } from 'wailsjs/go/main/App';
@@ -74,7 +75,7 @@ export const useNodeActions = (refetch?: () => void): any => {
     );
 
     // The node shell tab asks for a debug image before it creates a pod, so a link only opens the tab.
-    useShareOpener('Node', 'shell', handleShell);
+    useLinkOpener(viewForKind('Node'), 'shell', handleShell);
 
     return {
         handleShowDetails,

@@ -9,6 +9,7 @@ import { getResourceIcon } from '~/utils/resourceIcons';
 import { configSchema } from '~/config/configSchema';
 import { GetCustomResourceYaml, UpdateCustomResourceYaml } from 'wailsjs/go/main/App';
 import { parseCrKind, kindToViewName } from './navUtils';
+import { crViewId, kindForResourceType, parseCrView } from '~/lib/links/kinds';
 
 // Execute a nav:// link — shared by NavLink click handler and auto-execution
 export function executeNavLink(href: string, { setActiveView, navigateWithSearch, openTab, closeTab, currentContext }: { setActiveView: any; navigateWithSearch: any; openTab: any; closeTab: any; currentContext: any }) {
@@ -34,7 +35,10 @@ export function executeNavLink(href: string, { setActiveView, navigateWithSearch
             const name = parts[2];
             const namespace = parts[3];
             const cr = parseCrKind(kind);
-            const displayKind = cr ? cr.kind : kind;
+            // Links need the API Kind ('Pod'); AI links name types ('pod').
+            const displayKind = cr ? cr.kind : (kindForResourceType(kind) ?? kind);
+            // A custom resource tab names its list view; scope follows the namespace, as for details.
+            const crView = cr ? crViewId({ group: cr.group, version: cr.version, plural: cr.resource, kind: cr.kind, namespaced: !!namespace }) : undefined;
             const tabId = cr
                 ? `${currentContext}-cr-yaml-${cr.group}-${cr.resource}-${namespace || ''}-${name}`
                 : `${currentContext}-yaml-${kind}-${namespace || ''}/${name}`;
@@ -58,6 +62,7 @@ export function executeNavLink(href: string, { setActiveView, navigateWithSearch
                     />
                 ),
                 resourceMeta: { kind: displayKind, name, namespace },
+                linkTarget: crView && parseCrView(crView) && cr ? { kind: cr.kind, view: crView, action: 'edit', namespace: namespace || undefined, name } : undefined,
             });
             break;
         }

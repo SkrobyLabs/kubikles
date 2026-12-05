@@ -1,4 +1,6 @@
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import React, { useMemo, useState, useCallback, useContext, useEffect } from 'react';
+import { MainListContext } from '~/context/MainListContext';
+import { hasListFocus, subscribeListFocus } from '~/lib/links/listFocus';
 import ResourceList from '~/components/shared/ResourceList';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import { useNodes } from '~/hooks/resources';
@@ -51,6 +53,17 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     // the node objects come from the view (refs stream plus the object route over the shared store
     // shard), so no legacy node list or watch runs; the metrics map stays on the metrics hook, which
     // is a poll of the metrics source and not a node list. Without the view the list hook feeds both.
+    // A Kubikles link to a node row needs the list: the topology diagram has no rows.
+    const mainList = useContext(MainListContext);
+    useEffect(() => {
+        if (viewMode !== 'topology' || !mainList) return;
+        const toList = () => {
+            if (hasListFocus(mainList.view, mainList.context)) setViewMode('list');
+        };
+        toList();
+        return subscribeListFocus(toList);
+    }, [viewMode, mainList]);
+
     const topologyOnView = !!view && viewMode === 'topology';
     const viewNodes = useAllViewObjects(view ?? null, viewSnapshot ?? null, isVisible && topologyOnView);
     // The topology draws every node: the view's search and column filters were set by the list

@@ -7,8 +7,8 @@ import Logger from '../utils/Logger';
 import { getResourceIcon } from '../utils/resourceIcons';
 import { K8sResource } from '../types/k8s';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid, deleteChecked } from '../utils/checkedDelete';
-import { useShareOpener } from '../lib/links/openers';
-import { normalizeKind } from '../lib/links/kinds';
+import { useLinkOpener } from '../lib/links/openers';
+import { normalizeKind, viewForKind } from '../lib/links/kinds';
 
 /**
  * Configuration for useBaseResourceActions hook
@@ -228,10 +228,10 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
   };
 
   // Kubikles links open these tabs through the same handlers.
-  const shareKind = normalizeKind(resourceLabel) ?? resourceLabel;
-  useShareOpener(shareKind, 'details', handleShowDetails);
-  useShareOpener(shareKind, 'edit', handleEditYaml);
-  useShareOpener(shareKind, 'deps', handleShowDependencies);
+  const linkView = viewForKind(normalizeKind(resourceLabel));
+  useLinkOpener(linkView, 'details', handleShowDetails);
+  useLinkOpener(linkView, 'edit', handleEditYaml);
+  useLinkOpener(linkView, 'deps', handleShowDependencies);
 
   return {
     handleShowDetails,

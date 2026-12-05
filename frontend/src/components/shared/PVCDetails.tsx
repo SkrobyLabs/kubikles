@@ -181,7 +181,7 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
 
             {/* Resize Dialog */}
             {showResizeDialog && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" role="dialog" aria-modal="true">
                     <div className="bg-gray-800 rounded-lg shadow-xl w-full max-w-md mx-4 overflow-hidden">
                         <div className="px-4 py-3 border-b border-gray-700">
                             <h3 className="text-lg font-medium text-white">Resize PVC</h3>

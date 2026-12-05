@@ -1,28 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useK8s } from './K8sContext';
-import type { LinkAction } from '../lib/links/codec';
-import { actionFromLabel, normalizeKind, parseCRView, viewForKind } from '../lib/links/kinds';
-
-// What a bottom tab shows, for Kubikles links: the object, the view of it and the list it lives in.
-export interface TabShare {
-    kind: string;
-    view?: string;
-    action: LinkAction;
-    namespace?: string;
-    name: string;
-    /** Container of a tab bound to one container (a shell opened from the containers list). */
-    container?: string;
-}
-
-// A request to open a list at a row (Kubikles links). The list of the main view consumes it.
-export interface ListFocusRequest {
-    view: string;
-    search?: string;
-    sort?: { key: string; direction: 'asc' | 'desc' };
-    target?: { uid?: string; name: string; namespace?: string };
-    /** Called once: true when the list showed the row, false when it did not find it in time. */
-    onResult?: (found: boolean) => void;
-}
+import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
 // Bottom panel tab interface
 export interface BottomTab {
@@ -35,31 +13,8 @@ export interface BottomTab {
     keepAlive?: boolean;
     actionLabel?: string;
     resourceMeta?: { kind: string; name: string; namespace?: string };
-    share?: TabShare;
-}
-
-// Some tabs carry no action label; their ids follow the action ('deps-...', '...-cr-yaml-...').
-function actionFromTabId(id: string): LinkAction | undefined {
-    if (id.startsWith('deps-')) return 'deps';
-    if (id.startsWith('yaml-') || id.includes('-cr-yaml-')) return 'edit';
-    if (id.startsWith('details-')) return 'details';
-    if (id.startsWith('logs-')) return 'logs';
-    if (id.startsWith('crd-')) return 'edit';
-    return undefined;
-}
-
-// Tabs opened from list actions say what they show through resourceMeta and actionLabel.
-function deriveTabShare(tab: BottomTab, activeView: string): TabShare | undefined {
-    const kind = normalizeKind(tab.resourceMeta?.kind);
-    const name = tab.resourceMeta?.name;
-    const action = tab.actionLabel ? actionFromLabel(tab.actionLabel) : actionFromTabId(tab.id);
-    if (!kind || !name || !action || name === '__ALL_PODS__') return undefined;
-    let view = viewForKind(kind);
-    if (!view) {
-        const cr = parseCRView(activeView);
-        if (cr && cr.kind === kind) view = activeView;
-    }
-    return { kind, view, action, namespace: tab.resourceMeta?.namespace || undefined, name };
+    /** What a Kubikles link to this tab opens. Derived from resourceMeta and actionLabel when absent. */
+    linkTarget?: TabLinkTarget;
 }
 
 // Modal configuration
@@ -125,11 +80,6 @@ interface UIContextValue {
     navigateWithSearch: (view: string, searchTerm: string, autoOpenDetails?: boolean) => void;
     consumePendingSearch: () => PendingSearchResult;
 
-    // Kubikles links: open a list at a row
-    listFocusNonce: number;
-    requestListFocus: (request: ListFocusRequest) => void;
-    consumeListFocus: () => ListFocusRequest | null;
-
     // Modal state
     modal: ModalConfig | null;
     openModal: (config: ModalConfig) => void;
@@ -190,24 +140,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // This avoids timing issues with React 18's batching
     const pendingSearchRef = useRef<string | null>(null);
     const pendingAutoOpenRef = useRef<boolean>(false);
-
-    const activeViewRef = useRef(activeView);
-    activeViewRef.current = activeView;
-    const listFocusRef = useRef<ListFocusRequest | null>(null);
-    const [listFocusNonce, setListFocusNonce] = useState(0);
-
-    const requestListFocus = useCallback((request: ListFocusRequest): void => {
-        listFocusRef.current = request;
-        setListFocusNonce(n => n + 1);
-    }, []);
-
-    // Only the list of the requested view takes the request.
-    const consumeListFocus = useCallback((): ListFocusRequest | null => {
-        const request = listFocusRef.current;
-        if (!request || request.view !== activeViewRef.current) return null;
-        listFocusRef.current = null;
-        return request;
-    }, []);
 
     // Navigate to a view with a pre-filled search term
     // If autoOpenDetails is true, the first matching row will be auto-clicked
@@ -327,8 +259,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Tab Management (all callbacks memoized to prevent re-renders)
     const openTab = useCallback((input: BottomTab): void => {
-        const share = input.share ?? deriveTabShare(input, activeViewRef.current);
-        const tab = share ? { ...input, share } : input;
+        const linkTarget = input.linkTarget ?? deriveTabLink(input);
+        const tab = linkTarget ? { ...input, linkTarget } : input;
         setBottomTabs(prev => {
             const existingIndex = prev.findIndex((t: any) => t.id === tab.id);
             if (existingIndex >= 0) {
@@ -461,9 +393,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         pendingSearch,
         navigateWithSearch,
         consumePendingSearch,
-        listFocusNonce,
-        requestListFocus,
-        consumeListFocus,
         modal,
         openModal,
         closeModal,
@@ -492,9 +421,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         pendingSearch,
         navigateWithSearch,
         consumePendingSearch,
-        listFocusNonce,
-        requestListFocus,
-        consumeListFocus,
         modal,
         openModal,
         closeModal,

@@ -40,6 +40,8 @@ vi.mock('react', async () => {
         useRef: (initial: any) => memo(() => ({ current: initial }), []),
         useEffect,
         useLayoutEffect: useEffect,
+        // No provider renders here: every context has its default value (the list is not the main list).
+        useContext: (context: any) => context._currentValue,
         useState: (initial: any) => {
             const index = runner.index++;
             if (!(index in runner.slots)) {
@@ -91,6 +93,9 @@ import ResourceListHeader from './ResourceListHeader';
 import { RowCells, SkeletonCells } from './ResourceListRows';
 import { refItem, type RowItem } from '~/lib/views/rowItem';
 import type { ViewSnapshot } from '~/lib/views/viewClient';
+import { MainListContext } from '~/context/MainListContext';
+import { cancelListFocus, requestListFocus, type FocusOutcome } from '~/lib/links/listFocus';
+import { mountedList } from '~/lib/links/openers';
 
 // ---- a fake view handle ---------------------------------------------------------------------
 
@@ -641,3 +646,63 @@ function table(view: ReturnType<typeof mount>) {
 function renderHeaderProps(view: ReturnType<typeof mount>): any {
     return view.table().props.fixedHeaderContent().props;
 }
+
+describe('ResourceList Kubikles link requests', () => {
+    const asMain = (info: { view: string; context: string } | null) => { (MainListContext as any)._currentValue = info; };
+    beforeEach(() => {
+        (globalThis as any).requestAnimationFrame = (cb: () => void) => { cb(); return 0; };
+    });
+    afterEach(() => {
+        asMain(null);
+        cancelListFocus();
+    });
+
+    it('the main list marks its view as mounted; another list takes no requests', async () => {
+        asMain({ view: 'configmaps', context: 'ctx' });
+        const outcomes: FocusOutcome[] = [];
+        requestListFocus({ view: 'configmaps', context: 'other', target: { name: 'cm-1', namespace: 'ns' }, onResult: o => outcomes.push(o) });
+        mount({ source: fakeSource() });
+        expect(mountedList()).toEqual({ view: 'configmaps', context: 'ctx' });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(outcomes).toEqual([]);
+    });
+
+    it('applies the sort, finds the row by uid in the refs, flashes it and reports it', async () => {
+        asMain({ view: 'configmaps', context: 'ctx' });
+        const outcomes: FocusOutcome[] = [];
+        const src = fakeSource();
+        requestListFocus({ view: 'configmaps', context: 'ctx', sort: { key: 'name', direction: 'desc' }, target: { uid: 'u2', name: 'cm-2', namespace: 'ns' }, onResult: o => outcomes.push(o) });
+        const list = mount({ source: src });
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        list.render();
+        expect(outcomes).toEqual([{ found: true, recreated: false }]);
+        expect(list.table().props.context.flashUid).toBe('u2');
+        expect(list.tree().props.children.props['data-link-sort']).toBe('name:desc');
+    });
+
+    it('reports a recreated row, and a missing row only after the grace time', async () => {
+        asMain({ view: 'configmaps', context: 'ctx' });
+        const outcomes: FocusOutcome[] = [];
+        requestListFocus({ view: 'configmaps', context: 'ctx', target: { uid: 'old', name: 'cm-1', namespace: 'ns' }, onResult: o => outcomes.push(o) });
+        mount({ source: fakeSource() });
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        expect(outcomes).toEqual([{ found: true, recreated: true }]);
+
+        // A request that arrives while the list is mounted.
+        const missing: FocusOutcome[] = [];
+        const list = mount({ source: fakeSource() });
+        requestListFocus({ view: 'configmaps', context: 'ctx', target: { name: 'gone', namespace: 'ns' }, onResult: o => missing.push(o) });
+        list.render();
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        expect(missing).toEqual([]);
+        await vi.advanceTimersByTimeAsync(3000);
+        list.render();
+        await vi.advanceTimersByTimeAsync(400);
+        await flush();
+        expect(missing).toEqual([{ found: false, reason: 'missing' }]);
+    });
+});
+

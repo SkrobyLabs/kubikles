@@ -1,6 +1,6 @@
 import ResourceLoadingStatus from './ResourceLoadingStatus';
 import type { ResourceLoadState } from '~/hooks/useResource';
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useDeferredValue } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
 import { TableVirtuoso, type TableVirtuosoHandle } from 'react-virtuoso';
 import { MagnifyingGlassIcon, InformationCircleIcon, FunnelIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -25,7 +25,11 @@ import { resolveSchema, filterTypeIn, columnKeysIn } from '~/lib/views/schema';
 import { toColumnFilterSpecs } from '~/lib/views/viewColumns';
 import { refItem } from '~/lib/views/rowItem';
 import type { Facet } from '~/lib/views/protocol';
-import { registerOpener } from '~/lib/links/openers';
+import { markListMounted, useLinkOpener } from '~/lib/links/openers';
+import { findRow, hasListFocus, subscribeListFocus, takeListFocus, type FocusOutcome, type ListFocusRequest } from '~/lib/links/listFocus';
+import { listLinkAttrs } from '~/lib/links/capture';
+import { SHIMMER_MS } from '~/lib/shimmer';
+import { MainListContext } from '~/context/MainListContext';
 import {
     type ColumnFilter,
     type ColumnFiltersMap,
@@ -40,9 +44,24 @@ import {
 
 // Heartbeat for time-dependent cells (age) now that rows are memoised.
 const ROW_CLOCK_MS = 5000;
-// How long a list waits for the row a Kubikles link points at (data still loading).
-const LINK_FOCUS_WAIT_MS = 15_000;
-const LINK_FLASH_MS = 2600;
+// After the list has loaded, how long it waits for the row a Kubikles link points at (a watch
+// event can still bring it), and how often a windowed list asks the backend for its row refs.
+const LINK_ROW_GRACE_MS = 3000;
+const LINK_REFS_DEBOUNCE_MS = 300;
+
+/** A Kubikles link request that this list took and has not answered yet. */
+interface FocusJob {
+    request: ListFocusRequest;
+    target: NonNullable<ListFocusRequest['target']>;
+    /** Set when the list finished loading and the grace time started. */
+    graceTimer: ReturnType<typeof setTimeout> | null;
+    expired: boolean;
+    searchCleared: boolean;
+    settled: boolean;
+}
+
+const itemRowRef = (item: any) => ({ uid: item?.metadata?.uid, name: item?.metadata?.name, namespace: item?.metadata?.namespace });
+const viewRowRef = (r: { uid?: string; name?: string; ns?: string }) => ({ uid: r.uid, name: r.name, namespace: r.ns });
 
 // Pixels rendered beyond the viewport.
 const VIRTUOSO_OVERSCAN_PX = 400;
@@ -259,9 +278,11 @@ export default function ResourceList({
         const carriers = new Set<string>(hidden);
         return columnsProp.filter((col: any) => !carriers.has(col.key));
     }, [columnsProp, viewPinnedColumns, viewCarrierColumns, source]);
-    const { pendingSearch, consumePendingSearch, listFocusNonce, consumeListFocus, activeView } = useUI();
-    // The view this list was mounted for (the main view id); links open details through its row click.
-    const mountedViewRef = useRef(activeView);
+    const { pendingSearch, consumePendingSearch } = useUI();
+    // Kubikles links: only the list of the main view takes link requests.
+    const mainList = useContext(MainListContext);
+    const linkView = mainList?.view;
+    const linkContext = mainList?.context;
     const { getConfig } = useConfig();
     const { refreshNamespaces } = useK8sActions();
     const { addNotification } = useNotification();
@@ -476,6 +497,11 @@ export default function ResourceList({
     const defaultViewLoadedRef = useRef(false);
     useEffect(() => {
         if (defaultViewLoadedRef.current || !resourceType) return;
+        // A saved view would replace the sort and filters a Kubikles link asks for.
+        if (linkView && linkContext && hasListFocus(linkView, linkContext)) {
+            defaultViewLoadedRef.current = true;
+            return;
+        }
         const defaultView = getDefaultView();
         if (defaultView) {
             defaultViewLoadedRef.current = true;
@@ -1258,10 +1284,12 @@ export default function ResourceList({
     const rowAt = useMemo(() => (source ? (index: number) => source.rowAt(index) : null), [source]);
     // Virtuoso only re-renders rows when its context changes, so a window update (viewEpoch)
     // has to travel through it for rows to leave the skeleton state.
-    const [flashUid, setFlashUid] = useState<string | null>(null);
+    const [flash, setFlash] = useState<{ uid: string; nonce: number } | null>(null);
+    const flashUid = flash?.uid ?? null;
+    const flashNonce = flash?.nonce ?? 0;
     const tableContext = useMemo(() => ({
-        highlightedUid, flashUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
-    }), [highlightedUid, flashUid, selectable, selection, rowClick, rowAt, viewEpoch]);
+        highlightedUid, flashUid, flashNonce, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
+    }), [highlightedUid, flashUid, flashNonce, selectable, selection, rowClick, rowAt, viewEpoch]);
 
     // Age cells format "now - creationTimestamp", so memoised rows need a heartbeat to keep
     // them current. It only runs while this list is actually on screen.
@@ -1276,71 +1304,140 @@ export default function ResourceList({
         return () => clearInterval(id);
     }, []);
 
-    // Kubikles links: the list of the main view takes a focus request (search, sort, the row to
-    // show), scrolls the row to the middle and flashes it.
+    // Kubikles links (main list only): the list marks its view as mounted, opens details through
+    // its row click, and takes focus requests: it applies the sort, finds the row, scrolls it to
+    // the middle, flashes it and reports the outcome.
     const virtuosoRef = useRef<TableVirtuosoHandle>(null);
-    const focusRef = useRef<{ target: NonNullable<ReturnType<typeof consumeListFocus>>['target']; onResult?: (found: boolean) => void } | null>(null);
+    useEffect(() => {
+        if (!linkView || !linkContext) return;
+        return markListMounted({ view: linkView, context: linkContext });
+    }, [linkView, linkContext]);
+    useLinkOpener(linkView, 'row', hasRowClick ? (item: any) => onRowClickRef.current?.(item) : null);
+
+    const focusJob = useRef<FocusJob | null>(null);
     const [focusTick, setFocusTick] = useState(0);
-    useEffect(() => {
-        const root = rootRef.current;
-        if (!root || !root.closest('[data-link="main"]')) return;
-        const request = consumeListFocus();
-        if (!request) return;
-        setSearchInput(request.search ?? '');
-        setSearchTerm(request.search ?? '');
-        if (request.sort) setSortConfig(request.sort);
-        if (!request.target) return;
-        const pending = { target: request.target, onResult: request.onResult };
-        focusRef.current = pending;
-        setFocusTick(t => t + 1);
-        const timer = setTimeout(() => {
-            if (focusRef.current !== pending) return;
-            focusRef.current = null;
-            pending.onResult?.(false);
-        }, LINK_FOCUS_WAIT_MS);
-        return () => clearTimeout(timer);
-    }, [listFocusNonce, consumeListFocus]);
+    const settleFocus = useCallback((job: FocusJob, outcome: FocusOutcome) => {
+        if (job.settled) return;
+        job.settled = true;
+        if (job.graceTimer) clearTimeout(job.graceTimer);
+        if (focusJob.current === job) focusJob.current = null;
+        job.request.onResult?.(outcome);
+    }, []);
+    const revealRow = useCallback((job: FocusJob, index: number, uid: string | undefined, recreated: boolean) => {
+        settleFocus(job, { found: true, recreated });
+        requestAnimationFrame(() => virtuosoRef.current?.scrollToIndex({ index, align: 'center' }));
+        if (uid) setFlash(f => ({ uid, nonce: (f?.nonce ?? 0) + 1 }));
+    }, [settleFocus]);
+    // The grace time starts when the list has loaded; at its end the row counts as missing.
+    const startGrace = useCallback((job: FocusJob) => {
+        if (job.graceTimer || job.expired) return;
+        job.graceTimer = setTimeout(() => {
+            job.expired = true;
+            setFocusTick(t => t + 1);
+        }, LINK_ROW_GRACE_MS);
+    }, []);
+    // A search the receiver typed earlier can hide the row: clear it once and look again.
+    const clearSearchFor = useCallback((job: FocusJob) => {
+        job.searchCleared = true;
+        if (job.graceTimer) clearTimeout(job.graceTimer);
+        job.graceTimer = null;
+        job.expired = false;
+        setSearchInput('');
+        setSearchTerm('');
+    }, []);
 
     useEffect(() => {
-        if (!hasRowClick) return;
-        const root = rootRef.current;
-        if (!root || !root.closest('[data-link="main"]')) return;
-        return registerOpener(`@list:${mountedViewRef.current}`, 'details', item => onRowClickRef.current?.(item));
-    }, [hasRowClick]);
-
-    useEffect(() => {
-        if (!flashUid) return;
-        const timer = setTimeout(() => setFlashUid(null), LINK_FLASH_MS);
-        return () => clearTimeout(timer);
-    }, [flashUid]);
-
-    const viewVersion = viewSnap?.state?.version ?? 0;
-    useEffect(() => {
-        const pending = focusRef.current;
-        if (!pending?.target) return;
-        const target = pending.target;
-        const matches = (uid?: string, ns?: string, name?: string) =>
-            (!!target.uid && uid === target.uid) || (name === target.name && (ns || '') === (target.namespace || ''));
-        const reveal = (index: number, uid: string | undefined) => {
-            focusRef.current = null;
-            requestAnimationFrame(() => virtuosoRef.current?.scrollToIndex({ index, align: 'center' }));
-            setFlashUid(uid ?? null);
-            pending.onResult?.(true);
+        if (!linkView || !linkContext) return;
+        const take = () => {
+            const request = takeListFocus(linkView, linkContext);
+            if (!request) return;
+            const old = focusJob.current;
+            if (old) settleFocus(old, { found: false, reason: 'cancelled' });
+            if (request.sort) setSortConfig(request.sort);
+            if (!request.target) {
+                request.onResult?.({ found: true });
+                return;
+            }
+            focusJob.current = { request, target: request.target, graceTimer: null, expired: false, searchCleared: false, settled: false };
+            setFocusTick(t => t + 1);
         };
-        if (!viewMode) {
-            const index = sortedData.findIndex((item: any) => matches(item.metadata?.uid, item.metadata?.namespace, item.metadata?.name));
-            if (index >= 0) reveal(index, sortedData[index].metadata?.uid);
+        take();
+        const off = subscribeListFocus(take);
+        return () => {
+            off();
+            const job = focusJob.current;
+            if (job) settleFocus(job, { found: false, reason: 'cancelled' });
+        };
+    }, [linkView, linkContext, settleFocus]);
+
+    useEffect(() => {
+        if (!flash) return;
+        const timer = setTimeout(() => setFlash(null), SHIMMER_MS + 200);
+        return () => clearTimeout(timer);
+    }, [flash]);
+
+    // The non-windowed list: look in the derived rows once they match the current inputs.
+    const deferredCaughtUp = lagging === pipelineInputs;
+    useEffect(() => {
+        const job = focusJob.current;
+        if (!job || job.settled || viewMode) return;
+        if (isLoading || !deferredCaughtUp) return;
+        const hit = findRow(sortedData, job.target, itemRowRef);
+        if (hit) {
+            revealRow(job, hit.index, sortedData[hit.index]?.metadata?.uid, hit.recreated);
             return;
         }
-        if (!source || viewPending) return;
+        if (findRow(data, job.target, itemRowRef)) {
+            if (searchTerm && !job.searchCleared) clearSearchFor(job);
+            else settleFocus(job, { found: false, reason: 'hidden', detail: 'a column filter' });
+            return;
+        }
+        if (job.expired) settleFocus(job, { found: false, reason: 'missing' });
+        else startGrace(job);
+    }, [focusTick, viewMode, isLoading, deferredCaughtUp, sortedData, data, searchTerm, revealRow, clearSearchFor, settleFocus, startGrace]);
+
+    // The windowed list: ask the backend for the row refs of the current result.
+    const viewVersion = viewSnap?.state?.version ?? 0;
+    const viewFailed = viewSnap?.status === 'failed' ? (viewSnap.error || 'the list failed to load') : null;
+    const filtersActive = Object.keys(columnFilters).length > 0;
+    useEffect(() => {
+        const job = focusJob.current;
+        if (!job || job.settled || !viewMode || !source) return;
+        if (viewFailed) {
+            settleFocus(job, { found: false, reason: 'error', detail: viewFailed });
+            return;
+        }
+        if (viewPending) return;
         let cancelled = false;
-        source.selectAllRefs().then(refs => {
-            if (cancelled || focusRef.current !== pending) return;
-            const index = refs.findIndex(r => matches(r.uid, r.ns, r.name));
-            if (index >= 0) reveal(index, refs[index].uid);
-        }).catch(() => {});
-        return () => { cancelled = true; };
-    }, [focusTick, sortedData, viewMode, source, viewPending, viewFiltered, viewVersion]);
+        const timer = setTimeout(() => {
+            source.selectAllRefs().then(refs => {
+                if (cancelled || job.settled) return;
+                const hit = findRow(refs, job.target, viewRowRef);
+                if (hit) {
+                    revealRow(job, hit.index, refs[hit.index]?.uid, hit.recreated);
+                    return;
+                }
+                if (searchTerm && !job.searchCleared) {
+                    clearSearchFor(job);
+                    return;
+                }
+                if (!job.expired) {
+                    startGrace(job);
+                    return;
+                }
+                // Filtered rows are not in the result; a filter that hides rows can hide this one.
+                settleFocus(job, filtersActive && viewTotal > viewFiltered
+                    ? { found: false, reason: 'hidden', detail: 'a column filter' }
+                    : { found: false, reason: 'missing' });
+            }, err => {
+                if (!cancelled) settleFocus(job, { found: false, reason: 'error', detail: String(err?.message ?? err) });
+            });
+        }, LINK_REFS_DEBOUNCE_MS);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [focusTick, viewMode, source, viewPending, viewFailed, viewVersion, viewFiltered, viewTotal, filtersActive, searchTerm, revealRow, clearSearchFor, settleFocus, startGrace]);
 
     const itemContent = useCallback((index: number, item: any) => (
         <RowCells
@@ -1380,464 +1477,464 @@ export default function ResourceList({
     }, []);
 
     return (
-        <div
-            ref={rootRef}
-            className="flex flex-col h-full bg-background relative"
-            data-link="list"
-            data-link-type={resourceType || ''}
-            data-link-search={searchInput}
-            data-link-sort={sortConfig.key ? `${sortConfig.key}:${sortConfig.direction}` : ''}
-        >
-            {/* Header - split into draggable and non-draggable regions as siblings */}
-            <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">
-                {/* Left side - draggable titlebar region */}
-                <div className="flex items-center gap-4 flex-1 px-4 titlebar-drag h-full">
-                    <h1 className="text-lg font-semibold text-text shrink-0">{title}</h1>
+        // Lists inside this one (custom bodies) are not the main list.
+        <MainListContext.Provider value={null}>
+            <div
+                ref={rootRef}
+                className="flex flex-col h-full bg-background relative"
+                {...listLinkAttrs(sortConfig)}
+            >
+                {/* Header - split into draggable and non-draggable regions as siblings */}
+                <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">
+                    {/* Left side - draggable titlebar region */}
+                    <div className="flex items-center gap-4 flex-1 px-4 titlebar-drag h-full">
+                        <h1 className="text-lg font-semibold text-text shrink-0">{title}</h1>
 
-                    {/* Search Bar */}
-                    <div className="relative max-w-md w-full flex items-center gap-1 no-drag">
-                        <div className="relative flex-1 rounded-md bg-background">
-                            <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
-                            <SearchHighlightOverlay query={searchInput} />
-                            <input
-                                autoCapitalize="off"
-                                type="text"
-                                placeholder={resourceType ? `Search... (name:"x" status:Running)` : `Search ${title}...`}
-                                className={`relative z-10 w-full bg-transparent border border-border rounded-md pl-9 pr-4 py-1.5 text-sm caret-text focus:outline-none focus:border-primary transition-colors ${
-                                    searchInput ? 'text-transparent' : 'text-text'
-                                }`}
-                                value={searchInput}
-                                onChange={(e: any) => setSearchInput(e.target.value)}
-                                autoComplete="off"
-                                autoCorrect="off"
-                                spellCheck="false"
-                            />
-                        </div>
-                        {resourceType && (
-                            <div className="relative" ref={searchHelpRef}>
-                                <button
-                                    onClick={() => setShowSearchHelp(!showSearchHelp)}
-                                    className="p-1 text-gray-400 hover:text-gray-300 transition-colors"
-                                    title="Search syntax help"
-                                >
-                                    <InformationCircleIcon className="h-5 w-5" />
-                                </button>
-                                {showSearchHelp && (
-                                    <div className="absolute left-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
-                                        <div className="font-medium text-text mb-2">Search Syntax</div>
-                                        <div className="space-y-2 text-gray-400">
-                                            <div>
-                                                <span className="text-gray-300">Plain text:</span> matches name
-                                                <div className="text-xs text-gray-500 ml-2">nginx</div>
-                                            </div>
-                                            <div>
-                                                <span className="text-gray-300">Field search:</span> field:"value"
-                                                <div className="text-xs text-gray-500 ml-2">name:"my-pod" status:Running</div>
-                                            </div>
-                                            <div>
-                                                <span className="text-gray-300">Regex:</span> /pattern/ or field:/pattern/
-                                                <div className="text-xs text-gray-500 ml-2">/^nginx-/ name:/end$/</div>
-                                            </div>
-                                            <div>
-                                                <span className="text-gray-300">OR groups:</span> condition OR condition
-                                                <div className="text-xs text-gray-500 ml-2">name:/^web-/ OR name:/^api-/</div>
-                                            </div>
-                                            <div className="border-t border-border pt-2 mt-2">
-                                                <span className="text-gray-300">Available fields:</span>
-                                                <div className="text-xs text-gray-500 mt-1 flex flex-wrap gap-1">
-                                                    {getFieldsMetadata(resourceType, viewMode).map((f: any) => (
-                                                        <span key={f.name} className="bg-background px-1.5 py-0.5 rounded">
-                                                            {f.name}
-                                                        </span>
-                                                    ))}
+                        {/* Search Bar */}
+                        <div className="relative max-w-md w-full flex items-center gap-1 no-drag">
+                            <div className="relative flex-1 rounded-md bg-background">
+                                <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
+                                <SearchHighlightOverlay query={searchInput} />
+                                <input
+                                    autoCapitalize="off"
+                                    type="text"
+                                    placeholder={resourceType ? `Search... (name:"x" status:Running)` : `Search ${title}...`}
+                                    className={`relative z-10 w-full bg-transparent border border-border rounded-md pl-9 pr-4 py-1.5 text-sm caret-text focus:outline-none focus:border-primary transition-colors ${
+                                        searchInput ? 'text-transparent' : 'text-text'
+                                    }`}
+                                    value={searchInput}
+                                    onChange={(e: any) => setSearchInput(e.target.value)}
+                                    autoComplete="off"
+                                    autoCorrect="off"
+                                    spellCheck="false"
+                                />
+                            </div>
+                            {resourceType && (
+                                <div className="relative" ref={searchHelpRef}>
+                                    <button
+                                        onClick={() => setShowSearchHelp(!showSearchHelp)}
+                                        className="p-1 text-gray-400 hover:text-gray-300 transition-colors"
+                                        title="Search syntax help"
+                                    >
+                                        <InformationCircleIcon className="h-5 w-5" />
+                                    </button>
+                                    {showSearchHelp && (
+                                        <div className="absolute left-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
+                                            <div className="font-medium text-text mb-2">Search Syntax</div>
+                                            <div className="space-y-2 text-gray-400">
+                                                <div>
+                                                    <span className="text-gray-300">Plain text:</span> matches name
+                                                    <div className="text-xs text-gray-500 ml-2">nginx</div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-gray-300">Field search:</span> field:"value"
+                                                    <div className="text-xs text-gray-500 ml-2">name:"my-pod" status:Running</div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-gray-300">Regex:</span> /pattern/ or field:/pattern/
+                                                    <div className="text-xs text-gray-500 ml-2">/^nginx-/ name:/end$/</div>
+                                                </div>
+                                                <div>
+                                                    <span className="text-gray-300">OR groups:</span> condition OR condition
+                                                    <div className="text-xs text-gray-500 ml-2">name:/^web-/ OR name:/^api-/</div>
+                                                </div>
+                                                <div className="border-t border-border pt-2 mt-2">
+                                                    <span className="text-gray-300">Available fields:</span>
+                                                    <div className="text-xs text-gray-500 mt-1 flex flex-wrap gap-1">
+                                                        {getFieldsMetadata(resourceType, viewMode).map((f: any) => (
+                                                            <span key={f.name} className="bg-background px-1.5 py-0.5 rounded">
+                                                                {f.name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Right side controls - NOT a child of titlebar-drag, so right-click works */}
-                <div className="flex items-center gap-3 shrink-0 px-4">
-                    {/* Custom Header Actions */}
-                    {customHeaderActions}
-
-                    {/* Saved Views */}
-                    {resourceType && (
-                        <SavedViewsDropdown
-                            views={views as any}
-                            activeViewId={activeViewId as any}
-                            isDirty={isViewDirty}
-                            onSave={saveView}
-                            onLoad={handleLoadView}
-                            onUpdate={handleUpdateView}
-                            onDelete={handleDeleteView}
-                            onRename={renameView}
-                            onDuplicate={duplicateView}
-                            onSetDefault={setDefaultView}
-                            getCurrentConfig={getCurrentViewConfig}
-                        />
-                    )}
-
-                    {/* Namespace Selector */}
-                    {showNamespaceSelector && (
-                        <div className="w-64 no-drag">
-                            <SearchSelect
-                                options={namespaces}
-                                value={currentNamespace}
-                                onChange={onNamespaceChange}
-                                placeholder="Select Namespace..."
-                                multiSelect={multiSelectNamespaces}
-                                onOpen={refreshNamespaces}
-                            />
-                        </div>
-                    )}
-                    <RefreshControls />
-                </div>
-            </div>
-
-            {/* Active Filter Chips */}
-            {resourceType && hasActiveColumnFilters && (
-                <div className="px-4 py-1.5 border-b border-border bg-surface shrink-0 flex items-center gap-2 flex-wrap">
-                    <FunnelIcon className="w-4 h-4 text-gray-500 shrink-0" />
-                    {(Object.entries(columnFilters) as [string, ColumnFilter][]).map(([colKey, filter]) => {
-                        const col = columns.find((c: any) => c.key === colKey);
-                        return (
-                            <span key={colKey} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-primary/10 text-primary border border-primary/15 rounded">
-                                <span className="text-gray-400">{col?.label || colKey}:</span>
-                                <span>
-                                    {filter.type === 'regex'
-                                        ? <span className="font-mono">{(filter.conditions || [filter.pattern]).map((p: any, i: number) => (
-                                            <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}/{p}/</span>
-                                        ))}</span>
-                                        : filter.type === 'numeric'
-                                            ? <span className="font-mono">{(filter.conditions || [{ operator: filter.operator, value: filter.value }]).map((c: any, i: number) => (
-                                                <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}{c.operator} {c.value}</span>
-                                            ))}</span>
-                                            : `${filter.values?.size} selected`
-                                    }
-                                </span>
-                                <button
-                                    onClick={() => clearColumnFilter(colKey)}
-                                    className="hover:text-white transition-colors ml-0.5"
-                                >
-                                    ×
-                                </button>
-                            </span>
-                        );
-                    })}
-                    <button
-                        onClick={clearAllColumnFilters}
-                        className="text-xs text-gray-500 hover:text-gray-300 transition-colors ml-2"
-                    >
-                        Clear all
-                    </button>
-                </div>
-            )}
-
-            {/* Large Dataset Banner */}
-            <LargeDatasetBanner
-                isLoading={isLoading}
-                progress={loadState ? null : loadingProgress}
-                dataCount={viewMode ? 0 : data.length}
-                threshold={largeDatasetThreshold}
-            />
-
-            {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
-            <div className="relative min-h-0 flex-1 overflow-hidden">
-                {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
-                    <div className="flex items-center justify-center h-full text-gray-500">
-                        {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}
-                    </div>
-                ) : shownCount === 0 && loadState && loadState.phase !== 'complete' ? (
-                    <div className="flex items-center justify-center h-full text-gray-500">
-                        No matching resources loaded yet. The resource list is not complete.
-                    </div>
-                ) : shownCount === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-500 gap-3">
-                        {(() => {
-                            const namespaceArray = namespaceSelection(currentNamespace);
-                            const hasSearchFilter = Boolean(searchTerm.trim());
-                            const hasNamespaceFilter = showNamespaceSelector && onNamespaceChange && !namespaceArray.includes('*');
-
-                            return (
-                                <>
-                                    {hasSearchFilter && (
-                                        <div className="flex flex-col items-center gap-3">
-                                            <span>No resources match the current query</span>
-                                            <button
-                                                onClick={() => { setSearchInput(''); setSearchTerm(''); }}
-                                                className="px-3 py-1.5 text-xs font-medium text-primary hover:text-white bg-primary/10 hover:bg-primary/20 rounded transition-colors"
-                                            >
-                                                Clear query
-                                            </button>
-                                        </div>
-                                    )}
-                                    {hasNamespaceFilter && (
-                                        <div className="flex flex-col items-center gap-3">
-                                            <span>{namespaceArray.length === 0 ? 'No namespace selected' : 'No resources found in selected namespaces'}</span>
-                                            <button
-                                                onClick={() => onNamespaceChange(multiSelectNamespaces ? ['*'] : '')}
-                                                className="px-3 py-1.5 text-xs font-medium text-primary hover:text-white bg-primary/10 hover:bg-primary/20 rounded transition-colors"
-                                            >
-                                                Reset namespace filter
-                                            </button>
-                                        </div>
-                                    )}
-                                    {!hasSearchFilter && !hasNamespaceFilter && <span>No resources found</span>}
-                                </>
-                            );
-                        })()}
-                    </div>
-                ) : viewMode ? (
-                    <TableVirtuoso
-                        ref={virtuosoRef}
-                        style={VIEW_SCROLLER_STYLE}
-                        totalCount={viewFiltered}
-                        overscan={VIRTUOSO_OVERSCAN_PX}
-                        computeItemKey={viewRowKey}
-                        components={virtuosoComponents}
-                        context={tableContext}
-                        fixedHeaderContent={fixedHeaderContent}
-                        itemContent={viewItemContent}
-                        rangeChanged={handleRangeChanged}
-                    />
-                ) : (
-                    <TableVirtuoso
-                        ref={virtuosoRef}
-                        style={{ height: '100%' }}
-                        data={sortedData}
-                        // A few rows beyond the viewport: enough that fast scrolling in WKWebView does not
-                        // flash blank rows, small enough that memoised rows keep the extra DOM cheap.
-                        overscan={VIRTUOSO_OVERSCAN_PX}
-                        computeItemKey={computeRowKey}
-                        components={virtuosoComponents}
-                        context={tableContext}
-                        fixedHeaderContent={fixedHeaderContent}
-                        itemContent={itemContent}
-                    />
-                )}
-                <ResourceLoadingStatus state={loadState} displayed={shownCount} />
-            </div>
-
-            {/* Bulk Action Bar - Bottom */}
-            {selectable && selection && (
-                <BulkActionBar
-                    selectedCount={selection.selectedCount}
-                    onClearSelection={handleClearSelection}
-                    onDelete={onBulkDelete ? handleBulkDelete : undefined}
-                    onRestart={onBulkRestart ? handleBulkRestart : undefined}
-                    onExportYaml={onBulkExportYaml ? handleBulkExportYaml : undefined}
-                    customActions={bulkCustomActions}
-                    resourceType={selectionLabel || bulkResourceLabel(resourceType, title)}
-                    position="bottom"
-                />
-            )}
-
-            {/* Column filter dropdown — rendered via portal to escape overflow:hidden ancestors */}
-            {openColumnFilter && columnFilterPos && (() => {
-                const col = visibleColumns.find((c: any) => c.key === openColumnFilter);
-                if (!col) return null;
-                return createPortal(
-                    <div
-                        ref={columnFilterDropdownRef}
-                        className="fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56"
-                        style={{ top: columnFilterPos.top, left: columnFilterPos.left }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {columnFilterTypes[col.key] === 'regex' ? (
-                            <div className="p-2">
-                                {/* Existing regex conditions */}
-                                {(columnFilters[col.key]?.conditions?.length ?? 0) > 0 && (
-                                    <div className="mb-2 space-y-1">
-                                        {(columnFilters[col.key].conditions || []).map((pattern: any, idx: number) => (
-                                            <div key={idx} className="flex items-center gap-1">
-                                                {idx > 0 && (
-                                                    <button
-                                                        onClick={() => toggleFilterLogic(col.key)}
-                                                        className="text-[10px] font-medium px-1 py-0.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors shrink-0"
-                                                    >
-                                                        {columnFilters[col.key].logic === 'or' ? 'OR' : 'AND'}
-                                                    </button>
-                                                )}
-                                                <span className="flex-1 text-xs font-mono text-gray-300 truncate">/{pattern}/</span>
-                                                <button
-                                                    onClick={() => removeRegexCondition(col.key, idx)}
-                                                    className="text-gray-500 hover:text-red-400 transition-colors shrink-0"
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                                <input
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    value={regexDraft}
-                                    onChange={(e: any) => setRegexDraft(e.target.value)}
-                                    placeholder="Regex pattern... (e.g. ^nginx)"
-                                    className="w-full px-2 py-1.5 bg-background border border-border rounded text-xs font-mono focus:outline-none focus:border-primary"
-                                    autoFocus
-                                    autoComplete="off"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            addRegexCondition(col.key, regexDraft);
-                                            setRegexDraft('');
-                                        } else if (e.key === 'Escape') {
-                                            setOpenColumnFilter(null);
-                                        }
-                                    }}
-                                />
-                                <div className="text-[10px] text-gray-500 mt-1">Press Enter to add condition &middot; Escape to close</div>
-                            </div>
-                        ) : columnFilterTypes[col.key] === 'numeric' ? (
-                            <div className="p-2">
-                                {/* Existing numeric conditions */}
-                                {(columnFilters[col.key]?.conditions?.length ?? 0) > 0 && (
-                                    <div className="mb-2 space-y-1">
-                                        {(columnFilters[col.key].conditions || []).map((cond: any, idx: number) => (
-                                            <div key={idx} className="flex items-center gap-1">
-                                                {idx > 0 && (
-                                                    <button
-                                                        onClick={() => toggleFilterLogic(col.key)}
-                                                        className="text-[10px] font-medium px-1 py-0.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors shrink-0"
-                                                    >
-                                                        {columnFilters[col.key].logic === 'or' ? 'OR' : 'AND'}
-                                                    </button>
-                                                )}
-                                                <span className="flex-1 text-xs font-mono text-gray-300">{cond.operator} {cond.value}</span>
-                                                <button
-                                                    onClick={() => removeNumericCondition(col.key, idx)}
-                                                    className="text-gray-500 hover:text-red-400 transition-colors shrink-0"
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                                <div className="flex gap-1.5">
-                                    <select
-                                        value={numericDraft.operator}
-                                        onChange={(e: any) => setNumericDraft(d => ({ ...d, operator: e.target.value }))}
-                                        className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
-                                    >
-                                        <option value=">">{'>'}</option>
-                                        <option value=">=">{'>='}</option>
-                                        <option value="<">{'<'}</option>
-                                        <option value="<=">{'<='}</option>
-                                        <option value="=">{'='}</option>
-                                        <option value="!=">{'!='}</option>
-                                    </select>
-                                    <input
-                                        type="number"
-                                        value={numericDraft.value}
-                                        onChange={(e: any) => setNumericDraft(d => ({ ...d, value: e.target.value }))}
-                                        placeholder="0"
-                                        className="flex-1 min-w-0 px-2 py-1.5 bg-background border border-border rounded text-xs font-mono focus:outline-none focus:border-primary"
-                                        autoFocus
-                                        autoComplete="off"
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                let filterValue = numericDraft.value;
-                                                if (col.key === 'age' && filterValue !== '') {
-                                                    const multipliers: Record<string, number> = { s: 1/3600, m: 1/60, h: 1, d: 24 };
-                                                    filterValue = String(Number(filterValue) * (multipliers[numericDraft.unit] || 1));
-                                                }
-                                                addNumericCondition(col.key, numericDraft.operator, filterValue);
-                                                setNumericDraft(d => ({ ...d, value: '' }));
-                                            } else if (e.key === 'Escape') {
-                                                setOpenColumnFilter(null);
-                                            }
-                                        }}
-                                    />
-                                    {col.key === 'age' && (
-                                        <select
-                                            value={numericDraft.unit}
-                                            onChange={(e: any) => setNumericDraft(d => ({ ...d, unit: e.target.value }))}
-                                            className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
-                                        >
-                                            <option value="s">sec</option>
-                                            <option value="m">min</option>
-                                            <option value="h">hours</option>
-                                            <option value="d">days</option>
-                                        </select>
                                     )}
                                 </div>
-                                {col.numericHint && (
-                                    <div className="text-[10px] text-gray-500 mt-1">{col.numericHint}</div>
-                                )}
-                                <div className="text-[10px] text-gray-500 mt-0.5">Press Enter to add condition &middot; Escape to close</div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Right side controls - NOT a child of titlebar-drag, so right-click works */}
+                    <div className="flex items-center gap-3 shrink-0 px-4">
+                        {/* Custom Header Actions */}
+                        {customHeaderActions}
+
+                        {/* Saved Views */}
+                        {resourceType && (
+                            <SavedViewsDropdown
+                                views={views as any}
+                                activeViewId={activeViewId as any}
+                                isDirty={isViewDirty}
+                                onSave={saveView}
+                                onLoad={handleLoadView}
+                                onUpdate={handleUpdateView}
+                                onDelete={handleDeleteView}
+                                onRename={renameView}
+                                onDuplicate={duplicateView}
+                                onSetDefault={setDefaultView}
+                                getCurrentConfig={getCurrentViewConfig}
+                            />
+                        )}
+
+                        {/* Namespace Selector */}
+                        {showNamespaceSelector && (
+                            <div className="w-64 no-drag">
+                                <SearchSelect
+                                    options={namespaces}
+                                    value={currentNamespace}
+                                    onChange={onNamespaceChange}
+                                    placeholder="Select Namespace..."
+                                    multiSelect={multiSelectNamespaces}
+                                    onOpen={refreshNamespaces}
+                                />
                             </div>
-                        ) : (
-                            <>
-                                <div className="p-2 border-b border-border">
+                        )}
+                        <RefreshControls />
+                    </div>
+                </div>
+
+                {/* Active Filter Chips */}
+                {resourceType && hasActiveColumnFilters && (
+                    <div className="px-4 py-1.5 border-b border-border bg-surface shrink-0 flex items-center gap-2 flex-wrap">
+                        <FunnelIcon className="w-4 h-4 text-gray-500 shrink-0" />
+                        {(Object.entries(columnFilters) as [string, ColumnFilter][]).map(([colKey, filter]) => {
+                            const col = columns.find((c: any) => c.key === colKey);
+                            return (
+                                <span key={colKey} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-primary/10 text-primary border border-primary/15 rounded">
+                                    <span className="text-gray-400">{col?.label || colKey}:</span>
+                                    <span>
+                                        {filter.type === 'regex'
+                                            ? <span className="font-mono">{(filter.conditions || [filter.pattern]).map((p: any, i: number) => (
+                                                <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}/{p}/</span>
+                                            ))}</span>
+                                            : filter.type === 'numeric'
+                                                ? <span className="font-mono">{(filter.conditions || [{ operator: filter.operator, value: filter.value }]).map((c: any, i: number) => (
+                                                    <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}{c.operator} {c.value}</span>
+                                                ))}</span>
+                                                : `${filter.values?.size} selected`
+                                        }
+                                    </span>
+                                    <button
+                                        onClick={() => clearColumnFilter(colKey)}
+                                        className="hover:text-white transition-colors ml-0.5"
+                                    >
+                                        ×
+                                    </button>
+                                </span>
+                            );
+                        })}
+                        <button
+                            onClick={clearAllColumnFilters}
+                            className="text-xs text-gray-500 hover:text-gray-300 transition-colors ml-2"
+                        >
+                            Clear all
+                        </button>
+                    </div>
+                )}
+
+                {/* Large Dataset Banner */}
+                <LargeDatasetBanner
+                    isLoading={isLoading}
+                    progress={loadState ? null : loadingProgress}
+                    dataCount={viewMode ? 0 : data.length}
+                    threshold={largeDatasetThreshold}
+                />
+
+                {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
+                <div className="relative min-h-0 flex-1 overflow-hidden">
+                    {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
+                        <div className="flex items-center justify-center h-full text-gray-500">
+                            {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}
+                        </div>
+                    ) : shownCount === 0 && loadState && loadState.phase !== 'complete' ? (
+                        <div className="flex items-center justify-center h-full text-gray-500">
+                            No matching resources loaded yet. The resource list is not complete.
+                        </div>
+                    ) : shownCount === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-full text-gray-500 gap-3">
+                            {(() => {
+                                const namespaceArray = namespaceSelection(currentNamespace);
+                                const hasSearchFilter = Boolean(searchTerm.trim());
+                                const hasNamespaceFilter = showNamespaceSelector && onNamespaceChange && !namespaceArray.includes('*');
+
+                                return (
+                                    <>
+                                        {hasSearchFilter && (
+                                            <div className="flex flex-col items-center gap-3">
+                                                <span>No resources match the current query</span>
+                                                <button
+                                                    onClick={() => { setSearchInput(''); setSearchTerm(''); }}
+                                                    className="px-3 py-1.5 text-xs font-medium text-primary hover:text-white bg-primary/10 hover:bg-primary/20 rounded transition-colors"
+                                                >
+                                                    Clear query
+                                                </button>
+                                            </div>
+                                        )}
+                                        {hasNamespaceFilter && (
+                                            <div className="flex flex-col items-center gap-3">
+                                                <span>{namespaceArray.length === 0 ? 'No namespace selected' : 'No resources found in selected namespaces'}</span>
+                                                <button
+                                                    onClick={() => onNamespaceChange(multiSelectNamespaces ? ['*'] : '')}
+                                                    className="px-3 py-1.5 text-xs font-medium text-primary hover:text-white bg-primary/10 hover:bg-primary/20 rounded transition-colors"
+                                                >
+                                                    Reset namespace filter
+                                                </button>
+                                            </div>
+                                        )}
+                                        {!hasSearchFilter && !hasNamespaceFilter && <span>No resources found</span>}
+                                    </>
+                                );
+                            })()}
+                        </div>
+                    ) : viewMode ? (
+                        <TableVirtuoso
+                            ref={virtuosoRef}
+                            style={VIEW_SCROLLER_STYLE}
+                            totalCount={viewFiltered}
+                            overscan={VIRTUOSO_OVERSCAN_PX}
+                            computeItemKey={viewRowKey}
+                            components={virtuosoComponents}
+                            context={tableContext}
+                            fixedHeaderContent={fixedHeaderContent}
+                            itemContent={viewItemContent}
+                            rangeChanged={handleRangeChanged}
+                        />
+                    ) : (
+                        <TableVirtuoso
+                            ref={virtuosoRef}
+                            style={{ height: '100%' }}
+                            data={sortedData}
+                            // A few rows beyond the viewport: enough that fast scrolling in WKWebView does not
+                            // flash blank rows, small enough that memoised rows keep the extra DOM cheap.
+                            overscan={VIRTUOSO_OVERSCAN_PX}
+                            computeItemKey={computeRowKey}
+                            components={virtuosoComponents}
+                            context={tableContext}
+                            fixedHeaderContent={fixedHeaderContent}
+                            itemContent={itemContent}
+                        />
+                    )}
+                    <ResourceLoadingStatus state={loadState} displayed={shownCount} />
+                </div>
+
+                {/* Bulk Action Bar - Bottom */}
+                {selectable && selection && (
+                    <BulkActionBar
+                        selectedCount={selection.selectedCount}
+                        onClearSelection={handleClearSelection}
+                        onDelete={onBulkDelete ? handleBulkDelete : undefined}
+                        onRestart={onBulkRestart ? handleBulkRestart : undefined}
+                        onExportYaml={onBulkExportYaml ? handleBulkExportYaml : undefined}
+                        customActions={bulkCustomActions}
+                        resourceType={selectionLabel || bulkResourceLabel(resourceType, title)}
+                        position="bottom"
+                    />
+                )}
+
+                {/* Column filter dropdown — rendered via portal to escape overflow:hidden ancestors */}
+                {openColumnFilter && columnFilterPos && (() => {
+                    const col = visibleColumns.find((c: any) => c.key === openColumnFilter);
+                    if (!col) return null;
+                    return createPortal(
+                        <div
+                            ref={columnFilterDropdownRef}
+                            className="fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56"
+                            style={{ top: columnFilterPos.top, left: columnFilterPos.left }}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            {columnFilterTypes[col.key] === 'regex' ? (
+                                <div className="p-2">
+                                    {/* Existing regex conditions */}
+                                    {(columnFilters[col.key]?.conditions?.length ?? 0) > 0 && (
+                                        <div className="mb-2 space-y-1">
+                                            {(columnFilters[col.key].conditions || []).map((pattern: any, idx: number) => (
+                                                <div key={idx} className="flex items-center gap-1">
+                                                    {idx > 0 && (
+                                                        <button
+                                                            onClick={() => toggleFilterLogic(col.key)}
+                                                            className="text-[10px] font-medium px-1 py-0.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors shrink-0"
+                                                        >
+                                                            {columnFilters[col.key].logic === 'or' ? 'OR' : 'AND'}
+                                                        </button>
+                                                    )}
+                                                    <span className="flex-1 text-xs font-mono text-gray-300 truncate">/{pattern}/</span>
+                                                    <button
+                                                        onClick={() => removeRegexCondition(col.key, idx)}
+                                                        className="text-gray-500 hover:text-red-400 transition-colors shrink-0"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                     <input
                                         autoCorrect="off"
                                         autoCapitalize="off"
                                         spellCheck={false}
                                         type="text"
-                                        value={columnFilterSearch}
-                                        onChange={(e: any) => setColumnFilterSearch(e.target.value)}
-                                        placeholder="Search values..."
-                                        className="w-full px-2 py-1 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
+                                        value={regexDraft}
+                                        onChange={(e: any) => setRegexDraft(e.target.value)}
+                                        placeholder="Regex pattern... (e.g. ^nginx)"
+                                        className="w-full px-2 py-1.5 bg-background border border-border rounded text-xs font-mono focus:outline-none focus:border-primary"
                                         autoFocus
                                         autoComplete="off"
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                addRegexCondition(col.key, regexDraft);
+                                                setRegexDraft('');
+                                            } else if (e.key === 'Escape') {
+                                                setOpenColumnFilter(null);
+                                            }
+                                        }}
                                     />
+                                    <div className="text-[10px] text-gray-500 mt-1">Press Enter to add condition &middot; Escape to close</div>
                                 </div>
-                                <div className="max-h-48 overflow-auto py-1">
-                                    {viewMode && facetLoading && !openUniqueValues && (
-                                        <div className="px-3 py-2 text-xs text-gray-500 flex items-center gap-2">
-                                            <span className="inline-block h-3 w-3 rounded-full border-2 border-gray-500 border-t-transparent animate-spin" />
-                                            Loading values...
+                            ) : columnFilterTypes[col.key] === 'numeric' ? (
+                                <div className="p-2">
+                                    {/* Existing numeric conditions */}
+                                    {(columnFilters[col.key]?.conditions?.length ?? 0) > 0 && (
+                                        <div className="mb-2 space-y-1">
+                                            {(columnFilters[col.key].conditions || []).map((cond: any, idx: number) => (
+                                                <div key={idx} className="flex items-center gap-1">
+                                                    {idx > 0 && (
+                                                        <button
+                                                            onClick={() => toggleFilterLogic(col.key)}
+                                                            className="text-[10px] font-medium px-1 py-0.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors shrink-0"
+                                                        >
+                                                            {columnFilters[col.key].logic === 'or' ? 'OR' : 'AND'}
+                                                        </button>
+                                                    )}
+                                                    <span className="flex-1 text-xs font-mono text-gray-300">{cond.operator} {cond.value}</span>
+                                                    <button
+                                                        onClick={() => removeNumericCondition(col.key, idx)}
+                                                        className="text-gray-500 hover:text-red-400 transition-colors shrink-0"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                </div>
+                                            ))}
                                         </div>
                                     )}
-                                    {openUniqueValues?.values
-                                        ?.filter((v: string) => !columnFilterSearch || v.toLowerCase().includes(columnFilterSearch.toLowerCase()))
-                                        .map((value: string) => {
-                                            const isChecked = columnFilters[col.key]?.values?.has(value);
-                                            const count = openUniqueValues?.counts?.[value] ?? 0;
-                                            const isZero = count === 0;
-                                            return (
-                                                <label
-                                                    key={value}
-                                                    className={`flex items-center gap-2 px-3 py-1 text-xs hover:bg-white/5 cursor-pointer ${isZero ? 'opacity-50' : ''}`}
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={!!isChecked}
-                                                        onChange={() => toggleColumnFilter(col.key, value)}
-                                                        className="w-3 h-3 rounded border-gray-600 bg-background text-primary focus:ring-primary"
-                                                    />
-                                                    <span className="text-gray-300 truncate flex-1" title={value}>{value}</span>
-                                                    <span className={`tabular-nums text-xs ml-auto ${isChecked ? 'text-primary' : isZero ? 'text-gray-600' : 'text-gray-400'}`}>{count}</span>
-                                                </label>
-                                            );
-                                        })
-                                    }
+                                    <div className="flex gap-1.5">
+                                        <select
+                                            value={numericDraft.operator}
+                                            onChange={(e: any) => setNumericDraft(d => ({ ...d, operator: e.target.value }))}
+                                            className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
+                                        >
+                                            <option value=">">{'>'}</option>
+                                            <option value=">=">{'>='}</option>
+                                            <option value="<">{'<'}</option>
+                                            <option value="<=">{'<='}</option>
+                                            <option value="=">{'='}</option>
+                                            <option value="!=">{'!='}</option>
+                                        </select>
+                                        <input
+                                            type="number"
+                                            value={numericDraft.value}
+                                            onChange={(e: any) => setNumericDraft(d => ({ ...d, value: e.target.value }))}
+                                            placeholder="0"
+                                            className="flex-1 min-w-0 px-2 py-1.5 bg-background border border-border rounded text-xs font-mono focus:outline-none focus:border-primary"
+                                            autoFocus
+                                            autoComplete="off"
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    let filterValue = numericDraft.value;
+                                                    if (col.key === 'age' && filterValue !== '') {
+                                                        const multipliers: Record<string, number> = { s: 1/3600, m: 1/60, h: 1, d: 24 };
+                                                        filterValue = String(Number(filterValue) * (multipliers[numericDraft.unit] || 1));
+                                                    }
+                                                    addNumericCondition(col.key, numericDraft.operator, filterValue);
+                                                    setNumericDraft(d => ({ ...d, value: '' }));
+                                                } else if (e.key === 'Escape') {
+                                                    setOpenColumnFilter(null);
+                                                }
+                                            }}
+                                        />
+                                        {col.key === 'age' && (
+                                            <select
+                                                value={numericDraft.unit}
+                                                onChange={(e: any) => setNumericDraft(d => ({ ...d, unit: e.target.value }))}
+                                                className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
+                                            >
+                                                <option value="s">sec</option>
+                                                <option value="m">min</option>
+                                                <option value="h">hours</option>
+                                                <option value="d">days</option>
+                                            </select>
+                                        )}
+                                    </div>
+                                    {col.numericHint && (
+                                        <div className="text-[10px] text-gray-500 mt-1">{col.numericHint}</div>
+                                    )}
+                                    <div className="text-[10px] text-gray-500 mt-0.5">Press Enter to add condition &middot; Escape to close</div>
                                 </div>
-                            </>
-                        )}
-                        {columnFilters[col.key] && (
-                            <div className="px-3 py-1.5 border-t border-border">
-                                <button
-                                    onClick={() => clearColumnFilter(col.key)}
-                                    className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
-                                >
-                                    Clear filter
-                                </button>
-                            </div>
-                        )}
-                    </div>,
-                    document.body
-                );
-            })()}
-        </div>
+                            ) : (
+                                <>
+                                    <div className="p-2 border-b border-border">
+                                        <input
+                                            autoCorrect="off"
+                                            autoCapitalize="off"
+                                            spellCheck={false}
+                                            type="text"
+                                            value={columnFilterSearch}
+                                            onChange={(e: any) => setColumnFilterSearch(e.target.value)}
+                                            placeholder="Search values..."
+                                            className="w-full px-2 py-1 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
+                                            autoFocus
+                                            autoComplete="off"
+                                        />
+                                    </div>
+                                    <div className="max-h-48 overflow-auto py-1">
+                                        {viewMode && facetLoading && !openUniqueValues && (
+                                            <div className="px-3 py-2 text-xs text-gray-500 flex items-center gap-2">
+                                                <span className="inline-block h-3 w-3 rounded-full border-2 border-gray-500 border-t-transparent animate-spin" />
+                                                Loading values...
+                                            </div>
+                                        )}
+                                        {openUniqueValues?.values
+                                            ?.filter((v: string) => !columnFilterSearch || v.toLowerCase().includes(columnFilterSearch.toLowerCase()))
+                                            .map((value: string) => {
+                                                const isChecked = columnFilters[col.key]?.values?.has(value);
+                                                const count = openUniqueValues?.counts?.[value] ?? 0;
+                                                const isZero = count === 0;
+                                                return (
+                                                    <label
+                                                        key={value}
+                                                        className={`flex items-center gap-2 px-3 py-1 text-xs hover:bg-white/5 cursor-pointer ${isZero ? 'opacity-50' : ''}`}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={!!isChecked}
+                                                            onChange={() => toggleColumnFilter(col.key, value)}
+                                                            className="w-3 h-3 rounded border-gray-600 bg-background text-primary focus:ring-primary"
+                                                        />
+                                                        <span className="text-gray-300 truncate flex-1" title={value}>{value}</span>
+                                                        <span className={`tabular-nums text-xs ml-auto ${isChecked ? 'text-primary' : isZero ? 'text-gray-600' : 'text-gray-400'}`}>{count}</span>
+                                                    </label>
+                                                );
+                                            })
+                                        }
+                                    </div>
+                                </>
+                            )}
+                            {columnFilters[col.key] && (
+                                <div className="px-3 py-1.5 border-t border-border">
+                                    <button
+                                        onClick={() => clearColumnFilter(col.key)}
+                                        className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
+                                    >
+                                        Clear filter
+                                    </button>
+                                </div>
+                            )}
+                        </div>,
+                        document.body
+                    );
+                })()}
+            </div>
+        </MainListContext.Provider>
     );
 }

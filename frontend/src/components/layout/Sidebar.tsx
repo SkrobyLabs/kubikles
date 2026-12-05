@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Environment } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { isMacPlatform } from '~/utils/platform';
 import appIcon from '~/assets/images/appicon.svg';
 import {
     ChevronDownIcon,
@@ -30,6 +31,8 @@ import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/main/App';
 import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
+import LinkBoundary from '../links/LinkBoundary';
+import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 
 interface VersionInfo {
@@ -47,8 +50,8 @@ interface SidebarProps {
     onContextSelectorOpen?: () => void;
 }
 
-// Context options carry share markers: pointing at one and pressing the link shortcut links that context.
-const contextOptionAttributes = (option: string) => ({ 'data-link': 'context', 'data-link-context': option });
+// Context options carry link markers: pointing at one and pressing the link shortcut links that context.
+const contextOptionAttributes = (option: string) => contextLinkAttrs(option);
 
 export default function Sidebar({
     activeView,
@@ -65,7 +68,7 @@ export default function Sidebar({
     const isServerMode = isInServerMode();
     // Version info
     const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
-    const [isMac, setIsMac] = useState(() => navigator.platform.includes('Mac'));
+    const [isMac, setIsMac] = useState(() => isMacPlatform());
     const [debugClusterEnabled, setDebugClusterEnabled] = useState(false);
     const [showContextManager, setShowContextManager] = useState(false);
     const [menuSearch, setMenuSearch] = useState('');
@@ -288,7 +291,7 @@ export default function Sidebar({
                         Context
                     </label>
                     <div className="flex items-center gap-1">
-                        <OpenLinkButton />
+                        <LinkBoundary><OpenLinkButton /></LinkBoundary>
                         <button
                             onClick={() => setShowContextManager(true)}
                             className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
@@ -298,7 +301,7 @@ export default function Sidebar({
                         </button>
                     </div>
                 </div>
-                <div data-link="context" data-link-context={currentContext}>
+                <div {...contextLinkAttrs(currentContext)}>
                     <SearchSelect
                         options={contexts}
                         value={currentContext}
@@ -377,8 +380,7 @@ export default function Sidebar({
                                             <button
                                                 ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
-                                                data-link="menu"
-                                                data-link-view="crds"
+                                                {...menuLinkAttrs('crds')}
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
                                                     ? 'bg-primary/10 text-primary font-medium'
                                                     : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -419,8 +421,7 @@ export default function Sidebar({
                                                                         <button
                                                                             ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
-                                                                            data-link="menu"
-                                                                            data-link-view={viewId}
+                                                                            {...menuLinkAttrs(viewId)}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
                                                                                 ? 'bg-primary/10 text-primary font-medium'
                                                                                 : 'text-gray-400 hover:text-text hover:bg-white/5'
@@ -467,8 +468,7 @@ export default function Sidebar({
                                                 <button
                                                     ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
-                                                    data-link="menu"
-                                                    data-link-view={item.id}
+                                                    {...menuLinkAttrs(item.id)}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
                                                         ? 'bg-primary/10 text-primary font-medium'
                                                         : 'text-gray-400 hover:text-text hover:bg-white/5'

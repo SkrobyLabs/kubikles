@@ -274,7 +274,7 @@ export default function PodContainersTab({ pod, isStale }: any) {
                 />
             ),
             resourceMeta: { kind: 'Pod', name: pod.metadata?.name, namespace: pod.metadata?.namespace },
-            share: { kind: 'Pod', view: 'pods', action: 'shell', namespace: pod.metadata?.namespace, name: pod.metadata?.name, container: containerName },
+            linkTarget: { kind: 'Pod', view: 'pods', action: 'shell', namespace: pod.metadata?.namespace, name: pod.metadata?.name, container: containerName },
         });
     }, [currentContext, pod.metadata?.namespace, pod.metadata?.name, openTab]);
 
