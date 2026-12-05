@@ -66,7 +66,7 @@ A sequence of fields: `[tag: 1 byte][length: varint][value: length bytes]`.
 
 | Tag | Field | Value |
 |---|---|---|
-| `0x01` | context | string: context name of the sharer |
+| `0x01` | context | string: context name of the sender |
 | `0x04` | cluster UID | 16 bytes: kube-system namespace UID (UUID bytes) |
 | `0x05` | serverKey | 12 bytes (see "Cluster keys") |
 | `0x06` | clusterKey | 12 bytes (see "Cluster keys") |
@@ -136,9 +136,12 @@ The writer and the reader apply the same rules (`sanitizeLink`). A value that fa
 - Object: only in a view with a kind. A namespaced view requires the object namespace; a
   cluster-scoped view drops it.
 - Namespaces: only for target view and a namespaced view. Sort: only for target view.
-- Action: details, edit and deps for every kind; logs for Pod, Deployment, StatefulSet, DaemonSet,
-  ReplicaSet, Job, CronJob; shell for Pod and Node; files for Pod. A custom resource view has
-  the first three only.
+- Action: the tabs Kubikles can open for the kind. Details, edit and deps for most built-in
+  kinds; logs for Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob; shell for
+  Pod and Node; files for Pod. Exceptions: Secret has deps only (a link never opens an editor,
+  which shows the values); ConfigMap has edit and deps; IngressClass and
+  CustomResourceDefinition have edit only; Node, Namespace, Event and StorageClass have no deps.
+  A custom resource view has details and edit.
 - Container: only for a Pod with logs, shell or files. Details sub-tab: only for details, from
   the allowlist of the kind (the `TAB_*` ids of the details panels).
 - A tab without an object or an allowed action becomes a view link. A view link without a view
@@ -150,9 +153,10 @@ The writer and the reader apply the same rules (`sanitizeLink`). A value that fa
 - Payload: 8-6000 characters, checked before decoding. 6000 characters hold a frame of at most 4466
   bytes.
 - The largest body without namespaces (every field at its limit) is 2243 bytes, a payload of
-  3021 characters: a RoleBinding row link with a name of 253 four-byte code points. 64 namespaces of 63 characters add 4099 bytes; with typical other fields the
-  link still fits. When a link would exceed 6000 characters, the writer drops the namespace
-  selection and reports it.
+  3021 characters: a RoleBinding row link with a name of 253 four-byte code points. 64
+  namespaces of 63 characters add 4099 bytes; with typical other fields the link still fits.
+  When a link would exceed 6000 characters, the writer drops the namespace selection and reports
+  it.
 - Inflated body: at most 8192 bytes (the largest valid body is 6342 bytes).
 
 ## Cluster keys
@@ -165,9 +169,10 @@ a value can compute its key and confirm the guess. They are not secret.
 ## A link never contains
 
 Object content (YAML, Secret data, ConfigMap data, logs, terminal text), search text, the API
-server URL, the kubeconfig cluster entry name, user names, tokens, certificates, or any field
-not listed in this document. The copy side shows the sharer every readable field
-(`describeLink`) and the fields it dropped (`linkDrops`).
+server URL, the kubeconfig cluster entry name, the kubeconfig credentials (user names, tokens,
+certificates), or any field not listed in this document. The context name and object names are
+free text within their rules: they hold what their owners typed. The copy side shows the sender
+every readable field (`describeLink`) and the fields it dropped (`linkDrops`).
 
 ## Clipboard parsing
 
