@@ -38,6 +38,9 @@ func (c *Client) WatchResource(ctx context.Context, resourceType, namespace, res
 // WatchCRD creates a watch for a custom resource using the dynamic client.
 // resourceVersion: if non-empty, resumes watch from this version (avoids duplicate ADDED events)
 func (c *Client) WatchCRD(ctx context.Context, group, version, resource, namespace, resourceVersion string) (watch.Interface, error) {
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return nil, err
+	}
 	dc, err := c.getDynamicClientForContext("")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create dynamic client: %w", err)

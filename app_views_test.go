@@ -199,3 +199,22 @@ func TestResourceForResolvesBuiltinsAndCRDs(t *testing.T) {
 		t.Fatal("unknown type")
 	}
 }
+
+func TestResourceForRefusesInvalidCRDCoordinates(t *testing.T) {
+	cases := []struct{ name, typ string }{
+		{"dot-dot group", "crd:../api/v1"},
+		{"empty group", "crd:/v1/secrets"},
+		{"dot group", "crd:./v1/widgets"},
+		{"uppercase", "crd:Example.com/v1/widgets"},
+		{"slash", "crd:example.com/v1/widgets/status"},
+		{"percent", "crd:example.com/v1/%2e%2e"},
+		{"missing part", "crd:example.com/v1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if gvr, _, err := resourceFor(tc.typ); err == nil {
+				t.Fatalf("resourceFor(%q) = %v, want an error", tc.typ, gvr)
+			}
+		})
+	}
+}

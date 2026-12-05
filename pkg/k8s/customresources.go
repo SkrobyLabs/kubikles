@@ -4,16 +4,40 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apiextensionsclientset "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
 )
+
+// ValidateCustomResourceGVR checks custom resource coordinates that come from a
+// caller. The dynamic client puts them into the request path without checks,
+// and the path is joined with path.Join, which resolves "..". A group such as
+// ".." can thus turn a custom resource request into a request for another
+// API path, for example all Secrets. The group must be a non-empty DNS-1123
+// subdomain. The version and the resource (plural) must be DNS-1123 labels.
+func ValidateCustomResourceGVR(group, version, resource string) error {
+	if group == "" {
+		return fmt.Errorf("invalid custom resource group: the group is empty")
+	}
+	if msgs := validation.IsDNS1123Subdomain(group); len(msgs) > 0 {
+		return fmt.Errorf("invalid custom resource group %q: %s", group, strings.Join(msgs, "; "))
+	}
+	if msgs := validation.IsDNS1123Label(version); len(msgs) > 0 {
+		return fmt.Errorf("invalid custom resource version %q: %s", version, strings.Join(msgs, "; "))
+	}
+	if msgs := validation.IsDNS1123Label(resource); len(msgs) > 0 {
+		return fmt.Errorf("invalid custom resource plural %q: %s", resource, strings.Join(msgs, "; "))
+	}
+	return nil
+}
 
 func (c *Client) getApiExtensionsClientForContext(contextName string) (*apiextensionsclientset.Clientset, error) {
 	if IsDebugClusterContext(contextName) {
@@ -246,6 +270,9 @@ func (c *Client) ListCustomResources(contextName, group, version, resource, name
 
 // ListCustomResourcesWithContext lists custom resource instances with cancellation support and pagination.
 func (c *Client) ListCustomResourcesWithContext(ctx context.Context, contextName, group, version, resource, namespace string, onProgress ...func(loaded, total int)) ([]map[string]interface{}, error) {
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return nil, err
+	}
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get dynamic client for context %s: %w", contextName, err)
@@ -298,6 +325,9 @@ func listCustomResourcesFrom(ctx context.Context, dc dynamic.Interface, gvr sche
 
 // GetCustomResourceYaml gets a custom resource instance as YAML
 func (c *Client) GetCustomResourceYaml(contextName, group, version, resource, namespace, name string) (string, error) {
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return "", err
+	}
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return "", fmt.Errorf("failed to get dynamic client: %w", err)
@@ -333,6 +363,9 @@ func (c *Client) GetCustomResourceYaml(contextName, group, version, resource, na
 
 // UpdateCustomResourceYaml updates a custom resource instance from YAML
 func (c *Client) UpdateCustomResourceYaml(contextName, group, version, resource, namespace, name, yamlContent string) error {
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return err
+	}
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return fmt.Errorf("failed to get dynamic client: %w", err)
@@ -364,6 +397,9 @@ func (c *Client) UpdateCustomResourceYaml(contextName, group, version, resource,
 // DeleteCustomResource deletes a custom resource instance
 func (c *Client) DeleteCustomResource(contextName, group, version, resource, namespace, name string) error {
 	log.Printf("Deleting custom resource: context=%s, gvr=%s/%s/%s, ns=%s, name=%s", contextName, group, version, resource, namespace, name)
+	if err := ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return err
+	}
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return fmt.Errorf("failed to get dynamic client for context %s: %w", contextName, err)

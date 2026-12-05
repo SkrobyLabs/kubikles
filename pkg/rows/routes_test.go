@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,9 @@ type fakeObjects struct{}
 func (fakeObjects) GetObject(ctx context.Context, ref ObjectRef) (json.RawMessage, error) {
 	if ref.Name == "missing" {
 		return nil, ErrObjectNotFound
+	}
+	if ref.Name == "replaced" {
+		return nil, ErrObjectReplaced
 	}
 	return json.RawMessage(fmt.Sprintf(`{"kind":"ConfigMap","metadata":{"name":%q,"namespace":%q}}`, ref.Name, ref.Namespace)), nil
 }
@@ -252,6 +256,28 @@ func TestObjectRoute(t *testing.T) {
 	}
 	if res := get(t, srv, bulk.Base+"/objects/crd:example.com/v1/widgets?name=x", nil); res.StatusCode != 200 {
 		t.Fatalf("crd type: %d", res.StatusCode)
+	}
+	res = get(t, srv, bulk.Base+"/objects/configmaps?name=replaced&uid=u1", nil)
+	body.Reset()
+	_, _ = bufioCopy(body, res)
+	if res.StatusCode != http.StatusNotFound || !strings.Contains(body.String(), "replaced") {
+		t.Fatalf("replaced: %d %s", res.StatusCode, body.String())
+	}
+}
+
+func TestErrObjectReplacedWrapsNotFound(t *testing.T) {
+	if !errors.Is(ErrObjectReplaced, ErrObjectNotFound) {
+		t.Fatal("ErrObjectReplaced does not wrap ErrObjectNotFound")
+	}
+	if errors.Is(ErrObjectNotFound, ErrObjectReplaced) {
+		t.Fatal("a missing object reads as replaced")
+	}
+	if !strings.Contains(ErrObjectReplaced.Error(), "replaced") {
+		t.Fatalf("message %q does not say replaced", ErrObjectReplaced.Error())
+	}
+	wrapped := fmt.Errorf("configmaps ns/a: %w", ErrObjectReplaced)
+	if !errors.Is(wrapped, ErrObjectReplaced) || !errors.Is(wrapped, ErrObjectNotFound) {
+		t.Fatal("a wrapped ErrObjectReplaced loses its identity")
 	}
 }
 

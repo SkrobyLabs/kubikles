@@ -99,6 +99,7 @@ export function AddPortForwardConfig(...args) { return AppProxy.AddPortForwardCo
 export function ApplyYAML(...args) { return AppProxy.ApplyYAML(...args); }
 export function CancelConnectionTest(...args) { return AppProxy.CancelConnectionTest(...args); }
 export function CancelAIRequest(...args) { return AppProxy.CancelAIRequest(...args); }
+export function CancelLinkProbes(...args) { return AppProxy.CancelLinkProbes(...args); }
 export function CancelListRequest(...args) { return AppProxy.CancelListRequest(...args); }
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
@@ -196,7 +197,6 @@ export function GetClusterRoleBindingYaml(...args) { return AppProxy.GetClusterR
 export function GetClusterRoleYaml(...args) { return AppProxy.GetClusterRoleYaml(...args); }
 export function GetConfigMapData(...args) { return AppProxy.GetConfigMapData(...args); }
 export function GetConfigMapYaml(...args) { return AppProxy.GetConfigMapYaml(...args); }
-export function GetClusterIdentity(...args) { return AppProxy.GetClusterIdentity(...args); }
 export function GetContextDetails(...args) { return AppProxy.GetContextDetails(...args); }
 export function GetFullContextDetail(...args) { return AppProxy.GetFullContextDetail(...args); }
 export function SetMetricsOverlayConfig(...args) { return AppProxy.SetMetricsOverlayConfig(...args); }
@@ -232,6 +232,8 @@ export function GetJobYaml(...args) { return AppProxy.GetJobYaml(...args); }
 export function GetK8sInitError(...args) { return AppProxy.GetK8sInitError(...args); }
 export function GetLeaseYaml(...args) { return AppProxy.GetLeaseYaml(...args); }
 export function GetLimitRangeYaml(...args) { return AppProxy.GetLimitRangeYaml(...args); }
+export function GetLinkContexts(...args) { return AppProxy.GetLinkContexts(...args); }
+export function GetLinkIdentity(...args) { return AppProxy.GetLinkIdentity(...args); }
 export function GetListOutcome(...args) { return AppProxy.GetListOutcome(...args); }
 export function GetListRequestStats(...args) { return AppProxy.GetListRequestStats(...args); }
 export function GetManagedHosts(...args) { return AppProxy.GetManagedHosts(...args); }
@@ -353,6 +355,7 @@ export function LogoutOCIRegistry(...args) { return AppProxy.LogoutOCIRegistry(.
 export function OpenCrashLogDir(...args) { return AppProxy.OpenCrashLogDir(...args); }
 export function OpenIssueRulesDir(...args) { return AppProxy.OpenIssueRulesDir(...args); }
 export function OpenThemesDir(...args) { return AppProxy.OpenThemesDir(...args); }
+export function ProbeClusterUID(...args) { return AppProxy.ProbeClusterUID(...args); }
 export function RefreshIngressHostnames(...args) { return AppProxy.RefreshIngressHostnames(...args); }
 export function ReloadIssueRules(...args) { return AppProxy.ReloadIssueRules(...args); }
 export function ReloadThemes(...args) { return AppProxy.ReloadThemes(...args); }

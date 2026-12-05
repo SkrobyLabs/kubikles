@@ -122,6 +122,7 @@ func (a *App) startup(ctx context.Context) {
 	crashlog.Log("App startup initiated")
 
 	a.ctx = ctx
+	a.setLinkProbeBase(ctx)
 	// Set up Wails emitter for desktop mode
 	a.emitter = events.NewWailsEmitter(ctx)
 	// Initialize structured debug logger
@@ -168,6 +169,14 @@ func (a *App) startup(ctx context.Context) {
 	crashlog.Log("App startup complete")
 }
 
+// setLinkProbeBase derives the Kubikles link probes from the app context, so
+// that a canceled app context cancels them.
+func (a *App) setLinkProbeBase(ctx context.Context) {
+	if a.k8sClient != nil {
+		a.k8sClient.SetLinkProbeBase(ctx)
+	}
+}
+
 // SetEmitter sets the event emitter (used for server mode)
 func (a *App) SetEmitter(emitter events.Emitter) {
 	a.emitter = emitter
@@ -179,6 +188,7 @@ func (a *App) startupServerMode(ctx context.Context) {
 	crashlog.Log("App startup initiated (server mode)")
 
 	a.ctx = ctx
+	a.setLinkProbeBase(ctx)
 	// Initialize structured debug logger (emitter set via SetEmitter before this call)
 	if a.emitter != nil {
 		debug.Init(a.emitter)
@@ -298,6 +308,9 @@ func (a *App) openBrowserURL(url string) {
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
 	debug.LogWails("App shutdown initiated", nil)
+
+	// Stop Kubikles link probes (the Wails context is never canceled)
+	a.CancelLinkProbes()
 
 	// Flush any pending coalesced events
 	if a.eventCoalescer != nil {
