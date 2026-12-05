@@ -23,6 +23,7 @@ This index groups the docs by purpose.
 - [Issue Detector](features/issue-detector.md)
 - [AI Assistant](features/ai-assistant.md)
 - [Helm Management](features/helm.md)
+- [Kubikles Links](features/kubikles-links.md) — copy a link to a view, row or tab and open it elsewhere
 
 ## Run & operate
 
