@@ -306,11 +306,14 @@ export default function LinkController() {
     async function goBack(before: Place): Promise<void> {
         const { k8s: k, ui: u, addNotification: notify } = live.current;
         if (k.currentContext !== before.context) {
+            const from = k.currentContext;
             const switched = await k.switchContext(before.context);
             if (!switched.ok) {
                 notify({ type: 'error', title: 'Could not go back', message: `Kubikles could not switch to context "${before.context}": ${switched.error ?? 'unknown error'}.` });
                 return;
             }
+            // The UI state shows the switch one render after switchContext resolves.
+            await waitFor(() => live.current.k8s.currentContext !== from, 45_000);
             // The context brings back its own saved namespace selection.
             await waitFor(() => live.current.k8s.readyContext === before.context || live.current.k8s.currentContext !== before.context, 45_000);
             if (live.current.k8s.currentContext !== before.context) return;
