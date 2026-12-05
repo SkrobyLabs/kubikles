@@ -28,8 +28,18 @@ func runDesktopMode() {
 	var appMenu *menu.Menu
 	if runtime.GOOS == "darwin" {
 		appMenu = menu.NewMenu()
-		appMenu.Append(menu.AppMenu())    // App menu (required for macOS)
-		appMenu.Append(menu.EditMenu())   // Edit menu (standard copy/paste/etc)
+		appMenu.Append(menu.AppMenu())  // App menu (required for macOS)
+		appMenu.Append(menu.EditMenu()) // Edit menu (standard copy/paste/etc)
+		// A Wails role menu takes no extra items, so links get their own
+		// menu. The items have no accelerator: the frontend owns the key, and
+		// a native accelerator takes the key away from the Monaco editor.
+		linkMenu := appMenu.AddSubmenu("Link")
+		linkMenu.AddText("Copy Kubikles Link", nil, func(*menu.CallbackData) {
+			app.emitEvent("kubikles-link:copy")
+		})
+		linkMenu.AddText("Open Kubikles Link from Clipboard", nil, func(*menu.CallbackData) {
+			app.emitEvent("kubikles-link:open")
+		})
 		appMenu.Append(menu.WindowMenu()) // Window menu (standard minimize/fullscreen/etc)
 	}
 

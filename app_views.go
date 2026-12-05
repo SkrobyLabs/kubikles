@@ -337,7 +337,7 @@ func (a *App) getObject(ctx context.Context, ref rows.ObjectRef) (json.RawMessag
 		return nil, err
 	}
 	if replacedObject(ref, obj) {
-		return nil, rows.ErrObjectNotFound
+		return nil, rows.ErrObjectReplaced
 	}
 	return encodeObject(obj)
 }
@@ -428,7 +428,12 @@ func (a *App) liveObject(ctx context.Context, ref rows.ObjectRef) (runtime.Objec
 }
 
 func resourceFor(resourceType string) (schema.GroupVersionResource, bool, error) {
-	if gvr, ok := store.ParseCRDType(resourceType); ok {
+	if store.IsCRDType(resourceType) {
+		// The coordinates come from the caller and go into the API path.
+		gvr, err := store.CheckCRDType(resourceType)
+		if err != nil {
+			return schema.GroupVersionResource{}, false, err
+		}
 		return gvr, true, nil
 	}
 	if resourceType == "crds" {

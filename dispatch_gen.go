@@ -88,6 +88,9 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 	case "CancelConnectionTest":
 		c.app.CancelConnectionTest()
 		return nil, nil
+	case "CancelLinkProbes":
+		c.app.CancelLinkProbes()
+		return nil, nil
 	case "CancelListRequest":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -1198,13 +1201,6 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetCertificateInfo(p0)
 		return result, err
-	case "GetClusterIdentity":
-		p0, err := unmarshalArg[string](args, 0)
-		if err != nil {
-			return nil, err
-		}
-		result, err := c.app.GetClusterIdentity(p0)
-		return result, err
 	case "GetClusterRoleBindingYaml":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -1607,6 +1603,16 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.GetLimitRangeYaml(p0, p1)
+		return result, err
+	case "GetLinkContexts":
+		result, err := c.app.GetLinkContexts()
+		return result, err
+	case "GetLinkIdentity":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetLinkIdentity(p0)
 		return result, err
 	case "GetListOutcome":
 		p0, err := unmarshalArg[string](args, 0)
@@ -2999,6 +3005,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.PrepareResourceAction(p0, p1, p2)
+		return result, err
+	case "ProbeClusterUID":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[bool](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.ProbeClusterUID(p0, p1)
 		return result, err
 	case "RefreshIngressHostnames":
 		p0, err := unmarshalArg[[]string](args, 0)

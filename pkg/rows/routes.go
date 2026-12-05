@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +16,11 @@ import (
 
 // ErrObjectNotFound is returned by an ObjectSource for a missing object (HTTP 404).
 var ErrObjectNotFound = errors.New("object not found")
+
+// ErrObjectReplaced is returned by an ObjectSource when the object with the
+// requested name has a different uid: it was deleted and created again. It
+// wraps ErrObjectNotFound, so it also answers HTTP 404.
+var ErrObjectReplaced = fmt.Errorf("%w: replaced by a newer object with the same name", ErrObjectNotFound)
 
 // ObjectSource fetches one full object as JSON (managed fields stripped).
 type ObjectSource interface {

@@ -163,6 +163,9 @@ type Client struct {
 
 	// Additional kubeconfig file paths beyond the default ~/.kube/config
 	extraKubeconfigPaths []string
+
+	// Contexts of Kubikles link probes (see identity.go)
+	links linkProbeState
 }
 
 // DefaultAPITimeout is the default timeout for Kubernetes API calls

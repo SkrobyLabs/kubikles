@@ -35,6 +35,74 @@ func lastDeleteOptions(t *testing.T, actions []clienttesting.Action) metav1.Dele
 	return metav1.DeleteOptions{}
 }
 
+func TestValidateCustomResourceGVR(t *testing.T) {
+	cases := []struct {
+		name, group, version, resource string
+		ok                             bool
+	}{
+		{"valid", "example.com", "v1", "widgets", true},
+		{"single-label group", "example", "v1beta1", "widgets", true},
+		{"dot-dot group", "..", "api", "v1", false},
+		{"dot group", ".", "v1", "widgets", false},
+		{"empty group", "", "v1", "secrets", false},
+		{"empty label", "example..com", "v1", "widgets", false},
+		{"uppercase group", "Example.com", "v1", "widgets", false},
+		{"slash in group", "example.com/x", "v1", "widgets", false},
+		{"percent in group", "example%2Ecom", "v1", "widgets", false},
+		{"dot-dot version", "example.com", "..", "widgets", false},
+		{"uppercase version", "example.com", "V1", "widgets", false},
+		{"empty version", "example.com", "", "widgets", false},
+		{"dot-dot resource", "example.com", "v1", "..", false},
+		{"slash in resource", "example.com", "v1", "widgets/status", false},
+		{"percent in resource", "example.com", "v1", "%2e%2e", false},
+		{"empty resource", "example.com", "v1", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateCustomResourceGVR(tc.group, tc.version, tc.resource)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ValidateCustomResourceGVR(%q, %q, %q) = %v, want ok=%v", tc.group, tc.version, tc.resource, err, tc.ok)
+			}
+		})
+	}
+}
+
+// The custom resource bindings take the coordinates from the caller. They
+// must refuse bad coordinates before they build a client or a request.
+func TestCustomResourceMethodsRefuseBadCoordinates(t *testing.T) {
+	c := &Client{}
+	calls := map[string]func() error{
+		"ListCustomResourcesWithContext": func() error {
+			_, err := c.ListCustomResourcesWithContext(context.Background(), "ctx", "..", "api", "v1", "")
+			return err
+		},
+		"GetCustomResourceYaml": func() error {
+			_, err := c.GetCustomResourceYaml("ctx", "..", "api", "v1", "", "secrets")
+			return err
+		},
+		"UpdateCustomResourceYaml": func() error {
+			return c.UpdateCustomResourceYaml("ctx", "..", "api", "v1", "", "secrets", "{}")
+		},
+		"DeleteCustomResource": func() error {
+			return c.DeleteCustomResource("ctx", "..", "api", "v1", "", "secrets")
+		},
+		"DeleteCustomResourceChecked": func() error {
+			return c.DeleteCustomResourceChecked("ctx", "..", "api", "v1", "", "secrets", "uid")
+		},
+		"WatchCRD": func() error {
+			_, err := c.WatchCRD(context.Background(), "..", "api", "v1", "", "")
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			if err := call(); err == nil || !strings.Contains(err.Error(), "invalid custom resource") {
+				t.Fatalf("err = %v, want an invalid custom resource error", err)
+			}
+		})
+	}
+}
+
 func TestDeleteObjectChecked_SendsUIDPrecondition(t *testing.T) {
 	cs := fake.NewSimpleClientset(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-0", Namespace: "ns", UID: "u1"}})
 	if err := deleteChecked(context.Background(), cs, "Pod", "ns", "web-0", "u1", nil); err != nil {

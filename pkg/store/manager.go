@@ -206,7 +206,10 @@ func normalize(key Key) (Key, error) {
 		}
 		return key, nil
 	}
-	if _, ok := ParseCRDType(key.Type); ok {
+	if IsCRDType(key.Type) {
+		if _, err := CheckCRDType(key.Type); err != nil {
+			return key, err
+		}
 		return key, nil
 	}
 	return key, fmt.Errorf("unsupported resource type: %s", key.Type)
