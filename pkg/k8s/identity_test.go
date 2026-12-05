@@ -933,13 +933,15 @@ func TestFindContextByClusterUID(t *testing.T) {
 
 	t.Run("limit is counted in NotProbed", func(t *testing.T) {
 		srv := newUIDServer(t, otherTestUID)
-		contexts := make([]linkTestContext, 0, clusterSearchLimit+3)
+		// The current context uses the active clientset, which keeps its
+		// connections, so it is outside the probed set here.
+		contexts := []linkTestContext{{name: "home", server: "https://api.example.invalid"}}
 		for i := 0; i < clusterSearchLimit+3; i++ {
 			contexts = append(contexts, linkTestContext{name: fmt.Sprintf("ctx-%02d", i), server: srv.URL})
 		}
-		writeLinkKubeconfig(t, "ctx-00", contexts...)
+		writeLinkKubeconfig(t, "home", contexts...)
 		client := newLinkTestClient(t)
-		res, err := client.FindContextByClusterUID(testUID, nil)
+		res, err := client.FindContextByClusterUID(testUID, []string{"home"})
 		if err != nil {
 			t.Fatalf("FindContextByClusterUID: %v", err)
 		}
@@ -1133,5 +1135,38 @@ func TestCancelLinkProbesStopsProbe(t *testing.T) {
 	case <-reply2:
 	case <-time.After(3 * time.Second):
 		t.Fatal("the second probe did not stop")
+	}
+}
+
+// The current context is logged in already, through its plugin if it has
+// one. Probes and searches use its active clientset and never skip it.
+func TestCurrentExecContextIsProbedThroughActiveClientset(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "exec-ran")
+	srv := newUIDServer(t, otherTestUID)
+	writeLinkKubeconfig(t, "corp",
+		linkTestContext{name: "corp", server: srv.URL, exec: marker},
+	)
+	resetClusterUIDCache(nil)
+	t.Cleanup(func() { resetClusterUIDCache(nil) })
+	activeCS := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: testUID}})
+	client := NewClientWithClientset(activeCS, "corp")
+	t.Cleanup(client.CancelLinkProbes)
+
+	if uid, err := client.ProbeClusterUID("corp", false); err != nil || uid != testUID {
+		t.Fatalf("probe of the current exec context: %q, %v", uid, err)
+	}
+	resetClusterUIDCache(nil)
+	res, err := client.FindContextByClusterUID(testUID, nil)
+	if err != nil {
+		t.Fatalf("FindContextByClusterUID: %v", err)
+	}
+	if res.Context != "corp" || res.SkippedInteractive != 0 {
+		t.Fatalf("got %+v, want corp and no skipped context", res)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the exec plugin ran")
+	}
+	if srv.hits.Load() != 0 {
+		t.Fatalf("server got %d requests, want 0", srv.hits.Load())
 	}
 }

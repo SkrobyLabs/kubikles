@@ -108,7 +108,7 @@ func (a *App) GetContextDetails() ([]k8s.ContextDetail, error) {
 
 // GetLinkIdentity returns the identity of a context for a Kubikles link:
 // digests of the server and the cluster entry name, and the kube-system uid.
-// The sharer calls it. An empty name is an error.
+// The sender calls it. An empty name is an error.
 func (a *App) GetLinkIdentity(contextName string) (k8s.LinkIdentity, error) {
 	if a.k8sClient == nil {
 		return k8s.LinkIdentity{}, fmt.Errorf("k8s client not initialized")
