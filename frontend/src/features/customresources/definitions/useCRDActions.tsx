@@ -8,7 +8,8 @@ import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { K8sCustomResourceDefinition } from '~/types/k8s';
 import { BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 /**
  * Return type for useCRDActions
@@ -72,7 +73,7 @@ export const useCRDActions = (): any => {
         });
     };
 
-    useShareOpener('CustomResourceDefinition', 'edit', handleEditYaml);
+    useLinkOpener(viewForKind('CustomResourceDefinition'), 'edit', handleEditYaml);
 
     return {
         handleEditYaml,

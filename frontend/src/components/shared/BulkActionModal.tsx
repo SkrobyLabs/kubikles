@@ -160,7 +160,7 @@ export default function BulkActionModal({
     const failCount = progress.results.filter((r: any) => !r.success && !r.skipped).length;
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true">
             <div
                 ref={modalRef}
                 tabIndex={-1}

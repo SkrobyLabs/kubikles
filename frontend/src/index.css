@@ -466,9 +466,10 @@ details:not([open]) > :not(summary) {
 }
 
 /* Kubikles links. The element a link points at shimmers when the link is copied and when a
-   received link arrives at it: an overlay (linkUi.shimmerElement) with a fill that breathes
-   twice and a light that sweeps twice along a ring at its edges. The ring is a padded box whose
-   content area is masked out, so only its edge band shows the moving gradient. */
+   received link arrives at it: an overlay (lib/shimmer.ts) with a fill that breathes twice and a
+   light that sweeps twice along a ring at its edges. The ring is a padded box whose content
+   area is masked out, so only its edge band shows the moving gradient. Each color-mix() has a
+   plain fallback before it for engines without it. */
 @keyframes kubikles-shimmer-life {
   0% { opacity: 0; }
   8%, 78% { opacity: 1; }
@@ -489,10 +490,10 @@ details:not([open]) > :not(summary) {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 9998; /* Above dropdowns, below toasts. */
+  z-index: 45; /* Above the page and its menus, below dialogs (z-50 and up) and toasts. */
   pointer-events: none;
   will-change: transform;
-  animation: kubikles-shimmer-life var(--ks-shimmer-ms, 1800ms) ease-out forwards;
+  animation: kubikles-shimmer-life var(--kubikles-shimmer-ms, 1800ms) ease-out forwards;
 }
 .kubikles-shimmer-fill,
 .kubikles-shimmer-ring {
@@ -501,30 +502,44 @@ details:not([open]) > :not(summary) {
   border-radius: inherit;
 }
 .kubikles-shimmer-fill {
+  background: rgba(59, 130, 246, 0.16);
   background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  box-shadow: 0 0 18px 3px rgba(59, 130, 246, 0.45), inset 0 0 14px rgba(59, 130, 246, 0.35);
   box-shadow: 0 0 18px 3px color-mix(in srgb, var(--color-primary) 45%, transparent),
               inset 0 0 14px color-mix(in srgb, var(--color-primary) 35%, transparent);
-  animation: kubikles-shimmer-breathe var(--ks-shimmer-ms, 1800ms) ease-in-out forwards;
+  animation: kubikles-shimmer-breathe var(--kubikles-shimmer-ms, 1800ms) ease-in-out forwards;
+}
+/* A clipped overlay (under a sticky header or at a scroll edge) keeps its glow inside. */
+.kubikles-shimmer-clipped .kubikles-shimmer-fill {
+  box-shadow: inset 0 0 14px rgba(59, 130, 246, 0.35);
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--color-primary) 35%, transparent);
 }
 .kubikles-shimmer-ring {
   padding: 2px;
   background:
     linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%) 100% 0 / 250% 100% no-repeat,
+    var(--color-primary);
+  background:
+    linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%) 100% 0 / 250% 100% no-repeat,
     color-mix(in srgb, var(--color-primary) 80%, transparent);
+  /* WebKit (macOS, Linux) needs the prefixed mask and its own composite keyword. */
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: kubikles-shimmer-sweep calc(var(--ks-shimmer-ms, 1800ms) / 2) linear 2;
+  animation: kubikles-shimmer-sweep calc(var(--kubikles-shimmer-ms, 1800ms) / 2) linear 2;
 }
 
-/* The receive button glows while the clipboard holds a Kubikles link. */
+/* The open button glows while the clipboard holds a Kubikles link. Each state also has its own
+   glyph (sparkles, a cross), so it does not depend on color. */
 @keyframes kubikles-link-glow {
   0%, 100% {
+    box-shadow: 0 0 0 1px var(--color-primary), 0 0 6px 1px rgba(59, 130, 246, 0.45);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent),
                 0 0 6px 1px color-mix(in srgb, var(--color-primary) 45%, transparent);
   }
   50% {
+    box-shadow: 0 0 0 1px var(--color-primary), 0 0 14px 4px rgba(59, 130, 246, 0.7);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 90%, transparent),
                 0 0 14px 4px color-mix(in srgb, var(--color-primary) 70%, transparent);
   }
@@ -534,11 +549,22 @@ details:not([open]) > :not(summary) {
   50% { transform: rotate(-12deg) scale(1.15); }
 }
 .kubikles-link-ready {
-  background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  color: var(--color-text);
+  background-color: rgba(59, 130, 246, 0.3);
+  background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
   animation: kubikles-link-glow 1.4s ease-in-out infinite;
 }
 .kubikles-link-ready svg {
+  stroke-width: 2;
   animation: kubikles-link-sparkle 1.4s ease-in-out infinite;
+}
+.kubikles-link-broken {
+  color: var(--color-warning);
+  background-color: rgba(245, 166, 35, 0.12);
+  background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
+}
+.kubikles-link-broken svg {
+  stroke-width: 2;
 }
 @media (prefers-reduced-motion: reduce) {
   .kubikles-shimmer-fill { animation: none; opacity: 0.6; }
@@ -546,4 +572,11 @@ details:not([open]) > :not(summary) {
   .kubikles-link-ready,
   .kubikles-link-ready svg { animation: none; }
   .kubikles-link-ready { box-shadow: 0 0 0 2px var(--color-primary); }
+}
+/* Forced colors (Windows high contrast) drop backgrounds and shadows: use system colors. */
+@media (forced-colors: active) {
+  .kubikles-shimmer-fill { background: none; box-shadow: none; outline: 3px solid Highlight; outline-offset: -3px; }
+  .kubikles-shimmer-ring { background: Highlight; forced-color-adjust: none; }
+  .kubikles-link-ready { outline: 2px solid Highlight; }
+  .kubikles-link-broken { outline: 2px dashed CanvasText; }
 }

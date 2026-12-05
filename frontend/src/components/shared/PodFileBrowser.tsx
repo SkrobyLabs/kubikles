@@ -12,6 +12,8 @@ import {
 import { EventsOn, OnFileDrop, OnFileDropOff } from 'wailsjs/runtime/runtime';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
+import LinkConfirm from '~/components/links/LinkConfirm';
+import { intentKey, useLinkIntent, useTabLink, type LinkIntent } from '~/lib/links/openers';
 import ContainerSelector from './ContainerSelector';
 import SearchSelect from './SearchSelect';
 import Tooltip from './Tooltip';
@@ -89,15 +91,29 @@ export default function PodFileBrowser({
 }: any) {
     const { currentContext } = useK8s();
     const { openModal, closeModal } = useUI();
+    const containerNames: string[] = containers.map(getContainerName);
+    // A tab that a Kubikles link opened waits for a Connect click before it lists files. A link
+    // can name the container; it must be one of this pod's containers.
+    const linkStart = (intent: LinkIntent | undefined) => {
+        const linked = intent?.container && containerNames.includes(intent.container) ? intent.container : '';
+        const container = linked || (containerNames.length === 1 ? containerNames[0] : '');
+        return { container, state: !container ? 'selecting' : intent?.confirm ? 'confirm' : 'browsing' };
+    };
+    const openedBy = useLinkIntent(tabContext ? intentKey(tabContext, 'files', namespace, pod) : null, intent => {
+        const next = linkStart(intent);
+        if (next.state === 'selecting' || (next.container === selectedContainer && state === 'browsing')) return;
+        setSelectedContainer(next.container);
+        setState(next.state);
+    });
+    const [start] = useState(() => linkStart(openedBy));
     // Show container selector initially if multiple containers available
-    const [state, setState] = useState(containers.length > 1 ? 'selecting' : 'browsing');
+    const [state, setState] = useState(start.state);
     const [currentPath, setCurrentPath] = useState('/');
     const [files, setFiles] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<any>(null);
-    const [selectedContainer, setSelectedContainer] = useState(
-        containers.length === 1 ? getContainerName(containers[0]) : ''
-    );
+    const [selectedContainer, setSelectedContainer] = useState(start.container);
+    useTabLink({ container: selectedContainer || undefined });
     const [selectedFiles, setSelectedFiles] = useState(new Set<any>());
     const [progress, setProgress] = useState<any>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -422,6 +438,18 @@ export default function PodFileBrowser({
             ref={dropZoneRef}
         >
             {/* Container Selection View */}
+            {state === 'confirm' && (
+                <LinkConfirm
+                    action="files"
+                    namespace={namespace}
+                    pod={pod}
+                    container={selectedContainer}
+                    context={tabContext}
+                    onConfirm={() => setState('browsing')}
+                    onChooseContainer={containerNames.length > 1 ? () => setState('selecting') : undefined}
+                />
+            )}
+
             {state === 'selecting' && (
                 <ContainerSelector
                     containers={containers}

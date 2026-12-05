@@ -8,7 +8,8 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sCronJob } from '~/types/k8s';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 interface CronJobActionsReturn extends BaseResourceActionsReturn<K8sCronJob> {
     handleViewLogs: (cronJob: K8sCronJob) => void;
@@ -142,7 +143,7 @@ export const useCronJobActions = (): any => {
     };
 
     // Kubikles links open the logs tab of a CronJob through the same handler.
-    useShareOpener('CronJob', 'logs', handleViewLogs);
+    useLinkOpener(viewForKind('CronJob'), 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

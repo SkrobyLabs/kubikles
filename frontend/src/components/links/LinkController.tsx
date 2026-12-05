@@ -1,346 +1,420 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useK8s, useNotification, useUI } from '~/context';
-import { ClipboardSetText } from 'wailsjs/runtime/runtime';
-import { FindContextByClusterUID, GetClusterIdentity, GetContextDetails, GetResourceObject } from 'wailsjs/go/main/App';
+import type { AddNotificationParams, NotificationAction } from '~/context/NotificationContext';
+import { CONTEXT_ACCESS_TIMES_KEY } from '~/context/K8sContext';
+import { EventsOn } from 'wailsjs/runtime/runtime';
+import { CancelLinkProbes, FindContextByClusterUID, GetLinkContexts, GetLinkIdentity, GetResourceObject, ProbeClusterUID } from 'wailsjs/go/main/App';
+import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import Logger from '~/utils/Logger';
-import { describeLink, encodeLink, viewText, type LinkSpec, type LinkAction, type LinkCluster } from '~/lib/links/codec';
-import { captureAt, listState, type Captured } from '~/lib/links/capture';
-import { detailTabKey, kindForView, storeTypeFor, viewForKind } from '~/lib/links/kinds';
-import { getOpener, getTabShareState, setPendingContainer, type Opener } from '~/lib/links/openers';
-import { resolveContext } from '~/lib/links/match';
-import { setLinkHandlers } from '~/lib/links/bus';
-import { isShareShortcut, shimmerElement } from './linkUi';
+import { ACTION_TEXT, buildLink, describeLink, parseLink, type LinkSpec } from '~/lib/links/codec';
+import { captureAt, scopeSelector, type Captured } from '~/lib/links/capture';
+import { detailTabKey, detailTabsForKind, isNamespacedView, isShareableView, kindForView, viewLabel } from '~/lib/links/kinds';
+import { getOpener, getTabLinkState, mountedList, setPendingIntent } from '~/lib/links/openers';
+import { cancelListFocus, requestListFocus, type FocusOutcome } from '~/lib/links/listFocus';
+import { followLink, type CancelReason, type FollowPorts, type FollowResult } from '~/lib/links/follow';
+import type { LinkContextInfo } from '~/lib/links/match';
+import { linkForTarget, type CopyPorts, type CopySnapshot, type LinkIdentityInfo } from '~/lib/links/copy';
+import { clipboardReadBlocked, readClipboard, writeClipboardLater, ClipboardUnavailableError } from '~/lib/links/clipboard';
+import { focusOwnsShortcut, isShareShortcut, modalOpen } from '~/lib/links/shortcut';
+import { setFollowing, setLinkHandlers } from '~/lib/links/bus';
+import { shimmerElement } from '~/lib/shimmer';
 
-const CONNECT_TIMEOUT_MS = 45_000;
-const OPENER_TIMEOUT_MS = 10_000;
-const POLL_MS = 100;
+/** A follow that takes longer than this stops. Each step has its own shorter limit too. */
+const FOLLOW_DEADLINE_MS = 120_000;
+/** Identities with a cluster ID are kept this long; identities without one, a short time. */
+const IDENTITY_TTL_MS = 10 * 60_000;
+const IDENTITY_NO_UID_TTL_MS = 30_000;
+const COPY_TOAST_MS = 5000;
+const RESULT_TOAST_MS = 9000;
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-async function waitFor(predicate: () => boolean, timeoutMs: number, cancelled: () => boolean): Promise<boolean> {
-    const until = Date.now() + timeoutMs;
-    while (Date.now() < until) {
-        if (cancelled()) return false;
-        if (predicate()) return true;
-        await sleep(POLL_MS);
+class NothingToLink extends Error {}
+
+/** When the user last switched to each context; a broken entry counts as never. */
+function contextAccessTimes(): Record<string, number> {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(CONTEXT_ACCESS_TIMES_KEY) ?? '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
     }
-    return predicate();
 }
 
-// Cluster identities of contexts, per context. A failed lookup is not kept.
-const identityCache = new Map<string, Promise<LinkCluster>>();
-
-function clusterIdentity(context: string): Promise<LinkCluster> {
-    let entry = identityCache.get(context);
-    if (!entry) {
-        entry = Promise.resolve(GetClusterIdentity(context))
-            .then((id: any) => ({ context, cluster: id?.cluster || undefined, server: id?.server || undefined, uid: id?.uid || undefined }))
-            .catch(() => {
-                identityCache.delete(context);
-                return { context };
-            });
-        identityCache.set(context, entry);
-    }
-    return entry;
+function errorText(err: unknown): string {
+    return String((err as any)?.message ?? err ?? 'unknown error');
 }
 
 /**
- * Kubikles links. Point at something and press Cmd/Ctrl+Shift+L: a link to it goes to the
- * clipboard. A link handed to followLink (the receive button) is followed: the right context,
- * the view, the row of the list and the tab.
+ * Kubikles links. Point at something (or focus it with the keyboard) and press Cmd/Ctrl+Shift+L:
+ * a link to it goes to the clipboard. The open button, the command palette and the app menu open
+ * the link in the clipboard: the right context, the view, the row of the list and the tab.
+ *
+ * The work itself is in lib/links (copy.ts and follow.ts); this component connects it to the
+ * contexts, the clipboard, the backend and the toasts.
  */
 export default function LinkController() {
     const k8s = useK8s();
     const ui = useUI();
-    const { addNotification } = useNotification();
-    const live = useRef({ k8s, ui, addNotification });
-    live.current = { k8s, ui, addNotification };
+    const { addNotification, updateNotification, removeNotification } = useNotification();
+    const live = useRef({ k8s, ui, addNotification, updateNotification, removeNotification });
+    useLayoutEffect(() => {
+        live.current = { k8s, ui, addNotification, updateNotification, removeNotification };
+    });
 
-    // The element under the pointer. Kept from pointer and wheel events; elementFromPoint covers
-    // a DOM that changed under a pointer that did not move.
+    // What the shortcut links: the element under the pointer, or the focused element when the
+    // keyboard moved the focus last.
     const hover = useRef<{ el: Element | null; x: number; y: number } | null>(null);
-    const followToken = useRef(0);
+    const lastInput = useRef<'pointer' | 'keyboard'>('pointer');
+    const copyToast = useRef<number | null>(null);
+    const run = useRef<{ reason: CancelReason | null } | null>(null);
+    const identities = useRef(new Map<string, { until: number; value: Promise<LinkIdentityInfo> }>());
+
+    // ---------------------------------------------------------------------------------------------
+    // Identities
+    // ---------------------------------------------------------------------------------------------
+
+    const identity = (context: string): Promise<LinkIdentityInfo> => {
+        const now = Date.now();
+        const cached = identities.current.get(context);
+        if (cached && cached.until > now) return cached.value;
+        const entry = { until: now + IDENTITY_TTL_MS, value: Promise.resolve(GetLinkIdentity(context)) as Promise<LinkIdentityInfo> };
+        entry.value.then(
+            id => { if (!id?.uid) entry.until = Date.now() + IDENTITY_NO_UID_TTL_MS; },
+            () => { if (identities.current.get(context) === entry) identities.current.delete(context); },
+        );
+        identities.current.set(context, entry);
+        return entry.value;
+    };
+
+    // A changed kubeconfig can give a context name another cluster.
+    useEffect(() => {
+        identities.current.clear();
+    }, [k8s.contexts]);
+
+    // The identity of a context that finished loading is fetched at once, so a copy is quick.
+    useEffect(() => {
+        const ctx = k8s.readyContext;
+        if (ctx) identity(ctx).catch(() => {});
+        // identity reads refs only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [k8s.readyContext]);
+
+    // ---------------------------------------------------------------------------------------------
+    // Input tracking
+    // ---------------------------------------------------------------------------------------------
 
     useEffect(() => {
         const onPointer = (e: PointerEvent | WheelEvent) => {
+            const h = hover.current;
+            if (e.type !== 'pointermove' || !h || h.x !== e.clientX || h.y !== e.clientY) lastInput.current = 'pointer';
             hover.current = { el: e.target as Element | null, x: e.clientX, y: e.clientY };
         };
-        const onLeave = () => { hover.current = null; };
-        window.addEventListener('pointermove', onPointer, { capture: true, passive: true });
-        window.addEventListener('pointerover', onPointer, { capture: true, passive: true });
-        window.addEventListener('wheel', onPointer, { capture: true, passive: true });
+        const onLeave = () => {
+            hover.current = null;
+        };
+        const onKeyNav = (e: KeyboardEvent) => {
+            if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') lastInput.current = 'keyboard';
+        };
+        const opts = { capture: true, passive: true } as const;
+        window.addEventListener('pointermove', onPointer, opts);
+        window.addEventListener('pointerdown', onPointer, opts);
+        window.addEventListener('wheel', onPointer, opts);
+        window.addEventListener('keydown', onKeyNav, opts);
         document.documentElement.addEventListener('mouseleave', onLeave);
         return () => {
-            window.removeEventListener('pointermove', onPointer, { capture: true } as any);
-            window.removeEventListener('pointerover', onPointer, { capture: true } as any);
-            window.removeEventListener('wheel', onPointer, { capture: true } as any);
+            window.removeEventListener('pointermove', onPointer, opts);
+            window.removeEventListener('pointerdown', onPointer, opts);
+            window.removeEventListener('wheel', onPointer, opts);
+            window.removeEventListener('keydown', onKeyNav, opts);
             document.documentElement.removeEventListener('mouseleave', onLeave);
         };
     }, []);
 
-    useEffect(() => {
-        const hoveredElement = (): Element | null => {
-            const h = hover.current;
-            if (!h) return document.activeElement;
-            if (h.el && h.el.isConnected) {
-                const atPoint = document.elementFromPoint(h.x, h.y);
-                return atPoint ?? h.el;
-            }
-            return document.elementFromPoint(h.x, h.y) ?? document.activeElement;
-        };
+    const pointedElement = (): Element | null => {
+        const active = document.activeElement;
+        const focused = active && active !== document.body && captureAt(active).kind !== 'app' ? active : null;
+        if (lastInput.current === 'keyboard' && focused) return focused;
+        const h = hover.current;
+        if (h) {
+            // elementFromPoint covers a DOM that changed under a pointer that did not move.
+            const atPoint = document.elementFromPoint(h.x, h.y);
+            if (atPoint) return atPoint;
+            if (h.el?.isConnected) return h.el;
+        }
+        return focused;
+    };
 
+    useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (!isShareShortcut(e)) return;
-            const target = hoveredElement();
-            // Monaco uses the same keys (select all matches). With the pointer on the focused
-            // editor, the editor keeps them.
-            const focusedEditor = document.activeElement?.closest('.monaco-editor');
-            if (focusedEditor && target && focusedEditor.contains(target)) return;
+            // The editor and the terminal use the same keys; a dialog owns the keyboard.
+            if (focusOwnsShortcut(document.activeElement) || modalOpen(document)) return;
             e.preventDefault();
             e.stopPropagation();
             if (e.repeat) return;
-            void shareCaptured(captureAt(target));
+            copy(captureAt(pointedElement()));
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
+        // copy and pointedElement read refs only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => setLinkHandlers({
-        follow: link => { void follow(link); },
-        copyTab: (tabId, anchor) => {
-            void shareCaptured({ kind: 'tab', el: (anchor as Element) ?? null as any, tabId });
-        },
-    }), []);
+    useEffect(() => {
+        const offCopy = EventsOn('kubikles-link:copy', () => copy(captureAt(pointedElement())));
+        const offOpen = EventsOn('kubikles-link:open', () => openFromClipboard());
+        const offHandlers = setLinkHandlers({
+            follow: link => { void follow(link); },
+            openFromClipboard: () => openFromClipboard(),
+            copyCurrent: () => copy({ kind: 'main', el: document.querySelector(scopeSelector('main')) ?? document.body }),
+            copyTab: (tabId, anchor) => copy({ kind: 'tab', el: anchor ?? document.body, tabId }),
+        });
+        return () => {
+            offCopy?.();
+            offOpen?.();
+            offHandlers();
+        };
+        // The handlers read refs only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-    // -----------------------------------------------------------------------------------------
+    // A browser page that cannot read the clipboard (plain HTTP) receives a link that the user
+    // pastes into the window. Pastes into text fields stay with the field.
+    useEffect(() => {
+        if (!clipboardReadBlocked()) return;
+        const onPaste = (e: ClipboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"], .monaco-editor, .xterm')) return;
+            const parsed = parseLink(e.clipboardData?.getData('text/plain') ?? '');
+            if (!parsed.ok) return;
+            e.preventDefault();
+            void follow(parsed.link);
+        };
+        window.addEventListener('paste', onPaste);
+        return () => window.removeEventListener('paste', onPaste);
+        // follow reads refs only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Stop a running follow when the controller unmounts.
+    useEffect(() => () => {
+        if (run.current) run.current.reason = 'user';
+        setFollowing(false);
+    }, []);
+
+    // ---------------------------------------------------------------------------------------------
     // Copy
-    // -----------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------------
 
-    async function buildLink(c: Captured<Element>): Promise<{ link: LinkSpec; flash: Element | null } | { error: string }> {
+    const notifyCopy = (params: AddNotificationParams) => {
+        const { addNotification: add, removeNotification: remove } = live.current;
+        if (copyToast.current !== null) remove(copyToast.current);
+        copyToast.current = add({ copyable: false, duration: COPY_TOAST_MS, ...params });
+    };
+
+    const copyPorts: CopyPorts = {
+        identity,
+        isShareableView,
+        isNamespacedView,
+        kindForView,
+        viewName: view => viewLabel(view),
+    };
+
+    /** Copies the link of a captured target. Runs in the input event: the clipboard write starts at once. */
+    function copy(c: Captured<Element>): void {
         const { k8s: k, ui: u } = live.current;
-        const current = k.currentContext;
-        const mainPane = document.querySelector('[data-link="main"]');
-        const viewLink = async (view: string, listEl: Element | null): Promise<LinkSpec> => ({
-            target: 'view',
-            cluster: await clusterIdentity(current),
-            view,
-            namespaces: k.selectedNamespaces,
-            ...listState(listEl),
-        });
-
-        switch (c.kind) {
-            case 'context':
-                return { link: { target: 'context', cluster: await clusterIdentity(c.context) }, flash: c.el };
-            case 'menu':
-                return { link: await viewLink(c.view, null), flash: c.el };
-            case 'list':
-                return { link: await viewLink(u.activeView, c.el), flash: c.el };
-            case 'row': {
-                const link = await viewLink(u.activeView, c.list);
-                link.resource = { kind: kindForView(u.activeView), name: c.row.name, namespace: c.row.namespace, uid: c.row.uid };
-                return { link, flash: c.el };
-            }
-            case 'tab': {
-                const tab = u.bottomTabs.find(t => t.id === c.tabId);
-                const share = tab?.share;
-                if (!tab || !share) return { error: 'This tab has no Kubikles link yet. Point at a row or a list to share it.' };
-                const state = getTabShareState(tab.id);
-                // A pod logs tab can show a sibling pod. Workload logs tabs pick their pod and
-                // container on open, so their link names the workload only.
-                const isPod = share.kind === 'Pod';
-                const name = isPod && share.action === 'logs' && state?.pod ? state.pod : share.name;
-                const link: LinkSpec = {
-                    target: 'tab',
-                    cluster: await clusterIdentity(tab.context || current),
-                    view: share.view,
-                    resource: { kind: share.kind, name, namespace: share.namespace },
-                    action: share.action,
-                };
-                const container = state?.container ?? share.container;
-                if (isPod && container && (share.action === 'shell' || share.action === 'logs' || share.action === 'files')) link.container = container;
-                if (share.action === 'details') {
-                    const key = detailTabKey(share.kind, share.view);
-                    const sub = key ? u.getDetailTab(key, '') : '';
-                    if (sub) link.detailTab = sub;
+        // The state at the key press; nothing is read after the first await.
+        const snap: CopySnapshot = {
+            currentContext: k.currentContext,
+            activeView: u.activeView,
+            selectedNamespaces: [...k.selectedNamespaces],
+            tabs: u.bottomTabs.map(t => ({ id: t.id, context: t.context, linkTarget: t.linkTarget })),
+            tabState: Object.fromEntries(u.bottomTabs.map(t => [t.id, getTabLinkState(t.id)])),
+            detailTab: (kind, view) => {
+                const key = detailTabKey(kind, view);
+                const first = detailTabsForKind(kind, view)[0];
+                return key ? u.getDetailTab(key, first ?? '') || undefined : undefined;
+            },
+        };
+        const mainPane = document.querySelector(scopeSelector('main'));
+        const mainList = mainPane?.querySelector(scopeSelector('list')) ?? null;
+        let flash: Element | null = null;
+        let message = '';
+        let notes: string[] = [];
+        const text = (async () => {
+            const built = await linkForTarget(c, snap, copyPorts, mainList, mainPane);
+            if ('error' in built) throw new NothingToLink(built.error);
+            const out = buildLink(built.link);
+            flash = built.flash ?? (c.kind === 'tab' ? document.querySelector(scopeSelector('tab', c.tabId)) : null);
+            message = describeLink(out.link);
+            notes = [...built.warnings, ...out.drops];
+            return out.text;
+        })();
+        writeClipboardLater(text).then(
+            () => {
+                shimmerElement(flash);
+                notifyCopy({
+                    type: notes.length > 0 ? 'warning' : 'success',
+                    title: 'Kubikles link copied',
+                    message: [message, ...notes].join(' '),
+                    duration: notes.length > 0 ? RESULT_TOAST_MS : COPY_TOAST_MS,
+                });
+                Logger.info('Kubikles link copied', { kind: c.kind, notes: notes.length }, 'ui');
+            },
+            err => {
+                if (err instanceof NothingToLink) {
+                    notifyCopy({ type: 'warning', title: 'Nothing to link', message: err.message });
+                    return;
                 }
-                const header = document.querySelector(`[data-link="tab"][data-link-tab="${CSS.escape(tab.id)}"]`);
-                return { link, flash: c.el ?? header };
-            }
-            case 'main':
-            case 'app':
-            default: {
-                const listEl = mainPane?.querySelector('[data-link="list"]') ?? null;
-                return { link: await viewLink(u.activeView, listEl), flash: mainPane };
-            }
-        }
-    }
-
-    async function shareCaptured(c: Captured<Element>): Promise<void> {
-        const notify = live.current.addNotification;
-        try {
-            const built = await buildLink(c);
-            if ('error' in built) {
-                notify({ type: 'warning', title: 'Nothing to link', message: built.error, duration: 5000 });
-                return;
-            }
-            const text = encodeLink(built.link);
-            await ClipboardSetText(text);
-            shimmerElement(built.flash);
-            notify({ type: 'success', title: 'Kubikles link copied', message: describeLink(built.link), duration: 4000 });
-            Logger.info('Kubikles link copied', { target: built.link.target, view: built.link.view }, 'ui');
-        } catch (err: any) {
-            notify({ type: 'error', title: 'Could not copy the Kubikles link', message: String(err?.message ?? err) });
-        }
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // Follow
-    // -----------------------------------------------------------------------------------------
-
-    async function waitForOpeners(keys: Array<[string, LinkAction]>, cancelled: () => boolean): Promise<Opener | undefined> {
-        let found: Opener | undefined;
-        await waitFor(() => {
-            for (const [kind, action] of keys) {
-                found = getOpener(kind, action);
-                if (found) return true;
-            }
-            return false;
-        }, OPENER_TIMEOUT_MS, cancelled);
-        return found;
-    }
-
-    function ensureNamespaceVisible(namespace: string | undefined): void {
-        if (!namespace) return;
-        const { k8s: k } = live.current;
-        const sel = k.selectedNamespaces;
-        if (sel.includes('*') || sel.includes(namespace)) return;
-        k.setSelectedNamespaces([...sel, namespace]);
-    }
-
-    async function follow(s: LinkSpec): Promise<void> {
-        const token = ++followToken.current;
-        const cancelled = () => followToken.current !== token;
-        const notify = live.current.addNotification;
-        notify({ type: 'info', title: 'Opening Kubikles link', message: describeLink(s), duration: 3500 });
-
-        // 1. The context of the cluster.
-        let details: any[] = [];
-        try {
-            details = (await GetContextDetails()) || [];
-        } catch (err: any) {
-            notify({ type: 'error', title: 'Could not read your contexts', message: String(err?.message ?? err) });
-            return;
-        }
-        const mismatched: string[] = [];
-        const resolved = await resolveContext(s.cluster, {
-            contexts: details.map(d => ({ name: d.name, cluster: d.cluster, server: d.server })),
-            current: live.current.k8s.currentContext,
-            clusterUid: async name => (await clusterIdentity(name)).uid ?? '',
-            searchAll: async (uid, skip) => (await FindContextByClusterUID(uid, skip)) || '',
-            onMismatch: name => mismatched.push(name),
-        });
-        if (cancelled()) return;
-        if (!resolved && mismatched.length > 0) {
-            notify({ type: 'warning', title: 'Cluster not found', message: `Your context "${mismatched[0]}" looks like the cluster of this link, but it reaches another cluster (the cluster UID differs). Add a context for the cluster of this link and try again.`, duration: 10000 });
-            return;
-        }
-        if (!resolved) {
-            const where = [s.cluster.context && `context "${s.cluster.context}"`, s.cluster.server, s.cluster.cluster].filter(Boolean).join(', ');
-            notify({ type: 'warning', title: 'Cluster not found', message: `None of your contexts reaches the cluster of this link (${where}). Add it to your kubeconfig and try again.`, duration: 10000 });
-            return;
-        }
-
-        const { k8s: k } = live.current;
-        if (resolved.name !== k.currentContext) {
-            await k.switchContext(resolved.name);
-        }
-        const connected = await waitFor(
-            () => live.current.k8s.currentContext === resolved.name && !live.current.k8s.isConnecting,
-            CONNECT_TIMEOUT_MS, cancelled,
+                Logger.warn('Kubikles link not copied', { error: errorText(err) }, 'ui');
+                notifyCopy({ type: 'error', title: 'Could not copy the Kubikles link', message: errorText(err), duration: RESULT_TOAST_MS });
+            },
         );
-        if (cancelled()) return;
-        if (!connected || live.current.k8s.connectionError) {
-            notify({ type: 'error', title: 'Could not connect', message: `Kubikles could not connect to context "${resolved.name}".` });
-            return;
-        }
-        if (resolved.verified !== 'match' && resolved.weak) {
-            notify({ type: 'warning', title: 'Cluster not confirmed', message: `Opened in context "${resolved.name}" (${resolved.reasons.join(', ')}). Kubikles could not confirm that it is the same cluster.`, duration: 8000 });
-        }
+    }
 
-        const { ui: u, k8s: k2 } = live.current;
+    // ---------------------------------------------------------------------------------------------
+    // Open
+    // ---------------------------------------------------------------------------------------------
 
-        // 2. A context link opens the default view.
-        if (s.target === 'context') {
-            u.setActiveView('pods');
-            return;
-        }
+    /** Reads the clipboard and opens the link in it. Runs in the input event: the read starts at once. */
+    function openFromClipboard(): void {
+        const notify = live.current.addNotification;
+        readClipboard(true).then(
+            text => {
+                const parsed = parseLink(text);
+                if (parsed.ok) {
+                    void follow(parsed.link);
+                    return;
+                }
+                const title = parsed.reason === 'none' ? 'No Kubikles link in the clipboard' : 'Kubikles link not opened';
+                notify({ type: parsed.reason === 'newer' ? 'info' : 'warning', title, message: parsed.message, copyable: false });
+            },
+            err => {
+                const message = err instanceof ClipboardUnavailableError ? err.message : `Kubikles could not read the clipboard: ${errorText(err)}`;
+                notify({ type: 'warning', title: 'Could not read the clipboard', message, copyable: false });
+            },
+        );
+    }
 
-        // 3. A view, possibly at a row.
-        const res = s.resource;
-        if (s.target === 'view') {
-            const view = s.view ?? u.activeView;
-            if (s.namespaces) k2.setSelectedNamespaces(s.namespaces);
-            if (res) ensureNamespaceVisible(res.namespace);
-            u.requestListFocus({
-                view,
-                search: s.search,
-                sort: s.sort,
-                target: res ? { uid: res.uid, name: res.name, namespace: res.namespace } : undefined,
-                onResult: found => {
-                    if (!found && res) notify({ type: 'warning', title: 'Row not found', message: `${res.namespace ? `${res.namespace}/` : ''}${res.name} is not in the ${viewText(view)}. It may be gone or hidden by a column filter.`, duration: 8000 });
-                },
-            });
-            u.setActiveView(view);
-            return;
+    async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean> {
+        const until = Date.now() + timeoutMs;
+        while (!check()) {
+            if (Date.now() >= until) return false;
+            await sleep(100);
         }
+        return true;
+    }
 
-        // 4. A tab: the list of the object, then the tab through the handler a click would use.
-        if (!res?.kind) {
-            notify({ type: 'warning', title: 'Link not supported', message: 'The link does not say which object to open.' });
-            return;
-        }
-        const action: LinkAction = s.action ?? 'details';
-        const view = s.view ?? viewForKind(res.kind);
-        if (!view) {
-            notify({ type: 'warning', title: 'Link not supported', message: `Kubikles does not know where ${res.kind} objects are listed.` });
-            return;
-        }
-        ensureNamespaceVisible(res.namespace);
-        u.requestListFocus({ view, target: { uid: res.uid, name: res.name, namespace: res.namespace } });
-        u.setActiveView(view);
-
-        const keys: Array<[string, LinkAction]> = action === 'details' ? [[`@list:${view}`, 'details'], [res.kind, 'details']] : [[res.kind, action]];
-        const opener = await waitForOpeners(keys, cancelled);
-        if (cancelled()) return;
-        if (!opener) {
-            notify({ type: 'warning', title: 'Link not supported', message: `Kubikles cannot open the ${action} tab of ${res.kind} from a link.` });
-            return;
-        }
-        const type = storeTypeFor(res.kind, view);
-        if (!type) {
-            notify({ type: 'warning', title: 'Link not supported', message: `Kubikles cannot look up ${res.kind} objects.` });
-            return;
-        }
-        let object: any;
-        try {
-            object = await GetResourceObject({ type, namespace: res.namespace ?? '', name: res.name, uid: res.uid } as any);
-        } catch {
-            try {
-                // The object can have been recreated under the same name since the link was made.
-                object = await GetResourceObject({ type, namespace: res.namespace ?? '', name: res.name } as any);
-                if (res.uid) notify({ type: 'info', title: 'Object recreated', message: `${res.name} was recreated since the link was made; Kubikles opened the current one.`, duration: 6000 });
-            } catch (err: any) {
-                notify({ type: 'warning', title: `${res.kind} not found`, message: `${res.namespace ? `${res.namespace}/` : ''}${res.name}: ${String(err?.message ?? err)}`, duration: 8000 });
+    async function goBack(before: { context: string; view: string; namespaces: string[] }): Promise<void> {
+        const { k8s: k, ui: u, addNotification: notify } = live.current;
+        if (k.currentContext !== before.context) {
+            const switched = await k.switchContext(before.context);
+            if (!switched.ok) {
+                notify({ type: 'error', title: 'Could not go back', message: `Kubikles could not switch to context "${before.context}": ${switched.error ?? 'unknown error'}.` });
                 return;
             }
+            // The context brings back its own saved namespace selection.
+            await waitFor(() => live.current.k8s.readyContext === before.context || live.current.k8s.currentContext !== before.context, 45_000);
+            if (live.current.k8s.currentContext !== before.context) return;
+        } else {
+            k.setSelectedNamespaces(before.namespaces);
         }
-        if (cancelled() || !object) return;
-        if (action === 'details' && s.detailTab) {
-            const key = detailTabKey(res.kind, view);
-            if (key) u.setDetailTab(key, s.detailTab);
+        u.setActiveView(before.view);
+    }
+
+    function followPorts(progress: (text: string) => void): FollowPorts {
+        const k = () => live.current.k8s;
+        const u = () => live.current.ui;
+        return {
+            linkContexts: async () => {
+                const used = contextAccessTimes();
+                const contexts: LinkContextInfo[] = (await GetLinkContexts()) ?? [];
+                return contexts.map(c => ({ ...c, lastUsed: Number(used[c.name]) || 0 }));
+            },
+            probe: async (name, allowExec) => (await ProbeClusterUID(name, allowExec)) ?? '',
+            search: async (uid, skip) => FindContextByClusterUID(uid, skip),
+            currentContext: () => k().currentContext,
+            readyContext: () => k().readyContext,
+            connectionError: () => {
+                const e = k().connectionError;
+                return e ? [e.title, e.message].filter(Boolean).join(': ') : null;
+            },
+            switchContext: name => k().switchContext(name),
+            activeView: () => u().activeView,
+            setActiveView: view => u().setActiveView(view),
+            setNamespaces: next => k().setSelectedNamespaces(next),
+            availableNamespaces: () => k().namespaces ?? [],
+            focusList: request => new Promise<FocusOutcome>(resolve => requestListFocus({ ...request, onResult: resolve })),
+            mountedList,
+            getOpener,
+            fetchObject: ref => GetResourceObject(ref as any),
+            setDetailTab: (key, tab) => u().setDetailTab(key, tab),
+            open: async (opener, object, intent, key) => {
+                if (intent) setPendingIntent(key, intent);
+                opener(object);
+            },
+            describe: describeLink,
+            viewName: view => viewLabel(view),
+            actionName: action => ACTION_TEXT[action].toLowerCase(),
+            progress,
+            log: (level, message, data) => (level === 'warn' ? Logger.warn(message, data, 'ui') : Logger.info(message, data, 'ui')),
+            sleep,
+            now: () => Date.now(),
+            serverMode: isInServerMode(),
+        };
+    }
+
+    async function follow(link: LinkSpec): Promise<void> {
+        const { k8s: k, ui: u, addNotification: notify, updateNotification: update, removeNotification: remove } = live.current;
+        // A new link replaces the one that is opening.
+        if (run.current) {
+            run.current.reason = 'replaced';
+            cancelListFocus();
+            CancelLinkProbes()?.catch?.(() => {});
         }
-        if (s.container) setPendingContainer(action, res.namespace, res.name, s.container);
-        opener(object);
+        const mine: { reason: CancelReason | null } = { reason: null };
+        run.current = mine;
+        setFollowing(true);
+
+        const before = { context: k.currentContext, view: u.activeView, namespaces: [...k.selectedNamespaces] };
+        const description = describeLink(link);
+        const stop = (reason: CancelReason) => {
+            if (mine.reason) return;
+            mine.reason = reason;
+            cancelListFocus();
+            CancelLinkProbes()?.catch?.(() => {});
+        };
+        const cancel: NotificationAction = { label: 'Cancel', onClick: () => stop('user') };
+        const toast = notify({ type: 'info', title: 'Opening Kubikles link', message: description, duration: 0, action: cancel, copyable: false });
+        const progress = (text: string) => update(toast, { type: 'info', title: 'Opening Kubikles link', message: `${text}. ${description}`, duration: 0, action: cancel, copyable: false });
+        const deadline = setTimeout(() => stop('deadline'), FOLLOW_DEADLINE_MS);
+
+        let result: FollowResult;
+        try {
+            result = await followLink(link, followPorts(progress), () => mine.reason);
+        } catch (err) {
+            Logger.warn('Kubikles link failed', { error: errorText(err) }, 'ui');
+            result = { status: 'failed', type: 'error', title: 'Kubikles link not opened', message: errorText(err), changed: true };
+        } finally {
+            clearTimeout(deadline);
+            remove(toast);
+            if (run.current === mine) {
+                run.current = null;
+                setFollowing(false);
+            }
+        }
+        // The link that replaced this one reports for itself.
+        if (mine.reason === 'replaced') return;
+
+        let action: NotificationAction | undefined;
+        if (result.openCurrent) {
+            const current = result.openCurrent;
+            action = { label: 'Open the current one', onClick: () => { void follow(current); } };
+        } else if (result.changed && before.context) {
+            action = { label: 'Go back', onClick: () => { void goBack(before); } };
+        }
+        live.current.addNotification({ type: result.type, title: result.title, message: result.message, duration: RESULT_TOAST_MS, action, copyable: result.status !== 'opened' });
     }
 
     return null;

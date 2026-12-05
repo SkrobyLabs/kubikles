@@ -13,8 +13,10 @@ vi.mock('../context', () => ({
 vi.mock('../components/lazy', () => ({ LazyYamlEditor: () => null, LazyDependencyGraph: () => null }));
 vi.mock('../utils/resourceIcons', () => ({ getResourceIcon: () => null }));
 vi.mock('../utils/Logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-// The hook is called outside React here; link opener registration needs a mounted component.
-vi.mock('../lib/links/openers', () => ({ useShareOpener: () => undefined }));
+// The hook is called outside React here; link opener registration needs a mounted component,
+// so a spy records the registrations instead.
+const links = vi.hoisted(() => ({ useLinkOpener: vi.fn() }));
+vi.mock('../lib/links/openers', () => links);
 const app = vi.hoisted(() => ({ DeleteObjectWithUID: vi.fn(async (..._a: any[]) => undefined) }));
 vi.mock('wailsjs/go/main/App', () => app);
 
@@ -85,5 +87,27 @@ describe('createDeleteHandler identity check', () => {
         handle({ metadata: { name: 'db', namespace: 'prod', uid: 'u' } });
         await confirm();
         expect(ui.addNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    });
+});
+
+describe('Kubikles link openers', () => {
+    it('registers details, edit and deps under the list view of the kind', () => {
+        links.useLinkOpener.mockClear();
+        const base = useBaseResourceActions<any>({
+            resourceType: 'statefulset', resourceLabel: 'StatefulSet', DetailsComponent: () => null, detailsPropName: 'x', isNamespaced: true,
+        });
+        expect(links.useLinkOpener.mock.calls).toEqual([
+            ['statefulsets', 'details', base.handleShowDetails],
+            ['statefulsets', 'edit', base.handleEditYaml],
+            ['statefulsets', 'deps', base.handleShowDependencies],
+        ]);
+    });
+
+    it('registers nothing useful for a label without a list view', () => {
+        links.useLinkOpener.mockClear();
+        useBaseResourceActions<any>({
+            resourceType: 'thing', resourceLabel: 'Network Thing', DetailsComponent: () => null, detailsPropName: 'x', isNamespaced: true,
+        });
+        expect(links.useLinkOpener.mock.calls.every(([view]) => view === undefined)).toBe(true);
     });
 });

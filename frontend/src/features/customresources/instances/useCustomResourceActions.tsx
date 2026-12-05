@@ -13,7 +13,8 @@ import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import CustomResourceDetails from '~/components/shared/CustomResourceDetails';
 import { K8sResource } from '~/types/k8s';
 import { getResourceIcon } from '~/utils/resourceIcons';
-import { useShareOpener } from '~/lib/links/openers';
+import { useLinkOpener } from '~/lib/links/openers';
+import { crViewId } from '~/lib/links/kinds';
 
 /**
  * CRD Information for custom resource operations
@@ -42,6 +43,8 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
     const { openTab, closeTab, openModal, closeModal } = useUI();
     const { currentContext } = useK8s();
     const { addNotification } = useNotification();
+    // The list view of this custom resource: links name it, because a Kind alone is ambiguous.
+    const linkView = crViewId({ group: crdInfo.group, version: crdInfo.version, plural: crdInfo.resource, kind: crdInfo.kind, namespaced: crdInfo.namespaced });
 
     const handleShowDetails = (resource: K8sResource): void => {
         const name = resource.metadata?.name;
@@ -60,6 +63,7 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
                 />
             ),
             resourceMeta: { kind: crdInfo.kind, name, namespace: namespace || undefined },
+            linkTarget: name ? { kind: crdInfo.kind, view: linkView, action: 'details', namespace: namespace || undefined, name } : undefined,
         });
     };
 
@@ -84,11 +88,12 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
                 />
             ),
             resourceMeta: { kind: crdInfo.kind, name, namespace: namespace || undefined },
+            linkTarget: name ? { kind: crdInfo.kind, view: linkView, action: 'edit', namespace: namespace || undefined, name } : undefined,
         });
     };
 
-    useShareOpener(crdInfo.kind, 'details', handleShowDetails);
-    useShareOpener(crdInfo.kind, 'edit', handleEditYaml);
+    useLinkOpener(linkView, 'details', handleShowDetails);
+    useLinkOpener(linkView, 'edit', handleEditYaml);
 
     const handleDelete = (resource: K8sResource): void => {
         const name = resource.metadata?.name;

@@ -33,6 +33,9 @@ interface CRD {
     spec?: CRDSpec;
 }
 
+/** localStorage key of the last switch time per context (milliseconds). */
+export const CONTEXT_ACCESS_TIMES_KEY = 'kubikles_context_access_times';
+
 interface ConnectionError {
     title: string;
     message: string;
@@ -76,12 +79,19 @@ interface ResourceEvent {
     context?: string;
 }
 
+export interface SwitchContextResult {
+    /** True when Kubikles is on the requested context (also when it already was). */
+    ok: boolean;
+    error?: string;
+}
+
 interface K8sContextValue {
     // Context management
     contexts: string[];
     sortedContexts: string[];
     currentContext: string;
-    switchContext: (newContext: string) => Promise<void>;
+    /** Resolves when the backend switch is done or failed. It does not wait for namespaces: see readyContext. */
+    switchContext: (newContext: string) => Promise<SwitchContextResult>;
     refreshContexts: () => Promise<void>;
     refreshContextsIfChanged: () => Promise<void>;
 
@@ -89,7 +99,7 @@ interface K8sContextValue {
     namespaces: string[];
     currentNamespace: string;
     selectedNamespaces: string[];
-    setSelectedNamespaces: (namespaces: string[]) => void;
+    setSelectedNamespaces: (namespaces: React.SetStateAction<string[]>) => void;
     refreshNamespaces: () => Promise<void>;
 
     // Resource refresh trigger
@@ -109,6 +119,8 @@ interface K8sContextValue {
     // Connection state
     connectionError: ConnectionError | null;
     isConnecting: boolean;
+    /** The context whose namespaces are loaded and whose saved namespace selection is restored ('' while loading). */
+    readyContext: string;
     retryConnection: () => void;
     checkConnectionError: (error: unknown) => boolean;
     connectionMode: ConnectionMode;
@@ -344,6 +356,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const namespaceRefreshPromiseRef = useRef<{ context: string; promise: Promise<string[] | void> } | null>(null);
     const [connectionError, setConnectionError] = useState<ConnectionError | null>(null); // { title, message, suggestion, provider, raw }
     const [isConnecting, setIsConnecting] = useState<boolean>(true); // Initial loading state
+    const [readyContext, setReadyContext] = useState<string>('');
     const [retryToken, setRetryToken] = useState<number>(0); // Incremented to force data loading effect to re-run
     const { addNotification } = useNotification();
     const [connectionMode, setConnectionModeState] = useState<ConnectionMode>('streaming');
@@ -387,7 +400,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Track when each context was last accessed (for sorting)
     const [contextAccessTimes, setContextAccessTimes] = useState<ContextAccessTimes>(() => {
         try {
-            const saved = localStorage.getItem('kubikles_context_access_times');
+            const saved = localStorage.getItem(CONTEXT_ACCESS_TIMES_KEY);
             return saved ? JSON.parse(saved) : {};
         } catch {
             return {};
@@ -467,7 +480,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!ctx) return;
         setContextAccessTimes(prev => {
             const updated = { ...prev, [ctx]: Date.now() };
-            localStorage.setItem('kubikles_context_access_times', JSON.stringify(updated));
+            localStorage.setItem(CONTEXT_ACCESS_TIMES_KEY, JSON.stringify(updated));
             return updated;
         });
     }, []);
@@ -698,7 +711,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
     }, []);
 
-    const switchContext = useCallback(async (newContext: string): Promise<void> => {
+    const switchContext = useCallback(async (newContext: string): Promise<SwitchContextResult> => {
         // No-op when clicking the same context we're already on.
         // Without this guard, watchers are stopped but the useEffect keyed on
         // currentContext won't re-run (value unchanged), leaving the UI stuck
@@ -706,6 +719,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
             Logger.info("Switching context...", { from: currentContext, to: newContext }, 'k8s');
 
+            if (newContext === currentContext) return { ok: true };
             await runContextSwitchTransaction({
                 currentContext,
                 nextContext: newContext,
@@ -716,6 +730,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 },
                 commit: () => {
                     currentContextRef.current = newContext;
+                    setReadyContext('');
                     setConnectionError(null);
                     setNamespaces([]);
                     namespacesRef.current = [];
@@ -726,8 +741,10 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     Logger.debug("Context switched, data loading will follow", { context: newContext }, 'k8s');
                 },
             });
+            return { ok: true };
         } catch (err: any) {
             Logger.error("Failed to switch context", err, 'k8s');
+            return { ok: false, error: String(err?.message ?? err) };
         }
     }, [currentContext, updateContextAccessTime]);
 
@@ -795,6 +812,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
             setIsLoadingNamespaces(false);
             setIsConnecting(false);
+            setReadyContext(contextForThisEffect);
 
             // Start port forwards with AutoStart=true for this context
             try {
@@ -1100,6 +1118,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Connection state
         connectionError,
         isConnecting,
+        readyContext,
         retryConnection,
         checkConnectionError,
         connectionMode,
@@ -1126,6 +1145,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ensureCRDsLoaded,
         connectionError,
         isConnecting,
+        readyContext,
         retryConnection,
         checkConnectionError,
         connectionMode,
