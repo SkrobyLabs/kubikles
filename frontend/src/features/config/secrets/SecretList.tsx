@@ -12,13 +12,13 @@ import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import SecretActionsMenu from './SecretActionsMenu';
 import { useSecretActions } from './useSecretActions';
-import { HELM_RELEASE_SECRET_TYPE, secretSemantics } from './semantics';
+import { HELM_RELEASE_SECRET_TYPE, formatSecretSize, secretSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { buildSecretViewColumns } from './viewColumns';
 
 const SECRET_INITIAL_SORT = { key: 'age', direction: 'desc' };
-// The view path has no Size column: secret data never leaves the API server, only its metadata does.
-const SECRET_VIEW_COLUMNS = defaultViewColumns('secrets', ['keys']);
+// Keys and Size are hidden by default; the backend reads secret data (for Size) only while that column is shown.
+const SECRET_VIEW_COLUMNS = defaultViewColumns('secrets', ['keys', 'size']);
 const NO_DATA: any[] = [];
 
 export default function SecretList({ isVisible }: { isVisible: boolean }) {
@@ -75,10 +75,7 @@ export default function SecretList({ isVisible }: { isVisible: boolean }) {
             defaultHidden: true,
             render: (item: any) => {
                 // Secrets data is base64 encoded, so actual size is ~75% of stored size
-                const total = Object.values(item.data || {}).reduce((sum: any, v: any) => sum + (v?.length || 0), 0) as number;
-                const decoded = Math.floor(total * 0.75);
-                if (decoded < 1024) return `~${decoded} B`;
-                return `~${(decoded / 1024).toFixed(1)} KB`;
+                return formatSecretSize(Object.values(item.data || {}).reduce((sum: any, v: any) => sum + (v?.length || 0), 0) as number);
             },
             getValue: secretSemantics.size.getValue,
         },

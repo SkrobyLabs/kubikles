@@ -65,8 +65,10 @@ vi.mock('react-virtuoso', () => ({ TableVirtuoso: mocks.TableVirtuoso }));
 vi.mock('@dnd-kit/core', () => ({ DndContext: () => null, PointerSensor: class {}, useSensor: () => ({}), useSensors: () => [] }));
 vi.mock('@dnd-kit/sortable', () => ({ arrayMove: (a: any[]) => a, SortableContext: () => null, horizontalListSortingStrategy: {} }));
 vi.mock('wailsjs/runtime/runtime', () => ({ EventsOn: () => () => {} }));
+const notifications = vi.hoisted(() => ({ add: vi.fn() }));
 vi.mock('~/context', () => ({
     useUI: () => ({ pendingSearch: null, consumePendingSearch: () => ({}) }),
+    useNotification: () => ({ addNotification: notifications.add }),
     useConfig: () => ({ getConfig: () => undefined }),
 }));
 vi.mock('~/context/K8sContext', () => ({ useK8sActions: () => ({ refreshNamespaces: () => {} }) }));

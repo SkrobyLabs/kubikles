@@ -1,3 +1,4 @@
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { DeleteNamespace } from 'wailsjs/go/main/App';
 import NamespaceDetails from '~/components/shared/NamespaceDetails';
@@ -44,10 +45,15 @@ export const useNamespaceActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async (): Promise<void> => {
                 try {
-                    await DeleteNamespace(name);
+                    await deleteChecked('namespace', '', name, selectedUid(namespace), () => DeleteNamespace(name));
                     Logger.info("Namespace deleted successfully", { name }, 'k8s');
                     closeModal();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'Namespace not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error("Failed to delete namespace", err, 'k8s');
                     addNotification({ type: 'error', title: 'Failed to delete namespace', message: String(err) });
                 }

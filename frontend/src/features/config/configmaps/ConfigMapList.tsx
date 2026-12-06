@@ -15,6 +15,7 @@ import ConfigMapActionsMenu from './ConfigMapActionsMenu';
 import { useConfigMapActions } from './useConfigMapActions';
 import Logger from '~/utils/Logger';
 import { sleep } from '~/utils/bulkExecutor';
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { configMapSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { buildConfigMapViewColumns } from './viewColumns';
@@ -73,12 +74,17 @@ export default function ConfigMapList({ isVisible }: { isVisible: boolean }) {
             const name = item.metadata?.name;
 
             try {
-                await DeleteConfigMap(namespace, name);
+                await deleteChecked('configmap', namespace, name, selectedUid(item), () => DeleteConfigMap(namespace, name));
                 results.push({ name, namespace, success: true, message: '' });
                 Logger.info('ConfigMap deleted', { namespace, name }, 'config');
             } catch (err: any) {
-                results.push({ name, namespace, success: false, message: err.toString() });
-                Logger.error('Failed to delete configmap', { namespace, name, error: err }, 'config');
+                if (isReplacedError(err)) {
+                    results.push({ name, namespace, success: false, skipped: true, message: err.toString() });
+                    Logger.warn('Skipped configmap: replaced since selected', { namespace, name }, 'config');
+                } else {
+                    results.push({ name, namespace, success: false, message: err.toString() });
+                    Logger.error('Failed to delete configmap', { namespace, name, error: err }, 'config');
+                }
             }
 
             setBulkProgress((prev: any) => ({ ...prev, current: i + 1, results: [...results] }));

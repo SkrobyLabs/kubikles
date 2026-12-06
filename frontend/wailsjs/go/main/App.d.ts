@@ -54,6 +54,8 @@ export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:stri
 
 export function DeleteCRD(arg1:string):Promise<void>;
 
+export function DeleteCRDWithUID(arg1:string,arg2:string):Promise<void>;
+
 export function DeleteCSIDriver(arg1:string):Promise<void>;
 
 export function DeleteCSINode(arg1:string):Promise<void>;
@@ -69,6 +71,8 @@ export function DeleteContext(arg1:string):Promise<void>;
 export function DeleteCronJob(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteCustomResource(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
+
+export function DeleteCustomResourceWithUID(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<void>;
 
 export function DeleteDaemonSet(arg1:string,arg2:string):Promise<void>;
 
@@ -99,6 +103,8 @@ export function DeleteNamespace(arg1:string):Promise<void>;
 export function DeleteNetworkPolicy(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteNode(arg1:string):Promise<void>;
+
+export function DeleteObjectWithUID(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function DeletePDB(arg1:string,arg2:string):Promise<void>;
 
@@ -148,11 +154,15 @@ export function DownloadPodFolder(arg1:string,arg2:string,arg3:string,arg4:strin
 
 export function EvictPod(arg1:string,arg2:string):Promise<void>;
 
+export function EvictPodWithUID(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function ExecuteResourceAction(arg1:resourceactions.Plan):Promise<Array<resourceactions.Result>>;
 
 export function ExpandDependencyNode(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<k8s.DependencyGraph>;
 
 export function ForceDeletePod(arg1:string,arg2:string):Promise<void>;
+
+export function ForceDeletePodWithUID(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ForceHelmReleaseStatus(arg1:string,arg2:string,arg3:string):Promise<void>;
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	corev1 "k8s.io/api/core/v1"
 	"log"
 	"math/rand"
 	"reflect"
@@ -871,7 +872,7 @@ func (s *Shard) sample(_ *Entry, obj runtime.Object, cells []interface{}) {
 		return
 	}
 	n := 0
-	if b, err := json.Marshal(obj); err == nil {
+	if b, err := json.Marshal(sampleView(obj)); err == nil {
 		n += len(b)
 	}
 	if cells != nil {
@@ -881,6 +882,22 @@ func (s *Shard) sample(_ *Entry, obj runtime.Object, cells []interface{}) {
 	}
 	s.sampleBytes.Add(int64(n))
 	s.sampleCount.Add(1)
+}
+
+// sampleView is what the size estimate encodes. A scrubbed secret keeps the length of every value
+// as a slice of one shared zero page, which would encode as a long base64 string although it holds
+// no memory, so its values are encoded as null: the estimate counts the keys and the object only.
+func sampleView(obj runtime.Object) runtime.Object {
+	sec, ok := obj.(*corev1.Secret)
+	if !ok || len(sec.Data) == 0 {
+		return obj
+	}
+	cp := *sec
+	cp.Data = make(map[string][]byte, len(sec.Data))
+	for k := range sec.Data {
+		cp.Data[k] = nil
+	}
+	return &cp
 }
 
 // applyLocked stores one prepared entry or deletion and returns the change.
@@ -1027,7 +1044,7 @@ func (s *Shard) list(ctx context.Context) (string, error) {
 func (s *Shard) peekable() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.synced && s.mode == ModeFull && s.key.Type != "secrets" && (s.phase == PhaseWatching || s.phase == PhaseRefreshing)
+	return s.synced && s.mode == ModeFull && s.key.Type != "secrets" && !IsCRDDefinitionType(s.key.Type) && (s.phase == PhaseWatching || s.phase == PhaseRefreshing)
 }
 
 // find returns the entry with the uid. A caller that names a uid means that

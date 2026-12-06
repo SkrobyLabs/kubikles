@@ -552,6 +552,9 @@ export class WorkerCore {
                 case 'selectAll':
                     value = this.maybePack(await h.selectAllRefs());
                     break;
+                case 'confirmSelection':
+                    value = await h.confirmSelection(args[0] as string[]);
+                    break;
                 case 'facet':
                     value = await h.facet(args[0] as string);
                     break;

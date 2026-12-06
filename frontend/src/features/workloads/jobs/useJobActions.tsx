@@ -1,3 +1,4 @@
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { DeleteJob, ListPods } from 'wailsjs/go/main/App';
@@ -38,11 +39,16 @@ export const useJobActions = (onRefresh?: () => void): any => {
             content: `Are you sure you want to delete job "${job.metadata.name}"?`,
             onConfirm: async () => {
                 try {
-                    await DeleteJob(namespace, job.metadata.name);
+                    await deleteChecked('job', namespace, job.metadata.name, selectedUid(job), () => DeleteJob(namespace, job.metadata.name));
                     Logger.info("Job deleted successfully", { namespace, name: job.metadata.name }, 'k8s');
                     closeModal();
                     if (onRefresh) onRefresh();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'Job not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error("Failed to delete Job", err, 'k8s');
                     addNotification({ type: 'error', title: 'Failed to delete job', message: String(err.message || err) });
                 }

@@ -123,6 +123,16 @@ func validate(s *Spec) error {
 			}
 		}
 	}
+	for _, c := range s.Clocks {
+		if len(c.Columns) == 0 {
+			return fmt.Errorf("rows: spec %q has an empty ClockSource", s.Type)
+		}
+		for _, col := range c.Columns {
+			if !keys[col] {
+				return fmt.Errorf("rows: spec %q clock targets unknown column %q", s.Type, col)
+			}
+		}
+	}
 	for _, o := range s.Overlays {
 		if o.Name == "" || len(o.Columns) == 0 || o.Key == nil {
 			return fmt.Errorf("rows: spec %q has an empty overlay", s.Type)

@@ -105,6 +105,14 @@ func (s *streamLogServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	flush()
 }
 
+// maxServedBytes is how much of the log a bounded read may have pulled. The
+// server keeps writing until it notices the client closed, and how far it gets
+// meanwhile depends on socket buffering and on how busy the machine is (a slow
+// CI runner let it write about 5% of a 16 MB log). A fifth of the log keeps the
+// assertion meaningful: a read that fetched the whole log or a large share of
+// it is still far above the limit.
+func (s *streamLogServer) maxServedBytes() int64 { return s.fullBytes() / 5 }
+
 func (s *streamLogServer) fullBytes() int64 {
 	return int64(s.n) * int64(len(s.stamp(0))+1+len(s.text("", 0))+1)
 }
@@ -127,7 +135,7 @@ func TestLogLinesBeforeTailIsBounded(t *testing.T) {
 	if want := srv.text("", srv.n-200); lines[0] != want {
 		t.Fatalf("first line %q want %q", lines[0], want)
 	}
-	if served := srv.served.Load(); served > srv.fullBytes()/20 {
+	if served := srv.served.Load(); served > srv.maxServedBytes() {
 		t.Fatalf("served %d bytes of a %d byte log", served, srv.fullBytes())
 	}
 }
@@ -149,7 +157,7 @@ func TestLogLinesBeforeDeepCutoff(t *testing.T) {
 		t.Fatalf("last %q want %q", lines[99], want)
 	}
 	// Only the window ending at the cutoff may be fetched, never what follows it.
-	if served := srv.served.Load(); served > srv.fullBytes()/20 {
+	if served := srv.served.Load(); served > srv.maxServedBytes() {
 		t.Fatalf("served %d bytes of a %d byte log", served, srv.fullBytes())
 	}
 }
@@ -266,7 +274,7 @@ func TestReadLogHeadStopsEarly(t *testing.T) {
 	if strings.HasSuffix(got, "\n") {
 		t.Fatal("a full page must not end in a newline")
 	}
-	if served := srv.served.Load(); served > srv.fullBytes()/20 {
+	if served := srv.served.Load(); served > srv.maxServedBytes() {
 		t.Fatalf("served %d bytes of a %d byte log", served, srv.fullBytes())
 	}
 }
@@ -281,7 +289,7 @@ func TestGetPodLogsSinceTimeReadsOnlyFirstPage(t *testing.T) {
 	if n := len(logLines(got)); n != 200 {
 		t.Fatalf("got %d lines", n)
 	}
-	if served := srv.served.Load(); served > srv.fullBytes()/20 {
+	if served := srv.served.Load(); served > srv.maxServedBytes() {
 		t.Fatalf("served %d bytes", served)
 	}
 }

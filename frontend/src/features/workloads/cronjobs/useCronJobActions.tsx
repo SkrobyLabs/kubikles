@@ -1,3 +1,4 @@
+import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { DeleteCronJob, TriggerCronJob, SuspendCronJob, ListJobs, ListPods } from 'wailsjs/go/main/App';
@@ -122,11 +123,16 @@ export const useCronJobActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async () => {
                 try {
-                    await DeleteCronJob(namespace, name);
+                    await deleteChecked('cronjob', namespace, name, selectedUid(cronJob), () => DeleteCronJob(namespace, name));
                     Logger.info("CronJob deleted successfully", { namespace, name }, 'k8s');
                     closeModal();
                     triggerRefresh();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'CronJob not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error("Failed to delete CronJob", err, 'k8s');
                     addNotification({ type: 'error', title: 'Failed to delete cronjob', message: String(err.message || err) });
                 }

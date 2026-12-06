@@ -1,10 +1,13 @@
+import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
+import { useNotification } from '~/context';
 import {
     GetCustomResourceYaml,
     UpdateCustomResourceYaml,
-    DeleteCustomResource
+    DeleteCustomResource,
+    DeleteCustomResourceWithUID
 } from 'wailsjs/go/main/App';
 import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import CustomResourceDetails from '~/components/shared/CustomResourceDetails';
@@ -37,6 +40,7 @@ export interface CustomResourceActionsReturn {
 export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
     const { openTab, closeTab, openModal, closeModal } = useUI();
     const { currentContext } = useK8s();
+    const { addNotification } = useNotification();
 
     const handleShowDetails = (resource: K8sResource): void => {
         const name = resource.metadata?.name;
@@ -94,9 +98,19 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
             confirmStyle: 'danger',
             onConfirm: async (): Promise<void> => {
                 try {
-                    await DeleteCustomResource(crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name);
+                    const uid = selectedUid(resource);
+                    if (uid) {
+                        await DeleteCustomResourceWithUID(crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name!, uid);
+                    } else {
+                        await DeleteCustomResource(crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name);
+                    }
                     closeModal();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: `${crdInfo.kind} not deleted`, message: String(err.message || err) });
+                        return;
+                    }
                     console.error(`Failed to delete ${crdInfo.kind}:`, err);
                     // The modal will stay open so user can see the error or retry
                 }

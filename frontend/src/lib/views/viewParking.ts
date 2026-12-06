@@ -28,14 +28,21 @@ function drop(key: string): void {
     entry.handle.close();
 }
 
-/** Only a view that is open can be reused; one the backend closed or that failed is opened afresh. */
+/**
+ * Only a view that is open and healthy can be reused; one the backend closed, that failed or that
+ * carries an error (a request that kept failing, a load the backend reported incomplete) is
+ * opened afresh, so no stale error is shown for the list the user comes back to.
+ */
 function reusable(handle: ViewHandle): boolean {
-    return handle.getSnapshot().status === 'open';
+    const snap = handle.getSnapshot();
+    return snap.status === 'open' && !snap.error && !snap.permanent && !snap.state?.error;
 }
 
 export function parkView(key: string, handle: ViewHandle): void {
     drop(key);
     if (!reusable(handle)) { handle.close(); return; }
+    // What was selected in the list the user left is not selected when they come back.
+    handle.setSelection([]);
     handle.setActive(false);
     // Map order is insertion order: the first key is the one parked longest ago.
     while (parked.size >= PARK_MAX) drop(parked.keys().next().value as string);

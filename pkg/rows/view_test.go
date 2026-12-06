@@ -968,6 +968,8 @@ func TestRegistryValidation(t *testing.T) {
 		},
 		"overlay unknown": func(s *Spec) { s.Overlays = []Overlay{{Name: "m", Columns: []string{"nope"}, Key: NodeKey}} },
 		"overlay no key":  func(s *Spec) { s.Overlays = []Overlay{{Name: "m", Columns: []string{"status"}}} },
+		"clock unknown":   func(s *Spec) { s.Clocks = []ClockSource{{Columns: []string{"nope"}}} },
+		"clock empty":     func(s *Spec) { s.Clocks = []ClockSource{{}} },
 		"no name field":   func(s *Spec) { s.Search = []SearchField{labelsField()} },
 		"dup search":      func(s *Spec) { s.Search = []SearchField{nameField(), nameField()} },
 		"no cell type":    func(s *Spec) { s.Columns[0].CellType = "" },

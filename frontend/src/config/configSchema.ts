@@ -191,10 +191,10 @@ export const configSchema: Record<string, any> = {
         },
         viewStore: {
             type: 'boolean',
-            label: 'Windowed Lists (experimental)',
+            label: 'Windowed Lists',
             description: 'Render supported lists (including custom resources) from backend row views',
             subtext: 'The backend sorts, filters and windows the list, so memory stays flat on very large clusters. Ignored when the backend disables views (KUBIKLES_VIEWS=0).',
-            default: false
+            default: true
         },
         viewWorker: {
             type: 'enum',

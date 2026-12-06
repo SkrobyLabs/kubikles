@@ -25,13 +25,32 @@ export const jobDurationMs = (job: any): number => {
 };
 
 /** The Duration column text, null before the job started. Counts to now while it has not completed. */
-export const formatJobDuration = (startTime: string | undefined, completionTime: string | undefined): string | null => {
+export const formatJobDuration = (startTime: string | undefined, completionTime: string | undefined, now: number = Date.now()): string | null => {
     if (!startTime) return null;
-    const endTime = completionTime ? new Date(completionTime) : new Date();
+    const endTime = completionTime ? new Date(completionTime) : new Date(now);
     const duration = Math.floor((endTime.getTime() - new Date(startTime).getTime()) / 1000);
     if (duration < 60) return `${duration}s`;
     if (duration < 3600) return `${Math.floor(duration / 60)}m ${duration % 60}s`;
     return `${Math.floor(duration / 3600)}h ${Math.floor((duration % 3600) / 60)}m`;
+};
+
+/**
+ * The Duration text and the time until it changes, for a clock that keeps running: a job without a
+ * completion time counts to now, so its text changes every second below an hour (the text shows
+ * seconds up to then) and every minute above. A finished or unstarted job never changes (null).
+ */
+export const liveJobDuration = (
+    startTime: string | undefined,
+    completionTime: string | undefined,
+    now: number = Date.now(),
+): { text: string | null; nextChangeMs: number | null } => {
+    if (!startTime) return { text: null, nextChangeMs: null };
+    const text = formatJobDuration(startTime, completionTime, now);
+    if (completionTime) return { text, nextChangeMs: null };
+    const elapsed = now - new Date(startTime).getTime();
+    if (!Number.isFinite(elapsed)) return { text, nextChangeMs: null };
+    const unit = elapsed < 3600_000 ? 1000 : 60_000;
+    return { text, nextChangeMs: unit - (((elapsed % unit) + unit) % unit) };
 };
 
 /**

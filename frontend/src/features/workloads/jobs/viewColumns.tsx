@@ -6,7 +6,8 @@ import { getJobConditionColor } from '~/utils/k8s-helpers';
 import { defineViewColumns, type ViewColumn } from '~/lib/views/viewColumns';
 import JobActionsMenu from './JobActionsMenu';
 import { renderControlledBy, parseControllerRef } from '../ControlledBy';
-import { formatJobDuration } from './semantics';
+import { LiveText } from '~/components/shared/LiveText';
+import { liveJobDuration } from './semantics';
 
 /** Columns whose cells other columns render from; always projected. */
 export const JOB_PINNED_COLUMNS = ['completionsText', 'conditionText', 'startTime', 'completionTime', 'imageList', 'controllerRef'] as const;
@@ -69,8 +70,22 @@ export function buildJobViewColumns(deps: JobViewColumnDeps): ViewColumn[] {
             key: 'duration',
             label: 'Duration',
             defaultHidden: true,
-            // Counted from the start and completion times at render, as the legacy list does.
-            render: item => formatJobDuration(item.cells.startTime || undefined, item.cells.completionTime || undefined) ?? dash,
+            // Counted from the start and completion times, as the legacy list does; a running job keeps counting on the client.
+            render: item => {
+                const start = item.cells.startTime || undefined;
+                const end = item.cells.completionTime || undefined;
+                const first = liveJobDuration(start, end);
+                if (first.nextChangeMs === null) return first.text ?? dash;
+                return (
+                    <LiveText
+                        inputsKey={`${start}`}
+                        compute={() => {
+                            const v = liveJobDuration(start, end);
+                            return { text: v.text ?? dash, nextChangeMs: v.nextChangeMs };
+                        }}
+                    />
+                );
+            },
         },
         {
             key: 'image',

@@ -431,6 +431,10 @@ func resourceFor(resourceType string) (schema.GroupVersionResource, bool, error)
 	if gvr, ok := store.ParseCRDType(resourceType); ok {
 		return gvr, true, nil
 	}
+	if resourceType == "crds" {
+		// The CRD definitions list: its shard is trimmed, so objects are always fetched live.
+		return schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}, false, nil
+	}
 	def, ok := k8s.LookupResource(resourceType)
 	if !ok {
 		return schema.GroupVersionResource{}, false, fmt.Errorf("unknown resource type %q", resourceType)

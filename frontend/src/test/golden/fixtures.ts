@@ -127,6 +127,18 @@ function sortedGoOrder<T>(obj: Record<string, T>): Record<string, T> {
 }
 
 // Secret list items are SecretListItem: metadata, type (omitted when empty) and dataKeys.
+/** Standard base64 (padded) of `bytes` bytes, the form the API serves secret data in. */
+function b64(bytes: number): string {
+    return btoa('x'.repeat(bytes));
+}
+
+/** `keys` data values of deterministic, varying lengths. */
+function secretData(keys: number, salt: number): Record<string, string> {
+    const data: Record<string, string> = {};
+    for (let k = 0; k < keys; k++) data[`k${k}`] = b64(1 + ((salt * 31 + k * 17) % 700));
+    return data;
+}
+
 export function secretFixtures(): FixtureSet {
     const r = prng(37);
     const types = ['Opaque', 'kubernetes.io/tls', 'kubernetes.io/dockerconfigjson', 'helm.sh/release.v1', 'kubernetes.io/service-account-token', 'bootstrap.kubernetes.io/token'];
@@ -134,13 +146,20 @@ export function secretFixtures(): FixtureSet {
     NAMES.forEach((name, i) => {
         const ns = pick(r, NAMESPACES);
         const item: any = { metadata: metadata(r, i, name, ns, r() > 0.7 ? { labels: { owner: 'helm' } } : {}), type: pick(r, types), dataKeys: Math.floor(r() * 6) };
+        // Most fixtures also carry data (as an object that arrived through a watch event does); every third
+        // is a bare list item, whose size is 0.
+        if (i % 3 !== 0) item.data = secretData(item.dataKeys, i);
         items.push(item);
     });
     items.push({ metadata: { name: 'no-type', namespace: 'default', uid: 'uid-edge-1', creationTimestamp: iso(60) }, dataKeys: 0 });
-    items.push({ metadata: { name: 'no-timestamp', namespace: 'default', uid: 'uid-edge-2', creationTimestamp: null }, type: 'Opaque', dataKeys: 2 });
-    items.push({ metadata: { name: 'sh.helm.release.v1.app.v1', namespace: 'prod', uid: 'uid-edge-3', creationTimestamp: iso(61) }, type: 'helm.sh/release.v1', dataKeys: 1 });
-    items.push({ metadata: { name: 'big', namespace: 'prod', uid: 'uid-edge-4', creationTimestamp: iso(62) }, type: 'Opaque', dataKeys: 12 });
-    items.push(...tieGroup('prod', (_n, metadata) => ({ metadata, type: 'Opaque', dataKeys: 1 })));
+    items.push({ metadata: { name: 'no-timestamp', namespace: 'default', uid: 'uid-edge-2', creationTimestamp: null }, type: 'Opaque', dataKeys: 2, data: secretData(2, 7) });
+    items.push({ metadata: { name: 'sh.helm.release.v1.app.v1', namespace: 'prod', uid: 'uid-edge-3', creationTimestamp: iso(61) }, type: 'helm.sh/release.v1', dataKeys: 1, data: secretData(1, 1500) });
+    items.push({ metadata: { name: 'big', namespace: 'prod', uid: 'uid-edge-4', creationTimestamp: iso(62) }, type: 'Opaque', dataKeys: 12, data: secretData(12, 9000) });
+    // Sizes around the byte and kilobyte display boundaries (the Size text switches at 1024 decoded bytes).
+    items.push({ metadata: { name: 'empty-value', namespace: 'prod', uid: 'uid-edge-5', creationTimestamp: iso(63) }, type: 'Opaque', dataKeys: 1, data: { k0: '' } });
+    items.push({ metadata: { name: 'just-under-kb', namespace: 'prod', uid: 'uid-edge-6', creationTimestamp: iso(64) }, type: 'Opaque', dataKeys: 1, data: { k0: b64(1023) } });
+    items.push({ metadata: { name: 'exactly-kb', namespace: 'prod', uid: 'uid-edge-7', creationTimestamp: iso(65) }, type: 'Opaque', dataKeys: 1, data: { k0: b64(1024) } });
+    items.push(...tieGroup('prod', (_n, metadata) => ({ metadata, type: 'Opaque', dataKeys: 1, data: secretData(1, 3) })));
     return { type: 'secrets', items: canonical(items), noSort: ['uid-edge-1', 'uid-edge-2'] };
 }
 
@@ -1726,4 +1745,102 @@ export function namespaceOverlayStates(namespaces: any[]): NamespaceOverlayRaw[]
         { name: 'unavailable', available: false, raw: null },
         { name: 'zero-capacity', available: true, raw: { pods: first.pods, nodes: { available: true, metrics: [] } } },
     ];
+}
+
+const crdKinds = ['Widget', 'Certificate', 'Issuer', 'Gadget', 'Cluster', 'Café', 'widget'];
+const crdGroups = ['example.io', 'cert-manager.io', 'monitoring.coreos.com', 'Example.io', ''];
+
+function crdVersion(name: string, flags: { served?: boolean; storage?: boolean; deprecated?: boolean } = {}) {
+    // The API serves the flags as booleans, always present for served and storage.
+    return { name, served: !!flags.served, storage: !!flags.storage, ...(flags.deprecated !== undefined ? { deprecated: flags.deprecated } : {}) };
+}
+
+function crdItem(group: string, kind: string, scope: string, versions: any[]): any {
+    const spec: any = { group, scope, names: { kind, plural: `${kind.toLowerCase()}s` }, versions };
+    return { spec };
+}
+
+export function crdFixtures(): FixtureSet {
+    return clusterFixtures('crds', 211, (r, _name) => {
+        const versions: any[] = [crdVersion('v1', { served: true, storage: true })];
+        const extra = pick(r, [0, 0, 1, 2, 3]);
+        if (extra >= 1) versions.push(crdVersion('v1beta1', { served: true, deprecated: r() > 0.5 }));
+        if (extra >= 2) versions.push(crdVersion('v1alpha1', { served: r() > 0.5 }));
+        if (extra >= 3) versions.push(crdVersion('v2', { served: true }));
+        const item = crdItem(pick(r, crdGroups), pick(r, crdKinds), pick(r, ['Namespaced', 'Cluster']), versions);
+        // Storage not first in the API order is common: move v1 around.
+        if (r() > 0.6) versions.reverse();
+        return item;
+    }, [
+        { ...crdItem('example.io', 'NoVersions', 'Namespaced', []), metadata: { name: 'no-versions' } },
+        { spec: {}, metadata: { name: 'empty-spec' } },
+        { metadata: { name: 'no-spec' } },
+        { ...crdItem('example.io', 'NoStorage', 'Cluster', [crdVersion('v1', { served: true }), crdVersion('v2', { served: false })]), metadata: { name: 'no-storage' } },
+        // A storage version that is served and deprecated shows up twice in the badges.
+        { ...crdItem('example.io', 'Twice', 'Namespaced', [crdVersion('v1', { served: true, storage: true, deprecated: true }), crdVersion('v2', { served: true })]), metadata: { name: 'storage-deprecated' } },
+        { ...crdItem('example.io', 'Many', 'Namespaced', [crdVersion('v1', { served: true, storage: true }), crdVersion('v2', { served: true }), crdVersion('v3', { served: true }), crdVersion('v4', { served: true }), crdVersion('v5', { served: true, deprecated: true })]), metadata: { name: 'many-versions' } },
+        { ...crdItem('example.io', 'Unserved', 'Namespaced', [crdVersion('v1', { served: false, storage: true }), crdVersion('v0', { served: false })]), metadata: { name: 'storage-unserved' } },
+        { ...crdItem('example.io', 'Text<&>', 'Namespaced', [crdVersion('v1<&>', { served: true, storage: true })]), metadata: { name: 'html-characters' } },
+        { ...crdItem('example.io', 'Same', 'Namespaced', [crdVersion('v1', { served: true, storage: true })]), metadata: { name: 'same-b' } },
+        { ...crdItem('example.io', 'Same', 'Namespaced', [crdVersion('v1', { served: true, storage: true })]), metadata: { name: 'same-a' } },
+        { ...crdItem('example.io', 'NoTimestamp', 'Cluster', [crdVersion('v1', { served: true, storage: true })]), metadata: { name: 'no-timestamp', creationTimestamp: null } },
+    ], ['uid-edge-11']);
+}
+
+/**
+ * Schedules the cron job fixtures draw from: common ones and invalid text. Only schedules both cron-parser (the
+ * legacy list) and Kubernetes' parser treat the same way: the Go side follows Kubernetes (see the Go tests for where they differ).
+ */
+const cronSchedules = [
+    '*/5 * * * *', '0 * * * *', '0 0 * * *', '30 2 * * 1', '0 0 1 * *', '0 12 * * 1-5', '15 3,15 * * *', '*/15 9-17 * * mon-fri',
+    '@hourly', '@daily', '@weekly', '@monthly', '@yearly', '@annually',
+    '0 0 29 2 *', '0 0 30 2 *', '0 0 31 4 *', '59 23 31 12 *', '0 0 1 jan,jul *', '0 0 * * sun',
+    '*/0 * * * *', '61 * * * *', '* 24 * * *', 'not a schedule', '* * * * * * *', '0 0 * * 1,2', '0 9 * * 1-3,5', '5 4 */2 * *', '0 */6 * * *', '10/20 * * * *', '0 0 15 * 1', '0 0 15 * mon,tue', '  5   4 * * *  ',
+];
+
+function cronJobItem(opts: {
+    spec?: any; status?: any; containers?: any[]; extraSpec?: any;
+}) {
+    return {
+        spec: {
+            schedule: '*/5 * * * *',
+            jobTemplate: { spec: { template: podTemplate(opts.containers ?? containerSets[0], { restartPolicy: 'OnFailure', ...(opts.extraSpec ?? {}) }) } },
+            ...(opts.spec ?? {}),
+        },
+        status: opts.status ?? {},
+    };
+}
+
+export function cronJobFixtures(): FixtureSet {
+    return namespacedFixtures('cronjobs', 251, (r, _name) => {
+        const spec: any = { schedule: pick(r, cronSchedules) };
+        if (r() > 0.75) spec.suspend = true;
+        else if (r() > 0.8) spec.suspend = false;
+        if (r() > 0.6) spec.concurrencyPolicy = pick(r, ['Allow', 'Forbid', 'Replace']);
+        if (r() > 0.6) spec.successfulJobsHistoryLimit = pick(r, [0, 1, 3, 10]);
+        if (r() > 0.6) spec.failedJobsHistoryLimit = pick(r, [0, 1, 5]);
+        const status: any = {};
+        if (r() > 0.3) status.lastScheduleTime = iso(pick(r, [1, 7, 90, 600, 5000]));
+        if (r() > 0.6) status.active = Array.from({ length: pick(r, [1, 2, 3]) }, (_, k) => ({ kind: 'Job', name: `job-${k}` }));
+        return cronJobItem({ spec, status, containers: pick(r, containerSets), extraSpec: randomPodSpecExtras(r) });
+    }, [
+        { ...cronJobItem({}), metadata: { name: 'bare' } },
+        { ...cronJobItem({ spec: { schedule: undefined } }), metadata: { name: 'no-schedule' } },
+        { ...cronJobItem({ spec: { schedule: '' } }), metadata: { name: 'empty-schedule' } },
+        { ...cronJobItem({ spec: { schedule: '0 * * * *', suspend: true } }), metadata: { name: 'suspended' } },
+        { ...cronJobItem({ spec: { schedule: '* * * * *' } }), metadata: { name: 'every-minute' } },
+        { ...cronJobItem({ spec: { schedule: '0 12 * * *' } }), metadata: { name: 'noon-daily' } },
+        { ...cronJobItem({ spec: { schedule: '1 12 * * *' } }), metadata: { name: 'after-noon' } },
+        { ...cronJobItem({ spec: { schedule: '0 13 2 6 *' } }), metadata: { name: 'next-day' } },
+        { ...cronJobItem({ spec: { schedule: '0 0 29 2 *' } }), metadata: { name: 'leap-day' } },
+        { ...cronJobItem({ spec: { schedule: '0 0 1 1 *' } }), metadata: { name: 'next-year' } },
+        { ...cronJobItem({ spec: { successfulJobsHistoryLimit: 0, failedJobsHistoryLimit: 0, concurrencyPolicy: '' } }), metadata: { name: 'explicit-zeros' } },
+        { ...cronJobItem({ status: { lastScheduleTime: iso(3), active: [{ kind: 'Job', name: 'a' }] } }), metadata: { name: 'recent' } },
+        { ...cronJobItem({ containers: [] }), metadata: { name: 'no-containers' } },
+        { ...cronJobItem({ containers: [{ name: 'a', image: 'a:1' }, { name: 'b', image: 'b:2' }], extraSpec: { initContainers: [{ name: 'i1', image: 'i:1' }], serviceAccountName: 'cron-sa', serviceAccount: 'old-sa' } }), metadata: { name: 'init-and-sa' } },
+        { ...cronJobItem({ extraSpec: { serviceAccount: 'legacy-sa' } }), metadata: { name: 'deprecated-service-account' } },
+        annotatedEdge(cronJobItem({})),
+        ...sameNameEdges(cronJobItem({})),
+        noTimestampEdge(cronJobItem({})),
+    ]);
 }

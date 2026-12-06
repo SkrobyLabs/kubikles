@@ -59,8 +59,10 @@ vi.mock('react-virtuoso', () => ({ TableVirtuoso: mocks.TableVirtuoso }));
 vi.mock('@dnd-kit/core', () => ({ DndContext: () => null, PointerSensor: class {}, useSensor: () => ({}), useSensors: () => [] }));
 vi.mock('@dnd-kit/sortable', () => ({ arrayMove: (a: any[]) => a, SortableContext: () => null, horizontalListSortingStrategy: {} }));
 vi.mock('wailsjs/runtime/runtime', () => ({ EventsOn: () => () => {} }));
+const notifications = vi.hoisted(() => ({ add: vi.fn() }));
 vi.mock('~/context', () => ({
     useUI: () => ({ pendingSearch: null, consumePendingSearch: () => ({}) }),
+    useNotification: () => ({ addNotification: notifications.add }),
     useConfig: () => ({ getConfig: (key: string) => (key === 'ui.searchDebounceMs' ? 0 : undefined) }),
 }));
 vi.mock('~/context/K8sContext', () => ({ useK8sActions: () => ({ refreshNamespaces: () => {} }) }));
@@ -124,6 +126,7 @@ function fakeSource(opts: { filtered?: number; total?: number; loaded?: number[]
         selectAllRefs: vi.fn(async () => Array.from({ length: 4 }, (_, k) => ({ uid: `u${k}`, ns: 'ns', name: `cm-${k}` }))),
         facet: vi.fn(async (column: string) => ({ column, values: ['a, b', 'z'], counts: { 'a, b': 3, z: 1 }, suppressed: false })),
         setSelection: vi.fn(),
+        confirmSelection: vi.fn(async (_uids: Iterable<string>) => [] as string[]),
         onSelectionStale: vi.fn((cb: (u: string[]) => void) => { src.staleCb = cb; return () => {}; }),
         getObject: vi.fn(),
         getObjects: vi.fn(),
@@ -239,6 +242,7 @@ function mount(props: Record<string, any> = {}) {
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
 beforeEach(() => {
+    notifications.add.mockClear();
     runner.slots.forEach(slot => slot?.cleanup?.());
     runner.slots = []; runner.index = 0; runner.effects = []; runner.dirty = false;
     mocks.savedView.current = null;
@@ -507,7 +511,7 @@ describe('ResourceList view mode selection', () => {
         expect([...selection.selectedIds].sort()).toEqual(['u1', 'u2']);
     });
 
-    it('bulk actions receive identity items from the selection, never rows read from the table', () => {
+    it('bulk actions receive identity items from the selection, never rows read from the table', async () => {
         const source = fakeSource();
         const selection = makeSelection();
         selection.setRefs([refItem('u1', 'ns', 'cm-1'), refItem('u900', 'ns', 'cm-900')]);
@@ -515,11 +519,81 @@ describe('ResourceList view mode selection', () => {
         const view = mount({ source, selection, onBulkDelete });
         const bar = findAll(view.tree(), el => el.props?.customActions !== undefined && typeof el.props?.onClearSelection === 'function')[0];
         bar.props.onDelete();
+        await flush();
         expect(onBulkDelete).toHaveBeenCalledWith([
             { metadata: { uid: 'u1', name: 'cm-1', namespace: 'ns' } },
             { metadata: { uid: 'u900', name: 'cm-900', namespace: 'ns' } },
         ]);
         expect(selection.getSelectedItems).not.toHaveBeenCalled();
+    });
+
+    it('bulk actions drop the uids the backend says are no longer in the filtered view, and prune them', async () => {
+        const source = fakeSource();
+        source.confirmSelection.mockResolvedValueOnce(['u900']);
+        const selection = makeSelection();
+        selection.setRefs([refItem('u1', 'ns', 'cm-1'), refItem('u900', 'ns', 'cm-900')]);
+        const onBulkDelete = vi.fn();
+        const view = mount({ source, selection, onBulkDelete });
+        const bar = findAll(view.tree(), el => el.props?.customActions !== undefined && typeof el.props?.onClearSelection === 'function')[0];
+        bar.props.onDelete();
+        await flush();
+        expect(source.confirmSelection).toHaveBeenCalledWith(['u1', 'u900']);
+        expect(onBulkDelete).toHaveBeenCalledWith([{ metadata: { uid: 'u1', name: 'cm-1', namespace: 'ns' } }]);
+        expect(selection.pruneByUids).toHaveBeenCalledWith(['u900']);
+    });
+
+    it('a bulk action tells the user when the selection cannot be verified', async () => {
+        const source = fakeSource();
+        source.confirmSelection.mockRejectedValueOnce(new Error('view is not open'));
+        const selection = makeSelection();
+        selection.setRefs([refItem('u1', 'ns', 'cm-1')]);
+        const onBulkDelete = vi.fn();
+        const view = mount({ source, selection, onBulkDelete });
+        const bar = findAll(view.tree(), el => el.props?.customActions !== undefined && typeof el.props?.onClearSelection === 'function')[0];
+        bar.props.onDelete();
+        await flush();
+        expect(onBulkDelete).not.toHaveBeenCalled();
+        expect(notifications.add).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'view is not open' }));
+    });
+
+    it('a bulk action with everything stale does not run, says so and clears the selection', async () => {
+        const source = fakeSource();
+        source.confirmSelection.mockResolvedValueOnce(['u1']);
+        const selection = makeSelection();
+        selection.setRefs([refItem('u1', 'ns', 'cm-1')]);
+        const onBulkDelete = vi.fn();
+        const view = mount({ source, selection, onBulkDelete });
+        const bar = findAll(view.tree(), el => el.props?.customActions !== undefined && typeof el.props?.onClearSelection === 'function')[0];
+        bar.props.onDelete();
+        await flush();
+        expect(onBulkDelete).not.toHaveBeenCalled();
+        expect(selection.deselectAll).toHaveBeenCalled();
+        expect(notifications.add).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
+    });
+
+    it('a bulk action says how many rows were dropped when some were stale', async () => {
+        const source = fakeSource();
+        source.confirmSelection.mockResolvedValueOnce(['u900']);
+        const selection = makeSelection();
+        selection.setRefs([refItem('u1', 'ns', 'cm-1'), refItem('u900', 'ns', 'cm-900')]);
+        const view = mount({ source, selection, onBulkDelete: vi.fn() });
+        const bar = findAll(view.tree(), el => el.props?.customActions !== undefined && typeof el.props?.onClearSelection === 'function')[0];
+        bar.props.onDelete();
+        await flush();
+        expect(notifications.add).toHaveBeenCalledWith(expect.objectContaining({ type: 'info', title: '1 of 2 selected items are no longer in the list' }));
+    });
+
+    it('ignores a select-all answer that arrives after the list moved to another view', async () => {
+        const source = fakeSource();
+        let answer: (r: any[]) => void = () => {};
+        source.selectAllRefs.mockImplementationOnce(() => new Promise(r => { answer = r; }));
+        const selection = makeSelection();
+        const view = mount({ source, selection });
+        renderHeaderProps(view).onHeaderCheckboxClick();
+        view.setProps({ source: fakeSource() });
+        answer([{ uid: 'old', ns: 'ns', name: 'old' }]);
+        await flush();
+        expect(selection.setRefs).not.toHaveBeenCalled();
     });
 
     it('tells the view which uids are selected and prunes the ones it reports stale', () => {

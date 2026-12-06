@@ -268,6 +268,10 @@ export function createProxyHandle(host: ProxyHost, deps: ProxyDeps = {}): ViewHa
             return request<Facet>('facet', [column]);
         },
 
+        confirmSelection(uids) {
+            return request<string[]>('confirmSelection', [[...uids]]);
+        },
+
         setSelection(uids) {
             selected = new Set(uids);
             if (disposed) return;
@@ -308,7 +312,7 @@ export function createProxyHandle(host: ProxyHost, deps: ProxyDeps = {}): ViewHa
         spec: () => (spec ? { ...spec } : null),
     };
 
-    function request<T>(op: 'refs' | 'selectAll' | 'facet' | 'getObject' | 'getObjects', args: unknown[]): Promise<T> {
+    function request<T>(op: 'refs' | 'selectAll' | 'confirmSelection' | 'facet' | 'getObject' | 'getObjects', args: unknown[]): Promise<T> {
         if (disposed) return Promise.reject(new Error('view closed'));
         return host.request<T>({ t: 'req', rid: host.nextRid(), id, op, args });
     }

@@ -2,7 +2,8 @@ import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeletePod, EvictPod, ForceDeletePod, GetPodEvictionInfo } from 'wailsjs/go/main/App';
+import { DeletePod, EvictPod, EvictPodWithUID, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID, GetPodEvictionInfo } from 'wailsjs/go/main/App';
+import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import LogViewer from '~/components/shared/log-viewer';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph, LazyPodFileBrowser as PodFileBrowser } from '~/components/lazy';
 import PodShellTab from './PodShellTab';
@@ -32,7 +33,8 @@ export interface PodActionsReturn {
     handleEditYaml: (pod: K8sPod) => void;
     handleShowDependencies: (pod: K8sPod) => void;
     handleShowDetails: (pod: K8sPod) => void;
-    handleDelete: (namespace: string, name: string, isTerminating?: boolean) => void;
+    /** uid (optional): the uid of the selected pod; the call is rejected when the pod was replaced since. */
+    handleDelete: (namespace: string, name: string, isTerminating?: boolean, uid?: string) => void;
     handleEvict: (pod: K8sPod) => void;
 }
 
@@ -218,7 +220,7 @@ export const usePodActions = (): any => {
         });
     };
 
-    const handleDelete = (namespace: string, name: string, isTerminating: boolean = false): void => {
+    const handleDelete = (namespace: string, name: string, isTerminating: boolean = false, uid: string = ''): void => {
         const actionType = isTerminating ? 'Force Delete' : 'Delete';
         Logger.info(`Action: ${actionType} Pod`, { namespace, name, context: currentContext }, 'k8s');
 
@@ -231,14 +233,20 @@ export const usePodActions = (): any => {
             confirmStyle: 'danger',
             onConfirm: async () => {
                 try {
+                    const checkedUid = selectedUid({ metadata: { uid } });
                     if (isTerminating) {
-                        await ForceDeletePod(namespace, name);
+                        await (checkedUid ? ForceDeletePodWithUID(namespace, name, checkedUid) : ForceDeletePod(namespace, name));
                     } else {
-                        await DeletePod(namespace, name);
+                        await (checkedUid ? DeleteObjectWithUID('Pod', namespace, name, checkedUid) : DeletePod(namespace, name));
                     }
                     Logger.info(`Pod ${actionType.toLowerCase()}d successfully`, { namespace, name }, 'k8s');
                     closeModal();
                 } catch (err: any) {
+                    if (isReplacedError(err)) {
+                        closeModal();
+                        addNotification({ type: 'warning', title: 'Pod not deleted', message: String(err.message || err) });
+                        return;
+                    }
                     Logger.error(`Failed to ${actionType.toLowerCase()} pod`, err, 'k8s');
                     addNotification({ type: 'error', title: `Failed to ${actionType.toLowerCase()} pod`, message: String(err) });
                 }
@@ -250,6 +258,7 @@ export const usePodActions = (): any => {
         const namespace = pod.metadata?.namespace;
         const name = pod.metadata?.name;
         if (!namespace || !name) return;
+        const uid = selectedUid(pod);
 
         Logger.info("Action: Evict Pod", { namespace, name, context: currentContext }, 'k8s');
 
@@ -266,10 +275,14 @@ export const usePodActions = (): any => {
         const doEvict = async () => {
             closeModal();
             try {
-                await EvictPod(namespace, name);
+                await (uid ? EvictPodWithUID(namespace, name, uid) : EvictPod(namespace, name));
                 Logger.info("Pod evicted successfully", { namespace, name }, 'k8s');
                 addNotification({ type: 'success', message: `Pod "${name}" evicted` });
             } catch (err: any) {
+                if (isReplacedError(err)) {
+                    addNotification({ type: 'warning', title: 'Pod not evicted', message: String(err.message || err) });
+                    return;
+                }
                 Logger.error("Failed to evict pod", err, 'k8s');
                 addNotification({ type: 'error', title: 'Eviction failed', message: String(err) });
             }

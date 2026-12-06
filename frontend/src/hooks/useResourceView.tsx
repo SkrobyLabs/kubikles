@@ -7,7 +7,7 @@ import { createViewClient, type ViewHandle, type ViewSnapshot } from '../lib/vie
 import { createViewHandle } from '../lib/views/viewClientFactory';
 import { createDefaultTransport, getNoticeFeed, type NoticeFeed, type ViewTransport } from '../lib/views/transport';
 import { getRowSchema } from '../lib/views/schema';
-import { markKindDegraded } from '../lib/views/availability';
+import { markKindDegraded, noteKindHealthy } from '../lib/views/availability';
 import { holdsQuery, parkKey, parkView, peekParkedView, takeParkedView, type ParkedQuery } from '../lib/views/viewParking';
 import type { ColumnFilterSpec, CrdDescriptor, ViewSpec } from '../lib/views/protocol';
 import type { LoadingProgress, ResourceLoadState } from './useResource';
@@ -18,6 +18,14 @@ const CLIENT_TOKEN = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
     : `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const CONTEXT_REOPEN_DELAY_MS = 300;
+
+function subscribeOnline(cb: () => void): () => void {
+    if (typeof window === 'undefined') return () => {};
+    window.addEventListener('online', cb);
+    window.addEventListener('offline', cb);
+    return () => { window.removeEventListener('online', cb); window.removeEventListener('offline', cb); };
+}
+const getOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 let idCounter = 0;
 export function newViewId(): string {
@@ -214,10 +222,28 @@ export function useResourceView(resourceType: string, opts: UseResourceViewOptio
         return () => clearTimeout(timer);
     }, [view, snapshot?.status, snapshot?.closedReason]);
 
-    // Repeated failure marks the kind legacy for the session; the wrapper then mounts the old hook.
+    // Repeated failure puts the kind on the legacy list for a cool-down (the wrapper then mounts
+    // the old hook). A failure that happened while the window was hidden or the network was down
+    // says nothing about the backend: the view is opened again when the window is back instead.
+    const online = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+    const away = !visible || !online;
+    const failedAwayRef = useRef(false);
+    const permanent = !!snapshot?.permanent;
+    const failure = snapshot?.error ?? '';
     useEffect(() => {
-        if (snapshot?.permanent) markKindDegraded(resourceType);
-    }, [snapshot?.permanent, resourceType]);
+        if (!permanent) { failedAwayRef.current = false; return; }
+        if (away) { failedAwayRef.current = true; return; }
+        if (failedAwayRef.current) {
+            failedAwayRef.current = false;
+            view?.reopen();
+            return;
+        }
+        markKindDegraded(resourceType, failure || 'view failed repeatedly');
+    }, [permanent, away, resourceType, view, failure]);
+    const working = snapshot?.status === 'open' && !snapshot.error && (snapshot.state?.phase ?? 'loading') !== 'loading';
+    useEffect(() => {
+        if (working) return noteKindHealthy(resourceType);
+    }, [working, resourceType]);
 
     const errorMessage = snapshot?.status === 'failed' ? snapshot.error : snapshot?.state?.error || null;
     const error = useMemo(() => (errorMessage ? new Error(errorMessage) : null), [errorMessage]);

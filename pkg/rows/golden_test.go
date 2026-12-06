@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -25,6 +26,7 @@ import (
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"kubikles/pkg/store"
@@ -101,7 +103,7 @@ func variantsFor(t testing.TB, g *golden) []variant {
 		"persistentvolumes", "clusterroles", "clusterrolebindings",
 		"hpas", "pdbs", "resourcequotas", "limitranges", "leases", "networkpolicies", "serviceaccounts",
 		"roles", "rolebindings", "endpoints", "endpointslices", "services", "ingresses",
-		"replicasets", "jobs", "daemonsets", "persistentvolumeclaims", "pods", "nodes", "deployments", "statefulsets":
+		"replicasets", "jobs", "cronjobs", "daemonsets", "persistentvolumeclaims", "pods", "nodes", "deployments", "statefulsets":
 		newObj := map[string]func() clusterObject{
 			"priorityclasses":                 func() clusterObject { return &schedulingv1.PriorityClass{} },
 			"ingressclasses":                  func() clusterObject { return &networkingv1.IngressClass{} },
@@ -131,6 +133,7 @@ func variantsFor(t testing.TB, g *golden) []variant {
 			"ingresses":                       func() clusterObject { return &networkingv1.Ingress{} },
 			"replicasets":                     func() clusterObject { return &appsv1.ReplicaSet{} },
 			"jobs":                            func() clusterObject { return &batchv1.Job{} },
+			"cronjobs":                        func() clusterObject { return &batchv1.CronJob{} },
 			"daemonsets":                      func() clusterObject { return &appsv1.DaemonSet{} },
 			"deployments":                     func() clusterObject { return &appsv1.Deployment{} },
 			"statefulsets":                    func() clusterObject { return &appsv1.StatefulSet{} },
@@ -145,6 +148,15 @@ func variantsFor(t testing.TB, g *golden) []variant {
 			entries = append(entries, entryOf(o, o))
 		}
 		return []variant{{name: "full", entries: entries}}
+	case "crds":
+		// The store holds definitions as unstructured objects (the dynamic client).
+		var entries []*store.Entry
+		for _, raw := range g.Fixtures {
+			u := &unstructured.Unstructured{}
+			must(t, json.Unmarshal(raw, &u.Object))
+			entries = append(entries, entryOf(u, u))
+		}
+		return []variant{{name: "full", entries: entries}}
 	case "secrets":
 		var tableEntries, fullEntries []*store.Entry
 		for _, raw := range g.Fixtures {
@@ -152,6 +164,7 @@ func variantsFor(t testing.TB, g *golden) []variant {
 				Metadata metav1.ObjectMeta `json:"metadata"`
 				Type     string            `json:"type"`
 				DataKeys int               `json:"dataKeys"`
+				Data     map[string]string `json:"data"`
 			}
 			must(t, json.Unmarshal(raw, &item))
 			pm := &metav1.PartialObjectMetadata{ObjectMeta: item.Metadata}
@@ -163,17 +176,26 @@ func variantsFor(t testing.TB, g *golden) []variant {
 			if item.DataKeys > 0 {
 				sec.Data = map[string][]byte{}
 				for i := 0; i < item.DataKeys; i++ {
-					sec.Data[fmt.Sprintf("k%d", i)] = []byte("x")
+					// A bare list item has keys but, to the legacy size, no data: empty values count 0.
+					sec.Data[fmt.Sprintf("k%d", i)] = []byte{}
 				}
+			}
+			// Fixtures that carry data, as the API serves it: base64 strings, decoded by the client.
+			for k, v := range item.Data {
+				raw, err := base64.StdEncoding.DecodeString(v)
+				must(t, err)
+				if sec.Data == nil {
+					sec.Data = map[string][]byte{}
+				}
+				sec.Data[k] = raw
 			}
 			fullEntries = append(fullEntries, entryOf(sec, sec))
 		}
-		skip := map[string]string{
-			"keys": "intentional: count instead of key names (spec_secrets.go)",
-			"size": "intentional: dropped from the view path (spec_secrets.go)",
-		}
+		skip := map[string]string{"keys": "intentional: count instead of key names (spec_secrets.go)"}
+		// A Table shard holds no data, so the size is 0 there (the view asks for full objects when it reads it).
+		tableSkip := map[string]string{"keys": skip["keys"], "size": "Table shards hold no data (spec_secrets.go NeedsFor)"}
 		return []variant{
-			{name: "table", entries: tableEntries, tcols: map[string]int{"Name": 0, "Type": 1, "Data": 2, "Age": 3}, skip: skip},
+			{name: "table", entries: tableEntries, tcols: map[string]int{"Name": 0, "Type": 1, "Data": 2, "Age": 3}, skip: tableSkip},
 			{name: "full-degraded", entries: fullEntries, skip: skip},
 		}
 	}
@@ -193,7 +215,9 @@ func jsonOf(v interface{}) string {
 	return string(b)
 }
 
-func goldenNow(g *golden) time.Time { return time.UnixMilli(g.Now) }
+// goldenNow is the recorded time in UTC: the generator pins its zone to UTC, and cron schedules are
+// evaluated in the zone of the time they are given.
+func goldenNow(g *golden) time.Time { return time.UnixMilli(g.Now).UTC() }
 
 func TestGoldenCells(t *testing.T) {
 	for _, typ := range Types() {
@@ -273,7 +297,7 @@ func TestGoldenSchemaMatchesLegacyColumns(t *testing.T) {
 }
 
 // droppedColumns and changedColumns document the intentional differences from the legacy list.
-var droppedColumns = map[string]bool{"secrets/size": true, "secrets/keys": true}
+var droppedColumns = map[string]bool{"secrets/keys": true}
 
 func testCfg(t testing.TB, spec *Spec, vs ViewSpec) *compiled {
 	t.Helper()
