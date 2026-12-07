@@ -31,7 +31,7 @@ vi.mock('react', () => ({
     },
 }));
 
-vi.mock('wailsjs/go/main/App', () => api);
+vi.mock('wailsjs/go/app/App', () => api);
 vi.mock('./NodeMemoryDiagnosticView', () => ({ default: () => null }));
 
 import NodeMemoryDiagnosticsTab from './NodeMemoryDiagnosticsTab';

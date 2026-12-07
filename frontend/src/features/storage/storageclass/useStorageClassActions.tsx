@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteStorageClass } from 'wailsjs/go/main/App';
+import { DeleteStorageClass } from 'wailsjs/go/app/App';
 import StorageClassDetails from '~/components/shared/StorageClassDetails';
 import { K8sStorageClass } from '~/types/k8s';
 

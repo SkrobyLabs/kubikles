@@ -10,7 +10,7 @@ import { useLeaseActions } from './useLeaseActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteLease, GetLeaseYaml } from 'wailsjs/go/main/App';
+import { DeleteLease, GetLeaseYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { leaseSemantics, leaseHolderIdentity } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

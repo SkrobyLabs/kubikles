@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteEndpointSlice } from 'wailsjs/go/main/App';
+import { DeleteEndpointSlice } from 'wailsjs/go/app/App';
 import EndpointSliceDetails from '~/components/shared/EndpointSliceDetails';
 import { K8sEndpointSlice } from '~/types/k8s';
 

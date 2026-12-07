@@ -25,7 +25,7 @@ import {
     LogoutOCIRegistry,
     SetOCIRegistryPriority,
     RemoveOCIRegistry
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import HelmRepoAddDialog from './HelmRepoAddDialog';
 import { OCIRegistryLoginDialog } from '../oci';
 import { useNotification } from '~/context';

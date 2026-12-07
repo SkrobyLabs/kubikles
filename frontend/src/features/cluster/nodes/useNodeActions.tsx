@@ -3,7 +3,7 @@ import { useLinkOpener } from '~/lib/links/openers';
 import { viewForKind } from '~/lib/links/kinds';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
 import { useK8s } from '~/context';
-import { DeleteNode, SetNodeSchedulable } from 'wailsjs/go/main/App';
+import { DeleteNode, SetNodeSchedulable } from 'wailsjs/go/app/App';
 import NodeDetails from '~/components/shared/NodeDetails';
 import NodeShellTab from './NodeShellTab';
 import Logger from '~/utils/Logger';

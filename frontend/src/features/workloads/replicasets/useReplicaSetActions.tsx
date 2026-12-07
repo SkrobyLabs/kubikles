@@ -1,6 +1,6 @@
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteReplicaSet, ListPods } from 'wailsjs/go/main/App';
+import { DeleteReplicaSet, ListPods } from 'wailsjs/go/app/App';
 import ReplicaSetDetails from '~/components/shared/ReplicaSetDetails';
 import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/log-viewer';
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';

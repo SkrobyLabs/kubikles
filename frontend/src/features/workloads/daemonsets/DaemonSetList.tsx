@@ -11,7 +11,7 @@ import { useK8s } from '~/context';
 import { useMenu } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteDaemonSet, RestartDaemonSet, GetDaemonSetYaml } from 'wailsjs/go/main/App';
+import { DeleteDaemonSet, RestartDaemonSet, GetDaemonSetYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { daemonSetSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Editor from '@monaco-editor/react';
-import { GetConfigMapYaml, UpdateConfigMapYaml, GetConfigMapData, UpdateConfigMapData, GetAllCertificateInfo, SaveDataEntryValue } from 'wailsjs/go/main/App';
+import { GetConfigMapYaml, UpdateConfigMapYaml, GetConfigMapData, UpdateConfigMapData, GetAllCertificateInfo, SaveDataEntryValue } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
 import Logger from '~/utils/Logger';

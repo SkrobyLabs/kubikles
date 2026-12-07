@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteResourceQuota } from 'wailsjs/go/main/App';
+import { DeleteResourceQuota } from 'wailsjs/go/app/App';
 import ResourceQuotaDetails from '~/components/shared/ResourceQuotaDetails';
 import { K8sResourceQuota } from '~/types/k8s';
 

@@ -1,4 +1,4 @@
-import { DeleteObjectWithUID } from 'wailsjs/go/main/App';
+import { DeleteObjectWithUID } from 'wailsjs/go/app/App';
 import { BUILTIN_KINDS } from '../lib/links/kinds';
 
 /**

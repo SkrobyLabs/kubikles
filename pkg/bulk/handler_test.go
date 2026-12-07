@@ -450,7 +450,7 @@ func TestRouteProviderInheritsGuards(t *testing.T) {
 
 func dispatchNames(t *testing.T) []string {
 	t.Helper()
-	b, err := os.ReadFile("../../dispatch_gen.go")
+	b, err := os.ReadFile("../../internal/app/dispatch_gen.go")
 	if err != nil {
 		t.Fatal(err)
 	}

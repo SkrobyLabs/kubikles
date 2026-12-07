@@ -13,8 +13,8 @@ and file locator. It is loaded below in full:
 !`cat docs/ai/README.md`
 
 > **Required**: When adding/removing/renaming files in `pkg/k8s/`,
-> `frontend/src/features/`, `frontend/src/hooks/`, `frontend/src/context/`, or
-> root `.go` files, update `docs/ai/README.md` in the same session. The rule
+> `frontend/src/features/`, `frontend/src/hooks/`, `frontend/src/context/`,
+> `internal/`, or root `.go` files, update `docs/ai/README.md` in the same session. The rule
 > file (`.claude/rules/kubikles-context.md`) and this skill reference that doc
 > rather than duplicating it, so there is only one index to maintain.
 >

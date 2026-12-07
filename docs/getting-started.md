@@ -65,7 +65,7 @@ The compiled binary will be in `build/bin/`.
 ```
 kubikles/
 ├── main.go              # Application entry point
-├── app.go               # Backend methods
+├── internal/app/        # Backend methods that the frontend calls (Wails bindings)
 ├── pkg/k8s/             # Kubernetes client
 ├── frontend/            # React application
 │   ├── src/

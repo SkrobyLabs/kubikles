@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
-import { SaveYamlBackup, DeleteObjectWithUID } from 'wailsjs/go/main/App';
-import { main } from 'wailsjs/go/models';
+import { SaveYamlBackup, DeleteObjectWithUID } from 'wailsjs/go/app/App';
+import { app } from 'wailsjs/go/models';
 import Logger from '../utils/Logger';
 import { sleep } from '../utils/bulkExecutor';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid } from '../utils/checkedDelete';
@@ -306,7 +306,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
         const { onProgress, signal } = options;
         Logger.info('Exporting YAML backup', { resourceType, count: items.length }, 'k8s');
 
-        const entries: main.YamlBackupEntry[] = [];
+        const entries: app.YamlBackupEntry[] = [];
         for (let i = 0; i < items.length; i++) {
             if (signal?.aborted) break;
 
@@ -326,7 +326,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
                 } else {
                     yaml = await (getYamlApi as (n: string) => Promise<string>)(name);
                 }
-                const entry = new main.YamlBackupEntry({
+                const entry = new app.YamlBackupEntry({
                     namespace: namespace || '',
                     name,
                     kind: resourceLabel,
@@ -337,7 +337,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
             } catch (err: any) {
                 const errorMessage = err instanceof Error ? err.message : String(err);
                 Logger.error('Failed to get YAML for backup', { namespace, name, error: err }, 'k8s');
-                const entry = new main.YamlBackupEntry({
+                const entry = new app.YamlBackupEntry({
                     namespace: namespace || '',
                     name,
                     kind: resourceLabel,

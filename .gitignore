@@ -6,6 +6,8 @@ build/icon-src/icon.svg
 build/icon-src/logo.svg
 bin/
 frontend/wailsjs/runtime/
+# Bindings of the desktop test hook: only "e2e" builds make them
+frontend/wailsjs/go/e2ehook/
 
 # Frontend
 frontend/dist/

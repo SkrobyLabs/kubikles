@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { StartEmbeddedBrowser, StopEmbeddedBrowser, GetEmbeddedBrowserStatus, SendTextToEmbeddedBrowser } from 'wailsjs/go/main/App';
+import { StartEmbeddedBrowser, StopEmbeddedBrowser, GetEmbeddedBrowserStatus, SendTextToEmbeddedBrowser } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 
 type BrowserStatus = 'stopped' | 'starting' | 'running' | 'error';

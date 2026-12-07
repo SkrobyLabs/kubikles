@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { SetMetricsOverlayConfig } from 'wailsjs/go/main/App';
+import { SetMetricsOverlayConfig } from 'wailsjs/go/app/App';
 import { useConfig } from '../context';
 import type { ViewSnapshot } from '../lib/views/viewClient';
 import { useValueStore, useSyncValueStore, type ValueStore } from '../utils/valueStore';

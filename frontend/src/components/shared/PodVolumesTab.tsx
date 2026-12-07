@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useUI } from '~/context';
-import { ListPVCs } from 'wailsjs/go/main/App';
+import { ListPVCs } from 'wailsjs/go/app/App';
 
 // Volume type badge
 const VolumeTypeBadge = ({ type }: { type: string }) => {

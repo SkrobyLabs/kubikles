@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteClusterRoleBinding } from 'wailsjs/go/main/App';
+import { DeleteClusterRoleBinding } from 'wailsjs/go/app/App';
 import ClusterRoleBindingDetails from '~/components/shared/ClusterRoleBindingDetails';
 import { K8sClusterRoleBinding } from '~/types/k8s';
 

@@ -5,7 +5,7 @@ import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
 import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
-import { GetStorageClass, ResizePVC } from 'wailsjs/go/main/App';
+import { GetStorageClass, ResizePVC } from 'wailsjs/go/app/App';
 
 export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabContext?: string }) {
     const { currentContext } = useK8s();

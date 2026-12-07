@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeletePDB } from 'wailsjs/go/main/App';
+import { DeletePDB } from 'wailsjs/go/app/App';
 import PDBDetails from '~/components/shared/PDBDetails';
 import { K8sPodDisruptionBudget } from '~/types/k8s';
 

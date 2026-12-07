@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { UninstallHelmRelease } from 'wailsjs/go/main/App';
+import { UninstallHelmRelease } from 'wailsjs/go/app/App';
 import HelmReleaseDetails from './HelmReleaseDetails';
 import Logger from '~/utils/Logger';
 import { K8sHelmRelease } from '~/types/k8s';

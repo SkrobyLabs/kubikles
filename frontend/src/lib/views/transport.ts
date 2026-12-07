@@ -1,7 +1,7 @@
 import {
     OpenView, UpdateView, CloseView, SetViewActive, GetViewWindow, GetViewRefs, GetViewFacet,
     SetViewSelection, GetResourceObject, GetResourceObjects, GetViewsInfo,
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../wailsjs-adapter/runtime/runtime';
 import {

@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Editor from '@monaco-editor/react';
 import { XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { ApplyYAML } from 'wailsjs/go/main/App';
+import { ApplyYAML } from 'wailsjs/go/app/App';
 import { useNotification } from '~/context';
 
 /**

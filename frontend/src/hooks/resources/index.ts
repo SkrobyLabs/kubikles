@@ -55,7 +55,7 @@ import {
     ListLeases,
     ListCSIDrivers,
     ListCSINodes,
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 
 // =============================================================================
 // NAMESPACED RESOURCES

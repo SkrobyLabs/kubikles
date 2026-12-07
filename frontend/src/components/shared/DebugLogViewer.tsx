@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { TrashIcon, ArrowDownTrayIcon, ClipboardDocumentIcon, CheckIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { useDebug, CATEGORY_COLORS, DEBUG_SOURCE } from '../../context';
 import type { DebugLogEntry, DebugCategory } from '../../context';
-import { SaveDebugLogs } from 'wailsjs/go/main/App';
+import { SaveDebugLogs } from 'wailsjs/go/app/App';
 
 function LogEntryRow({ entry }: { entry: DebugLogEntry }) {
     const [expanded, setExpanded] = useState(false);

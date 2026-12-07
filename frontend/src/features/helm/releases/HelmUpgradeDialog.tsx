@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon, ChevronDownIcon, ChevronRightIcon, DocumentTextIcon, Cog6ToothIcon, EyeIcon } from '@heroicons/react/24/outline';
-import { SearchHelmChart, UpgradeHelmRelease, GetHelmChartVersions, GetHelmReleaseValues, GetHelmReleaseAllValues, ListChartSources, SearchChartInSource, HelmValidateValues } from 'wailsjs/go/main/App';
+import { SearchHelmChart, UpgradeHelmRelease, GetHelmChartVersions, GetHelmReleaseValues, GetHelmReleaseAllValues, ListChartSources, SearchChartInSource, HelmValidateValues } from 'wailsjs/go/app/App';
 import { useNotification } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
 import Editor from '@monaco-editor/react';

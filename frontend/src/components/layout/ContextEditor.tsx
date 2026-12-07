@@ -10,7 +10,7 @@ import {
 import {
     GetFullContextDetail,
     UpdateContextDetail,
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { useK8s, useNotification } from '~/context';
 
 interface ExecEnvVar {

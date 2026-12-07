@@ -1,7 +1,7 @@
 import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
-import { DeleteIngressClass } from 'wailsjs/go/main/App';
+import { DeleteIngressClass } from 'wailsjs/go/app/App';
 import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { TagIcon, PencilSquareIcon } from '@heroicons/react/24/outline';

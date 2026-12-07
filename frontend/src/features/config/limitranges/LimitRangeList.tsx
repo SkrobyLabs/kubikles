@@ -10,7 +10,7 @@ import { useLimitRangeActions } from './useLimitRangeActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteLimitRange, GetLimitRangeYaml } from 'wailsjs/go/main/App';
+import { DeleteLimitRange, GetLimitRangeYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { limitRangeSemantics, limitRangeCount } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

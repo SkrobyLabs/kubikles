@@ -31,7 +31,7 @@ function getWailsFunctionArity(content, fnName) {
 }
 
 // Read the Wails-generated file once
-const wailsAppPath = join(__dirname, '../../wailsjs/go/main/App.js');
+const wailsAppPath = join(__dirname, '../../wailsjs/go/app/App.js');
 const wailsContent = readFileSync(wailsAppPath, 'utf-8');
 
 describe('Wails binding signatures for delete/restart operations', () => {

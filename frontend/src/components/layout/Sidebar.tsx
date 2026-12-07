@@ -28,7 +28,7 @@ import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
 import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
-import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/main/App';
+import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
 import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';

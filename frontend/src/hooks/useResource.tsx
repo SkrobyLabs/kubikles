@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useK8s } from '../context';
 import { useResourceWatcher } from './useResourceWatcher';
 import { createResourceEventHandler, applyResourceEvents } from './useResourceEventHandler';
-import { CancelListRequest, GetListOutcome } from 'wailsjs/go/main/App';
+import { CancelListRequest, GetListOutcome } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { runWithPollingBudget } from '../utils/pollingBudget';
 import { chooseNamespaceScope, namespaceSelection, observeNamespaceList, listNamespaceScope, isNamespaceForbidden, type NamespaceQueryObservation } from '../utils/namespaceQuery';

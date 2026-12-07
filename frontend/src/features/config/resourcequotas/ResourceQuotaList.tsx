@@ -10,7 +10,7 @@ import { useResourceQuotaActions } from './useResourceQuotaActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteResourceQuota, GetResourceQuotaYaml } from 'wailsjs/go/main/App';
+import { DeleteResourceQuota, GetResourceQuotaYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { resourceQuotaSemantics, resourceQuotaCount } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

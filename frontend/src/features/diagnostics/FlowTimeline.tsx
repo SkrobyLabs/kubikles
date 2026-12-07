@@ -10,7 +10,7 @@ import {
     ListIngresses,
     ListJobs,
     ListCronJobs
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import Tooltip from '~/components/shared/Tooltip';
 import SearchSelect from '~/components/shared/SearchSelect';

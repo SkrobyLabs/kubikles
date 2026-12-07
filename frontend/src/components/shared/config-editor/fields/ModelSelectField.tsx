@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
-import { GetAIModels } from '~/lib/wailsjs-adapter/go/main/App';
+import { GetAIModels } from '~/lib/wailsjs-adapter/go/app/App';
 
 interface AIModelOption {
     value: string;

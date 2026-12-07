@@ -8,7 +8,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
 const app = vi.hoisted(() => ({ DeleteObjectWithUID: vi.fn(async () => undefined) }));
-vi.mock('wailsjs/go/main/App', () => app);
+vi.mock('wailsjs/go/app/App', () => app);
 
 import { KIND_BY_RESOURCE_TYPE, deleteChecked, isReplacedError, selectedUid } from './checkedDelete';
 
@@ -84,7 +84,7 @@ describe('kind table parity with the Go deleters', () => {
 
 describe('Wails binding arity of the identity-checked calls', () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const js = readFileSync(join(here, '../../wailsjs/go/main/App.js'), 'utf-8');
+    const js = readFileSync(join(here, '../../wailsjs/go/app/App.js'), 'utf-8');
     const arity = (fn: string) => {
         const m = js.match(new RegExp(`export function ${fn}\\(([^)]*)\\)`));
         if (!m) return null;

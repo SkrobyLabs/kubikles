@@ -1,4 +1,4 @@
-import { BulkBenchIPC, ReportBulkProbe } from 'wailsjs/go/main/App';
+import { BulkBenchIPC, ReportBulkProbe } from 'wailsjs/go/app/App';
 import probeWorkerSource from './probeWorker.js?raw';
 import {
     applyProbedCaps,

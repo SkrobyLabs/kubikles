@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteClusterRole } from 'wailsjs/go/main/App';
+import { DeleteClusterRole } from 'wailsjs/go/app/App';
 import ClusterRoleDetails from '~/components/shared/ClusterRoleDetails';
 import { K8sClusterRole } from '~/types/k8s';
 

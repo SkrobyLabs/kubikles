@@ -10,7 +10,7 @@ import { useBulkActions } from '~/hooks/useBulkActions';
 import { useK8s, useNotification } from '~/context';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon, TableCellsIcon, Squares2X2Icon, NoSymbolIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
-import { SetNodeSchedulable, DeleteNode, GetNodeYaml } from 'wailsjs/go/main/App';
+import { SetNodeSchedulable, DeleteNode, GetNodeYaml } from 'wailsjs/go/app/App';
 import NodeActionsMenu from './NodeActionsMenu';
 import { hasCordonTargets } from './bulkCordon';
 import { useSelectedNodeCordonState } from './useSelectedNodeCordonState';

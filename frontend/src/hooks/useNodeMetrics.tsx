@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { GetNodeMetrics, GetNodeMetricsFromPrometheus, DetectPrometheus } from 'wailsjs/go/main/App';
+import { GetNodeMetrics, GetNodeMetricsFromPrometheus, DetectPrometheus } from 'wailsjs/go/app/App';
 import { useK8s } from '../context';
 import { useConfig } from '../context';
 import { k8s } from 'wailsjs/go/models';

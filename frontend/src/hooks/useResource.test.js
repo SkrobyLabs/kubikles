@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 // Mock Wails modules that are transitively imported
-vi.mock('wailsjs/go/main/App', () => ({
+vi.mock('wailsjs/go/app/App', () => ({
     CancelListRequest: vi.fn(),
     SubscribeResourceWatcher: vi.fn(),
     SubscribeCRDWatcher: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock('wailsjs/runtime/runtime', () => ({
 }));
 
 vi.mock('wailsjs/go/models', () => ({
-    main: {},
+    app: {},
 }));
 
 import { createNamespaceKey, createNamespacedRequestId, createClusterScopedRequestId } from './useResource';
