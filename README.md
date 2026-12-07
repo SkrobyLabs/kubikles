@@ -1,3 +1,26 @@
+<!--
+Screenshots: a 1440x900 window at 2x scale, on a demo cluster. This block stays outside the
+solution-docs markers, so a docs run keeps it. The demo workload is docs/images/demo-workload.yaml.
+-->
+<p align="center">
+  <img src="docs/images/pods-and-logs.png" alt="Kubikles showing the pods of two namespaces with live CPU and memory, and the streaming logs of one pod" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/images/dependency-graph.png"><img src="docs/images/dependency-graph.png" alt="Dependency graph of a deployment: replica set, pods, service, ingress and config map"></a><br><a href="docs/features/dependency-graph.md">Dependency graph</a>: what a resource owns, selects and uses</td>
+    <td width="50%"><a href="docs/images/metrics-overview.png"><img src="docs/images/metrics-overview.png" alt="Metrics overview with cluster usage, reservations and per-node figures"></a><br><a href="docs/features/metrics.md">Metrics overview</a>: cluster and node usage</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/issue-detector.png"><img src="docs/images/issue-detector.png" alt="Issue detector findings grouped by severity, with a crash-looping pod expanded"></a><br><a href="docs/features/issue-detector.md">Issue detector</a>: rule-based findings, each with a fix</td>
+    <td width="50%"><a href="docs/images/pod-shell.png"><img src="docs/images/pod-shell.png" alt="Interactive shell in a Postgres pod running a SQL query"></a><br><a href="docs/features/workload-access.md">Pod shell</a>: an interactive terminal in any container</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/helm-releases.png"><img src="docs/images/helm-releases.png" alt="Helm releases with the revision history and a rollback action"></a><br><a href="docs/features/helm.md">Helm</a>: releases, history and rollback</td>
+    <td width="50%"><a href="docs/images/kubikles-link.png"><img src="docs/images/kubikles-link.png" alt="A copied Kubikles link to the details tab of a deployment"></a><br><a href="docs/features/kubikles-links.md">Kubikles links</a>: share a view, row or tab with one shortcut</td>
+  </tr>
+</table>
+
 <!-- solution-docs:begin readme -->
 # Kubikles™
 
