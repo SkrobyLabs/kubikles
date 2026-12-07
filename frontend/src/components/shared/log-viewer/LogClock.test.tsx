@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const harness = vi.hoisted(() => ({ states: [] as any[], index: 0, effects: [] as Array<() => (() => void)>, dialog: { current: { showModal: vi.fn(), close: vi.fn() } } }));
+const harness = vi.hoisted(() => ({
+    states: [] as any[],
+    index: 0,
+    refIndex: 0,
+    effects: [] as Array<() => (() => void)>,
+    dialog: { current: { showModal: vi.fn(), close: vi.fn() } },
+    search: { current: { focus: vi.fn() } },
+}));
 vi.mock('react', async original => ({
     ...await original<typeof import('react')>(),
     useState: (initial: any) => {
@@ -8,7 +15,8 @@ vi.mock('react', async original => ({
         if (!(index in harness.states)) harness.states[index] = typeof initial === 'function' ? initial() : initial;
         return [harness.states[index], (value: any) => { harness.states[index] = value; }];
     },
-    useRef: () => harness.dialog,
+    // The first ref is the dialog, the second the filter field.
+    useRef: () => (harness.refIndex++ % 2 === 0 ? harness.dialog : harness.search),
     useMemo: (factory: () => any) => factory(),
     useId: () => 'clock-test',
     useEffect: (effect: () => (() => void)) => harness.effects.push(effect),
@@ -20,7 +28,7 @@ function nodes(node: any): any[] {
     if (Array.isArray(node)) return node.flatMap(nodes);
     return [node, ...nodes(node.props?.children)];
 }
-function render() { harness.index = 0; harness.effects = []; return nodes(LogClock()); }
+function render() { harness.index = 0; harness.refIndex = 0; harness.effects = []; return nodes(LogClock()); }
 
 beforeEach(() => {
     harness.states = [];
@@ -47,6 +55,8 @@ describe('LogClock', () => {
         let tree = render();
         tree.find(n => n.props['aria-haspopup'] === 'dialog').props.onClick();
         expect(harness.dialog.current.showModal).toHaveBeenCalledOnce();
+        expect(harness.search.current.focus).toHaveBeenCalledOnce();
+        expect(harness.search.current.focus.mock.invocationCallOrder[0]).toBeGreaterThan(harness.dialog.current.showModal.mock.invocationCallOrder[0]);
         tree.find(n => n.type === 'input').props.onChange({ target: { value: 'kolkata' } });
         tree = render();
         const options = tree.filter(n => n.props['aria-pressed'] !== undefined);

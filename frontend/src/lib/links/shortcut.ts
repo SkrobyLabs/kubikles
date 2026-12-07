@@ -42,7 +42,10 @@ export function focusOwnsShortcut(active: Element | null): boolean {
     return !!active?.closest?.('.monaco-editor, .xterm');
 }
 
-/** True while a modal dialog is open: a link then would describe what is behind it. */
+/**
+ * True while a modal dialog is open: a link then would describe what is behind it. A native
+ * <dialog> has no role attribute, so its open attribute marks it.
+ */
 export function modalOpen(doc: Pick<Document, 'querySelector'>): boolean {
-    return !!doc.querySelector('[aria-modal="true"], [role="dialog"], [role="alertdialog"]');
+    return !!doc.querySelector('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]');
 }
