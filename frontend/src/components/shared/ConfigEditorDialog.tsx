@@ -21,7 +21,7 @@ export default function ConfigEditorDialog() {
     if (!showConfigEditor) return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[90] flex items-center justify-center">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={closeConfigEditor} />
             <div className="relative bg-surface border border-border rounded-lg shadow-xl w-[1400px] max-w-[90vw] h-[80vh] flex flex-col overflow-hidden">
                 <ConfigEditor />

@@ -97,7 +97,7 @@ export default function ScaleModal({
     const decrement = () => form.setValue('replicas', Math.max(form.values.replicas - 1, 0));
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose} role="dialog" aria-modal="true">
             <div
                 className="bg-surface border border-border rounded-lg shadow-xl w-96 max-w-full m-4"
                 onClick={(e) => e.stopPropagation()}

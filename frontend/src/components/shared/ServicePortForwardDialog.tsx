@@ -130,7 +130,7 @@ export default function ServicePortForwardDialog({
     if (!open) return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={handleClose} />
             <div className="relative bg-surface border border-border rounded-lg shadow-xl w-full max-w-sm mx-4 p-6">
                 <div className="flex items-center justify-between mb-4">

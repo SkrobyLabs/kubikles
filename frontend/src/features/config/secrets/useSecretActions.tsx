@@ -10,6 +10,8 @@ import Logger from '~/utils/Logger';
 import { LockClosedIcon, PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { K8sSecret } from '~/types/k8s';
 import { BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 export interface SecretActionsReturn {
     handleEditYaml: (secret: K8sSecret) => void;
@@ -111,6 +113,10 @@ export const useSecretActions = (): any => {
             }
         });
     };
+
+    // A Kubikles link opens only the dependencies of a Secret: an editor would show the values
+    // (lib/links/kinds.ts allows no other action for Secret).
+    useLinkOpener(viewForKind('Secret'), 'deps', handleShowDependencies);
 
     return {
         handleEditYaml,

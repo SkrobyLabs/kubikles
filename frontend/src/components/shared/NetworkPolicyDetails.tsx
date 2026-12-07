@@ -22,6 +22,7 @@ export default function NetworkPolicyDetails({ networkPolicy, tabContext = '' }:
         const tabId = `${resourceContext}-yaml-networkpolicy-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'NetworkPolicy', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldCheckIcon,
@@ -42,6 +43,8 @@ export default function NetworkPolicyDetails({ networkPolicy, tabContext = '' }:
         const tabId = `${resourceContext}-deps-networkpolicy-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'NetworkPolicy', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldCheckIcon,

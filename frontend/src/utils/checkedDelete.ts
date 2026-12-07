@@ -1,4 +1,5 @@
 import { DeleteObjectWithUID } from 'wailsjs/go/main/App';
+import { BUILTIN_KINDS } from '../lib/links/kinds';
 
 /**
  * Identity-checked deletes.
@@ -14,50 +15,34 @@ import { DeleteObjectWithUID } from 'wailsjs/go/main/App';
 /** Marker the backend puts in the error for a uid precondition failure. */
 export const REPLACED_MARKER = 'was replaced since it was selected';
 
-/**
- * Kubernetes Kind per resource type string. Both the plural list ids used by
- * the bulk action hook and the singular types used by useBaseResourceActions
- * are listed. A type that is missing here silently falls back to the by-name
- * delete.
- */
-export const KIND_BY_RESOURCE_TYPE: Record<string, string> = {
-    pod: 'Pod', pods: 'Pod',
-    replicaset: 'ReplicaSet', replicasets: 'ReplicaSet',
-    deployment: 'Deployment', deployments: 'Deployment',
-    statefulset: 'StatefulSet', statefulsets: 'StatefulSet',
-    daemonset: 'DaemonSet', daemonsets: 'DaemonSet',
-    job: 'Job', jobs: 'Job',
-    cronjob: 'CronJob', cronjobs: 'CronJob',
-    service: 'Service', services: 'Service',
-    ingress: 'Ingress', ingresses: 'Ingress',
-    ingressclass: 'IngressClass', ingressclasses: 'IngressClass',
-    networkpolicy: 'NetworkPolicy', networkpolicies: 'NetworkPolicy',
-    hpa: 'HorizontalPodAutoscaler', hpas: 'HorizontalPodAutoscaler',
-    pdb: 'PodDisruptionBudget', pdbs: 'PodDisruptionBudget',
-    resourcequota: 'ResourceQuota', resourcequotas: 'ResourceQuota',
-    limitrange: 'LimitRange', limitranges: 'LimitRange',
-    endpoints: 'Endpoints',
-    endpointslice: 'EndpointSlice', endpointslices: 'EndpointSlice',
-    role: 'Role', roles: 'Role',
-    clusterrole: 'ClusterRole', clusterroles: 'ClusterRole',
-    rolebinding: 'RoleBinding', rolebindings: 'RoleBinding',
-    clusterrolebinding: 'ClusterRoleBinding', clusterrolebindings: 'ClusterRoleBinding',
-    serviceaccount: 'ServiceAccount', serviceaccounts: 'ServiceAccount',
-    csidriver: 'CSIDriver', csidrivers: 'CSIDriver',
-    csinode: 'CSINode', csinodes: 'CSINode',
-    priorityclass: 'PriorityClass', priorityclasses: 'PriorityClass',
-    lease: 'Lease', leases: 'Lease',
-    event: 'Event', events: 'Event',
-    pvc: 'PersistentVolumeClaim', pvcs: 'PersistentVolumeClaim', persistentvolumeclaim: 'PersistentVolumeClaim', persistentvolumeclaims: 'PersistentVolumeClaim',
-    pv: 'PersistentVolume', pvs: 'PersistentVolume', persistentvolume: 'PersistentVolume', persistentvolumes: 'PersistentVolume',
-    storageclass: 'StorageClass', storageclasses: 'StorageClass',
-    namespace: 'Namespace', namespaces: 'Namespace',
-    node: 'Node', nodes: 'Node',
-    validatingwebhookconfiguration: 'ValidatingWebhookConfiguration', validatingwebhookconfigurations: 'ValidatingWebhookConfiguration',
-    mutatingwebhookconfiguration: 'MutatingWebhookConfiguration', mutatingwebhookconfigurations: 'MutatingWebhookConfiguration',
-    configmap: 'ConfigMap', configmaps: 'ConfigMap',
-    secret: 'Secret', secrets: 'Secret',
+/** Kinds that have their own identity-checked call (DeleteCRDWithUID), not DeleteObjectWithUID. */
+const OWN_DELETE_CALL = new Set(['CustomResourceDefinition']);
+
+/** Short resource types that some actions hooks use. */
+const SHORT_TYPES: Record<string, string> = {
+    pvc: 'PersistentVolumeClaim',
+    pv: 'PersistentVolume',
+    hpa: 'HorizontalPodAutoscaler',
+    pdb: 'PodDisruptionBudget',
 };
+
+/**
+ * Kubernetes Kind per resource type string, built from the kind table of Kubikles links
+ * (lib/links/kinds.ts). Each kind has its singular type (the lower-case Kind, used by
+ * useBaseResourceActions), its list view id and its store type (the plural ids used by the bulk
+ * action hook). A type that is missing here falls back to the by-name delete.
+ */
+export const KIND_BY_RESOURCE_TYPE: Readonly<Record<string, string>> = (() => {
+    const table: Record<string, string> = Object.create(null);
+    for (const place of BUILTIN_KINDS) {
+        if (OWN_DELETE_CALL.has(place.kind)) continue;
+        table[place.kind.toLowerCase()] = place.kind;
+        table[place.view] = place.kind;
+        table[place.storeType] = place.kind;
+    }
+    for (const [type, kind] of Object.entries(SHORT_TYPES)) table[type] = kind;
+    return Object.freeze(table);
+})();
 
 /** True when err is the backend's "replaced since it was selected" rejection. */
 export function isReplacedError(err: unknown): boolean {

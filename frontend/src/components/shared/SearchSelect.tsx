@@ -18,6 +18,7 @@ export default function SearchSelect({
     searchable = true,      // If false, hide the search input (for simple dropdowns)
     // Multi-select customization
     multiSelectLabels = null, // { all: "All Items", count: (n) => `${n} items selected` }
+    optionAttributes = null, // (option) => extra DOM attributes of the option row (data-*)
 }: {
     options: any[];
     value: any;
@@ -33,6 +34,7 @@ export default function SearchSelect({
     preserveOrder?: boolean;
     searchable?: boolean;
     multiSelectLabels?: { all: string; count: (n: number) => string } | null;
+    optionAttributes?: ((option: any) => Record<string, string>) | null;
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
@@ -301,6 +303,7 @@ export default function SearchSelect({
                         {nonEmptyFilteredOptions.length > 0 ? (
                             nonEmptyFilteredOptions.map((option) => (
                                 <div
+                                    {...(optionAttributes ? optionAttributes(option) : null)}
                                     key={getValueFromOption(option) || '__all__'}
                                     className={`px-3 py-2 text-sm cursor-pointer hover:bg-primary/10 flex items-center gap-2 ${isOptionSelected(option) ? 'text-primary font-medium' : 'text-text'}`}
                                     onClick={() => handleOptionClick(option)}

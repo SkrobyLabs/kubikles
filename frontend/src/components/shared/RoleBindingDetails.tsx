@@ -36,6 +36,7 @@ export default function RoleBindingDetails({ roleBinding, tabContext = '' }: any
         const tabId = `${resourceContext}-yaml-rolebinding-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'RoleBinding', name, namespace },
             context: resourceContext,
             title: `${name}`,
             actionLabel: 'Edit',
@@ -55,6 +56,8 @@ export default function RoleBindingDetails({ roleBinding, tabContext = '' }: any
         const tabId = `${resourceContext}-deps-rolebinding-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'RoleBinding', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

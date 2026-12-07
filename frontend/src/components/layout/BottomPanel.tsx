@@ -1,7 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TabActiveContext } from '../shared/log-viewer/TabActiveContext';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
-import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon } from '@heroicons/react/24/outline';
+import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
+import { TabIdContext } from '~/context/TabIdContext';
+import { requestTabCopy } from '~/lib/links/bus';
+import { LINK_SHORTCUT_LABEL } from '~/lib/links/shortcut';
+import { tabLinkAttrs } from '~/lib/links/capture';
 import { useConfig } from '~/context';
 import { getTabIcon } from '~/utils/resourceIcons';
 
@@ -226,6 +230,9 @@ export default function BottomPanel({
             case 'closeAll':
                 onCloseAll?.();
                 break;
+            case 'copyLink':
+                requestTabCopy(tabId, tabRefs.current[tabId]);
+                break;
         }
         setContextMenu(null);
     };
@@ -241,7 +248,7 @@ export default function BottomPanel({
             className="border-t border-border bg-surface flex flex-col"
             style={{ height: height }}
         >
-            <div className="flex items-center bg-background border-b border-border overflow-x-auto">
+            <div className="flex items-center bg-background border-b border-border overflow-x-auto" role="tablist">
                 {visibleTabs.map((tab: any, index: number) => {
                     const stale = isTabStale?.(tab);
                     return (
@@ -275,7 +282,16 @@ export default function BottomPanel({
                                 transition-colors
                             `}
                             onClick={() => onTabChange(tab.id)}
+                            onKeyDown={(e) => {
+                                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                                e.preventDefault();
+                                onTabChange(tab.id);
+                            }}
+                            role="tab"
+                            tabIndex={0}
+                            aria-selected={tab.id === activeTabId}
                             title={stale ? `From context: ${tab.context} (read-only)` : undefined}
+                            {...tabLinkAttrs(tab.id)}
                         >
                             {tab.pinned && (
                                 <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
@@ -327,10 +343,13 @@ export default function BottomPanel({
                             data-selectable-region
                             tabIndex={-1}
                             onScrollCapture={(e) => handleScrollCapture(tab.id, e)}
+                            {...tabLinkAttrs(tab.id)}
                         >
-                            <TabActiveContext.Provider value={isActive}>
-                                {tab.content}
-                            </TabActiveContext.Provider>
+                            <TabIdContext.Provider value={tab.id}>
+                                <TabActiveContext.Provider value={isActive}>
+                                    {tab.content}
+                                </TabActiveContext.Provider>
+                            </TabIdContext.Provider>
                         </div>
                     );
                 })}
@@ -349,6 +368,17 @@ export default function BottomPanel({
                     >
                         <BookmarkIcon className="h-3 w-3" />
                         {contextMenuTab?.pinned ? 'Unpin Tab' : 'Pin Tab'}
+                    </button>
+                    <button
+                        className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${contextMenuTab?.linkTarget ? 'hover:bg-background text-text' : 'text-gray-500 cursor-not-allowed'}`}
+                        onClick={() => contextMenuTab?.linkTarget && menuAction('copyLink')}
+                        disabled={!contextMenuTab?.linkTarget}
+                        title={contextMenuTab?.linkTarget
+                            ? `Copy a Kubikles link to this tab (or point at it and press ${LINK_SHORTCUT_LABEL})`
+                            : 'A link cannot reopen this tab: it does not show one object of a list.'}
+                    >
+                        <LinkIcon className="h-3 w-3" />
+                        Copy Kubikles Link
                     </button>
                     <div className="border-t border-border my-1" />
                     <button

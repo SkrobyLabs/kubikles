@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useK8s } from './K8sContext';
+import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
 // Bottom panel tab interface
-interface BottomTab {
+export interface BottomTab {
     id: string;
     title: string;
     icon?: React.ComponentType;
@@ -12,6 +13,8 @@ interface BottomTab {
     keepAlive?: boolean;
     actionLabel?: string;
     resourceMeta?: { kind: string; name: string; namespace?: string };
+    /** What a Kubikles link to this tab opens. Derived from resourceMeta and actionLabel when absent. */
+    linkTarget?: TabLinkTarget;
 }
 
 // Modal configuration
@@ -255,7 +258,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }, [activeView]);
 
     // Tab Management (all callbacks memoized to prevent re-renders)
-    const openTab = useCallback((tab: BottomTab): void => {
+    const openTab = useCallback((input: BottomTab): void => {
+        const linkTarget = input.linkTarget ?? deriveTabLink(input);
+        const tab = linkTarget ? { ...input, linkTarget } : input;
         setBottomTabs(prev => {
             const existingIndex = prev.findIndex((t: any) => t.id === tab.id);
             if (existingIndex >= 0) {

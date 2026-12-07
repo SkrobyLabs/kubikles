@@ -6,6 +6,8 @@ import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/l
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';
 import Logger from '~/utils/Logger';
 import { K8sStatefulSet, K8sPod } from '~/types/k8s';
+import { useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
 
 export interface StatefulSetActionsReturn extends BaseResourceActionsReturn<K8sStatefulSet> {
     handleRestart: (statefulSet: K8sStatefulSet) => Promise<void>;
@@ -79,6 +81,9 @@ export const useStatefulSetActions = (): any => {
             resourceMeta: { kind: 'StatefulSet', name: statefulSet.metadata.name, namespace },
         });
     };
+
+    // Kubikles links open the logs tab of a StatefulSet through the same handler.
+    useLinkOpener(viewForKind('StatefulSet'), 'logs', handleViewLogs);
 
     return {
         handleShowDetails,

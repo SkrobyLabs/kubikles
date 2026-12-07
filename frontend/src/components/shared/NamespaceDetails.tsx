@@ -56,6 +56,8 @@ export default function NamespaceDetails({ namespace, tabContext = '' }: { names
         const tabId = `${resourceContext}-yaml-namespace-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'Namespace', name },
             context: resourceContext,
             title: `${name}`,
             content: (

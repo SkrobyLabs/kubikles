@@ -140,7 +140,7 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
     };
 
     return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={onClose} />
             <div className="relative bg-surface-light border border-border rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col">
                 {editingContext ? (

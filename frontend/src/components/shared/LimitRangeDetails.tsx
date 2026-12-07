@@ -22,6 +22,7 @@ export default function LimitRangeDetails({ limitRange, tabContext = '' }: any) 
         const tabId = `${resourceContext}-yaml-limitrange-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'LimitRange', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ArrowsPointingOutIcon,
@@ -42,6 +43,8 @@ export default function LimitRangeDetails({ limitRange, tabContext = '' }: any) 
         const tabId = `${resourceContext}-deps-limitrange-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'LimitRange', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ArrowsPointingOutIcon,

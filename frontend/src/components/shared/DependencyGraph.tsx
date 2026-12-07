@@ -504,6 +504,8 @@ export default function DependencyGraph({ resourceType, namespace, resourceName,
     const handleEditYaml = useCallback((node: any) => {
         const resType = getResourceTypeFromKind(node.kind);
         const tabId = `${resourceContext}-yaml-${resType}-${node.namespace || ''}-${node.label}`;
+        // No resourceMeta: a graph node has no API group, so a Kubikles link could name the wrong
+        // kind (a Knative Service is not a core Service). These tabs stay without a link.
 
         openTab({
             id: tabId,

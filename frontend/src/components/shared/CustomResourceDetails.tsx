@@ -11,6 +11,7 @@ import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } 
 import { GetCustomResourceYaml, UpdateCustomResourceYaml, GetCustomResourceEvents } from 'wailsjs/go/main/App';
 import { useCRDWatcher } from '~/hooks/useResourceWatcher';
 import { useCompletionPolling } from '~/hooks/useCompletionPolling';
+import { crViewId } from '~/lib/links/kinds';
 // @ts-ignore - no declaration file for js-yaml
 import yaml from 'js-yaml';
 
@@ -139,6 +140,8 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
                 />
             ),
             resourceMeta: { kind: crdInfo.kind, name, namespace: namespace || undefined },
+            // A custom resource tab names its view: its Kind can share the name of a built-in kind.
+            linkTarget: name ? { kind: crdInfo.kind, view: crViewId({ group: crdInfo.group, version: crdInfo.version, plural: crdInfo.resource, kind: crdInfo.kind, namespaced: crdInfo.namespaced }), action: 'edit', namespace: namespace || undefined, name } : undefined,
         });
     };
 

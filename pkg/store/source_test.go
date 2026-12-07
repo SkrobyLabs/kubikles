@@ -418,6 +418,62 @@ func TestParseCRDType(t *testing.T) {
 	}
 }
 
+// The coordinates go into the API path unescaped, and the path is joined with
+// path.Join. "crd:../api/v1" with the name "secrets" would read
+// /api/v1/secrets, so CheckCRDType rejects every coordinate that is not a
+// DNS-1123 name.
+func TestCheckCRDTypeValidatesCoordinates(t *testing.T) {
+	good := []string{
+		"crd:example.com/v1/widgets",
+		"crd:cert-manager.io/v1beta1/certificates",
+		"crd:example/v1/widgets",
+	}
+	for _, typ := range good {
+		t.Run(typ, func(t *testing.T) {
+			if _, err := CheckCRDType(typ); err != nil {
+				t.Fatalf("CheckCRDType(%q): %v", typ, err)
+			}
+		})
+	}
+	bad := []struct{ name, typ string }{
+		{"dot-dot group", "crd:../api/v1"},
+		{"dot-dot inside group", "crd:a..b/v1/widgets"},
+		{"dot group", "crd:./v1/widgets"},
+		{"empty group", "crd:/v1/secrets"},
+		{"empty label in group", "crd:.example.com/v1/widgets"},
+		{"uppercase group", "crd:Example.com/v1/widgets"},
+		{"uppercase resource", "crd:example.com/v1/Widgets"},
+		{"dot-dot version", "crd:example.com/../widgets"},
+		{"dot in version", "crd:example.com/v1.2/widgets"},
+		{"dot-dot resource", "crd:example.com/v1/.."},
+		{"dot in resource", "crd:example.com/v1/widgets.x"},
+		{"empty version", "crd:example.com//widgets"},
+		{"empty resource", "crd:example.com/v1/"},
+		{"slash in resource", "crd:example.com/v1/widgets/status"},
+		{"percent in group", "crd:example%2Ecom/v1/widgets"},
+		{"percent in resource", "crd:example.com/v1/%2e%2e"},
+		{"space", "crd:example.com/v1/wid gets"},
+		{"not a crd type", "pods"},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			if gvr, err := CheckCRDType(tc.typ); err == nil {
+				t.Fatalf("CheckCRDType(%q) = %v, want an error", tc.typ, gvr)
+			}
+			if _, ok := ParseCRDType(tc.typ); ok {
+				t.Fatalf("ParseCRDType(%q) accepted it", tc.typ)
+			}
+		})
+	}
+}
+
+func TestStoreRefusesInvalidCRDType(t *testing.T) {
+	_, err := normalize(Key{Context: "c", Type: "crd:../api/v1"})
+	if err == nil || !strings.Contains(err.Error(), "invalid custom resource") {
+		t.Fatalf("normalize error = %v, want an invalid custom resource error", err)
+	}
+}
+
 func TestPageSizeZeroSendsNoLimit(t *testing.T) {
 	api := newAPIHarness(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("watch") == "true" {

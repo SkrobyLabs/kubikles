@@ -46,7 +46,7 @@ export function TimePickerModal({
     if (!show) return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={onClose} />
             <div className="relative bg-surface-light border border-border rounded-lg shadow-xl max-w-sm w-full mx-4 p-4">
                 <h3 className="text-sm font-medium text-white mb-2">Jump to Time</h3>

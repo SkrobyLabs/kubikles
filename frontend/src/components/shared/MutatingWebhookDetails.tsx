@@ -21,6 +21,7 @@ export default function MutatingWebhookDetails({ webhook, tabContext = '' }: any
         const tabId = `${resourceContext}-yaml-mutatingwebhook-${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'MutatingWebhookConfiguration', name },
             context: resourceContext,
             title: `${name}`,
             icon: FingerPrintIcon,
@@ -41,6 +42,8 @@ export default function MutatingWebhookDetails({ webhook, tabContext = '' }: any
         const tabId = `${resourceContext}-deps-mutatingwebhook-${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'MutatingWebhookConfiguration', name },
             context: resourceContext,
             title: `${name}`,
             icon: FingerPrintIcon,

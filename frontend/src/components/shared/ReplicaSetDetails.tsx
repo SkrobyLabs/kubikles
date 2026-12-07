@@ -132,6 +132,8 @@ export default function ReplicaSetDetails({ replicaSet: initialReplicaSet, tabCo
         const tabId = `${resourceContext}-yaml-replicaset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Edit',
+            resourceMeta: { kind: 'ReplicaSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (
@@ -150,6 +152,8 @@ export default function ReplicaSetDetails({ replicaSet: initialReplicaSet, tabCo
         const tabId = `${resourceContext}-deps-replicaset-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'ReplicaSet', name, namespace },
             context: resourceContext,
             title: `${name}`,
             content: (

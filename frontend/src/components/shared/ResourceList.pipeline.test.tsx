@@ -46,6 +46,8 @@ vi.mock('react', async () => {
         useRef: (initial: any) => memo(() => ({ current: initial }), []),
         useEffect,
         useLayoutEffect: useEffect,
+        // No provider renders here: every context has its default value (the list is not the main list).
+        useContext: (context: any) => context._currentValue,
         useState: (initial: any) => {
             const index = runner.index++;
             if (!(index in runner.slots)) {

@@ -24,6 +24,8 @@ export function CancelAIRequest(arg1:string):Promise<void>;
 
 export function CancelConnectionTest():Promise<void>;
 
+export function CancelLinkProbes():Promise<void>;
+
 export function CancelListRequest(arg1:string):Promise<boolean>;
 
 export function CancelMetricsRequest(arg1:string):Promise<boolean>;
@@ -160,6 +162,8 @@ export function ExecuteResourceAction(arg1:resourceactions.Plan):Promise<Array<r
 
 export function ExpandDependencyNode(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<k8s.DependencyGraph>;
 
+export function FindContextByClusterUID(arg1:string,arg2:Array<string>):Promise<k8s.ClusterSearchResult>;
+
 export function ForceDeletePod(arg1:string,arg2:string):Promise<void>;
 
 export function ForceDeletePodWithUID(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -289,6 +293,10 @@ export function GetK8sInitError():Promise<string>;
 export function GetLeaseYaml(arg1:string,arg2:string):Promise<string>;
 
 export function GetLimitRangeYaml(arg1:string,arg2:string):Promise<string>;
+
+export function GetLinkContexts():Promise<Array<k8s.LinkContext>>;
+
+export function GetLinkIdentity(arg1:string):Promise<k8s.LinkIdentity>;
 
 export function GetListOutcome(arg1:string):Promise<main.ListOutcomeResult>;
 
@@ -549,6 +557,8 @@ export function OpenThemesDir():Promise<void>;
 export function OpenView(arg1:rows.ViewSpec):Promise<rows.ViewOpenResult>;
 
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
+
+export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
 
 export function RefreshIngressHostnames(arg1:Array<string>):Promise<void>;
 

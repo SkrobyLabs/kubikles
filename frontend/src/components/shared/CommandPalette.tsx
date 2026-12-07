@@ -7,6 +7,7 @@ import { useUI } from '~/context';
 import { useConfig } from '~/context';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
+import { requestCopyCurrent, requestOpenFromClipboard } from '~/lib/links/bus';
 
 /**
  * CommandPalette - VS Code-style command palette for quick navigation
@@ -35,6 +36,8 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
         }
         // App utilities at the bottom
         const appActions = [
+            { id: 'action:copy-link', label: 'Copy Kubikles Link', path: 'Kubikles > Copy a link to the current view', type: 'action', action: 'copy-link' },
+            { id: 'action:open-link', label: 'Open Kubikles Link from Clipboard', path: 'Kubikles > Open the link in the clipboard', type: 'action', action: 'open-link' },
             { id: 'action:ai-assistant', label: 'AI Assistant', path: 'Kubikles > AI Assistant', type: 'action', action: 'ai-assistant' },
             { id: 'action:settings', label: 'Settings', path: 'Kubikles > Settings', type: 'action', action: 'settings' },
             { id: 'action:performance', label: 'Performance', path: 'Kubikles > Performance', type: 'action', action: 'performance' },
@@ -128,6 +131,9 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
                 case 'performance': openPerformancePanel(); break;
                 case 'debug': toggleDebug(); break;
                 case 'report-bug': BrowserOpenURL('https://github.com/SkrobyLabs/kubikles/issues'); break;
+                // These run in the click or key event: a browser allows clipboard access only then.
+                case 'copy-link': requestCopyCurrent(); break;
+                case 'open-link': requestOpenFromClipboard(); break;
             }
         } else {
             setActiveView(item.viewId);
@@ -175,6 +181,8 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
     return createPortal(
         <div
             className="fixed inset-0 bg-black/60 flex items-start justify-center pt-[15vh] z-50"
+            role="dialog"
+            aria-modal="true"
             onClick={handleBackdropClick}
         >
             <div

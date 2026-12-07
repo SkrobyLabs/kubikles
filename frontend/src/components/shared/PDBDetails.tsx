@@ -23,6 +23,7 @@ export default function PDBDetails({ pdb, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-pdb-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'PodDisruptionBudget', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldExclamationIcon,
@@ -43,6 +44,8 @@ export default function PDBDetails({ pdb, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-pdb-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'PodDisruptionBudget', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ShieldExclamationIcon,

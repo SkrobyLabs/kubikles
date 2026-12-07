@@ -65,6 +65,8 @@ Run it only:
 
 The `/api/` and `/ws` endpoints are unauthenticated and accept connections from any origin. The bulk token and the `Host` check on `/_kubikles/` only keep the browser's own page and simple cross-site requests out of the bulk routes; they are not a security boundary, because anyone who can reach the port can fetch the token through `/api/`. Bind server mode to a trusted interface (`KUBIKLES_BIND_ADDR=127.0.0.1`, or a private address) or put an authenticating proxy in front of it.
 
+Kubikles links: in server mode the link methods (`GetLinkIdentity`, `GetLinkContexts`, `ProbeClusterUID`, `FindContextByClusterUID`, `CancelLinkProbes`) are reachable under `/api/` like every other method. They return digests of server URLs and cluster names, never the clear values. A cluster search probes at most 32 kubeconfig contexts, only those that log in without an exec or auth-provider plugin, and only one search runs at a time: a new search cancels the previous one.
+
 ## Limitations
 
 Some desktop-specific features behave differently in server mode:

@@ -22,6 +22,7 @@ export default function LeaseDetails({ lease, tabContext = '' }: any) {
         const tabId = `${resourceContext}-yaml-lease-${namespace}/${name}`;
         openTab({
             id: tabId,
+            resourceMeta: { kind: 'Lease', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ClockIcon,
@@ -42,6 +43,8 @@ export default function LeaseDetails({ lease, tabContext = '' }: any) {
         const tabId = `${resourceContext}-deps-lease-${namespace}/${name}`;
         openTab({
             id: tabId,
+            actionLabel: 'Deps',
+            resourceMeta: { kind: 'Lease', name, namespace },
             context: resourceContext,
             title: `${name}`,
             icon: ClockIcon,

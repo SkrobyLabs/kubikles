@@ -11,6 +11,9 @@ import PodDetails from '~/components/shared/PodDetails';
 import Logger from '~/utils/Logger';
 import { CubeIcon } from '@heroicons/react/24/outline';
 import { K8sPod, K8sContainerStatus } from '~/types/k8s';
+import { intentKey, takePendingIntent, useLinkOpener } from '~/lib/links/openers';
+import { viewForKind } from '~/lib/links/kinds';
+import { ALL_PODS } from '~/constants/logs';
 
 interface ContainerWithStatus {
     name: string;
@@ -53,7 +56,7 @@ export const usePodActions = (): any => {
         podCreationTime: string = ''
     ): void => {
         Logger.info("Opening logs", { namespace, pod: podName }, 'k8s');
-        const isAllPods = podName === '__ALL_PODS__';
+        const isAllPods = podName === ALL_PODS;
         const tabId = isAllPods
             ? `logs-all-${currentContext}-${namespace}/${ownerName || namespace}`
             : `logs-pod-${currentContext}-${namespace}/${podName}`;
@@ -113,6 +116,8 @@ export const usePodActions = (): any => {
         const containers = getContainersWithStatus(pod);
 
         const tabId = `${currentContext}-terminal-pod-${namespace}/${podName}`;
+        // A link sets its intent just before it calls this; the tab gets it as a prop (see takePendingIntent).
+        const linkIntent = podName ? takePendingIntent(intentKey(currentContext, 'shell', namespace, podName)) : undefined;
         openTab({
             id: tabId,
             context: currentContext,
@@ -126,6 +131,7 @@ export const usePodActions = (): any => {
                     pod={podName!}
                     containers={containers}
                     context={currentContext}
+                    linkIntent={linkIntent}
                 />
             ),
             resourceMeta: { kind: 'Pod', name: podName, namespace },
@@ -142,6 +148,7 @@ export const usePodActions = (): any => {
 
         // Always open tab - PodFileBrowser handles container selection inline
         const tabId = `${currentContext}-files-pod-${namespace}/${podName}`;
+        const linkIntent = podName ? takePendingIntent(intentKey(currentContext, 'files', namespace, podName)) : undefined;
         openTab({
             id: tabId,
             context: currentContext,
@@ -155,6 +162,7 @@ export const usePodActions = (): any => {
                     pod={podName!}
                     containers={containers}
                     tabContext={currentContext}
+                    linkIntent={linkIntent}
                 />
             ),
             resourceMeta: { kind: 'Pod', name: podName, namespace },
@@ -323,6 +331,13 @@ export const usePodActions = (): any => {
             });
         }
     };
+
+    // Kubikles links open these tabs through the same handlers (logs: PodList, for the siblings).
+    useLinkOpener(viewForKind('Pod'), 'details', handleShowDetails);
+    useLinkOpener(viewForKind('Pod'), 'edit', handleEditYaml);
+    useLinkOpener(viewForKind('Pod'), 'deps', handleShowDependencies);
+    useLinkOpener(viewForKind('Pod'), 'shell', handleShell);
+    useLinkOpener(viewForKind('Pod'), 'files', handleFiles);
 
     return {
         openLogs,
