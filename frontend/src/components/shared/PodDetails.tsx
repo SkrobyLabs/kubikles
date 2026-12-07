@@ -12,7 +12,7 @@ import {
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { usePodActions } from '~/features/workloads/pods/usePodActions';
-import { ListPods } from 'wailsjs/go/main/App';
+import { ListPods } from 'wailsjs/go/app/App';
 import { getPodController } from '~/utils/k8s-helpers';
 import { DeferredLogViewer, ResolvedLogViewerProps } from './log-viewer';
 import Tooltip from './Tooltip';

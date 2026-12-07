@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { GetResourceActions } from 'wailsjs/go/main/App';
+import { GetResourceActions } from 'wailsjs/go/app/App';
 import type { CRDInfo } from '../instances/useCustomResourceActions';
 import type { OperatorAction, ResourceRef } from './types';
 import OperatorActionDialog from './OperatorActionDialog';

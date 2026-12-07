@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
-import { SetDebugEnabled } from 'wailsjs/go/main/App';
+import { SetDebugEnabled } from 'wailsjs/go/app/App';
 
 const DEBUG_STORAGE_KEY = 'kubikles-debug-enabled';
 const MAX_LOGS = 1000;

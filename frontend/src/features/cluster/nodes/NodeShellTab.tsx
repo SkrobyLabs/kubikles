@@ -4,7 +4,7 @@ import {
     CreateNodeDebugPod,
     DeletePod,
     ListPods
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { useConfig } from '~/context';
 import Logger from '~/utils/Logger';
 

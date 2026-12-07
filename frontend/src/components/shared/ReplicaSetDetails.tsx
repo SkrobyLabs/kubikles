@@ -10,10 +10,10 @@ import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } 
 import ControllerMetricsTab from './ControllerMetricsTab';
 import ResourceEventsTab from './ResourceEventsTab';
 import ScaleModal from './ScaleModal';
-import { ScaleReplicaSet } from '~/lib/wailsjs-adapter/go/main/App';
+import { ScaleReplicaSet } from '~/lib/wailsjs-adapter/go/app/App';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
 import { useCompletionPolling } from '~/hooks/useCompletionPolling';
-import { GetReplicaSetYaml } from '~/lib/wailsjs-adapter/go/main/App';
+import { GetReplicaSetYaml } from '~/lib/wailsjs-adapter/go/app/App';
 // @ts-ignore - no declaration file for js-yaml
 import yaml from 'js-yaml';
 

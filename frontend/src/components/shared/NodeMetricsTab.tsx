@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ChartBarIcon, ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
-import { DetectPrometheus, GetNodeMetricsHistory, GetNodeMetricsHistoryRange, GetMetricsEventMarkers, CancelMetricsRequest } from 'wailsjs/go/main/App';
+import { DetectPrometheus, GetNodeMetricsHistory, GetNodeMetricsHistoryRange, GetMetricsEventMarkers, CancelMetricsRequest } from 'wailsjs/go/app/App';
 import { formatBytes, formatChartTime as formatTime } from '~/utils/formatting';
 import { MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';
 

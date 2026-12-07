@@ -7,7 +7,7 @@ import { LazyYamlEditor } from '../lazy';
 import LogViewer from '../shared/log-viewer';
 import { getResourceIcon } from '~/utils/resourceIcons';
 import { configSchema } from '~/config/configSchema';
-import { GetCustomResourceYaml, UpdateCustomResourceYaml } from 'wailsjs/go/main/App';
+import { GetCustomResourceYaml, UpdateCustomResourceYaml } from 'wailsjs/go/app/App';
 import { parseCrKind, kindToViewName } from './navUtils';
 import { crViewId, kindForResourceType, parseCrView } from '~/lib/links/kinds';
 

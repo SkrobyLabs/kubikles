@@ -7,7 +7,7 @@ import {
     GetAllContainersLogsBefore, GetAllContainersLogsAfter, StartAllContainersLogStream,
     GetAllPodsLogs, GetAllPodsLogsAll, GetAllPodsLogsFromStart,
     GetAllPodsLogsBefore, GetAllPodsLogsAfter, StartAllPodsLogStream
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { drainLogPages, parseLogLines } from './logUtils';
 import { LogBuffer } from './logBuffer';

@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeletePV } from 'wailsjs/go/main/App';
+import { DeletePV } from 'wailsjs/go/app/App';
 import PVDetails from '~/components/shared/PVDetails';
 import { K8sPersistentVolume } from '~/types/k8s';
 

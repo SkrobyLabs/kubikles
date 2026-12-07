@@ -18,7 +18,7 @@ vi.mock('../utils/Logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), err
 const links = vi.hoisted(() => ({ useLinkOpener: vi.fn() }));
 vi.mock('../lib/links/openers', () => links);
 const app = vi.hoisted(() => ({ DeleteObjectWithUID: vi.fn(async (..._a: any[]) => undefined) }));
-vi.mock('wailsjs/go/main/App', () => app);
+vi.mock('wailsjs/go/app/App', () => app);
 
 import { useBaseResourceActions } from './useBaseResourceActions';
 

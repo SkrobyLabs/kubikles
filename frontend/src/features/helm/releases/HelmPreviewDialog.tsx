@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon, DocumentTextIcon, DocumentDuplicateIcon } from '@heroicons/react/24/outline';
-import { HelmTemplateRelease, HelmDryRunUpgrade } from 'wailsjs/go/main/App';
+import { HelmTemplateRelease, HelmDryRunUpgrade } from 'wailsjs/go/app/App';
 import Editor from '@monaco-editor/react';
 
 type PreviewMode = 'template' | 'dryrun';

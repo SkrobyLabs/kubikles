@@ -13,7 +13,7 @@ import { useMenu } from '~/context';
 import { useNotification } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteReplicaSet, GetReplicaSetYaml, ScaleReplicaSet } from 'wailsjs/go/main/App';
+import { DeleteReplicaSet, GetReplicaSetYaml, ScaleReplicaSet } from 'wailsjs/go/app/App';
 import ScaleModal from '~/components/shared/ScaleModal';
 import { formatAge } from '~/utils/formatting';
 

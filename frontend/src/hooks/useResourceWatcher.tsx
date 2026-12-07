@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo } from 'react';
-import { SubscribeResourceWatcher, SubscribeResourceWatcherFrom, SubscribeCRDWatcher, SubscribeCRDWatcherFrom, UnsubscribeWatcher } from 'wailsjs/go/main/App';
+import { SubscribeResourceWatcher, SubscribeResourceWatcherFrom, SubscribeCRDWatcher, SubscribeCRDWatcherFrom, UnsubscribeWatcher } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { useK8s } from '../context';
 

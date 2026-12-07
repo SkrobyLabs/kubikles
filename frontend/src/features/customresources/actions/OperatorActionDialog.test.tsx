@@ -15,7 +15,7 @@ vi.mock('react', async original => ({
 }));
 vi.mock('react-dom', () => ({ createPortal: (node: any) => node }));
 vi.mock('~/context', () => ({ useK8s: () => ({ currentContext: harness.context }) }));
-vi.mock('wailsjs/go/main/App', () => api);
+vi.mock('wailsjs/go/app/App', () => api);
 import OperatorActionDialog from './OperatorActionDialog';
 
 const source: ResourceRef = { context: 'cluster-a', group: 'test.io', version: 'v1', resource: 'clusters', namespace: 'ns', name: 'test', uid: 'source' };

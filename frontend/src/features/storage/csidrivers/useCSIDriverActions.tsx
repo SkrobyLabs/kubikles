@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteCSIDriver } from 'wailsjs/go/main/App';
+import { DeleteCSIDriver } from 'wailsjs/go/app/App';
 import CSIDriverDetails from '~/components/shared/CSIDriverDetails';
 import { K8sCSIDriver } from '~/types/k8s';
 

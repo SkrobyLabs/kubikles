@@ -10,7 +10,7 @@ import { buildCRDViewColumns, renderVersionBadges, CRD_HIDDEN_BY_DEFAULT, CRD_PI
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteCRD, DeleteCRDWithUID, GetCRDYaml } from 'wailsjs/go/main/App';
+import { DeleteCRD, DeleteCRDWithUID, GetCRDYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import CRDActionsMenu from './CRDActionsMenu';

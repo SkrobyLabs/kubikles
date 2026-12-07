@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteRoleBinding } from 'wailsjs/go/main/App';
+import { DeleteRoleBinding } from 'wailsjs/go/app/App';
 import RoleBindingDetails from '~/components/shared/RoleBindingDetails';
 import { K8sRoleBinding } from '~/types/k8s';
 

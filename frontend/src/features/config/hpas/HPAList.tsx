@@ -10,7 +10,7 @@ import { useHPAActions } from './useHPAActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteHPA, GetHPAYaml } from 'wailsjs/go/main/App';
+import { DeleteHPA, GetHPAYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { hpaSemantics, hpaScaleTarget, hpaMinMax, hpaReplicas } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

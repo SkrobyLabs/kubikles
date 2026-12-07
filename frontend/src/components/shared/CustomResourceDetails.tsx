@@ -8,7 +8,7 @@ import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
 import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
-import { GetCustomResourceYaml, UpdateCustomResourceYaml, GetCustomResourceEvents } from 'wailsjs/go/main/App';
+import { GetCustomResourceYaml, UpdateCustomResourceYaml, GetCustomResourceEvents } from 'wailsjs/go/app/App';
 import { useCRDWatcher } from '~/hooks/useResourceWatcher';
 import { useCompletionPolling } from '~/hooks/useCompletionPolling';
 import { crViewId } from '~/lib/links/kinds';

@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteServiceAccount } from 'wailsjs/go/main/App';
+import { DeleteServiceAccount } from 'wailsjs/go/app/App';
 import ServiceAccountDetails from '~/components/shared/ServiceAccountDetails';
 import { K8sServiceAccount } from '~/types/k8s';
 

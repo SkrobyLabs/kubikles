@@ -10,7 +10,7 @@ import { useEndpointSliceActions } from './useEndpointSliceActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteEndpointSlice, GetEndpointSliceYaml } from 'wailsjs/go/main/App';
+import { DeleteEndpointSlice, GetEndpointSliceYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { endpointSliceSemantics, endpointSliceEndpointCount, endpointSliceReadyCount, endpointSlicePorts, endpointSliceServiceName } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

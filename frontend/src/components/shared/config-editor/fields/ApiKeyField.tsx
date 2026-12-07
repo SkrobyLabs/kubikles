@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GetAnthropicAPIKeyStatus, SetAnthropicAPIKey, ClearAnthropicAPIKey } from '~/lib/wailsjs-adapter/go/main/App';
+import { GetAnthropicAPIKeyStatus, SetAnthropicAPIKey, ClearAnthropicAPIKey } from '~/lib/wailsjs-adapter/go/app/App';
 
 interface Props {
     label: string;

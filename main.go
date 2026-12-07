@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 
+	"kubikles/internal/app"
+	"kubikles/internal/e2ehook"
 	"kubikles/pkg/crashlog"
 	"kubikles/pkg/mcp"
 )
@@ -123,8 +125,8 @@ func main() {
 	defer crashlog.LogPanic()
 
 	if *serverMode {
-		RunServer(assets, *serverPort, "Server Mode")
+		app.RunServer(assets, *serverPort, "Server Mode")
 	} else {
-		runDesktopMode()
+		app.RunDesktop(assets, e2ehook.Bindings(), e2ehook.Start)
 	}
 }

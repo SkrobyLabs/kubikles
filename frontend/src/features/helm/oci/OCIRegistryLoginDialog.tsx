@@ -3,7 +3,7 @@ import { XMarkIcon, CloudIcon } from '@heroicons/react/24/outline';
 import {
     LoginOCIRegistry,
     LoginACRWithAzureCLI
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { useNotification } from '~/context';
 import { useForm, ociBasicLoginSchema } from '~/lib/validation';
 

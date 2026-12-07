@@ -8,8 +8,8 @@ import {
     StartPortForward,
     StopPortForward,
     GetAvailablePort
-} from 'wailsjs/go/main/App';
-import { main } from 'wailsjs/go/models';
+} from 'wailsjs/go/app/App';
+import { app } from 'wailsjs/go/models';
 import { EventsOn, EventsOff } from 'wailsjs/runtime/runtime';
 
 // Port forward event types
@@ -19,7 +19,7 @@ type PortForwardEventType = 'config_added' | 'config_updated' | 'config_removed'
 interface PortForwardEvent {
     type: PortForwardEventType;
     configId?: string;
-    config?: main.PortForwardConfig;
+    config?: app.PortForwardConfig;
     status?: string;
     error?: string;
 }
@@ -33,12 +33,12 @@ const subscribers = new Set<PortForwardSubscriber>();
 
 // Return type of the hook
 interface UsePortForwardsReturn {
-    configs: main.PortForwardConfig[];
-    activeForwards: main.ActivePortForward[];
+    configs: app.PortForwardConfig[];
+    activeForwards: app.ActivePortForward[];
     loading: boolean;
     error: Error | null;
-    addConfig: (config: main.PortForwardConfig) => Promise<main.PortForwardConfig>;
-    updateConfig: (config: main.PortForwardConfig) => Promise<void>;
+    addConfig: (config: app.PortForwardConfig) => Promise<app.PortForwardConfig>;
+    updateConfig: (config: app.PortForwardConfig) => Promise<void>;
     deleteConfig: (configId: string) => Promise<void>;
     startForward: (configId: string) => Promise<void>;
     stopForward: (configId: string) => Promise<void>;
@@ -54,8 +54,8 @@ interface UsePortForwardsReturn {
  * Port forwards persist across context switches and app restarts.
  */
 export const usePortForwards = (contextFilter: string = '', isVisible: boolean = true): UsePortForwardsReturn => {
-    const [configs, setConfigs] = useState<main.PortForwardConfig[]>([]);
-    const [activeForwards, setActiveForwards] = useState<main.ActivePortForward[]>([]);
+    const [configs, setConfigs] = useState<app.PortForwardConfig[]>([]);
+    const [activeForwards, setActiveForwards] = useState<app.ActivePortForward[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<Error | null>(null);
 
@@ -129,7 +129,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
                         } else {
                             const cfg = currentConfigs.find((c: any) => c.id === event.configId);
                             if (cfg && event.status) {
-                                const activeForward = new main.ActivePortForward({
+                                const activeForward = new app.ActivePortForward({
                                     config: cfg,
                                     status: event.status,
                                     error: event.error || '',
@@ -193,7 +193,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
     }, [isVisible]);
 
     // Add a new port forward config
-    const addConfig = useCallback(async (config: main.PortForwardConfig): Promise<main.PortForwardConfig> => {
+    const addConfig = useCallback(async (config: app.PortForwardConfig): Promise<app.PortForwardConfig> => {
         try {
             const result = await AddPortForwardConfig(config);
             return result;
@@ -204,7 +204,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
     }, []);
 
     // Update an existing config
-    const updateConfig = useCallback(async (config: main.PortForwardConfig): Promise<void> => {
+    const updateConfig = useCallback(async (config: app.PortForwardConfig): Promise<void> => {
         try {
             await UpdatePortForwardConfig(config);
         } catch (err: any) {

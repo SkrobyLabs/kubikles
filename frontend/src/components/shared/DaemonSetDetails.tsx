@@ -3,7 +3,7 @@ import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon, ArrowPathIcon 
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { useNotification } from '~/context';
-import { RestartDaemonSet } from '~/lib/wailsjs-adapter/go/main/App';
+import { RestartDaemonSet } from '~/lib/wailsjs-adapter/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { DetailRow, DetailSection, StatusBadge, CopyableLabel, WorkloadImagesRow, getUniqueContainerImages } from './DetailComponents';
 import { entriesFromObject, matchesSearch, normalizeSearchTerm, NoSectionMatches, useSectionSearch } from './detailSearch';

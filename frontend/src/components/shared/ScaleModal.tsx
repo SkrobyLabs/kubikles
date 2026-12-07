@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MinusIcon, PlusIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { ListPDBs } from 'wailsjs/go/main/App';
+import { ListPDBs } from 'wailsjs/go/app/App';
 import { useForm, scaleSchema } from '~/lib/validation';
 
 interface ScaleModalProps {

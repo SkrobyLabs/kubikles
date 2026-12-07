@@ -1,6 +1,6 @@
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteStatefulSet, RestartStatefulSet, ListPods } from 'wailsjs/go/main/App';
+import { DeleteStatefulSet, RestartStatefulSet, ListPods } from 'wailsjs/go/app/App';
 import StatefulSetDetails from '~/components/shared/StatefulSetDetails';
 import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/log-viewer';
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';

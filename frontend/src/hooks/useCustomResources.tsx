@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ListCustomResources } from 'wailsjs/go/main/App';
+import { ListCustomResources } from 'wailsjs/go/app/App';
 import { useCRDWatcher } from './useResourceWatcher';
 import { createNamespacedResourceHook, type ResourceLoadState } from './useResource';
 import { K8sResource } from '../types/k8s';

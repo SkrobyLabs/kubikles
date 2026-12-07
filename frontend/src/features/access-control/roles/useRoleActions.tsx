@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteRole } from 'wailsjs/go/main/App';
+import { DeleteRole } from 'wailsjs/go/app/App';
 import RoleDetails from '~/components/shared/RoleDetails';
 import { K8sRole } from '~/types/k8s';
 

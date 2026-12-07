@@ -13,7 +13,7 @@ import { useK8s } from '~/context';
 import { useMenu } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteNamespace, GetNamespaceYAML } from 'wailsjs/go/main/App';
+import { DeleteNamespace, GetNamespaceYAML } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { getNamespaceStatus, createNamespaceSemantics } from './semantics';
 import { NamespaceMetricCell, NamespaceMetricViewCell, type NamespaceMetricsSnapshot } from './NamespaceMetricCells';

@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteMutatingWebhookConfiguration } from 'wailsjs/go/main/App';
+import { DeleteMutatingWebhookConfiguration } from 'wailsjs/go/app/App';
 import MutatingWebhookDetails from '~/components/shared/MutatingWebhookDetails';
 import { K8sMutatingWebhookConfiguration } from '~/types/k8s';
 

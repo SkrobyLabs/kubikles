@@ -10,7 +10,7 @@ import { usePDBActions } from './usePDBActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeletePDB, GetPDBYaml } from 'wailsjs/go/main/App';
+import { DeletePDB, GetPDBYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { pdbSemantics, pdbMinAvailable, pdbMaxUnavailable, pdbAllowedDisruptions } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

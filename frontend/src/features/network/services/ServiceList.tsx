@@ -10,7 +10,7 @@ import { useServiceActions } from './useServiceActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteService, GetServiceYaml } from 'wailsjs/go/main/App';
+import { DeleteService, GetServiceYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 
 import { serviceSemantics, servicePortsDisplay, serviceLoadBalancerAddresses } from './semantics';

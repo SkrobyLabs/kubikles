@@ -8,7 +8,7 @@ import {
     UploadFileToPod,
     CreatePodDirectory,
     DeletePodFile
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { EventsOn, OnFileDrop, OnFileDropOff } from 'wailsjs/runtime/runtime';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';

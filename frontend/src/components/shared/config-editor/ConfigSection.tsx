@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import ConfigField from './fields/ConfigField';
 import ConfigFieldGroup from './ConfigFieldGroup';
 import { configSchema, isModified } from '~/config/configSchema';
-import { GetCrashLogPath, OpenCrashLogDir, GetIssueRulesDir, OpenIssueRulesDir } from 'wailsjs/go/main/App';
+import { GetCrashLogPath, OpenCrashLogDir, GetIssueRulesDir, OpenIssueRulesDir } from 'wailsjs/go/app/App';
 import { useTheme } from '~/context';
 
 // Async value sources

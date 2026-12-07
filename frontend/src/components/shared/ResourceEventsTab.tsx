@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ExclamationTriangleIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
-import { ListEvents, ListPods } from 'wailsjs/go/main/App';
+import { ListEvents, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
 import { formatAge } from '~/utils/formatting';
