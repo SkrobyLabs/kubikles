@@ -10,7 +10,7 @@ import { usePriorityClassActions } from './usePriorityClassActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeletePriorityClass, GetPriorityClassYaml } from 'wailsjs/go/main/App';
+import { DeletePriorityClass, GetPriorityClassYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { priorityClassSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

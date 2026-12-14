@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => ({ bench: vi.fn(), report: vi.fn() }));
-vi.mock('wailsjs/go/main/App', () => ({ BulkBenchIPC: app.bench, ReportBulkProbe: app.report }));
+vi.mock('wailsjs/go/app/App', () => ({ BulkBenchIPC: app.bench, ReportBulkProbe: app.report }));
 
 import { decideCaps, hostLevel, isStreaming, runBulkProbe, type ProbeOutcomes } from './probe';
 import { peekBulkCaps, resetBulkCaps, setBulkInfoLoader } from './transport';

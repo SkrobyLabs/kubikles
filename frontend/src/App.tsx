@@ -69,7 +69,7 @@ const RBACChecker = lazy(() => import('~/features/diagnostics/RBACChecker'));
 const IssueDetector = lazy(() => import('~/features/diagnostics/IssueDetector'));
 const ScratchPad = lazy(() => import('~/features/diagnostics/ScratchPad'));
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
-import { LogMessage, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/main/App';
+import { LogMessage, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';

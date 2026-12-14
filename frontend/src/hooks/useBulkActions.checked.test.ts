@@ -27,8 +27,8 @@ const app = vi.hoisted(() => ({
     SaveYamlBackup: vi.fn(),
     DeleteObjectWithUID: vi.fn(async (..._a: any[]) => undefined),
 }));
-vi.mock('wailsjs/go/main/App', () => app);
-vi.mock('wailsjs/go/models', () => ({ main: { YamlBackupEntry: class {} } }));
+vi.mock('wailsjs/go/app/App', () => app);
+vi.mock('wailsjs/go/models', () => ({ app: { YamlBackupEntry: class {} } }));
 vi.mock('../utils/Logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import { useBulkActions } from './useBulkActions';

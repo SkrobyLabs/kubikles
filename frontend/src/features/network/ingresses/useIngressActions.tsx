@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteIngress } from 'wailsjs/go/main/App';
+import { DeleteIngress } from 'wailsjs/go/app/App';
 import IngressDetails from '~/components/shared/IngressDetails';
 import { K8sIngress } from '~/types/k8s';
 

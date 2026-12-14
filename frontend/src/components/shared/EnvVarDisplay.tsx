@@ -11,7 +11,7 @@ import {
     ArrowPathIcon,
     MagnifyingGlassIcon
 } from '@heroicons/react/24/outline';
-import { GetConfigMapData, GetSecretData } from 'wailsjs/go/main/App';
+import { GetConfigMapData, GetSecretData } from 'wailsjs/go/app/App';
 
 interface ResolveResult {
     value?: string | null;

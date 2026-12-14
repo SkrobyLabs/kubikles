@@ -2,7 +2,7 @@
 
 Quick-access reference for AI assistants. This document eliminates the need to re-scan the codebase.
 
-> **Required**: This document is the single source of truth for the file index. When adding/removing files in `pkg/k8s/`, `frontend/src/features/`, `frontend/src/hooks/`, `frontend/src/context/`, or root `.go` files, update **this document** in the same session. `.claude/rules/kubikles-context.md` and `.claude/skills/kubikles-ref/SKILL.md` reference this doc rather than duplicating it, so there is only one index to maintain.
+> **Required**: This document is the single source of truth for the file index. When adding/removing files in `pkg/k8s/`, `frontend/src/features/`, `frontend/src/hooks/`, `frontend/src/context/`, `internal/`, or root `.go` files, update **this document** in the same session. `.claude/rules/kubikles-context.md` and `.claude/skills/kubikles-ref/SKILL.md` reference this doc rather than duplicating it, so there is only one index to maintain.
 
 > **DO NOT** store line counts, file sizes, file counts, or any metrics that become stale after code changes.
 
@@ -25,50 +25,54 @@ Quick-access reference for AI assistants. This document eliminates the need to r
 
 ```
 kubikles/
-├── main.go                 # Entry point, Wails setup, menus
-├── main_desktop.go         # Desktop mode entry
-├── e2e_hook.go             # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
-├── e2e_hook_off.go         # No-op stand-ins for builds without the "e2e" tag
-├── main_headless.go        # Headless mode entry
-├── server_mode.go          # Server mode logic
-├── app.go                  # App struct & lifecycle
-├── app_*.go                # Domain-specific Wails bindings
-│   ├── app_watchermgr.go   # ResourceWatcherManager
-│   ├── app_watchers.go     # Watch loops, event types
-│   ├── app_perfmetrics.go  # Performance metrics (includes shared-store stats)
-│   ├── app_store.go        # Shared store wiring: client provider, sinks, PodNodeSource install, reset/resync/close hooks
-│   ├── app_bulk.go         # Bulk transport: GetBulkInfo (token, setting), ReportBulkProbe, BulkBenchIPC, handler construction
-│   ├── app_eventdedupe.go  # Opt-in dedupe of resourceVersion-only MODIFIED watch events (setting legacyEventDedupe, SetLegacyEventDedupe)
-│   ├── app_views.go        # View protocol bindings (OpenView, UpdateView, CloseView, SetViewActive, GetViewWindow, GetViewRefs, GetViewFacet, SetViewSelection, GetResourceObject(s), GetViewsInfo), object lookup (warm shard, else live GET), view route provider, server-mode disconnect hook
-│   ├── app_overlays.go     # Metrics overlays of views: poller wiring over rows.OverlayHub, preferred-source rules of the legacy hooks, SetMetricsOverlayConfig
-│   ├── app_pods.go         # Pod operations
-│   ├── app_delete_checked.go # Identity-checked destructive bindings (...WithUID): delete/force delete/evict with a uid precondition
-│   ├── app_deployments.go  # Deployment operations
-│   ├── app_services.go     # Service operations
-│   ├── app_helm.go         # Helm releases/repos (//go:build helm)
-│   ├── app_helm_stub.go    # Helm stubs for lite builds (//go:build !helm)
-│   ├── app_logs.go         # Log streaming
-│   ├── app_terminal.go     # Terminal sessions
-│   ├── app_ai.go           # AI assistant
-│   ├── app_issuedetector.go # Issue detection Wails bindings
-│   └── ...                 # (see rule file for complete list)
-├── dispatch_gen.go         # Generated method dispatch (go generate)
-├── generate.go             # go:generate directive for dispatcher
-├── runtime_tuning.go       # GC percent + soft memory limit plan (env GOGC/GOMEMLIMIT win)
-├── runtime_desktop.go      # isHeadlessBuild = false (//go:build !headless)
-├── runtime_headless.go     # isHeadlessBuild = true (//go:build headless)
-├── runtime_mem_*.go        # Physical memory probe per OS (darwin, linux, windows, other)
-├── perfmem.go              # Dashboard memory stats from runtime/metrics (no stop-the-world)
-├── viewnotifier.go         # ViewNotifier: one batched `view-updates` event per frame, following the EventCoalescer cadence and background mode
-├── eventcoalescer.go       # Frame-window event batching, ordered async delivery, background cadence
-├── logcoalescer.go         # Log streaming batching (per-stream buffers, background cadence)
-├── portforward.go          # Port forward manager types
-├── ingressforward.go       # Ingress forwarding types
-├── metricsrequests.go      # Prometheus metrics handling
-├── listrequests.go         # Cancellable K8s list requests
-├── theme.go                # Theme manager types
-├── profiling.go            # PGO profiling support
-├── version.go              # Version info
+├── main.go                 # Entry point: flags, MCP server mode, PATH setup; starts desktop or server mode
+├── main_headless.go        # Headless build entry (//go:build headless): server mode only
+├── generate.go             # go:generate directives: dispatcher (internal/app) and row schemas
+├── profiling.go            # pprof server (//go:build profiling)
+│
+├── internal/
+│   ├── app/                # Package app: the App struct that Wails binds (frontend: wailsjs/go/app/App)
+│   │   ├── app.go                  # App struct & lifecycle
+│   │   ├── desktop.go              # RunDesktop: Wails window, menus, asset and bulk middleware (//go:build !headless)
+│   │   ├── server.go               # RunServer: HTTP/WebSocket server mode
+│   │   ├── app_*.go                # Domain-specific Wails bindings, one file per domain:
+│   │   ├── app_watchermgr.go       # ResourceWatcherManager
+│   │   ├── app_watchers.go         # Watch loops, event types
+│   │   ├── app_perfmetrics.go      # Performance metrics (includes shared-store stats)
+│   │   ├── app_store.go            # Shared store wiring: client provider, sinks, PodNodeSource install, reset/resync/close hooks
+│   │   ├── app_bulk.go             # Bulk transport: GetBulkInfo (token, setting), ReportBulkProbe, BulkBenchIPC, handler construction
+│   │   ├── app_eventdedupe.go      # Opt-in dedupe of resourceVersion-only MODIFIED watch events (setting legacyEventDedupe, SetLegacyEventDedupe)
+│   │   ├── app_views.go            # View protocol bindings (OpenView, UpdateView, CloseView, SetViewActive, GetViewWindow, GetViewRefs, GetViewFacet, SetViewSelection, GetResourceObject(s), GetViewsInfo), object lookup (warm shard, else live GET), view route provider, server-mode disconnect hook
+│   │   ├── app_overlays.go         # Metrics overlays of views: poller wiring over rows.OverlayHub, preferred-source rules of the legacy hooks, SetMetricsOverlayConfig
+│   │   ├── app_pods.go             # Pod operations
+│   │   ├── app_delete_checked.go   # Identity-checked destructive bindings (...WithUID): delete/force delete/evict with a uid precondition
+│   │   ├── app_deployments.go      # Deployment operations
+│   │   ├── app_services.go         # Service operations
+│   │   ├── app_helm.go             # Helm releases/repos (//go:build helm)
+│   │   ├── app_helm_stub.go        # Helm stubs for lite builds (//go:build !helm)
+│   │   ├── app_logs.go             # Log streaming
+│   │   ├── app_terminal.go         # Terminal sessions
+│   │   ├── app_ai.go               # AI assistant
+│   │   ├── app_issuedetector.go    # Issue detection Wails bindings
+│   │   ├── ...                     # (one app_<domain>.go per area; list the folder for all)
+│   │   ├── dispatch_gen.go         # Generated method dispatch (go generate)
+│   │   ├── runtime_tuning.go       # GC percent + soft memory limit plan (env GOGC/GOMEMLIMIT win)
+│   │   ├── runtime_desktop.go      # isHeadlessBuild = false (//go:build !headless)
+│   │   ├── runtime_headless.go     # isHeadlessBuild = true (//go:build headless)
+│   │   ├── runtime_mem_*.go        # Physical memory probe per OS (darwin, linux, windows, other)
+│   │   ├── perfmem.go              # Dashboard memory stats from runtime/metrics (no stop-the-world)
+│   │   ├── viewnotifier.go         # ViewNotifier: one batched `view-updates` event per frame, following the EventCoalescer cadence and background mode
+│   │   ├── eventcoalescer.go       # Frame-window event batching, ordered async delivery, background cadence
+│   │   ├── logcoalescer.go         # Log streaming batching (per-stream buffers, background cadence)
+│   │   ├── portforward.go          # Port forward manager types
+│   │   ├── ingressforward.go       # Ingress forwarding types
+│   │   ├── metricsrequests.go      # Prometheus metrics handling
+│   │   ├── listrequests.go         # Cancellable K8s list requests
+│   │   ├── theme.go                # Theme manager types
+│   │   └── version.go              # Version info (ldflags: -X kubikles/internal/app.GitCommit)
+│   └── e2ehook/            # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
+│       ├── hook.go                 # The hook; binds E2EBridge (window.go.e2ehook.E2EBridge)
+│       └── hook_off.go             # No-op stand-ins for builds without the "e2e" tag
 │
 ├── pkg/
 │   ├── k8s/
@@ -144,7 +148,7 @@ kubikles/
 │   │   ├── gzip.go         # Flushing gzip writer (server mode only)
 │   │   ├── host.go         # Host checker for server mode
 │   │   └── probe.go        # probe/ping, stream, bench, bytes routes used by the in-app probe
-│   ├── store/              # Shared list+watch shards (no package main imports); read by row views, the PodNodeSource seam and the warm readers
+│   ├── store/              # Shared list+watch shards (no internal/app imports); read by row views, the PodNodeSource seam and the warm readers
 │   │   ├── doc.go          # Package overview
 │   │   ├── key.go          # Key{Context,Type,Namespace}, CRD type strings
 │   │   ├── entry.go        # Immutable Entry, Change types
@@ -163,7 +167,7 @@ kubikles/
 │   │   └── clock.go        # Injectable clock
 │   ├── watchevents/
 │   │   └── watchevents.go  # watcher-status / watcher-error payload types shared by watcher manager and store
-│   ├── rows/               # Windowed list engine over store shards (no package main imports); migrated type == registered Spec
+│   ├── rows/               # Windowed list engine over store shards (no internal/app imports); migrated type == registered Spec
 │   │   ├── spec.go         # Spec, Column, Row, Preset, Derived, Overlay, SchemaVersion
 │   │   ├── registry.go     # Register (validation), Lookup, Types
 │   │   ├── spec_common.go  # Shared metadata columns and common search fields
@@ -371,18 +375,18 @@ kubikles/
 
 ## Key Systems
 
-### 1. Event Coalescing (`eventcoalescer.go`)
+### 1. Event Coalescing (`internal/app/eventcoalescer.go`)
 Batches K8s watch events within frame windows (16ms by default, backing off adaptively under load). Deduplicates rapid updates (latest wins per resource). DELETE emits immediately. Flushed batches go through an ordered asynchronous delivery queue, so a slow bridge never blocks watch loops; when the queue is full, events keep coalescing in the pending map instead of piling up. While the window is hidden (`SetWindowVisible`, reported by `frontend/src/utils/backendVisibility.ts`) both the event and log coalescers flush at a slow cadence and flush everything on return. In server mode the frontend does not report visibility, since one hidden tab must not slow updates for other viewers. Terminal output has its own coalescer (`pkg/terminal/outputcoalescer.go`).
 
 ### 2. Wails Communication
 **Bindings** (sync): Go methods auto-exposed to JS
 ```go
-// Go (app.go)
+// Go (internal/app/app_pods.go)
 func (a *App) ListPods(namespace string) ([]v1.Pod, error)
 ```
 ```js
 // JS
-import { ListPods } from '../wailsjs/go/main/App';
+import { ListPods } from 'wailsjs/go/app/App';
 const pods = await ListPods('default');
 ```
 
@@ -422,9 +426,9 @@ Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), wo
 Streamed lines are appended in place to a bounded `logBuffer` (O(batch) per append, oldest lines dropped past the cap) and published to React as immutable snapshots at most once per frame. Line ids are stable (`firstId + position`) so search and rendering survive trimming. Search is incremental over appended lines. Entering or leaving the filtered search list remounts the scroller, which stays hidden until it has measured rows; `listReady.ts` covers the pane with a loading state for that window. A hidden bottom-panel tab (`TabActiveContext`) skips rendering while streaming continues. History paging uses `pkg/k8s/podlogs_history.go` (first page, or page before a cutoff) instead of downloading the whole log. While following, `followPin` decides whether the view stays at the end: only user scrolling releases it, because the list's own at-bottom signal turns false during bursts.
 
 ### 9b. Bulk Transport (`pkg/bulk/`, `frontend/src/lib/bulk/`)
-Heavy read bindings (`List*`, `Get*Yaml`, history pages, pod/node metrics; see `pkg/bulk/allowlist.go`) can travel as same-origin `GET /_kubikles/v1/call/{Method}?args=<json array>` instead of the Wails bridge or `/api/call`. Slice results arrive as NDJSON, everything else as `{"data":...}` / `{"error":...}`. Desktop mounts the handler in front of the asset middleware (`bulk.Chain` in `main_desktop.go`, no gzip, no 304); server mode mounts it on the mux with gzip, a Host check (`KUBIKLES_ALLOWED_HOSTS`) and per-chunk write deadlines. Every request needs `X-Kubikles: 1` and `X-Kubikles-Token` (per-process token from `GetBulkInfo`). The adapter (`lib/wailsjs-adapter/go/main/App.ts`) routes allowlisted methods through `tryBulkCall` only when the in-app probe passed (server mode is optimistic) and falls back to the binding per call on any transport failure; three consecutive failures pause routing. Setting `performance.bulkTransport` (auto|off) and env `KUBIKLES_DISABLE_BULK=1` switch it off. The PerformancePanel Transport tab shows caps, counters and a Run probe button.
+Heavy read bindings (`List*`, `Get*Yaml`, history pages, pod/node metrics; see `pkg/bulk/allowlist.go`) can travel as same-origin `GET /_kubikles/v1/call/{Method}?args=<json array>` instead of the Wails bridge or `/api/call`. Slice results arrive as NDJSON, everything else as `{"data":...}` / `{"error":...}`. Desktop mounts the handler in front of the asset middleware (`bulk.Chain` in `internal/app/desktop.go`, no gzip, no 304); server mode mounts it on the mux with gzip, a Host check (`KUBIKLES_ALLOWED_HOSTS`) and per-chunk write deadlines. Every request needs `X-Kubikles: 1` and `X-Kubikles-Token` (per-process token from `GetBulkInfo`). The adapter (`lib/wailsjs-adapter/go/app/App.ts`) routes allowlisted methods through `tryBulkCall` only when the in-app probe passed (server mode is optimistic) and falls back to the binding per call on any transport failure; three consecutive failures pause routing. Setting `performance.bulkTransport` (auto|off) and env `KUBIKLES_DISABLE_BULK=1` switch it off. The PerformancePanel Transport tab shows caps, counters and a Run probe button.
 
-### 9c. Windowed Views (`pkg/rows/`, `app_views.go`, `viewnotifier.go`)
+### 9c. Windowed Views (`pkg/rows/`, `internal/app/app_views.go`, `internal/app/viewnotifier.go`)
 A migrated resource type is one whose `rows.Spec` is registered; the spec declares columns (key identical to the TS column key, cell function, sort/filter semantics), search fields and presets once. `go generate` writes `frontend/src/generated/rowSchemas.ts` from it, and a Go test fails when the committed file is stale. Parity with the legacy TS list code is bug-for-bug and proven by golden files produced by the real legacy functions (`frontend/src/test/golden`), which the Go tests must reproduce (cells, sorts, search, column filters, unique values). Intentional differences are recorded in `Spec.Notes`: on secrets the view shows the data key count instead of the key names (names need the object, `GetResourceObject`), on custom resources printer columns sort by their type instead of as text (integer and number numerically, boolean false before true, date by instant while the text shown and filtered stays as the object has it, a missing value first ascending; a test pins it), and the others below. A type whose display needs more than its sort value carries a display-only column (filter none, hidden by default, always projected through `ResourceList` `viewPinnedColumns`): endpoints and endpoint slices `readyCount`, services `externalAddresses`, ingresses `tlsCount` and `defaultBackendTarget`, storage classes `isDefault`, replica sets and jobs `controllerRef` (the controller as JSON, for the Controlled By link), jobs `completionsText`, `conditionText`, `completionTime` and `imageList`, daemon sets `imageList`; the column picker lists them in view mode only. The job list keeps a legacy quirk on purpose: its name, namespace, completions and condition columns have no sort value, so sorting by them is a no-op in both paths. The duration of a running job moves with the clock: the spec declares it a clock column (below), and the display counts to now on the client (`LiveText`). The secret size is the sum of the base64 lengths of the data values, computed in Go; a Table shard holds no data, so `Spec.NeedsFor` raises the shard to full objects only while a view projects, sorts or filters by `size` (the default view stays on the Table shard), and the store scrubs every secret value in memory to a shared zero page of the same length, so only lengths exist and no value is ever sent (the size estimate of a secrets shard counts keys, not those lengths). Until the shard holds data the size cell is null (a dash), never a wrong 0. A shard raised to full stays full until it is released (memory only; values stay scrubbed). The persistent volume claim list keeps its list id `pvcs` and `getRowSchema` resolves it to the `persistentvolumeclaims` schema. Cron jobs are migrated. The intended difference is in Next Run: the windowed list follows Kubernetes, parsing the schedule like the CronJob controller (`robfig/cron` `ParseStandard`: five fields, names, `@hourly` style macros, `@every`) and evaluating it in `spec.timeZone`, else in UTC (the controller manager's zone on almost every cluster); an unknown time zone, an invalid schedule or one with no run within about five years (robfig's own bound) shows Invalid schedule. The legacy list uses the cron-parser library in the browser's zone, which accepts and rejects different schedules, so golden parity of the Next Run cells holds only for schedules both treat alike (the fixtures use those) and Go tests cover the rest. The next run travels as an absolute instant in the display-only `nextRunAt` cell, so the client countdown is zone independent; it shows "now" once the instant passes until the next time tick delivers the new one, and uses the browser clock (in server mode possibly skewed from the server's). The CustomResourceDefinition list (list id `crds`, spec type `crds`) is migrated too: its view reads the dynamic store type `crd:apiextensions.k8s.io/v1/customresourcedefinitions` (`Spec.StoreType`), whose source trims every definition to kind, group, scope and the version flags and drops managed fields and the `last-applied-configuration` annotation (`crdTrimSource`; the version schemas and that annotation are most of a definition) and which never answers object lookups, so a definition is opened live. Helm releases and chart sources stay on the legacy path (they are not store lists); pods, nodes and the namespace metrics columns are served through overlays and deployments and stateful sets through derived columns (both below); `lib/views/viewRegistry.ts` states why. The persistent volume list keeps its list id `pvs` (saved layouts are keyed by it) and `getRowSchema` resolves it to the `persistentvolumes` schema. `lib/views/viewRegistry.ts` states per list type whether it is on the view path and why not otherwise.
 
 A view (`ViewManager.Open`) acquires store shard leases (cluster-wide or per namespace, chosen by the `planner.go` port of `chooseNamespaceScope`, re-planned per namespace when the cluster-wide list is forbidden), subscribes to them, and keeps a sorted index of the entries passing search and column filters, updated incrementally (binary search insert/remove, in place when only cells changed). A change that alters no projected cell (heartbeat) produces no row, no version bump and no notice. Control goes over bindings; data goes over GET routes (`routes.go`, mounted through `bulk.Deps.Routes`) with `GetViewWindow` as the binding twin. `have=<version>` returns only rows that changed after it or that the client may not hold. Tiny `view-updates` notices (counts, phase, `windowChanged`, closed reason, selection-stale uids; never rows) are batched by `ViewNotifier` at the EventCoalescer cadence. Views are leased with a client token (60s idle), capped per client and globally, closed on context switch (`Reset("context")`, notice `closed: "context"`) and, in server mode, when the WebSocket disconnects. `KUBIKLES_VIEWS=0` turns the protocol off. 
@@ -433,15 +437,15 @@ Derived columns (`Spec.Derived`, `pkg/rows/podindex.go`, `podfeed.go`): the Pods
 
 Pod notifications (`pkg/rows/transitions.go`, `hooks/usePodNotifications.tsx`): a pod view opened with `notifyOn: ["pods"]` (a patchable ViewSpec field; only the pods type accepts it) reports `Transition`s in its notices: a restart of a pod visible in the filtered list (with the containers whose count rose), the disappearance of a visible pod, and every new pod. Initial list contents and rebuilds report nothing (like the hook re-seeding), restarts between two notices merge into one event measured from the first state, a pod that appeared and vanished between notices is never seen, and the pending list is capped. `usePodViewNotifications` feeds them through `eventsToNotifications`, the same function the legacy snapshot diff uses (restarts, then deletions per owner, then redeploys within the 30 second window, throttling and sound), so both paths produce the same messages; with viewStore off the legacy `usePodNotifications` runs unchanged. The topology diagram's node list comes from the node view in view mode (`useAllViewObjects`: refs stream plus the object route over the shared shard, ordered by name) instead of the legacy node hook; the bulk Cordon and Uncordon buttons of the windowed list follow the schedulable state of the selected nodes (`useSelectedNodeCordonState`: selected rows in the loaded window answer from their pinned `unschedulable` cell at once, only selected rows outside it are fetched as objects, debounced and once per uid; both buttons show only when nothing is known); its per-node pods still come from `ListPodsForNode`, which already reads a warm store shard, and its live pod events from the pod watcher (an event stream, not a list hook).
 
-Overlays (`pkg/rows/overlay*.go`, `app_overlays.go`): columns fed by a second source keyed by object. `Spec.Overlays` names the source (`podmetrics`, `nodemetrics`, `namespacemetrics`), the columns it feeds and the record key (`ns/name` for pods, the name for nodes and namespaces). The sources are polled by an `OverlayPoller` that reuses the legacy backend calls (`GetPodMetrics`, `GetNodeMetrics`, the Prometheus fallbacks, which pin the pod and node shards when those are already open) and the preferred-source rules of the legacy hooks (`SetMetricsOverlayConfig` carries `metrics.preferredSource` and `kubernetes.metricsPollIntervalMs`); a failed poll keeps the previous samples and reports unavailable, like the hooks. A source is polled only while at least one active view subscribed to it (the hub's demand callback) and the window is visible (`SetWindowVisible`; a hidden window skips ticks and polls once on return). Each poll publishes a snapshot to the `OverlayHub`; the hub diffs it against the previous one and each view re-derives only the overlay's columns of the rows whose record changed (`core.applyOverlay`): a tick re-sorts only while the view is sorted by a volatile column, re-evaluates membership only while a column filter targets one, and re-sorts the index once instead of moving rows one by one when a large share of rows changed. Other columns keep their positions and just get new cells; the row `seq` advances only for rows whose cells changed, so delta windows stay small. `ViewState.overlays` (and the notice) carries each source's availability (`null` until it answered, `false` when metrics are unavailable): this is the `metricsAvailable` state behind the N/A cells. Per row a metrics sample travels as one display-only `metrics` string cell (the record's numbers joined with commas, "" without a sample) beside the sort cells `cpu` and `memory` (committed percentage, -1 without a sample) whose numeric filters read the usage percentage. Golden files carry per-state overlay sections (none, two ticks, unavailable, stale) built from raw backend results through the legacy transform; Go tests prove records, cells, sorts, filters and that incremental application equals a rebuild for every pair of states, and a property test interleaves object churn with ticks of every size.
+Overlays (`pkg/rows/overlay*.go`, `internal/app/app_overlays.go`): columns fed by a second source keyed by object. `Spec.Overlays` names the source (`podmetrics`, `nodemetrics`, `namespacemetrics`), the columns it feeds and the record key (`ns/name` for pods, the name for nodes and namespaces). The sources are polled by an `OverlayPoller` that reuses the legacy backend calls (`GetPodMetrics`, `GetNodeMetrics`, the Prometheus fallbacks, which pin the pod and node shards when those are already open) and the preferred-source rules of the legacy hooks (`SetMetricsOverlayConfig` carries `metrics.preferredSource` and `kubernetes.metricsPollIntervalMs`); a failed poll keeps the previous samples and reports unavailable, like the hooks. A source is polled only while at least one active view subscribed to it (the hub's demand callback) and the window is visible (`SetWindowVisible`; a hidden window skips ticks and polls once on return). Each poll publishes a snapshot to the `OverlayHub`; the hub diffs it against the previous one and each view re-derives only the overlay's columns of the rows whose record changed (`core.applyOverlay`): a tick re-sorts only while the view is sorted by a volatile column, re-evaluates membership only while a column filter targets one, and re-sorts the index once instead of moving rows one by one when a large share of rows changed. Other columns keep their positions and just get new cells; the row `seq` advances only for rows whose cells changed, so delta windows stay small. `ViewState.overlays` (and the notice) carries each source's availability (`null` until it answered, `false` when metrics are unavailable): this is the `metricsAvailable` state behind the N/A cells. Per row a metrics sample travels as one display-only `metrics` string cell (the record's numbers joined with commas, "" without a sample) beside the sort cells `cpu` and `memory` (committed percentage, -1 without a sample) whose numeric filters read the usage percentage. Golden files carry per-state overlay sections (none, two ticks, unavailable, stale) built from raw backend results through the legacy transform; Go tests prove records, cells, sorts, filters and that incremental application equals a rebuild for every pair of states, and a property test interleaves object churn with ticks of every size.
 View engine host ladder (`lib/views/viewClientFactory.ts`, setting `performance.viewWorker` auto|off, default auto): the engine for each view runs at level W (a Web Worker built from an inline Blob fetches, parses and applies deltas itself; the main thread keeps a mirror of only the rows near the requested range and applies worker messages once per animation frame), M (worker applies, the main thread fetches and transfers ArrayBuffers) or I (inline, the plain view client). The level comes from the bulk probe caps (`workerBlob && workerFetch` gives W, `workerBlob` only gives M, anything else I) and is fixed when a view opens. Wails bindings and events do not exist inside a worker, so control calls (open, update, facet, selection) are rpc messages the main thread answers, and the single `view-updates` / `ws:reconnected` listener forwards notices as messages. Watchdog: a worker that never acks init within 2s goes straight to I; error, messageerror, 3 missed 2s heartbeats or repeated worker fetch failures step one level down (W to M, M to I) and every view re-opens from its retained spec, range, selection and activity on the new level. A failure that coincides with the page being hidden, offline or just resumed (visibility, online, pageshow) is recorded as forgiven and the views restart on the same level; a counted failure lowers the ceiling and schedules a probe after a cool-down (doubling per failed probe, capped): a throwaway worker is started, and only when it acks is the ceiling lifted one level and the open views moved up. After a few failed probes (a probe whose level fails again before a stable period counts too) automatic probing stops until the Transport tab's retry; forgiveness of failures while hidden is limited per hidden stretch; a stable period resets the backoff. Large `Get*Yaml` / history / log page bodies parse in the worker through `fetchBulkInWorker` when the session is at level W. Refs lists above 10000 lines return as a transferred index buffer plus a string table. The PerformancePanel Transport tab shows the level, the reason and next probe time while degraded, forgiven failures, open views, notice rate, worker decode time, resident rows, watchdog events, and the lists currently on the legacy path with their reason and retry time (with a retry button).
 Clock columns (`Spec.Clocks`, `core.applyClock`): columns whose value moves with the wall clock while the object does not (the duration of a running job, the time until the next run of a cron job) are re-derived on every `TimeTick` (about every 30 seconds) for the rows the source's `Live` function selects, like an overlay tick: the cells always, the position only while the view sorts by them, membership only while a column filter reads them; a view that does not project, sort or filter by a clock column does no clock work and sends no notice. The client counts the displayed text itself (`components/shared/LiveText.tsx`) between ticks.
 
 Custom resources (`pkg/rows/spec_crd.go`): a view of type `crd:group/version/resource` has no registered spec. `ViewManager.Open` resolves the CRD (`Config.CRD`, backed by `k8s.Client.ResolveCRDView`: scope plus the printer columns of the requested version) and builds a spec with `GenericCRDSpec`. Columns are name, namespace (namespaced resources), one per printer column and age; keys use the slug rule of the legacy list (lower case, whitespace to underscore, name/age/namespace and the creationTimestamp column skipped). Kinds follow the printer type (integer and number are numeric columns, boolean selects, date is not filterable), priority above zero is hidden by default, and search fields are name, namespace, uid, labels, annotations plus one per printer column. The schema travels in `ViewOpenResult.schema` (same shape as an entry of the generated file, plus `label` and `hidden` per column) and the frontend reads it from the view snapshot (`schemaFromOpenResult`, `resolveSchema`). The store fetch mode follows the columns: no printer columns use metadata, printer columns use the server Table (cells matched by column name), and a date column forces full objects because the server prints dates as ages. Whenever full objects are used the shard keeps only metadata plus the top-level fields the JSONPaths read (`Hint.Prune`, `pruneSource`); a pruned shard never answers `Manager.Lookup`, so detail views fetch the object live. A resource the CRD lookup cannot find still opens with the base columns and the failing shard reports through `ViewState.error`. `CustomResourceList` renders from the view when `performance.viewStore` is on; its legacy branch (browser-side JSONPath, anchored subscribe) is unchanged.
 Warm readers of the store (`pkg/store/reader.go`, `pkg/k8s/storeread.go`): code that is not a UI list reads shards that a view or a pin already started, and never starts one. `k8s.StoreList[T](k8s.WithStoreRead(ctx), client, contextName, type, namespace)` answers from a synced watching full-object shard (a cluster-wide shard serves a namespace, never the reverse) and reports a miss otherwise so the caller lists live. Consumers: dependency graph list getters (`deps_cache.go`), the issue detector resource cache (`fetchWarm`, secrets stay live), the read-only list tools in `pkg/tools` (used by the MCP server), namespace resource counts (`StoreCounter`, any shard mode) and the metrics `PodNodeSource` (the metrics calls keep already-open cluster-wide pod and node shards pinned for a short time while the metrics UI polls, through `Manager.PinExisting`, and never start one; with no warm shard they list live). UI lists never set `WithStoreRead`.
-Identity-checked destructive actions: with windowed lists a name can outlive its object (a StatefulSet pod deleted and recreated), so every delete and evict whose caller knows the object's uid goes through a `...WithUID` binding (`DeleteObjectWithUID(kind, ns, name, uid)`, `ForceDeletePodWithUID`, `EvictPodWithUID`, `DeleteCustomResourceWithUID`, `DeleteCRDWithUID`; `app_delete_checked.go`, `pkg/k8s/delete_checked.go`) that sends `Preconditions.UID` (eviction: in the Eviction's `DeleteOptions`). An empty or synthetic (`ns/name`) uid means no precondition, and the by-name bindings are unchanged. A 409 precondition failure comes back as `<Kind> <name> was replaced since it was selected; nothing was deleted`; `useBaseResourceActions.createDeleteHandler` and the bespoke delete handlers show it as a warning, and `useBulkActions` records the item as `skipped` and goes on. The frontend picks the kind from `utils/checkedDelete.ts` (resource type string to Kind, parity-tested against the Go table); a custom resource list must pass an explicit `deleteApiWithUid` because its plural can equal a built-in one.
+Identity-checked destructive actions: with windowed lists a name can outlive its object (a StatefulSet pod deleted and recreated), so every delete and evict whose caller knows the object's uid goes through a `...WithUID` binding (`DeleteObjectWithUID(kind, ns, name, uid)`, `ForceDeletePodWithUID`, `EvictPodWithUID`, `DeleteCustomResourceWithUID`, `DeleteCRDWithUID`; `internal/app/app_delete_checked.go`, `pkg/k8s/delete_checked.go`) that sends `Preconditions.UID` (eviction: in the Eviction's `DeleteOptions`). An empty or synthetic (`ns/name`) uid means no precondition, and the by-name bindings are unchanged. A 409 precondition failure comes back as `<Kind> <name> was replaced since it was selected; nothing was deleted`; `useBaseResourceActions.createDeleteHandler` and the bespoke delete handlers show it as a warning, and `useBulkActions` records the item as `skipped` and goes on. The frontend picks the kind from `utils/checkedDelete.ts` (resource type string to Kind, parity-tested against the Go table); a custom resource list must pass an explicit `deleteApiWithUid` because its plural can equal a built-in one.
 
-Opt-in dedupe for the legacy watch path (`app_eventdedupe.go`, setting `performance.legacyEventDedupe`, default off): a MODIFIED event whose object equals the last emitted one apart from `resourceVersion` is dropped, while the tracked resumable version still advances. Objects that change on every update are unaffected.
+Opt-in dedupe for the legacy watch path (`internal/app/app_eventdedupe.go`, setting `performance.legacyEventDedupe`, default off): a MODIFIED event whose object equals the last emitted one apart from `resourceVersion` is dropped, while the tracked resumable version still advances. Objects that change on every update are unaffected.
 Kill switches and settings: env `KUBIKLES_VIEWS=0` (views off), `KUBIKLES_DISABLE_BULK=1` (bulk routes off), `KUBIKLES_DISABLE_TABLE=1` (store never uses Table or metadata sources), `KUBIKLES_STORE_MAX_BYTES` (store byte budget, 0 unlimited), `KUBIKLES_ALLOWED_HOSTS` (server-mode Host check). Settings: `performance.viewStore`, `performance.viewWorker`, `performance.bulkTransport`, `performance.legacyEventDedupe`. The PerformancePanel Store tab lists shards (phase, mode and requested mode, entries, estimated bytes, leases, degraded and lingering flags) and open views (rows, window size, version, notices and bytes per minute).
 Capability notes by platform (levels observed): Chrome via server mode, 2026-11-23: probe passed, auto selected W, `viewWorker=off` selected I with identical rows. macOS WKWebView desktop and Windows WebView2: not observed yet; run the Transport tab probe on each and record the level `auto` picks here (a failing worker fetch there means M or I by default with no further work).
 
@@ -512,7 +516,7 @@ Each resource type (`features/[category]/[resource]/`):
 ## Adding New Resource
 
 1. **Backend** (`pkg/k8s/client.go`): Add List/Get/Update/Delete methods
-2. **Expose** (`app_[domain].go`): Wrap client methods, add watcher (use existing domain file or create new)
+2. **Expose** (`internal/app/app_[domain].go`): Wrap client methods, add watcher (use existing domain file or create new)
 3. **Generate**: `wails generate module`
 4. **Types** (`types/k8s.ts`): Add K8s resource type definition if needed
 5. **Hook** (`hooks/use[Resource].tsx`): Copy pattern from existing, add explicit types
@@ -525,23 +529,23 @@ Each resource type (`features/[category]/[resource]/`):
 
 | Task | File(s) |
 |------|---------|
-| Add K8s operation | `pkg/k8s/client.go` + `app_[domain].go` |
+| Add K8s operation | `pkg/k8s/client.go` + `internal/app/app_[domain].go` |
 | Add view/feature | `App.tsx` + `Sidebar.tsx` + `features/` |
 | Add context state | Relevant `context/*.tsx` |
 | Add shared component | `components/shared/` |
 | Add K8s resource type | `types/k8s.ts` |
 | Configure resource | `utils/resourceRegistry.ts` |
-| Theme customization | `app_themes.go` + `ThemeContext.tsx` |
-| Port forward logic | `app_portforward.go` + `hooks/usePortForwards.tsx` |
-| Terminal behavior | `app_terminal.go` + `pkg/terminal/` + `Terminal.tsx` |
-| Log streaming | `app_logs.go` + `log-viewer/` |
-| Helm operations | `app_helm.go` + `pkg/helm/` |
+| Theme customization | `internal/app/app_themes.go` + `ThemeContext.tsx` |
+| Port forward logic | `internal/app/app_portforward.go` + `hooks/usePortForwards.tsx` |
+| Terminal behavior | `internal/app/app_terminal.go` + `pkg/terminal/` + `Terminal.tsx` |
+| Log streaming | `internal/app/app_logs.go` + `log-viewer/` |
+| Helm operations | `internal/app/app_helm.go` + `pkg/helm/` |
 | Dependency graph | `pkg/k8s/dependencies.go` + `DependencyGraph.tsx` |
-| AI integration | `app_ai.go` + `pkg/ai/` + `AIChatContext.tsx` |
-| Issue detection | `app_issuedetector.go` + `pkg/issuedetector/` + `hooks/useIssueDetector.tsx` |
+| AI integration | `internal/app/app_ai.go` + `pkg/ai/` + `AIChatContext.tsx` |
+| Issue detection | `internal/app/app_issuedetector.go` + `pkg/issuedetector/` + `hooks/useIssueDetector.tsx` |
 | MCP server | `pkg/mcp/server.go` |
-| Watcher infrastructure | `app_watchermgr.go` + `app_watchers.go` |
-| Performance metrics | `app_perfmetrics.go` |
+| Watcher infrastructure | `internal/app/app_watchermgr.go` + `internal/app/app_watchers.go` |
+| Performance metrics | `internal/app/app_perfmetrics.go` |
 
 ## Build Commands
 
@@ -552,7 +556,7 @@ make build-lite       # Current platform without Helm
 make build-release    # Optimized portable
 make build-all        # All platforms (parallel)
 make test             # Frontend tests
-make generate         # Regenerate dispatch_gen.go
+make generate         # Regenerate internal/app/dispatch_gen.go
 make analyze-size     # Binary size analysis
 make profile          # Collect PGO profile
 make build-pgo        # Build with PGO
@@ -566,7 +570,7 @@ make build-pgo        # Build with PGO
 - Pattern follows `debugcluster` / `debugcluster_stub` convention.
 
 ### Generated Dispatcher
-`dispatch_gen.go` maps method names to App methods (replaces reflect.MethodByName for DCE). Regenerate after adding/changing App methods: `make generate` or `go generate ./...`.
+`internal/app/dispatch_gen.go` maps method names to App methods (replaces reflect.MethodByName for DCE). Regenerate after adding/changing App methods: `make generate` or `go generate ./...`.
 
 ### Pre-compressed Assets
 Frontend dist is gzip'd at build time (`scripts/compress-dist.sh`). Desktop mode decompresses via Wails middleware (`pkg/compressedassets`). Server mode serves `.gz` directly.
@@ -586,7 +590,7 @@ Frontend dist is gzip'd at build time (`scripts/compress-dist.sh`). Desktop mode
 - HTTP/1.1 option for parallelism
 - Sequence tracking prevents stale updates
 - PGO available (5-15% improvement)
-- Runtime tuning (`runtime_tuning.go`): desktop and headless builds pick GC percent and a soft memory limit differently; GOGC/GOMEMLIMIT from the environment always win
+- Runtime tuning (`internal/app/runtime_tuning.go`): desktop and headless builds pick GC percent and a soft memory limit differently; GOGC/GOMEMLIMIT from the environment always win
 - Performance dashboard reads memory stats via runtime/metrics, avoiding stop-the-world `ReadMemStats`
 - Windowed views (default on): the shared store keeps one list+watch shard per context/type/namespace, Go views sort, filter and window rows, and the WebView holds only the visible window (see Key Systems 9c)
 - A watch update that changes no projected cell produces no row and no notice (per-row sequence numbers with `have` give row-level deltas)

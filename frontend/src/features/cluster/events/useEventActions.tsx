@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteEvent } from 'wailsjs/go/main/App';
+import { DeleteEvent } from 'wailsjs/go/app/App';
 import EventDetails from '~/components/shared/EventDetails';
 import { K8sEvent } from '~/types/k8s';
 

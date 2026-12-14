@@ -10,7 +10,7 @@ import { useUI } from '~/context';
 import { useMenu } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteJob, GetJobYaml } from 'wailsjs/go/main/App';
+import { DeleteJob, GetJobYaml } from 'wailsjs/go/app/App';
 import JobActionsMenu from './JobActionsMenu';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import { formatAge } from '~/utils/formatting';

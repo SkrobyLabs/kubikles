@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { intentKey, useLinkIntent, useTabLink } from '~/lib/links/openers';
 import { Virtuoso } from 'react-virtuoso';
-import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/main/App';
+import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/app/App';
 import { useK8s, useConfig } from '~/context';
 import {
     ArrowDownTrayIcon,
@@ -37,7 +37,7 @@ import { EventsOn } from 'wailsjs/runtime/runtime';
 import { requestFrameOrTimeout } from '~/utils/frame';
 import { TimePickerModal } from './TimePickerModal';
 import { logsToVisibleString, logsToDebugString, stripAnsiCodes } from './logUtils';
-import { GetAllContainersLogsAll, GetAllPodsLogsAll } from 'wailsjs/go/main/App';
+import { GetAllContainersLogsAll, GetAllPodsLogsAll } from 'wailsjs/go/app/App';
 
 // Virtuoso header/footer are module-level so they keep their identity across renders
 // (inline components would remount on every update); data arrives through `context`.

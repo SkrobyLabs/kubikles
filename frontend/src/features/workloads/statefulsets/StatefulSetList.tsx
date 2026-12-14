@@ -12,7 +12,7 @@ import { useMenu } from '~/context';
 import { useNotification } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteStatefulSet, RestartStatefulSet, GetStatefulSetYaml, ScaleStatefulSet } from 'wailsjs/go/main/App';
+import { DeleteStatefulSet, RestartStatefulSet, GetStatefulSetYaml, ScaleStatefulSet } from 'wailsjs/go/app/App';
 import ScaleModal from '~/components/shared/ScaleModal';
 import { formatAge } from '~/utils/formatting';
 import { getDeploymentPods, getEffectivePodStatus, getPodStatusColor } from '~/utils/k8s-helpers';

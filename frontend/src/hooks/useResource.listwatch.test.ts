@@ -46,7 +46,7 @@ vi.mock('react', () => {
     };
 });
 vi.mock('../context', () => ({ useK8s: () => mocks.context }));
-vi.mock('wailsjs/go/main/App', () => ({
+vi.mock('wailsjs/go/app/App', () => ({
     CancelListRequest: mocks.cancel, GetListOutcome: mocks.outcome,
     SubscribeResourceWatcher: mocks.subscribe, SubscribeResourceWatcherFrom: mocks.subscribeFrom,
     SubscribeCRDWatcher: mocks.crdSubscribe, SubscribeCRDWatcherFrom: mocks.crdSubscribeFrom,

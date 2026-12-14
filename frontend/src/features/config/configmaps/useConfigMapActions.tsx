@@ -2,7 +2,7 @@ import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeleteConfigMap } from 'wailsjs/go/main/App';
+import { DeleteConfigMap } from 'wailsjs/go/app/App';
 import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import ConfigMapEditor from '~/components/shared/ConfigMapEditor';
 import DependencyGraph from '~/components/shared/DependencyGraph';

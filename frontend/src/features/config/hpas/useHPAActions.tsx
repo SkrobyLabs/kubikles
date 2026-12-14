@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteHPA } from 'wailsjs/go/main/App';
+import { DeleteHPA } from 'wailsjs/go/app/App';
 import HPADetails from '~/components/shared/HPADetails';
 import { K8sHorizontalPodAutoscaler } from '~/types/k8s';
 

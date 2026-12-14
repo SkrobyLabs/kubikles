@@ -2,7 +2,7 @@ import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeletePod, EvictPod, EvictPodWithUID, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID, GetPodEvictionInfo } from 'wailsjs/go/main/App';
+import { DeletePod, EvictPod, EvictPodWithUID, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID, GetPodEvictionInfo } from 'wailsjs/go/app/App';
 import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import LogViewer from '~/components/shared/log-viewer';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph, LazyPodFileBrowser as PodFileBrowser } from '~/components/lazy';

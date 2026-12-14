@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ExecuteResourceAction, PrepareResourceAction } from 'wailsjs/go/main/App';
+import { ExecuteResourceAction, PrepareResourceAction } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import type { ActionPlan, ActionResult, OperatorAction, ResourceRef } from './types';
 

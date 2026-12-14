@@ -42,7 +42,7 @@ vi.mock('react', () => {
     };
 });
 
-vi.mock('wailsjs/go/main/App', () => {
+vi.mock('wailsjs/go/app/App', () => {
     const names = [
         'GetPodLogs', 'GetAllPodLogs', 'GetPodLogsFromStart', 'GetPodLogsBefore', 'GetPodLogsAfter',
         'StartLogStream', 'StopLogStream',

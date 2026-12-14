@@ -77,7 +77,7 @@ export function isDesktopRuntime(): boolean {
 export function startDefaultBackendVisibilitySync(): () => void {
     if (!isDesktopRuntime()) return () => {};
     return startBackendVisibilitySync({
-        send: (v) => import('~/lib/wailsjs-adapter/go/main/App').then((m: any) => m.SetWindowVisible(v)),
+        send: (v) => import('~/lib/wailsjs-adapter/go/app/App').then((m: any) => m.SetWindowVisible(v)),
         getSnapshot: getWindowVisibleSnapshot,
         subscribe: subscribeWindowVisibility as (cb: (visible: boolean) => void) => () => void,
     });

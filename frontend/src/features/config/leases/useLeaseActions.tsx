@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteLease } from 'wailsjs/go/main/App';
+import { DeleteLease } from 'wailsjs/go/app/App';
 import LeaseDetails from '~/components/shared/LeaseDetails';
 import { K8sLease } from '~/types/k8s';
 

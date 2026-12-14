@@ -34,7 +34,7 @@ type Caller interface {
 }
 
 // RouteProvider lets later packages add routes under /_kubikles/v1/ without
-// importing package main. Mounted routes inherit the guards.
+// importing internal/app. Mounted routes inherit the guards.
 type RouteProvider interface {
 	Mount(mux *http.ServeMux)
 }

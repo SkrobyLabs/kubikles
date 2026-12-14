@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { XMarkIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
-import { GetRandomAvailablePort, GetPodPorts, GetServicePorts } from 'wailsjs/go/main/App';
+import { GetRandomAvailablePort, GetPodPorts, GetServicePorts } from 'wailsjs/go/app/App';
 import { useForm, portForwardConfigSchema } from '~/lib/validation';
 
 export default function PortForwardDialog({

@@ -43,7 +43,7 @@ vi.mock('react', () => {
 });
 vi.mock('../context', () => ({ useK8s: () => mocks.context }));
 vi.mock('./useResourceWatcher', () => ({ useResourceWatcher: mocks.watcher }));
-vi.mock('wailsjs/go/main/App', () => ({ CancelListRequest: mocks.cancel }));
+vi.mock('wailsjs/go/app/App', () => ({ CancelListRequest: mocks.cancel }));
 vi.mock('wailsjs/runtime/runtime', () => ({ EventsOn: (name: string, fn: any) => {
     if (!mocks.events.has(name)) mocks.events.set(name, new Set());
     mocks.events.get(name)!.add(fn);

@@ -1,7 +1,7 @@
 import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteCronJob, TriggerCronJob, SuspendCronJob, ListJobs, ListPods } from 'wailsjs/go/main/App';
+import { DeleteCronJob, TriggerCronJob, SuspendCronJob, ListJobs, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import CronJobDetails from '~/components/shared/CronJobDetails';
 import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/log-viewer';

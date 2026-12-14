@@ -3,7 +3,7 @@ import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeleteCRD, DeleteCRDWithUID } from 'wailsjs/go/main/App';
+import { DeleteCRD, DeleteCRDWithUID } from 'wailsjs/go/app/App';
 import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import Logger from '~/utils/Logger';
 import { K8sCustomResourceDefinition } from '~/types/k8s';

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ChevronDownIcon, ChevronRightIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
-import { GetDebugClusterConfig, SetDebugClusterConfig, ResetDebugCluster } from 'wailsjs/go/main/App';
+import { GetDebugClusterConfig, SetDebugClusterConfig, ResetDebugCluster } from 'wailsjs/go/app/App';
 
 interface DebugClusterConfig {
     namespaces: number;

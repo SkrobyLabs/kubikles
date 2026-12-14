@@ -34,7 +34,7 @@ import {
 import PodDetails from '~/components/shared/PodDetails';
 import { useUI } from '~/context';
 import { useNotification } from '~/context/NotificationContext';
-import { GetPodEvictionInfo, EvictPod, EvictPodWithUID, ListPodsForNode } from 'wailsjs/go/main/App';
+import { GetPodEvictionInfo, EvictPod, EvictPodWithUID, ListPodsForNode } from 'wailsjs/go/app/App';
 import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
 import { CubeIcon, SwatchIcon, SignalIcon } from '@heroicons/react/24/outline';

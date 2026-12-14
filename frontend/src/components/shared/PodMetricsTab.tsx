@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ChartBarIcon, ExclamationTriangleIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
-import { DetectPrometheus, GetPodMetricsHistory, GetPodMetricsHistoryRange, GetMetricsEventMarkers } from 'wailsjs/go/main/App';
+import { DetectPrometheus, GetPodMetricsHistory, GetPodMetricsHistoryRange, GetMetricsEventMarkers } from 'wailsjs/go/app/App';
 import { formatBytes, formatCpu, formatChartTime as formatTime } from '~/utils/formatting';
 import { getPodResourceRequests, parseCpuQuantity, parseMemoryQuantity } from '~/utils/resourceQuantities';
 import { MetricsChart, MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';

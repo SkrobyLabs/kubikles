@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteNetworkPolicy } from 'wailsjs/go/main/App';
+import { DeleteNetworkPolicy } from 'wailsjs/go/app/App';
 import NetworkPolicyDetails from '~/components/shared/NetworkPolicyDetails';
 import { K8sNetworkPolicy } from '~/types/k8s';
 

@@ -10,7 +10,7 @@ import { useValidatingWebhookActions } from './useValidatingWebhookActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteValidatingWebhookConfiguration, GetValidatingWebhookConfigurationYaml } from 'wailsjs/go/main/App';
+import { DeleteValidatingWebhookConfiguration, GetValidatingWebhookConfigurationYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { validatingWebhookSemantics, getWebhookCount, getFailurePolicy } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

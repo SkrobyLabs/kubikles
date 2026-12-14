@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ChartBarIcon, CheckCircleIcon, XCircleIcon, ArrowPathIcon, ServerStackIcon, ArrowTopRightOnSquareIcon, CpuChipIcon } from '@heroicons/react/24/outline';
-import { GetNodeMetrics, DetectPrometheus, ListPrometheusInstalls, TestPrometheusEndpoint, SavePrometheusConfig, ClearPrometheusConfig, AddPortForwardConfig, StartPortForward, GetRandomAvailablePort, GetPortForwardConfigs, GetActivePortForwards } from 'wailsjs/go/main/App';
+import { GetNodeMetrics, DetectPrometheus, ListPrometheusInstalls, TestPrometheusEndpoint, SavePrometheusConfig, ClearPrometheusConfig, AddPortForwardConfig, StartPortForward, GetRandomAvailablePort, GetPortForwardConfigs, GetActivePortForwards } from 'wailsjs/go/app/App';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
 import { useK8s } from '~/context';
 import { useConfig } from '~/context';

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { RunIssueScan, ListIssueRules, ReloadIssueRules, GetIssueRulesDir, OpenIssueRulesDir } from 'wailsjs/go/main/App';
+import { RunIssueScan, ListIssueRules, ReloadIssueRules, GetIssueRulesDir, OpenIssueRulesDir } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { useK8s } from './K8sContext';
 import type { ScanProgress, ScanResult, RuleInfo, Finding, GroupBy } from '~/hooks/useIssueDetector';

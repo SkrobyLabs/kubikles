@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteCSINode } from 'wailsjs/go/main/App';
+import { DeleteCSINode } from 'wailsjs/go/app/App';
 import CSINodeDetails from '~/components/shared/CSINodeDetails';
 import { K8sCSINode } from '~/types/k8s';
 

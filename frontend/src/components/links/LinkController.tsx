@@ -3,7 +3,7 @@ import { useK8s, useNotification, useUI } from '~/context';
 import type { AddNotificationParams, NotificationAction } from '~/context/NotificationContext';
 import { CONTEXT_ACCESS_TIMES_KEY } from '~/context/K8sContext';
 import { EventsOn } from 'wailsjs/runtime/runtime';
-import { CancelLinkProbes, FindContextByClusterUID, GetLinkContexts, GetLinkIdentity, GetResourceObject, ProbeClusterUID } from 'wailsjs/go/main/App';
+import { CancelLinkProbes, FindContextByClusterUID, GetLinkContexts, GetLinkIdentity, GetResourceObject, ProbeClusterUID } from 'wailsjs/go/app/App';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import Logger from '~/utils/Logger';
 import { ACTION_TEXT, buildLink, describeLink, parseLink, type LinkSpec } from '~/lib/links/codec';

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Virtuoso } from 'react-virtuoso';
-import { GetMultiPodLogs, ListPods } from 'wailsjs/go/main/App';
+import { GetMultiPodLogs, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
 import Tooltip from '~/components/shared/Tooltip';

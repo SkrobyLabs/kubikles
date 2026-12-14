@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Editor from '@monaco-editor/react';
 import { getResource, getResourceByKind } from '~/utils/resourceRegistry';
 import { extractControllerOwnerFromYaml } from '~/utils/k8s-helpers';
-import { ResolveTopLevelOwner } from '~/lib/wailsjs-adapter/go/main/App';
+import { ResolveTopLevelOwner } from '~/lib/wailsjs-adapter/go/app/App';
 import Logger from '~/utils/Logger';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';

@@ -10,7 +10,7 @@ import { useCSIDriverActions } from './useCSIDriverActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteCSIDriver, GetCSIDriverYaml } from 'wailsjs/go/main/App';
+import { DeleteCSIDriver, GetCSIDriverYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { csiDriverSemantics, getAttachRequired, getPodInfoOnMount, getStorageCapacity, getVolumeModes } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

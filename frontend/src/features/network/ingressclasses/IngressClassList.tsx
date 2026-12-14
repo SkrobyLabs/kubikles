@@ -10,7 +10,7 @@ import { useIngressClassActions } from './useIngressClassActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteIngressClass, GetIngressClassYaml } from 'wailsjs/go/main/App';
+import { DeleteIngressClass, GetIngressClassYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { ingressClassSemantics, isDefaultIngressClass } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

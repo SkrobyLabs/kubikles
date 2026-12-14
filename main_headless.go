@@ -6,6 +6,7 @@ import (
 	"embed"
 	"flag"
 
+	"kubikles/internal/app"
 	"kubikles/pkg/crashlog"
 )
 
@@ -22,5 +23,5 @@ func main() {
 	defer cleanup()
 	defer crashlog.LogPanic()
 
-	RunServer(assets, *serverPort, "Headless Server Mode")
+	app.RunServer(assets, *serverPort, "Headless Server Mode")
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
-import { AddHelmRepository } from 'wailsjs/go/main/App';
+import { AddHelmRepository } from 'wailsjs/go/app/App';
 import { useNotification } from '~/context';
 import { useForm, helmRepoSchema } from '~/lib/validation';
 

@@ -7,7 +7,7 @@ import { useClusterRoles } from '~/hooks/resources';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteClusterRole, GetClusterRoleYaml } from 'wailsjs/go/main/App';
+import { DeleteClusterRole, GetClusterRoleYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import ClusterRoleActionsMenu from './ClusterRoleActionsMenu';

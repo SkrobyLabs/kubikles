@@ -74,7 +74,7 @@ help:
 	@echo "  install-gsa        Install go-size-analyzer (gsa) tool"
 	@echo ""
 	@echo "Code Generation:"
-	@echo "  generate           Regenerate dispatch_gen.go (go generate)"
+	@echo "  generate           Regenerate internal/app/dispatch_gen.go (go generate)"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  clean              Remove build artifacts"
@@ -110,7 +110,7 @@ endif
 # Version info from git
 GIT_COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo "")
 GIT_DIRTY := $(shell git diff --quiet 2>/dev/null && echo "false" || echo "true")
-VERSION_LDFLAGS := -X main.GitCommit=$(GIT_COMMIT) -X main.GitDirty=$(GIT_DIRTY)
+VERSION_LDFLAGS := -X kubikles/internal/app.GitCommit=$(GIT_COMMIT) -X kubikles/internal/app.GitDirty=$(GIT_DIRTY)
 BUILD_FLAGS := -trimpath -ldflags "-s -w $(VERSION_LDFLAGS)"
 
 # Generate app icon PNG from SVG source (Wails generates icon.ico from this)
@@ -339,7 +339,7 @@ fmt:
 	gofmt -w .
 	goimports -w .
 
-# Regenerate code (dispatch_gen.go for server-mode method dispatch)
+# Regenerate code (internal/app/dispatch_gen.go for server-mode method dispatch)
 generate:
 	go generate ./...
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
-import { GetHelmReleaseAllValues, GetHelmReleaseValues } from 'wailsjs/go/main/App';
+import { GetHelmReleaseAllValues, GetHelmReleaseValues } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import Logger from '~/utils/Logger';

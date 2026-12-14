@@ -10,7 +10,7 @@ import { useMutatingWebhookActions } from './useMutatingWebhookActions';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteMutatingWebhookConfiguration, GetMutatingWebhookConfigurationYaml } from 'wailsjs/go/main/App';
+import { DeleteMutatingWebhookConfiguration, GetMutatingWebhookConfigurationYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { mutatingWebhookSemantics, getWebhookCount, getFailurePolicy, getReinvocationPolicy } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

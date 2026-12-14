@@ -1,7 +1,7 @@
 import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import React from 'react';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteJob, ListPods } from 'wailsjs/go/main/App';
+import { DeleteJob, ListPods } from 'wailsjs/go/app/App';
 import JobDetails from '~/components/shared/JobDetails';
 import { DeferredLogViewer, ResolvedLogViewerProps } from '~/components/shared/log-viewer';
 import { resolveLogTargetFromPods } from '~/components/shared/log-viewer/logTarget';

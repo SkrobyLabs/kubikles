@@ -7,14 +7,14 @@ import {
     StopIngressForward,
     RefreshIngressHostnames,
     GetManagedHosts
-} from 'wailsjs/go/main/App';
-import { main } from 'wailsjs/go/models';
+} from 'wailsjs/go/app/App';
+import { app } from 'wailsjs/go/models';
 import { EventsOn, EventsOff } from 'wailsjs/runtime/runtime';
 
 // Ingress forward event structure
 interface IngressForwardEvent {
     type: string;
-    state?: main.IngressForwardState;
+    state?: app.IngressForwardState;
 }
 
 // Subscriber callback type
@@ -26,8 +26,8 @@ const subscribers = new Set<IngressForwardSubscriber>();
 
 // Return type of the hook
 interface UseIngressForwardReturn {
-    state: main.IngressForwardState;
-    detectedController: main.IngressController | null;
+    state: app.IngressForwardState;
+    detectedController: app.IngressController | null;
     detectionAttempted: boolean;
     previewHostnames: string[];
     loading: boolean;
@@ -35,9 +35,9 @@ interface UseIngressForwardReturn {
     error: Error | null;
     isActive: boolean;
     isRunning: boolean;
-    detectController: () => Promise<main.IngressController | null>;
+    detectController: () => Promise<app.IngressController | null>;
     previewHosts: (namespaces?: string[]) => Promise<string[]>;
-    start: (controller: main.IngressController, namespaces?: string[]) => Promise<void>;
+    start: (controller: app.IngressController, namespaces?: string[]) => Promise<void>;
     stop: () => Promise<void>;
     refreshHostnames: (namespaces?: string[]) => Promise<void>;
     getManagedHosts: () => Promise<string[]>;
@@ -51,7 +51,7 @@ interface UseIngressForwardReturn {
  * update the local hosts file with ingress hostnames.
  */
 export const useIngressForward = (): UseIngressForwardReturn => {
-    const [state, setState] = useState<main.IngressForwardState>(new main.IngressForwardState({
+    const [state, setState] = useState<app.IngressForwardState>(new app.IngressForwardState({
         active: false,
         status: 'stopped',
         error: '',
@@ -62,7 +62,7 @@ export const useIngressForward = (): UseIngressForwardReturn => {
         portForwardIds: [],
         hostsFileUpdated: false
     }));
-    const [detectedController, setDetectedController] = useState<main.IngressController | null>(null);
+    const [detectedController, setDetectedController] = useState<app.IngressController | null>(null);
     const [detectionAttempted, setDetectionAttempted] = useState<boolean>(false);
     const [previewHostnames, setPreviewHostnames] = useState<string[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
@@ -73,7 +73,7 @@ export const useIngressForward = (): UseIngressForwardReturn => {
     const fetchState = useCallback(async (): Promise<void> => {
         try {
             const currentState = await GetIngressForwardState();
-            setState(currentState || new main.IngressForwardState({
+            setState(currentState || new app.IngressForwardState({
                 active: false,
                 status: 'stopped',
                 error: '',
@@ -152,7 +152,7 @@ export const useIngressForward = (): UseIngressForwardReturn => {
     }, []);
 
     // Detect the ingress controller
-    const detectController = useCallback(async (): Promise<main.IngressController | null> => {
+    const detectController = useCallback(async (): Promise<app.IngressController | null> => {
         setDetecting(true);
         setError(null);
         try {
@@ -185,7 +185,7 @@ export const useIngressForward = (): UseIngressForwardReturn => {
     }, []);
 
     // Start ingress forwarding
-    const start = useCallback(async (controller: main.IngressController, namespaces: string[] = []): Promise<void> => {
+    const start = useCallback(async (controller: app.IngressController, namespaces: string[] = []): Promise<void> => {
         setLoading(true);
         setError(null);
         try {

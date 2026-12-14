@@ -11,7 +11,7 @@ import { useIngressForward } from '~/hooks/useIngressForward';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteIngress, GetIngressYaml } from 'wailsjs/go/main/App';
+import { DeleteIngress, GetIngressYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { CopyableLabel } from '~/components/shared/DetailComponents';
 import { ingressSemantics, ingressStatus, ingressClass, ingressHosts, ingressAddress, ingressPaths } from './semantics';

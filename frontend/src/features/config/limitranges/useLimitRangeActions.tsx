@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteLimitRange } from 'wailsjs/go/main/App';
+import { DeleteLimitRange } from 'wailsjs/go/app/App';
 import LimitRangeDetails from '~/components/shared/LimitRangeDetails';
 import { K8sLimitRange } from '~/types/k8s';
 

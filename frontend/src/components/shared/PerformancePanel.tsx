@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useUI, useConfig, useK8s } from '~/context';
-import { GetPerformanceMetrics } from 'wailsjs/go/main/App';
+import { GetPerformanceMetrics } from 'wailsjs/go/app/App';
 import TransportSection from './TransportSection';
 import StoreViewsSection from './StoreViewsSection';
 import { startVisibleInterval, useWindowVisible } from '~/utils/windowVisibility';

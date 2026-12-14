@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('wailsjs/go/main/App', () => m.api);
+vi.mock('wailsjs/go/app/App', () => m.api);
 vi.mock('wailsjs/runtime/runtime', () => ({
     getClientId: () => m.clientId,
     EventsOn: (name: string, cb: (d: any) => void) => {

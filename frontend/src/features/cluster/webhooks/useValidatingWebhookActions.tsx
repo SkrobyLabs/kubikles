@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteValidatingWebhookConfiguration } from 'wailsjs/go/main/App';
+import { DeleteValidatingWebhookConfiguration } from 'wailsjs/go/app/App';
 import ValidatingWebhookDetails from '~/components/shared/ValidatingWebhookDetails';
 import { K8sValidatingWebhookConfiguration } from '~/types/k8s';
 

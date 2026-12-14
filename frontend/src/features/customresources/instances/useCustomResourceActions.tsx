@@ -8,7 +8,7 @@ import {
     UpdateCustomResourceYaml,
     DeleteCustomResource,
     DeleteCustomResourceWithUID
-} from 'wailsjs/go/main/App';
+} from 'wailsjs/go/app/App';
 import { LazyYamlEditor as YamlEditor } from '~/components/lazy';
 import CustomResourceDetails from '~/components/shared/CustomResourceDetails';
 import { K8sResource } from '~/types/k8s';

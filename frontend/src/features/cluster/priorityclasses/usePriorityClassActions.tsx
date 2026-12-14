@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeletePriorityClass } from 'wailsjs/go/main/App';
+import { DeletePriorityClass } from 'wailsjs/go/app/App';
 import PriorityClassDetails from '~/components/shared/PriorityClassDetails';
 import { K8sPriorityClass } from '~/types/k8s';
 

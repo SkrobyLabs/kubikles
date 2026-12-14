@@ -25,7 +25,7 @@ import { useK8s } from '~/context';
 import { useUI, useNotification } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeletePod, EvictPod, EvictPodWithUID, GetPodYaml, ListPods } from 'wailsjs/go/main/App';
+import { DeletePod, EvictPod, EvictPodWithUID, GetPodYaml, ListPods } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';

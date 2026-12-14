@@ -1,5 +1,5 @@
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteEndpoints } from 'wailsjs/go/main/App';
+import { DeleteEndpoints } from 'wailsjs/go/app/App';
 import EndpointsDetails from '~/components/shared/EndpointsDetails';
 import { K8sEndpoints } from '~/types/k8s';
 

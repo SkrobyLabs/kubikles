@@ -12,7 +12,7 @@ import { useUI } from '~/context';
 import { useMenu } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteEvent, GetEventYAML } from 'wailsjs/go/main/App';
+import { DeleteEvent, GetEventYAML } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { getOwnerViewId } from '~/utils/owner-navigation';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

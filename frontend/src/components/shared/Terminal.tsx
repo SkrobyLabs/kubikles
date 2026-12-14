@@ -4,7 +4,7 @@ import { FitAddon } from 'xterm-addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { StartTerminalSession, SendTerminalInput, ResizeTerminal, CloseTerminalSession } from 'wailsjs/go/main/App';
+import { StartTerminalSession, SendTerminalInput, ResizeTerminal, CloseTerminalSession } from 'wailsjs/go/app/App';
 import { createDedupedSizeSender, createFitScheduler } from '~/utils/terminalResize';
 import 'xterm/css/xterm.css';
 

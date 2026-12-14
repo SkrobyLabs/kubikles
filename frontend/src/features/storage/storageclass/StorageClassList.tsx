@@ -7,7 +7,7 @@ import { useStorageClasses } from '~/hooks/resources';
 import { useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { DeleteStorageClass, GetStorageClassYaml } from 'wailsjs/go/main/App';
+import { DeleteStorageClass, GetStorageClassYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { storageClassSemantics, isDefaultStorageClass } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';

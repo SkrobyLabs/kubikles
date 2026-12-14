@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
-import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/main/App';
-import { main } from 'wailsjs/go/models';
+import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
+import { app } from 'wailsjs/go/models';
 
 // Type aliases for clarity
-type Theme = main.Theme;
-type ThemeList = main.Theme[];
+type Theme = app.Theme;
+type ThemeList = app.Theme[];
 
 interface FontOption {
     id: string;

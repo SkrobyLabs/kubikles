@@ -22,7 +22,7 @@ vi.mock('react', async importOriginal => ({
     useMemo: (factory: any) => factory(),
     useEffect: (effect: () => any) => harness.effects.push(effect),
 }));
-vi.mock('wailsjs/go/main/App', () => api);
+vi.mock('wailsjs/go/app/App', () => api);
 vi.mock('wailsjs/runtime/runtime', () => ({ EventsOn: (name: string, callback: any) => {
     events.set(name, callback);
     return () => events.delete(name);

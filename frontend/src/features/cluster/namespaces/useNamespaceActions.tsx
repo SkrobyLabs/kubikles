@@ -1,6 +1,6 @@
 import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { useBaseResourceActions, BaseResourceActionsReturn } from '~/hooks/useBaseResourceActions';
-import { DeleteNamespace } from 'wailsjs/go/main/App';
+import { DeleteNamespace } from 'wailsjs/go/app/App';
 import NamespaceDetails from '~/components/shared/NamespaceDetails';
 import Logger from '~/utils/Logger';
 import { K8sNamespace } from '~/types/k8s';

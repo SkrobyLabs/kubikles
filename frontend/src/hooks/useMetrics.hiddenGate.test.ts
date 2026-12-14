@@ -47,7 +47,7 @@ vi.mock('../context', () => ({
     useK8s: () => mocks.context,
     useConfig: () => ({ getConfig: (key: string) => mocks.config[key] }),
 }));
-vi.mock('wailsjs/go/main/App', () => ({
+vi.mock('wailsjs/go/app/App', () => ({
     GetPodMetrics: mocks.podMetrics, GetPodMetricsFromPrometheus: vi.fn(),
     GetNodeMetrics: mocks.nodeMetrics, GetNodeMetricsFromPrometheus: vi.fn(),
     DetectPrometheus: mocks.detect,
