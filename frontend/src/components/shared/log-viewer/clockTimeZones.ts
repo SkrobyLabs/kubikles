@@ -6,8 +6,19 @@ export const COMMON_TIME_ZONES = [
     'Asia/Tokyo', 'Asia/Seoul', 'Australia/Sydney', 'Australia/Perth', 'Pacific/Auckland',
 ];
 
+export function isValidClockTimeZone(timeZone: string): boolean {
+    try {
+        new Intl.DateTimeFormat('en-GB', { timeZone });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function getClockTimeZones(systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone): string[] {
-    return [...new Set(['UTC', systemZone, ...COMMON_TIME_ZONES].filter(Boolean))];
+    // Some engines report "Etc/Unknown" when they cannot detect the zone. Skip a zone that Intl rejects.
+    const system = systemZone && isValidClockTimeZone(systemZone) ? [systemZone] : [];
+    return [...new Set(['UTC', ...system, ...COMMON_TIME_ZONES])];
 }
 
 export function filterClockTimeZones(zones: string[], query: string): string[] {
@@ -17,7 +28,7 @@ export function filterClockTimeZones(zones: string[], query: string): string[] {
 
 export function createClockFormatter(timeZone: string): Intl.DateTimeFormat {
     return new Intl.DateTimeFormat('en-GB', {
-        timeZone, year: 'numeric', month: 'short', day: '2-digit',
+        timeZone: isValidClockTimeZone(timeZone) ? timeZone : 'UTC', year: 'numeric', month: 'short', day: '2-digit',
         hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
     });
 }

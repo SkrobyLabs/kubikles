@@ -9,6 +9,16 @@ describe('log toolbar clock', () => {
         expect(getClockTimeZones()).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
         for (const zone of zones) expect(() => createClockFormatter(zone)).not.toThrow();
     });
+    it('does not offer a system timezone that Intl rejects', () => {
+        const zones = getClockTimeZones('Etc/Unknown');
+        expect(zones).not.toContain('Etc/Unknown');
+        expect(zones[0]).toBe('UTC');
+        expect(getClockTimeZones('')).not.toContain('');
+    });
+    it('falls back to UTC for an invalid timezone', () => {
+        expect(() => createClockFormatter('Etc/Unknown')).not.toThrow();
+        expect(createClockFormatter('Etc/Unknown').format(new Date('2026-10-05T00:02:03Z'))).toBe('05 Oct 2026, 00:02:03');
+    });
     it('filters cities and regions regardless of case, whitespace or underscores', () => {
         const zones = getClockTimeZones();
         expect(filterClockTimeZones(zones, ' new york ')).toEqual(['America/New_York']);
