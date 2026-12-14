@@ -25,6 +25,15 @@ describe('clock ticker', () => {
         vi.advanceTimersByTime(3000);
         expect(a).toHaveBeenCalledOnce();
     });
+    it('returns a stable snapshot without a listener and refreshes it after 1 s', () => {
+        const first = getClockTick();
+        expect(getClockTick()).toBe(first);
+        vi.advanceTimersByTime(1000);
+        const next = getClockTick();
+        expect(next).not.toBe(first);
+        expect(next.getTime() - first.getTime()).toBeGreaterThanOrEqual(1000);
+        expect(getClockTick()).toBe(next);
+    });
     it('starts a new interval after all listeners left', () => {
         subscribeClockTick(() => {})();
         expect(vi.getTimerCount()).toBe(0);

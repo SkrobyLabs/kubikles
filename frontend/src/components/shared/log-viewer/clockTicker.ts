@@ -22,6 +22,9 @@ export function subscribeClockTick(listener: () => void): () => void {
 }
 
 export function getClockTick(): Date {
-    // Without a timer the snapshot is stale, so read the real time.
-    return timer === undefined ? new Date() : snapshot;
+    // useSyncExternalStore needs the same object on repeated calls. Without a timer, refresh a stale snapshot only.
+    const age = Date.now() - snapshot.getTime();
+    // A negative age means the system clock moved back.
+    if (timer === undefined && (age >= 1000 || age < 0)) snapshot = new Date();
+    return snapshot;
 }
