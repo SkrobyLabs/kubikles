@@ -55,4 +55,12 @@ describe('labels and focus', () => {
         expect(modalOpen({ querySelector: () => ({}) as Element })).toBe(true);
         expect(modalOpen({ querySelector: () => null })).toBe(false);
     });
+
+    it('sees an open native dialog, which has no role attribute', () => {
+        const only = (wanted: string) => ({
+            querySelector: (selectors: string) => (selectors.split(',').map(s => s.trim()).includes(wanted) ? ({}) as Element : null),
+        });
+        expect(modalOpen(only('dialog[open]'))).toBe(true);
+        expect(modalOpen(only('dialog'))).toBe(false);
+    });
 });
