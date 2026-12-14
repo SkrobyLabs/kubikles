@@ -4,7 +4,6 @@ const harness = vi.hoisted(() => ({
     states: [] as any[],
     index: 0,
     refIndex: 0,
-    effects: [] as Array<() => (() => void)>,
     dialog: { current: { showModal: vi.fn(), close: vi.fn() } },
     search: { current: { focus: vi.fn() } },
 }));
@@ -19,37 +18,53 @@ vi.mock('react', async original => ({
     useRef: () => (harness.refIndex++ % 2 === 0 ? harness.dialog : harness.search),
     useMemo: (factory: () => any) => factory(),
     useId: () => 'clock-test',
-    useEffect: (effect: () => (() => void)) => harness.effects.push(effect),
+    useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => any) => getSnapshot(),
 }));
 import LogClock from './LogClock';
+import { subscribeClockTick } from './clockTicker';
 
 function nodes(node: any): any[] {
     if (!node || typeof node !== 'object') return [];
     if (Array.isArray(node)) return node.flatMap(nodes);
     return [node, ...nodes(node.props?.children)];
 }
-function render() { harness.index = 0; harness.refIndex = 0; harness.effects = []; return nodes(LogClock()); }
+function render() { harness.index = 0; harness.refIndex = 0; return nodes(LogClock()); }
 
 beforeEach(() => {
     harness.states = [];
     vi.clearAllMocks();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T12:00:00Z'));
-    vi.stubGlobal('window', { setInterval, clearInterval });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('LogClock', () => {
-    it('starts in UTC, ticks, and clears its timer on unmount', () => {
+    it('starts in UTC and follows the shared ticker', () => {
         let tree = render();
         expect(tree.find(n => n.type === 'time').props.children).toEqual(['05 Oct 2026, 12:00:00', ' · ', 'UTC']);
         expect(tree.find(n => n.props['aria-haspopup'] === 'dialog').props['aria-label']).toContain('05 Oct 2026, 12:00:00 UTC');
-        const cleanup = harness.effects[0]();
+        const cleanup = subscribeClockTick(() => {});
         vi.advanceTimersByTime(1000);
         tree = render();
         expect(tree.find(n => n.type === 'time').props.children[0]).toBe('05 Oct 2026, 12:00:01');
         cleanup();
         expect(vi.getTimerCount()).toBe(0);
+    });
+    it('renders UTC when the chosen timezone is not valid', () => {
+        render();
+        harness.states[0] = 'Etc/Unknown';
+        const tree = render();
+        expect(tree.find(n => n.type === 'time').props.children).toEqual(['05 Oct 2026, 12:00:00', ' · ', 'UTC']);
+        expect(tree.find(n => n.props['aria-haspopup'] === 'dialog').props['aria-label']).toContain('12:00:00 UTC.');
+    });
+    it('closes the dialog on a click on the backdrop but not on its content', () => {
+        const tree = render();
+        const dialog = tree.find(n => n.type === 'dialog');
+        const self = {};
+        dialog.props.onClick({ target: self, currentTarget: self });
+        expect(harness.dialog.current.close).toHaveBeenCalledOnce();
+        dialog.props.onClick({ target: {}, currentTarget: self });
+        expect(harness.dialog.current.close).toHaveBeenCalledOnce();
     });
     it('opens a searchable picker, selects a timezone and resets the filter on reopening', () => {
         let tree = render();

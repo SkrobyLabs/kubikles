@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createClockFormatter, filterClockTimeZones, getClockTimeZones } from './clockTimeZones';
+import React, { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getClockTick, subscribeClockTick } from './clockTicker';
+import { createClockFormatter, filterClockTimeZones, getClockTimeZones, isValidClockTimeZone } from './clockTimeZones';
 
 export default function LogClock() {
     const [timeZone, setTimeZone] = useState('UTC');
-    const [now, setNow] = useState(() => new Date());
+    const now = useSyncExternalStore(subscribeClockTick, getClockTick);
     const [query, setQuery] = useState('');
     const dialog = useRef<HTMLDialogElement>(null);
     const search = useRef<HTMLInputElement>(null);
@@ -11,27 +12,24 @@ export default function LogClock() {
     const searchId = useId();
     const systemZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
     const zones = useMemo(() => getClockTimeZones(systemZone), [systemZone]);
-    const formatter = useMemo(() => createClockFormatter(timeZone), [timeZone]);
+    const validZone = isValidClockTimeZone(timeZone) ? timeZone : 'UTC';
+    const formatter = useMemo(() => createClockFormatter(validZone), [validZone]);
     const matches = filterClockTimeZones(zones, query);
-
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(new Date()), 1000);
-        return () => window.clearInterval(timer);
-    }, []);
 
     return (
         <div className="ml-auto pl-3 shrink-0">
             <button
                 type="button"
                 className="rounded px-2 py-1.5 text-xs text-gray-300 hover:text-white hover:bg-white/10 tabular-nums focus-visible:outline focus-visible:outline-primary"
-                aria-label={`${formatter.format(now)} ${timeZone}. Change clock timezone`}
+                aria-label={`${formatter.format(now)} ${validZone}. Change clock timezone`}
                 aria-haspopup="dialog"
                 // showModal focuses the first control (Close); the filter gets the focus instead.
                 onClick={() => { setQuery(''); dialog.current?.showModal(); search.current?.focus(); }}
             >
-                <time dateTime={now.toISOString()}>{formatter.format(now)} · {timeZone.replace(/_/g, ' ')}</time>
+                <time dateTime={now.toISOString()}>{formatter.format(now)} · {validZone.replace(/_/g, ' ')}</time>
             </button>
-            <dialog ref={dialog} aria-labelledby={titleId} className="w-96 max-w-[90vw] rounded-lg border border-border bg-surface p-4 text-gray-200 backdrop:bg-black/50">
+            <dialog ref={dialog} aria-labelledby={titleId} className="w-96 max-w-[90vw] rounded-lg border border-border bg-surface p-0 text-gray-200 backdrop:bg-black/50" onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+              <div className="p-4">
                 <div className="flex items-center justify-between mb-3">
                     <h2 id={titleId} className="font-medium">Clock timezone</h2>
                     <button type="button" onClick={() => dialog.current?.close()} className="rounded px-2 py-1 hover:bg-white/10">Close</button>
@@ -46,6 +44,7 @@ export default function LogClock() {
                     ))}
                     {matches.length === 0 && <p className="p-3 text-sm text-gray-400">No matching timezones</p>}
                 </div>
+              </div>
             </dialog>
         </div>
     );
