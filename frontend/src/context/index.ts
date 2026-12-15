@@ -2,6 +2,7 @@
 export { K8sProvider, useK8s, useK8sActions } from './K8sContext'
 export type { K8sActions } from './K8sContext'
 export { UIProvider, useUI } from './UIContext'
+export { ContextTabsProvider, useContextTabs } from './ContextTabsContext'
 export { MenuProvider, useMenu, useMenuOpen, useMenuPlacement, useMenuActions } from './MenuContext'
 export { DebugProvider, useDebug, DEBUG_SOURCE, CATEGORY_COLORS } from './DebugContext'
 export type { DebugCategory, DebugLogEntry } from './DebugContext'

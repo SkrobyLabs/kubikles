@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, MagnifyingGlassIcon, PlusCircleIcon } from '@heroicons/react/24/outline';
 
 export default function SearchSelect({
     options,
@@ -19,6 +19,10 @@ export default function SearchSelect({
     // Multi-select customization
     multiSelectLabels = null, // { all: "All Items", count: (n) => `${n} items selected` }
     optionAttributes = null, // (option) => extra DOM attributes of the option row (data-*)
+    // Opt-in (single-select only): picking an option with Ctrl or Shift held calls this
+    // instead of onChange. The hovered option shows a plus icon while the key is held.
+    onModifierSelect = null,
+    modifierHint = 'Add',   // Tooltip of the plus icon
 }: {
     options: any[];
     value: any;
@@ -35,9 +39,14 @@ export default function SearchSelect({
     searchable?: boolean;
     multiSelectLabels?: { all: string; count: (n: number) => string } | null;
     optionAttributes?: ((option: any) => Record<string, string>) | null;
+    onModifierSelect?: ((value: any) => void) | null;
+    modifierHint?: string;
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
+    const modifierEnabled = !!onModifierSelect && !multiSelect;
+    const [modifierHeld, setModifierHeld] = useState(false);
+    const [hoveredValue, setHoveredValue] = useState<any>(undefined);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -92,6 +101,25 @@ export default function SearchSelect({
             setSearchTerm("");
         }
     }, [isOpen]);
+
+    // Track Ctrl/Shift while the list is open, so the hovered option can show the plus icon.
+    useEffect(() => {
+        if (!modifierEnabled || !isOpen) {
+            setModifierHeld(false);
+            setHoveredValue(undefined);
+            return;
+        }
+        const update = (event: KeyboardEvent) => setModifierHeld(event.ctrlKey || event.shiftKey);
+        const reset = () => setModifierHeld(false);
+        window.addEventListener('keydown', update);
+        window.addEventListener('keyup', update);
+        window.addEventListener('blur', reset);
+        return () => {
+            window.removeEventListener('keydown', update);
+            window.removeEventListener('keyup', update);
+            window.removeEventListener('blur', reset);
+        };
+    }, [modifierEnabled, isOpen]);
 
     const isOptionSelected = useCallback((option: any) => {
         const optionValue = getValueFromOption(option);
@@ -156,8 +184,14 @@ export default function SearchSelect({
         return { allSelected, someSelected, indeterminate: someSelected && !allSelected, matchingNamespaces };
     }, [value, nonEmptyFilteredOptions, getValueFromOption]);
 
-    const handleOptionClick = (option: any) => {
+    const handleOptionClick = (option: any, event?: React.MouseEvent) => {
         const optionValue = getValueFromOption(option);
+
+        if (modifierEnabled && event && (event.ctrlKey || event.shiftKey)) {
+            onModifierSelect!(optionValue);
+            setIsOpen(false);
+            return;
+        }
 
         if (!multiSelect) {
             onChange(optionValue);
@@ -301,12 +335,32 @@ export default function SearchSelect({
                     )}
                     <div className="overflow-y-auto flex-1">
                         {nonEmptyFilteredOptions.length > 0 ? (
-                            nonEmptyFilteredOptions.map((option) => (
+                            nonEmptyFilteredOptions.map((option) => {
+                                const optionValue = getValueFromOption(option);
+                                const modifierHandlers = modifierEnabled ? {
+                                    onMouseEnter: (e: React.MouseEvent) => {
+                                        setHoveredValue(optionValue);
+                                        setModifierHeld(e.ctrlKey || e.shiftKey);
+                                    },
+                                    onMouseMove: (e: React.MouseEvent) => setModifierHeld(e.ctrlKey || e.shiftKey),
+                                    onMouseLeave: () => setHoveredValue((v: any) => (v === optionValue ? undefined : v)),
+                                    // Shift+click would extend the text selection.
+                                    onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault(); },
+                                    // macOS turns Ctrl+click into a contextmenu event instead of a click.
+                                    onContextMenu: (e: React.MouseEvent) => {
+                                        if (!e.ctrlKey) return;
+                                        e.preventDefault();
+                                        handleOptionClick(option, e);
+                                    },
+                                } : null;
+                                const showAddIcon = modifierEnabled && modifierHeld && hoveredValue === optionValue;
+                                return (
                                 <div
                                     {...(optionAttributes ? optionAttributes(option) : null)}
-                                    key={getValueFromOption(option) || '__all__'}
+                                    {...modifierHandlers}
+                                    key={optionValue || '__all__'}
                                     className={`px-3 py-2 text-sm cursor-pointer hover:bg-primary/10 flex items-center gap-2 ${isOptionSelected(option) ? 'text-primary font-medium' : 'text-text'}`}
-                                    onClick={() => handleOptionClick(option)}
+                                    onClick={(e) => handleOptionClick(option, e)}
                                 >
                                     {multiSelect && (
                                         <input
@@ -320,8 +374,14 @@ export default function SearchSelect({
                                     ) : (
                                         <span className="flex-1">{getDisplayLabel(option)}</span>
                                     )}
+                                    {showAddIcon && (
+                                        <span title={modifierHint} aria-label={modifierHint} data-testid="search-select-add-icon" className="shrink-0">
+                                            <PlusCircleIcon className="h-4 w-4 text-primary" />
+                                        </span>
+                                    )}
                                 </div>
-                            ))
+                                );
+                            })
                         ) : (
                             <div className="px-3 py-2 text-sm text-gray-500 text-center">
                                 No results found

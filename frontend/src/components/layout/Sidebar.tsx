@@ -47,7 +47,11 @@ interface SidebarProps {
     contexts: string[];
     currentContext: string;
     onContextChange: (ctx: string) => void;
+    /** Ctrl or Shift selection in the context dropdown: open the context in a new context tab. */
+    onContextAdd?: (ctx: string) => void;
     onContextSelectorOpen?: () => void;
+    /** Colour of the current context, shown on the left edge with two or more context tabs. */
+    contextColor?: string | null;
 }
 
 // Context options carry link markers: pointing at one and pressing the link shortcut links that context.
@@ -59,7 +63,9 @@ export default function Sidebar({
     contexts,
     currentContext,
     onContextChange,
-    onContextSelectorOpen
+    onContextAdd,
+    onContextSelectorOpen,
+    contextColor = null,
 }: SidebarProps) {
     const { openConfigEditor, config, setConfig } = useConfig();
     const { isOpen: aiOpen, togglePanel: toggleAI, providerAvailable } = useAIChat();
@@ -275,7 +281,11 @@ export default function Sidebar({
     };
 
     return (
-        <div className="w-64 bg-surface border-r border-border flex flex-col h-full relative">
+        <div
+            className="w-64 bg-surface border-r border-border flex flex-col h-full relative"
+            style={contextColor ? { borderLeft: `4px solid ${contextColor}` } : undefined}
+            data-context-color={contextColor ?? undefined}
+        >
             {/* Header - pl-20 on macOS for traffic light buttons, pl-4 for server mode or non-macOS */}
             <div className={`h-14 shrink-0 flex items-center border-b border-border ${isServerMode ? 'pl-4' : `${isMac ? 'pl-20' : 'pl-4'} titlebar-drag`}`}>
                 <div className="flex items-center gap-2 text-primary font-bold text-lg select-none">
@@ -310,6 +320,8 @@ export default function Sidebar({
                         onOpen={onContextSelectorOpen}
                         preserveOrder
                         optionAttributes={contextOptionAttributes}
+                        onModifierSelect={onContextAdd ?? null}
+                        modifierHint="Open in a new context tab"
                     />
                 </div>
             </div>
