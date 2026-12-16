@@ -18,7 +18,7 @@ endpoints), RBAC, and arbitrary custom resources via their CRDs.
 - Hold Ctrl or Shift while you select a context to open it in a new context tab. While the key is held, the option under the pointer shows a plus icon. On macOS, Ctrl+click works too.
 - Selecting a context that is already open in a context tab activates that tab.
 - Each context tab keeps its view. The namespace selection is kept per context. Activating a tab switches to its context and view.
-- With two or more context tabs, a tab strip above the main area shows each tab's colour dot, context name and view, with a close button. The active context's colour marks the left edge of the sidebar and the frame of the main list, and each bottom tab has a marker in its context's colour. The colour comes from the context name, so a context always gets the same colour.
+- With two or more context tabs, a tab strip above the main area shows each tab's colour dot, context name and view, with a close button. The active context's colour marks the left edge of the sidebar, and each bottom tab has a marker in its context's colour. The colour comes from the context name, so a context always gets the same colour.
 - Closing the active context tab activates its left neighbour, or the right one if there is none. With one context tab, the tab strip and the colours are hidden.
 - Kubikles still has one current context: only the active tab is connected and live. After a restart, Kubikles opens one context tab with the last context and view.
 

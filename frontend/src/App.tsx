@@ -777,11 +777,7 @@ function MainLayout() {
                             {/* Top Pane: Resource List */}
                             <div
                                 className="flex-1 overflow-hidden"
-                                style={{
-                                    height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%',
-                                    ...(currentContextColor ? { boxShadow: `inset 0 0 0 2px ${currentContextColor}`, padding: 2 } : null),
-                                }}
-                                data-context-color={currentContextColor ?? undefined}
+                                style={{ height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%' }}
                                 {...mainLinkAttrs}
                                 data-selectable-region
                                 tabIndex={-1}
