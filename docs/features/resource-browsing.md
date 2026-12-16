@@ -3,7 +3,7 @@
 
 ## What it does
 
-Browse one Kubernetes context at a time. Resource tabs belong to their context, and a failed switch keeps the previous connection active. An empty namespace selection shows all namespaces available to you. Search, sort and filter the table, inspect YAML, or act on a resource. Supported custom resources also offer maintenance actions with a preview of the targets. See [Operator actions](../operator-actions.md).
+Browse one Kubernetes context at a time, or keep several open in context tabs. Resource tabs belong to their context, and a failed switch keeps the previous connection active. An empty namespace selection shows all namespaces available to you. Search, sort and filter the table, inspect YAML, or act on a resource. Supported custom resources also offer maintenance actions with a preview of the targets. See [Operator actions](../operator-actions.md).
 
 Coverage spans the resource families an operator reaches for daily: workloads
 (pods, deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs),
@@ -11,6 +11,16 @@ cluster objects (nodes, namespaces, events, priority classes, webhooks), config
 (configmaps, secrets, HPAs, PDBs, quotas, leases, limit ranges), storage (PVs,
 PVCs, storage classes, CSI), network (services, ingresses, network policies,
 endpoints), RBAC, and arbitrary custom resources via their CRDs.
+
+### Context tabs
+
+- A plain selection in the context dropdown switches the context of the active context tab.
+- Hold Ctrl or Shift while you select a context to open it in a new context tab. While the key is held, the option under the pointer shows a plus icon. On macOS, Ctrl+click works too.
+- Selecting a context that is already open in a context tab activates that tab.
+- Each context tab keeps its view. The namespace selection is kept per context. Activating a tab switches to its context and view.
+- With two or more context tabs, a tab strip above the main area shows each tab's colour dot, context name and view, with a close button. The active context's colour marks the left edge of the sidebar, and each bottom tab has a marker in its context's colour. The colour comes from the context name, so a context always gets the same colour.
+- Closing the active context tab activates its left neighbour, or the right one if there is none. With one context tab, the tab strip and the colours are hidden.
+- Kubikles still has one current context: only the active tab is connected and live. After a restart, Kubikles opens one context tab with the last context and view.
 
 ## Why it exists
 

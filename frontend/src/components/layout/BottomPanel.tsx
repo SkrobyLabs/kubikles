@@ -51,6 +51,8 @@ interface BottomPanelProps {
     onReorder?: (fromIndex: number, toIndex: number) => void;
     onTogglePin?: (tabId: string) => void;
     isTabStale?: (tab: any) => boolean;
+    /** Colour marker of the tab's context; null hides it (one context tab). */
+    contextColorOf?: (context: string | null | undefined) => string | null;
     height?: string;
 }
 
@@ -65,6 +67,7 @@ export default function BottomPanel({
     onReorder,
     onTogglePin,
     isTabStale,
+    contextColorOf,
     height = '40%'
 }: BottomPanelProps) {
     // Filter out stale tabs unless they are pinned
@@ -251,6 +254,7 @@ export default function BottomPanel({
             <div className="flex items-center bg-background border-b border-border overflow-x-auto" role="tablist">
                 {visibleTabs.map((tab: any, index: number) => {
                     const stale = isTabStale?.(tab);
+                    const markerColor = contextColorOf?.(tab.context) ?? null;
                     return (
                         <div
                             key={tab.id}
@@ -290,7 +294,9 @@ export default function BottomPanel({
                             role="tab"
                             tabIndex={0}
                             aria-selected={tab.id === activeTabId}
-                            title={stale ? `From context: ${tab.context} (read-only)` : undefined}
+                            style={markerColor ? { boxShadow: `inset 4px 0 0 ${markerColor}` } : undefined}
+                            data-context-color={markerColor ?? undefined}
+                            title={stale ? `From context: ${tab.context} (read-only)` : markerColor ? `Context: ${tab.context}` : undefined}
                             {...tabLinkAttrs(tab.id)}
                         >
                             {tab.pinned && (

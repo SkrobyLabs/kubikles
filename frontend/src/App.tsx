@@ -1,7 +1,8 @@
-import React, { lazy, Suspense, useEffect, useRef, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import {
     K8sProvider, useK8s,
     UIProvider, useUI,
+    ContextTabsProvider, useContextTabs,
     MenuProvider,
     DebugProvider,
     ConfigProvider, useConfig,
@@ -12,6 +13,7 @@ import {
 } from '~/context';
 import Sidebar from '~/components/layout/Sidebar';
 import BottomPanel from '~/components/layout/BottomPanel';
+import ContextTabStrip from '~/components/layout/ContextTabStrip';
 import AIPanel from '~/components/layout/AIPanel';
 import ToastContainer from '~/components/shared/ToastContainer';
 // Feature imports - organized by category
@@ -456,7 +458,6 @@ function MainLayout() {
         contexts,
         sortedContexts,
         currentContext,
-        switchContext,
         refreshContextsIfChanged,
         refreshNamespaces,
         triggerRefresh,
@@ -465,6 +466,11 @@ function MainLayout() {
         isConnecting,
         retryConnection
     } = useK8s();
+
+    const { selectContext, colorOf } = useContextTabs();
+    const currentContextColor = colorOf(currentContext);
+    const handleContextChange = useCallback((ctx: string) => selectContext(ctx, false), [selectContext]);
+    const handleContextAdd = useCallback((ctx: string) => selectContext(ctx, true), [selectContext]);
 
     const { getConfig, showConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
@@ -743,10 +749,13 @@ function MainLayout() {
                     onViewChange={setActiveView}
                     contexts={sortedContexts}
                     currentContext={currentContext}
-                    onContextChange={switchContext}
+                    onContextChange={handleContextChange}
+                    onContextAdd={handleContextAdd}
                     onContextSelectorOpen={refreshContextsIfChanged}
+                    contextColor={currentContextColor}
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
+                    <ContextTabStrip />
                     {isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">
@@ -803,6 +812,7 @@ function MainLayout() {
                                         onReorder={reorderTabs}
                                         onTogglePin={togglePinTab}
                                         isTabStale={isTabStale}
+                                        contextColorOf={colorOf}
                                         height={`${panelHeight}%`}
                                     />
                                 </>
@@ -850,6 +860,7 @@ function App() {
                     <NotificationProvider>
                         <K8sProvider>
                             <UIProvider>
+                                <ContextTabsProvider>
                                 <AIChatProvider>
                                     <IssueDetectorProvider>
                                     <MenuProvider>
@@ -858,6 +869,7 @@ function App() {
                                     </MenuProvider>
                                     </IssueDetectorProvider>
                                 </AIChatProvider>
+                                </ContextTabsProvider>
                             </UIProvider>
                         </K8sProvider>
                     </NotificationProvider>

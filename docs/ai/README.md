@@ -254,6 +254,7 @@ kubikles/
 │   ├── context/
 │   │   ├── K8sContext.tsx      # K8s state (contexts, namespaces, CRDs)
 │   │   ├── UIContext.tsx       # UI state (tabs, modals, panels)
+│   │   ├── ContextTabsContext.tsx # Context tabs: open contexts with their views; activating a tab switches context and restores the view
 │   │   ├── ConfigContext.tsx   # User settings, port forwards
 │   │   ├── ThemeContext.tsx    # Active theme
 │   │   ├── MenuContext.tsx     # Context menus
@@ -286,6 +287,7 @@ kubikles/
 │   │   └── portforwards/   # Port forward management UI
 │   ├── components/
 │   │   ├── layout/         # Sidebar.tsx, BottomPanel.tsx, AIPanel.tsx,
+│   │   │                   # ContextTabStrip.tsx (context tab strip, shown with two or more context tabs),
 │   │   │                   # MessageBubble.tsx (one bubble per turn),
 │   │   │                   # ToolCallCard.tsx (inline collapsible tool call), AIMarkdown.tsx
 │   │   └── shared/         # ResourceList.tsx, YamlEditor.tsx, LogViewer.tsx,
@@ -347,6 +349,7 @@ kubikles/
 │   ├── features/*/viewColumns.tsx  # Presentation-only columns of the windowed pilot lists (pods, nodes, namespaces, cronjobs, crds, configmaps, secrets, events, priorityclasses, ingressclasses, storageclasses, validating and mutating webhook configurations, csidrivers, csinodes, persistentvolumes, clusterroles, clusterrolebindings, hpas, pdbs, resourcequotas, limitranges, leases, networkpolicies, serviceaccounts, roles, rolebindings, endpoints, endpointslices, services, ingresses); viewColumnTestSupport.ts holds the shared render helpers and the cell-read recorder of the view-column tests
 │   └── utils/
 │       ├── resourceRegistry.ts  # Central resource type definitions
+│       ├── contextTabs.ts       # Context tab type, context colour palette (derived from the context name), close-neighbour rule
 │       ├── backendVisibility.ts # Reports window visibility to the backend (desktop only)
 │       ├── windowVisibility.ts  # Shared visibility source (useSyncExternalStore compatible)
 │       ├── valueStore.ts        # External value store with selector subscriptions (cells read, columns stay stable)
