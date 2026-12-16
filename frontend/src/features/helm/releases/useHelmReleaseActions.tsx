@@ -71,16 +71,32 @@ export const useHelmReleaseActions = (): any => {
             content: `Are you sure you want to uninstall Helm release "${name}" in namespace "${namespace}"? This action cannot be undone.`,
             confirmText: 'Uninstall',
             confirmStyle: 'danger',
-            onConfirm: async (): Promise<void> => {
-                try {
-                    await UninstallHelmRelease(namespace, name);
-                    Logger.info("Helm release uninstalled successfully", { namespace, name }, 'helm');
-                    closeModal();
-                    triggerRefresh();
-                } catch (err: any) {
-                    Logger.error("Failed to uninstall Helm release", err, 'helm');
-                    addNotification({ type: 'error', title: 'Failed to uninstall', message: String(err.message || err) });
-                }
+            onConfirm: (): void => {
+                // Close the modal now. Large releases can take a long time to
+                // uninstall, so the call runs in the background.
+                closeModal();
+
+                addNotification({
+                    type: 'info',
+                    title: 'Uninstalling',
+                    message: `Uninstalling "${name}" in namespace "${namespace}"...`,
+                    duration: 3000
+                });
+
+                UninstallHelmRelease(namespace, name)
+                    .then(() => {
+                        Logger.info("Helm release uninstalled successfully", { namespace, name }, 'helm');
+                        addNotification({
+                            type: 'success',
+                            title: 'Release uninstalled',
+                            message: `Release "${name}" uninstalled`
+                        });
+                        triggerRefresh();
+                    })
+                    .catch((err: any) => {
+                        Logger.error("Failed to uninstall Helm release", err, 'helm');
+                        addNotification({ type: 'error', title: 'Failed to uninstall', message: String(err?.message || err) });
+                    });
             }
         });
     }, [openModal, closeModal, triggerRefresh, addNotification]);
