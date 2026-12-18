@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
-import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
+import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe, SetAIBedrockConfig } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
 import { validateConfig } from '~/lib/validation';
@@ -25,6 +25,10 @@ interface AIConfig {
     model: string;
     panelWidth: number;
     allowedTools: string[];
+    bedrock?: {
+        region?: string;
+        profile?: string;
+    };
 }
 
 interface UIConfig {
@@ -355,6 +359,13 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             console.error('Failed to set legacy event dedupe setting:', err);
         });
     }, [config.performance?.legacyEventDedupe]);
+
+    // Sync Amazon Bedrock settings to the backend anthropic-bedrock provider
+    useEffect(() => {
+        SetAIBedrockConfig(config.ai?.bedrock?.region ?? '', config.ai?.bedrock?.profile ?? '').catch((err: any) => {
+            console.error('Failed to set Amazon Bedrock settings:', err);
+        });
+    }, [config.ai?.bedrock?.region, config.ai?.bedrock?.profile]);
 
     // Sync client pool size setting to backend
     useEffect(() => {
