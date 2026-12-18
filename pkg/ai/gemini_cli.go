@@ -228,6 +228,10 @@ func (g *GeminiCLIProvider) SendMessage(ctx context.Context, req Request, onChun
 			_ = cmd.Wait()
 			return ctx.Err()
 		}
+		// Stdout is no longer read, so the CLI could block on a full pipe and
+		// cmd.Wait would never return. Stop it.
+		_ = cmd.Process.Kill()
+		parser.sentError = true
 		onChunk(StreamEvent{Type: "error", Content: fmt.Sprintf("stream read error: %v", err)})
 	}
 
