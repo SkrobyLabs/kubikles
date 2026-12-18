@@ -31,6 +31,14 @@ Building on a provider abstraction avoids locking the product to one vendor.
 - It needs a configured, available provider (e.g. an Anthropic API key, or the
   Codex CLI installed); with none available the panel reports the provider as
   unavailable.
+- API keys are kept per vendor (Anthropic, OpenAI, Gemini, DeepSeek): an
+  environment variable such as `OPENAI_API_KEY` wins, otherwise the key set in
+  Settings > AI is read from the OS keyring, or from a 0600 file in the
+  Kubikles config directory when no keyring is available. Keys never go into
+  the settings file.
+- At start the assistant uses the first available provider in registration
+  order (Anthropic API, then Codex CLI), so the default is the same on every
+  start; a model chosen in the picker switches provider per request.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 

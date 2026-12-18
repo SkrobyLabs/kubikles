@@ -21,8 +21,10 @@ type providerRegistration struct {
 }
 
 // Registry manages AI provider registrations and lookups.
+// It remembers registration order so that fallback selection is deterministic.
 type Registry struct {
 	registrations map[string]providerRegistration
+	order         []string // registry keys in first-registration order
 	mu            sync.RWMutex
 }
 
@@ -35,9 +37,14 @@ func NewRegistry() *Registry {
 
 // Register adds a provider factory to the registry with its suggested models.
 // The name should be a unique identifier for the provider (e.g., "claude-cli").
+// Registering a name again replaces its factory and models but keeps its
+// original position in the order.
 func (r *Registry) Register(name string, factory ProviderFactory, models []ModelInfo) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, exists := r.registrations[name]; !exists {
+		r.order = append(r.order, name)
+	}
 	r.registrations[name] = providerRegistration{Factory: factory, Models: models}
 }
 
@@ -51,40 +58,28 @@ func (r *Registry) Get(name string) ProviderFactory {
 	return nil
 }
 
-// List returns the names of all registered providers.
+// List returns the names of all registered providers in registration order.
 func (r *Registry) List() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	names := make([]string, 0, len(r.registrations))
-	for name := range r.registrations {
-		names = append(names, name)
-	}
-	return names
+	return append([]string(nil), r.order...)
 }
 
-// GetFirstAvailable returns the first registered provider that reports as available.
-// If no provider is available, returns nil and an error.
+// GetFirstAvailable returns the first provider, in registration order, that
+// reports as available. If no provider is available, returns nil and an error.
 func (r *Registry) GetFirstAvailable() (Provider, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	for _, reg := range r.registrations {
-		provider := reg.Factory()
-		if available, _ := provider.IsAvailable(); available {
-			return provider, nil
-		}
-	}
-
-	return nil, fmt.Errorf("no AI provider available")
+	provider, _, err := r.GetFirstAvailableWithID()
+	return provider, err
 }
 
-// GetFirstAvailableWithID returns the first available provider and its registry key.
+// GetFirstAvailableWithID returns the first available provider, in
+// registration order, and its registry key.
 func (r *Registry) GetFirstAvailableWithID() (Provider, string, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	for name, reg := range r.registrations {
-		provider := reg.Factory()
+	for _, name := range r.order {
+		provider := r.registrations[name].Factory()
 		if available, _ := provider.IsAvailable(); available {
 			return provider, name, nil
 		}

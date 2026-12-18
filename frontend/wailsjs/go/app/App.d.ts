@@ -36,7 +36,7 @@ export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,
 
 export function ClearAISession(arg1:string):Promise<string>;
 
-export function ClearAnthropicAPIKey():Promise<void>;
+export function ClearAPIKey(arg1:string):Promise<void>;
 
 export function ClearPrometheusConfig():Promise<void>;
 
@@ -174,6 +174,8 @@ export function GetAIModels():Promise<Array<app.AIModelOption>>;
 
 export function GetAIProviders():Promise<Array<app.AIProviderInfo>>;
 
+export function GetAPIKeyStatus(arg1:string):Promise<string>;
+
 export function GetActivePortForwards():Promise<Array<app.ActivePortForward>>;
 
 export function GetAllCertificateInfo(arg1:string):Promise<Array<app.CertificateInfo>>;
@@ -199,8 +201,6 @@ export function GetAllPodsLogsAll(arg1:string,arg2:Array<app.PodContainerPair>,a
 export function GetAllPodsLogsBefore(arg1:string,arg2:Array<app.PodContainerPair>,arg3:boolean,arg4:boolean,arg5:boolean,arg6:string,arg7:number):Promise<app.LogChunkResult>;
 
 export function GetAllPodsLogsFromStart(arg1:string,arg2:Array<app.PodContainerPair>,arg3:boolean,arg4:boolean,arg5:boolean):Promise<string>;
-
-export function GetAnthropicAPIKeyStatus():Promise<string>;
 
 export function GetAvailablePort(arg1:number):Promise<number>;
 
@@ -624,7 +624,7 @@ export function SendTerminalInput(arg1:string,arg2:string):Promise<void>;
 
 export function SendTextToEmbeddedBrowser(arg1:string):Promise<void>;
 
-export function SetAnthropicAPIKey(arg1:string):Promise<void>;
+export function SetAPIKey(arg1:string,arg2:string):Promise<void>;
 
 export function SetBulkTransport(arg1:string):Promise<void>;
 
