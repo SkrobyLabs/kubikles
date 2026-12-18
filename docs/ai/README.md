@@ -197,6 +197,8 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
+│   │   ├── anthropic_api.go    # Anthropic API provider (API key) + shared Anthropic tool loop (runAnthropicToolLoop)
+│   │   ├── anthropic_vertex.go # Claude on Vertex AI provider (anthropic-vertex; ADC credentials, ai.vertex.project/region via SetVertexConfig)
 │   │   ├── claude_cli.go   # Claude CLI integration
 │   │   ├── manager.go      # AI session manager
 │   │   └── provider.go     # Provider abstraction
@@ -420,7 +422,7 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants (Claude) for K8s operations. Providers register in `newAIManager` (`internal/app/app_ai.go`): `anthropic-api` (API key), `anthropic-vertex` (Claude on Google Vertex AI with Application Default Credentials; the frontend pushes settings `ai.vertex.project` and `ai.vertex.region` through `SetVertexConfig`) and `codex-cli`. The two Anthropic providers share one tool loop and differ only in client setup and model ID mapping. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.
