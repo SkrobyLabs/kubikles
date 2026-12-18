@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
-import { CheckAIProvider, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { CheckAIProvider, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
 import { useK8s } from './K8sContext';
 import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
@@ -209,17 +209,28 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const sessionIdRef = useRef<string | null>(sessionId);
     sessionIdRef.current = sessionId;
 
-    // Check provider on mount
+    // Sync the Amazon Bedrock settings to the backend, then check the provider. The check runs
+    // after the sync so that a Bedrock-only setup is seen as available on startup and after the
+    // settings change.
+    const bedrockRegion: string = getConfig('ai.bedrock.region') ?? '';
+    const bedrockProfile: string = getConfig('ai.bedrock.profile') ?? '';
     useEffect(() => {
-        CheckAIProvider().then((result: AIProviderCheckResult) => {
-            setProviderAvailable(result.available);
-            setProviderStatus(result.status);
-            setProviderName(result.provider || '');
-        }).catch(() => {
-            setProviderAvailable(false);
-            setProviderStatus('Failed to check AI provider');
-        });
-    }, []);
+        let cancelled = false;
+        SetAIBedrockConfig(bedrockRegion, bedrockProfile)
+            .catch((err: any) => console.error('Failed to set Amazon Bedrock settings:', err))
+            .then(() => CheckAIProvider())
+            .then((result: AIProviderCheckResult) => {
+                if (cancelled) return;
+                setProviderAvailable(result.available);
+                setProviderStatus(result.status);
+                setProviderName(result.provider || '');
+            }).catch(() => {
+                if (cancelled) return;
+                setProviderAvailable(false);
+                setProviderStatus('Failed to check AI provider');
+            });
+        return () => { cancelled = true; };
+    }, [bedrockRegion, bedrockProfile]);
 
     // Start session when panel opens
     useEffect(() => {

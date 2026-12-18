@@ -197,7 +197,9 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
-│   │   ├── claude_cli.go   # Claude CLI integration
+│   │   ├── anthropic_api.go     # Anthropic API provider (anthropic-api) + shared Messages API tool loop
+│   │   ├── anthropic_bedrock.go # Claude on Amazon Bedrock provider (anthropic-bedrock): AWS credential chain, ai.bedrock.* settings, model → inference profile mapping
+│   │   ├── codex_cli.go    # Codex CLI provider (codex-cli)
 │   │   ├── manager.go      # AI session manager
 │   │   └── provider.go     # Provider abstraction
 │   ├── issuedetector/       # Cluster issue detection engine
@@ -420,7 +422,7 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access. Providers are registered in `newAIManager` (`internal/app/app_ai.go`); `anthropic-api` and `anthropic-bedrock` share the in-process tool loop (`runAnthropicToolLoop`) and differ only in client setup. `anthropic-bedrock` reads `ai.bedrock.region` and `ai.bedrock.profile` (pushed from `AIChatContext` through `SetAIBedrockConfig` before each provider check), takes credentials from the standard AWS credential chain (or `AWS_BEARER_TOKEN_BEDROCK`) and stores none.
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.

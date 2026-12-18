@@ -776,3 +776,49 @@ func TestManager_ProviderSwitch_InvalidProvider(t *testing.T) {
 		t.Error("expected error event for unknown provider")
 	}
 }
+
+func TestNewManagerWithFallback_NoProviderAvailable(t *testing.T) {
+	unavailable := NewMockProvider()
+	unavailable.SetAvailable(false, "not configured")
+	registry := NewRegistry()
+	registry.Register("fallback", func() Provider { return unavailable }, nil)
+
+	manager, err := NewManagerWithFallback(registry, "fallback")
+	if err != nil {
+		t.Fatalf("NewManagerWithFallback: %v", err)
+	}
+	if manager.ProviderID() != "fallback" {
+		t.Errorf("provider ID = %q, want fallback", manager.ProviderID())
+	}
+	if manager.Registry() != registry {
+		t.Error("expected the manager to keep the registry")
+	}
+	if avail, status := manager.CheckProvider(); avail || status != "not configured" {
+		t.Errorf("CheckProvider = (%v, %q), want (false, \"not configured\")", avail, status)
+	}
+}
+
+func TestManager_CheckProvider_SwitchesToProviderAvailableLater(t *testing.T) {
+	unavailable := NewMockProvider()
+	unavailable.SetAvailable(false, "not configured")
+	later := NewMockProvider()
+	later.SetName("Later")
+	later.SetAvailable(false, "region not set")
+	registry := NewRegistry()
+	registry.Register("fallback", func() Provider { return unavailable }, nil)
+	registry.Register("later", func() Provider { return later }, nil)
+
+	manager, err := NewManagerWithFallback(registry, "fallback")
+	if err != nil {
+		t.Fatalf("NewManagerWithFallback: %v", err)
+	}
+
+	// The provider becomes available after startup (e.g. settings pushed from the frontend).
+	later.SetAvailable(true, "ready")
+	if avail, status := manager.CheckProvider(); !avail || status != "ready" {
+		t.Errorf("CheckProvider = (%v, %q), want (true, \"ready\")", avail, status)
+	}
+	if manager.ProviderID() != "later" || manager.ProviderName() != "Later" {
+		t.Errorf("active provider = %q (%s), want later (Later)", manager.ProviderID(), manager.ProviderName())
+	}
+}
