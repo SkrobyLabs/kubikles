@@ -23,6 +23,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("codex-cli", func() ai.Provider {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
+	registry.Register("gemini-cli", func() ai.Provider {
+		return ai.NewGeminiCLIProvider()
+	}, ai.GeminiModels)
 
 	mgr, err := ai.NewManagerWithRegistry(registry)
 	if err != nil {

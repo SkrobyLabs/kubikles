@@ -12,8 +12,11 @@ and cost are surfaced per turn. The same tool surface is exposed over an MCP ser
 so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
-interface, with an Anthropic API provider and a Codex CLI provider registered out
-of the box, and a model picker that groups the available models by provider.
+interface, with an Anthropic API provider, a Codex CLI provider and a Gemini CLI
+provider registered out of the box, and a model picker that groups the available
+models by provider. The Gemini CLI provider uses the user's existing `gemini`
+login and gives the model only the Kubikles tools; the CLI's own shell, file and
+web tools stay off, and the user's `~/.gemini` files are not changed.
 
 ## Why it exists
 
@@ -29,8 +32,8 @@ Building on a provider abstraction avoids locking the product to one vendor.
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
 - It needs a configured, available provider (e.g. an Anthropic API key, or the
-  Codex CLI installed); with none available the panel reports the provider as
-  unavailable.
+  Codex CLI or Gemini CLI 0.25.0+ installed and logged in); with none available
+  the panel reports the provider as unavailable.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 
