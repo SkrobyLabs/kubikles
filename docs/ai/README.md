@@ -197,9 +197,14 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
-│   │   ├── claude_cli.go   # Claude CLI integration
-│   │   ├── manager.go      # AI session manager
-│   │   └── provider.go     # Provider abstraction
+│   │   ├── provider.go     # Provider interface, Request, StreamEvent
+│   │   ├── registry.go     # Provider registry and suggested models per provider
+│   │   ├── manager.go      # AI session manager (history, streaming to the UI)
+│   │   ├── config.go       # MCP tool prefix and server name
+│   │   ├── anthropic_api.go, anthropic_tools.go  # anthropic-api: Messages API with the in-process tool loop
+│   │   ├── apikey.go       # API key storage (OS keyring, 0600 file fallback)
+│   │   ├── claude_cli.go   # claude-cli: Claude Code CLI in print mode (stream-json), only the Kubikles MCP server, no built-in tools, no saved sessions
+│   │   └── codex_cli.go    # codex-cli: Codex CLI exec with the Kubikles MCP server via a temporary CODEX_HOME
 │   ├── issuedetector/       # Cluster issue detection engine
 │   │   ├── types.go         # Core types (Finding, ScanResult, ScanProgress, RuleInfo)
 │   │   ├── rule.go          # Rule interface and base helper
@@ -420,7 +425,7 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants for K8s operations through providers registered in `newAIManager` (`internal/app/app_ai.go`): `anthropic-api` runs the tool loop in-process; the CLI providers (`claude-cli`, `codex-cli`) run the vendor CLI once per turn, pass the conversation history in the prompt, and get tools only from the Kubikles MCP server (`kubikles --mcp-server`, which enforces the tool and command allowlists) through temporary config. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.
