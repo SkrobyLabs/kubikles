@@ -1,3 +1,5 @@
+import SidebarRow, { type SidebarItem } from './SidebarRow';
+import { customResourceItem, readFavourites, saveFavourites, toggleFavourite } from './sidebarFavourites';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Environment } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
@@ -6,7 +8,6 @@ import appIcon from '~/assets/images/appicon.svg';
 import {
     ChevronDownIcon,
     ChevronRightIcon,
-    PuzzlePieceIcon,
     Cog6ToothIcon,
     ChartBarIcon,
     BugAntIcon,
@@ -32,7 +33,7 @@ import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
 import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
-import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
+import { contextLinkAttrs } from '~/lib/links/capture';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 
 interface VersionInfo {
@@ -108,12 +109,9 @@ export default function Sidebar({
         }
     });
 
-    // Fetch CRDs when context changes (if section is open) or when section opens
-    useEffect(() => {
-        if (!collapsedGroups['Custom Resources'] && currentContext) {
-            ensureCRDsLoaded();
-        }
-    }, [currentContext]);
+    const [favourites, setFavourites] = useState(readFavourites);
+    useEffect(() => saveFavourites(favourites), [favourites]);
+    const hasFavouriteCRDs = favourites.some(key => key.startsWith('cr:'));
 
     // Save expanded CRD groups state
     useEffect(() => {
@@ -205,7 +203,21 @@ export default function Sidebar({
             .filter((group: any) => group.id === 'custom-resources' || group.items.length > 0);
     }, [sidebarLayout, excludedItems]);
 
-    const filteredMenuGroups = useMemo(() => {
+    const favouriteItems = useMemo(() => {
+        const available = new Map<string, SidebarItem>();
+        for (const group of menuGroups) {
+            for (const item of group.items) available.set(item.id, item);
+            if (group.id === 'custom-resources' && hasFavouriteCRDs) {
+                for (const resource of Object.values(crdGroups).flat()) {
+                    const item = customResourceItem(resource);
+                    available.set(item.favouriteKey, item);
+                }
+            }
+        }
+        return favourites.map(key => available.get(key)).filter((item): item is SidebarItem => !!item);
+    }, [menuGroups, crdGroups, favourites, hasFavouriteCRDs]);
+
+    const filteredResources = useMemo(() => {
         const standardGroups = menuGroups.filter(group => group.id !== 'custom-resources');
         const matchingStandardGroups = filterSidebarGroups(standardGroups, menuSearch);
         const customResourcesGroup = menuGroups.find(group => group.id === 'custom-resources');
@@ -224,6 +236,13 @@ export default function Sidebar({
 
         return matchingStandardGroups;
     }, [menuGroups, menuSearch, showCRDDefinitions, filteredCRDGroups]);
+
+    const filteredMenuGroups = [
+        ...filterSidebarGroups(favouriteItems.length ? [
+            { id: 'favourites', title: 'Favourites', items: favouriteItems },
+        ] : [], menuSearch),
+        ...filteredResources,
+    ];
 
     // Collapsed categories state with localStorage persistence
     // Custom Resources and Diagnostics are collapsed by default
@@ -253,17 +272,12 @@ export default function Sidebar({
     }, [collapsedGroups]);
 
     useEffect(() => {
-        if (isMenuSearching && currentContext) {
+        if (currentContext && (isMenuSearching || hasFavouriteCRDs || !collapsedGroups['Custom Resources'])) {
             ensureCRDsLoaded();
         }
-    }, [isMenuSearching, currentContext, ensureCRDsLoaded]);
+    }, [isMenuSearching, currentContext, ensureCRDsLoaded, hasFavouriteCRDs, collapsedGroups['Custom Resources']]);
 
     const toggleGroup = (groupTitle: string) => {
-        const isCurrentlyCollapsed = collapsedGroups[groupTitle];
-        // If opening Custom Resources, trigger lazy load
-        if (groupTitle === 'Custom Resources' && isCurrentlyCollapsed) {
-            ensureCRDsLoaded();
-        }
         setCollapsedGroups((prev: Record<string, boolean>) => ({
             ...prev,
             [groupTitle]: !prev[groupTitle]
@@ -273,6 +287,23 @@ export default function Sidebar({
     const handleViewChange = (viewId: string) => {
         Logger.info("Navigating to view", { view: viewId });
         onViewChange(viewId);
+    };
+
+    const renderRow = (item: SidebarItem, nested = false, shortcut = false) => {
+        const key = item.favouriteKey ?? item.id;
+        const active = activeView === item.id;
+        return (
+            <SidebarRow
+                item={item}
+                nested={nested}
+                active={active}
+                activeRef={active && !shortcut ? activeItemRef : undefined}
+                favourite={favourites.includes(key)}
+                shortcut={shortcut}
+                onToggle={() => setFavourites(previous => toggleFavourite(previous, key))}
+                onNavigate={handleViewChange}
+            />
+        );
     };
 
     const handleContextChange = (newContext: string) => {
@@ -388,20 +419,7 @@ export default function Sidebar({
                                 </button>
                                 {!isCollapsed && (
                                     <div className="px-2 mt-1">
-                                        {showCRDDefinitions && (
-                                            <button
-                                                ref={activeView === 'crds' ? activeItemRef : undefined}
-                                                onClick={() => handleViewChange('crds')}
-                                                {...menuLinkAttrs('crds')}
-                                                className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
-                                                    ? 'bg-primary/10 text-primary font-medium'
-                                                    : 'text-gray-400 hover:text-text hover:bg-white/5'
-                                                    }`}
-                                            >
-                                                <PuzzlePieceIcon className="h-5 w-5" />
-                                                Definitions
-                                            </button>
-                                        )}
+                                        {showCRDDefinitions && renderRow(ALL_MENU_ITEMS.crds)}
                                         {crdsLoading && (
                                             <div className="flex items-center gap-2 px-3 py-2 text-sm text-gray-400">
                                                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
@@ -427,22 +445,8 @@ export default function Sidebar({
                                                     {(isMenuSearching || isExpanded) && (
                                                         <ul className="ml-2 space-y-0.5">
                                                             {resources.map((res: any) => {
-                                                                const viewId = `cr:${res.group}:${res.version}:${res.plural}:${res.kind}:${res.namespaced}`;
-                                                                return (
-                                                                    <li key={res.kind}>
-                                                                        <button
-                                                                            ref={activeView === viewId ? activeItemRef : undefined}
-                                                                            onClick={() => handleViewChange(viewId)}
-                                                                            {...menuLinkAttrs(viewId)}
-                                                                            className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
-                                                                                ? 'bg-primary/10 text-primary font-medium'
-                                                                                : 'text-gray-400 hover:text-text hover:bg-white/5'
-                                                                                }`}
-                                                                        >
-                                                                            {res.kind}
-                                                                        </button>
-                                                                    </li>
-                                                                );
+                                                                const item = customResourceItem(res);
+                                                                return <li key={item.id}>{renderRow(item, true)}</li>;
                                                             })}
                                                         </ul>
                                                     )}
@@ -473,25 +477,9 @@ export default function Sidebar({
                             </button>
                             {!isCollapsed && (
                                 <ul className="space-y-1 px-2 mt-1">
-                                    {group.items.map((item: any) => {
-                                        const Icon = item.icon;
-                                        return (
-                                            <li key={item.id}>
-                                                <button
-                                                    ref={activeView === item.id ? activeItemRef : undefined}
-                                                    onClick={() => handleViewChange(item.id)}
-                                                    {...menuLinkAttrs(item.id)}
-                                                    className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
-                                                        ? 'bg-primary/10 text-primary font-medium'
-                                                        : 'text-gray-400 hover:text-text hover:bg-white/5'
-                                                        }`}
-                                                >
-                                                    <Icon className="h-5 w-5" />
-                                                    {item.label}
-                                                </button>
-                                            </li>
-                                        );
-                                    })}
+                                    {group.items.map((item: SidebarItem) => (
+                                        <li key={item.id}>{renderRow(item, false, group.id === 'favourites')}</li>
+                                    ))}
                                 </ul>
                             )}
                         </div>
