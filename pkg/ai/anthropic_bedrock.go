@@ -71,6 +71,11 @@ func (p *AnthropicBedrockProvider) IsAvailable() (bool, string) {
 	if _, err := bedrockAWSConfig(context.Background(), s); err != nil {
 		return false, err.Error()
 	}
+	// The SDK's Bedrock transport prefers AWS_BEARER_TOKEN_BEDROCK over any profile or chain
+	// credentials, so say so rather than naming a profile that will not be used.
+	if os.Getenv("AWS_BEARER_TOKEN_BEDROCK") != "" {
+		return true, fmt.Sprintf("Bedrock API key from AWS_BEARER_TOKEN_BEDROCK (takes precedence over any AWS profile), region %s", s.Region)
+	}
 	if s.Profile != "" {
 		return true, fmt.Sprintf("AWS credentials from profile %q, region %s", s.Profile, s.Region)
 	}

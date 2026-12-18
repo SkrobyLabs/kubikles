@@ -34,6 +34,7 @@ Building on a provider abstraction avoids locking the product to one vendor.
   available the panel reports the provider as unavailable.
 - The Bedrock provider uses the standard AWS credential chain (environment, shared
   config and profile, SSO), or the profile set in Settings → AI → Amazon Bedrock.
+  A Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` takes precedence over both.
   Kubikles stores no AWS secrets. Model aliases map to the cross-region inference
   profile of the region's geography; a full Bedrock model ID, inference profile ID
   or ARN entered as a custom model is used as is.

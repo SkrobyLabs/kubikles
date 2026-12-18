@@ -150,6 +150,21 @@ func TestAnthropicBedrockProvider_IsAvailable_BearerToken(t *testing.T) {
 	}
 }
 
+func TestAnthropicBedrockProvider_IsAvailable_BearerTokenOverridesProfile(t *testing.T) {
+	configFile, credentialsFile := isolateAWSEnv(t)
+	writeProfile(t, configFile, credentialsFile, "kb", "AKIDPROFILE")
+	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "token")
+	SetBedrockSettings(BedrockSettings{Region: "us-east-1", Profile: "kb"})
+
+	avail, status := NewAnthropicBedrockProvider(nil).IsAvailable()
+	if !avail {
+		t.Fatalf("expected available with a Bedrock API key, got %q", status)
+	}
+	if !strings.Contains(status, "AWS_BEARER_TOKEN_BEDROCK") || strings.Contains(status, `"kb"`) {
+		t.Errorf("status should name the bearer token, not the unused profile, got %q", status)
+	}
+}
+
 func TestAnthropicBedrockProvider_IsAvailable_Profile(t *testing.T) {
 	configFile, credentialsFile := isolateAWSEnv(t)
 	writeProfile(t, configFile, credentialsFile, "kb", "AKIDPROFILE")
