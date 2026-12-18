@@ -54,7 +54,7 @@ func TestBuildClaudeCLIArgs(t *testing.T) {
 		SystemPrompt: "be helpful",
 		AllowedTools: []string{"mcp__kubikles__get_pod_logs", "Bash", "mcp__kubikles__list_resources", "mcp__kubikles__"},
 	}
-	args := buildClaudeCLIArgs(req, "/tmp/x/mcp.json")
+	args := buildClaudeCLIArgs(req, "/tmp/x/mcp.json", "/tmp/x/system-prompt.md")
 
 	for _, want := range []string{"-p", "--verbose", "--strict-mcp-config", "--no-session-persistence", "--include-partial-messages"} {
 		if !slices.Contains(args, want) {
@@ -62,13 +62,13 @@ func TestBuildClaudeCLIArgs(t *testing.T) {
 		}
 	}
 	checks := map[string]string{
-		"--output-format":   "stream-json",
-		"--mcp-config":      "/tmp/x/mcp.json",
-		"--tools":           "",
-		"--setting-sources": "",
-		"--model":           "opus",
-		"--system-prompt":   "be helpful",
-		"--allowedTools":    "mcp__kubikles__get_pod_logs,mcp__kubikles__list_resources",
+		"--output-format":      "stream-json",
+		"--mcp-config":         "/tmp/x/mcp.json",
+		"--tools":              "",
+		"--setting-sources":    "",
+		"--model":              "opus",
+		"--system-prompt-file": "/tmp/x/system-prompt.md",
+		"--allowedTools":       "mcp__kubikles__get_pod_logs,mcp__kubikles__list_resources",
 	}
 	for flag, want := range checks {
 		got, ok := argValue(args, flag)
@@ -79,8 +79,8 @@ func TestBuildClaudeCLIArgs(t *testing.T) {
 }
 
 func TestBuildClaudeCLIArgs_NoToolsNoModel(t *testing.T) {
-	args := buildClaudeCLIArgs(Request{AllowedTools: []string{"Bash", "Edit"}}, "/m.json")
-	for _, flag := range []string{"--allowedTools", "--model", "--system-prompt"} {
+	args := buildClaudeCLIArgs(Request{AllowedTools: []string{"Bash", "Edit"}}, "/m.json", "")
+	for _, flag := range []string{"--allowedTools", "--model", "--system-prompt", "--system-prompt-file"} {
 		if slices.Contains(args, flag) {
 			t.Errorf("did not expect %s in %v", flag, args)
 		}
@@ -258,7 +258,7 @@ func fakeClaude(t *testing.T, output string, exitCode int) (cli, record string) 
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\n" +
-		"{ pwd; for a in \"$@\"; do printf '%s\\n' \"ARG:$a\"; done; ls; cat mcp.json; echo; echo STDIN:; cat; } > '" + record + "'\n" +
+		"{ pwd; for a in \"$@\"; do printf '%s\\n' \"ARG:$a\"; done; ls; cat mcp.json; echo; echo SYSTEM:; cat system-prompt.md 2>/dev/null; echo; echo STDIN:; cat; } > '" + record + "'\n" +
 		"cat '" + outFile + "'\n" +
 		"echo 'boom on stderr' >&2\n" +
 		"exit " + string(rune('0'+exitCode)) + "\n"
@@ -305,7 +305,7 @@ func TestClaudeCLIProvider_SendMessage(t *testing.T) {
 	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
 		t.Errorf("expected temp dir %q to be removed, stat err = %v", cwd, err)
 	}
-	for _, want := range []string{"ARG:--model\nARG:sonnet", "ARG:--tools\nARG:\n", `"kubikles"`, "--allowed-tools", "STDIN:\n<conversation_history>\nuser: first\nassistant: reply\n</conversation_history>\n\nfollow-up"} {
+	for _, want := range []string{"ARG:--model\nARG:sonnet", "ARG:--tools\nARG:\n", "SYSTEM:\nsys\n", `"kubikles"`, "--allowed-tools", "STDIN:\n<conversation_history>\nuser: first\nassistant: reply\n</conversation_history>\n\nfollow-up"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("record missing %q:\n%s", want, s)
 		}

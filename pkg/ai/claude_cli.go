@@ -102,7 +102,18 @@ func (c *ClaudeCLIProvider) SendMessage(ctx context.Context, req Request, onChun
 		return err
 	}
 
-	cmd := exec.CommandContext(ctx, cliPath, buildClaudeCLIArgs(req, mcpConfigPath)...)
+	// The system prompt goes through a file, not an argument: it is long and
+	// multi-line, and an npm install on Windows runs claude.cmd through cmd.exe,
+	// which cuts arguments at a newline.
+	systemPromptPath := ""
+	if req.SystemPrompt != "" {
+		systemPromptPath = filepath.Join(tempDir, "system-prompt.md")
+		if err := os.WriteFile(systemPromptPath, []byte(req.SystemPrompt), 0600); err != nil {
+			return fmt.Errorf("failed to write system prompt: %w", err)
+		}
+	}
+
+	cmd := exec.CommandContext(ctx, cliPath, buildClaudeCLIArgs(req, mcpConfigPath, systemPromptPath)...)
 	cmd.Dir = tempDir
 	// The prompt goes through stdin: it can be long (history) and should not show in ps.
 	cmd.Stdin = strings.NewReader(buildHistoryPrompt(req.History, req.Message))
@@ -162,7 +173,8 @@ func (c *ClaudeCLIProvider) SendMessage(ctx context.Context, req Request, onChun
 }
 
 // buildClaudeCLIArgs returns the CLI arguments for one headless turn.
-func buildClaudeCLIArgs(req Request, mcpConfigPath string) []string {
+// systemPromptPath is empty when there is no system prompt.
+func buildClaudeCLIArgs(req Request, mcpConfigPath, systemPromptPath string) []string {
 	args := []string{
 		"-p",
 		"--output-format", "stream-json",
@@ -181,8 +193,8 @@ func buildClaudeCLIArgs(req Request, mcpConfigPath string) []string {
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
-	if req.SystemPrompt != "" {
-		args = append(args, "--system-prompt", req.SystemPrompt)
+	if systemPromptPath != "" {
+		args = append(args, "--system-prompt-file", systemPromptPath)
 	}
 	return args
 }
