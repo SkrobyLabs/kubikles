@@ -420,7 +420,7 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access. API keys are stored per vendor (`anthropic`, `openai`, `gemini`, `deepseek`) in `apikey.go`: environment variable (`<VENDOR>_API_KEY`), then OS keyring service `kubikles` (entry `<vendor>-api-key`), then a 0600 file `<UserConfigDir>/kubikles/<vendor>_key`; bindings `SetAPIKey`, `GetAPIKeyStatus` (`env`, `configured`, `not_set`) and `ClearAPIKey` take the vendor ID, and Settings > AI shows one `ApiKeyField` per vendor. `Registry` keeps registration order, so `GetFirstAvailable` falls back to the first available provider in the order `newAIManager` registers them.
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.
