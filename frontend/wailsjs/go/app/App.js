@@ -1294,6 +1294,10 @@ export function SetTheme(arg1) {
   return window['go']['app']['App']['SetTheme'](arg1);
 }
 
+export function SetVertexConfig(arg1, arg2) {
+  return window['go']['app']['App']['SetVertexConfig'](arg1, arg2);
+}
+
 export function SetViewActive(arg1, arg2) {
   return window['go']['app']['App']['SetViewActive'](arg1, arg2);
 }

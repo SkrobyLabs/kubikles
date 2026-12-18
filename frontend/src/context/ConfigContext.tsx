@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
-import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
+import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe, SetVertexConfig } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
 import { validateConfig } from '~/lib/validation';
@@ -21,10 +21,16 @@ interface LogsConfig {
     search: LogSearchConfig;
 }
 
+interface AIVertexConfig {
+    project: string;
+    region: string;
+}
+
 interface AIConfig {
     model: string;
     panelWidth: number;
     allowedTools: string[];
+    vertex: AIVertexConfig;
 }
 
 interface UIConfig {
@@ -115,7 +121,11 @@ const defaultConfig: AppConfig = {
             'get_pod_logs', 'get_resource_yaml', 'list_resources',
             'get_events', 'describe_resource', 'list_crds',
             'list_custom_resources', 'get_custom_resource_yaml'
-        ]
+        ],
+        vertex: {
+            project: '',
+            region: ''
+        }
     },
     ui: {
         // Debounce delay for resource list search (ms)
@@ -355,6 +365,13 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             console.error('Failed to set legacy event dedupe setting:', err);
         });
     }, [config.performance?.legacyEventDedupe]);
+
+    // Sync Vertex AI project and region to backend (Claude on Vertex AI provider)
+    useEffect(() => {
+        SetVertexConfig(config.ai?.vertex?.project ?? '', config.ai?.vertex?.region ?? '').catch((err: any) => {
+            console.error('Failed to set Vertex AI settings:', err);
+        });
+    }, [config.ai?.vertex?.project, config.ai?.vertex?.region]);
 
     // Sync client pool size setting to backend
     useEffect(() => {

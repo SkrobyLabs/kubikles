@@ -65,11 +65,17 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 		return fmt.Errorf("anthropic API key not configured")
 	}
 	client := anthropic.NewClient(option.WithAPIKey(apiKey))
+	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapModel(req.Model), "anthropic API", onChunk)
+}
 
+// runAnthropicToolLoop runs the streaming Messages API tool-use loop on an
+// already configured client. The Anthropic API and Vertex AI providers share it;
+// they differ only in client setup and model ID mapping. errLabel prefixes
+// stream errors (e.g. "anthropic API", "vertex AI").
+func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClient *k8s.Client, req Request, resolvedModel anthropic.Model, errLabel string, onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
 
-	resolvedModel := mapModel(req.Model)
 	messages := convertHistory(req.History, req.Message)
 	toolParams := buildToolParams(req.AllowedTools)
 
@@ -127,7 +133,7 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 
 		if err := stream.Err(); err != nil {
 			stream.Close()
-			return fmt.Errorf("anthropic API stream error: %w", err)
+			return fmt.Errorf("%s stream error: %w", errLabel, err)
 		}
 		stream.Close()
 
@@ -158,7 +164,7 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 
 		// Append the assistant message (with tool_use blocks) and tool results
 		messages = append(messages, assistantMessageParam(&msg))
-		messages = append(messages, executeToolsAndBuildResult(p.k8sClient, toolUses, onChunk))
+		messages = append(messages, executeToolsAndBuildResult(k8sClient, toolUses, onChunk))
 	}
 
 	// Safety: exceeded max tool loops

@@ -12,8 +12,11 @@ and cost are surfaced per turn. The same tool surface is exposed over an MCP ser
 so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
-interface, with an Anthropic API provider and a Codex CLI provider registered out
-of the box, and a model picker that groups the available models by provider.
+interface, with an Anthropic API provider, a Claude on Vertex AI provider and a
+Codex CLI provider registered out of the box, and a model picker that groups the
+available models by provider. Claude on Vertex AI uses your Google Application
+Default Credentials (`gcloud auth application-default login`) and the project and
+region set in Settings → AI; Kubikles stores no Google secrets.
 
 ## Why it exists
 
@@ -28,9 +31,10 @@ Building on a provider abstraction avoids locking the product to one vendor.
 - The assistant can only call registered tools, and its shell tool only runs
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
-- It needs a configured, available provider (e.g. an Anthropic API key, or the
-  Codex CLI installed); with none available the panel reports the provider as
-  unavailable.
+- It needs a configured, available provider (e.g. an Anthropic API key, a Vertex
+  AI project, region and Google credentials, or the Codex CLI installed); with
+  none available the panel reports the provider as unavailable and names what is
+  missing.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 
