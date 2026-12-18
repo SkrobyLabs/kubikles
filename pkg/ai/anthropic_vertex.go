@@ -59,14 +59,18 @@ func GetVertexConfig() VertexConfig {
 }
 
 // resolveVertexCredentials returns Application Default Credentials, reusing a
-// recent lookup result.
-func resolveVertexCredentials(ctx context.Context) (*google.Credentials, error) {
+// recent lookup result. The lookup uses context.Background() on purpose: the
+// returned token source keeps that context and uses it for every token
+// refresh, and the credentials outlive the caller (they are cached and reused
+// by later requests). A request or timeout context would be canceled by then,
+// and token refreshes would fail with "context canceled".
+func resolveVertexCredentials() (*google.Credentials, error) {
 	vertexCredsMu.Lock()
 	defer vertexCredsMu.Unlock()
 	if !vertexCredsChecked.IsZero() && time.Since(vertexCredsChecked) < vertexCredsTTL {
 		return vertexCreds, vertexCredsErr
 	}
-	vertexCreds, vertexCredsErr = findGoogleCredentials(ctx, vertexScope)
+	vertexCreds, vertexCredsErr = findGoogleCredentials(context.Background(), vertexScope)
 	vertexCredsChecked = time.Now()
 	return vertexCreds, vertexCredsErr
 }
@@ -112,9 +116,7 @@ func (p *AnthropicVertexProvider) IsAvailable() (bool, string) {
 		return false, fmt.Sprintf("Vertex AI %s not set. Configure in Settings → AI.", strings.Join(missing, " and "))
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if _, err := resolveVertexCredentials(ctx); err != nil {
+	if _, err := resolveVertexCredentials(); err != nil {
 		return false, "Google Cloud credentials not found. Run `gcloud auth application-default login` or set GOOGLE_APPLICATION_CREDENTIALS."
 	}
 	return true, fmt.Sprintf("Using Application Default Credentials for project %s in %s", cfg.Project, cfg.Region)
@@ -146,7 +148,7 @@ func (p *AnthropicVertexProvider) SendMessage(ctx context.Context, req Request, 
 	if cfg.Project == "" || cfg.Region == "" {
 		return fmt.Errorf("vertex AI project and region must be set in Settings → AI")
 	}
-	creds, err := resolveVertexCredentials(ctx)
+	creds, err := resolveVertexCredentials()
 	if err != nil {
 		return fmt.Errorf("google cloud credentials not found: %w", err)
 	}

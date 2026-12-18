@@ -115,6 +115,27 @@ func TestAnthropicVertexProvider_IsAvailable_CachesCredentialLookup(t *testing.T
 	}
 }
 
+// The credentials token source keeps the lookup context for token refreshes,
+// and the credentials are cached past the caller, so the lookup must not use a
+// context that is canceled when IsAvailable or SendMessage returns.
+func TestAnthropicVertexProvider_CredentialLookupContextOutlivesCaller(t *testing.T) {
+	withVertexTestState(t, "p", "us-east5", testGoogleCredentials(), nil)
+	var lookupCtx context.Context
+	findGoogleCredentials = func(ctx context.Context, _ ...string) (*google.Credentials, error) {
+		lookupCtx = ctx
+		return testGoogleCredentials(), nil
+	}
+	if avail, status := NewAnthropicVertexProvider(nil).IsAvailable(); !avail {
+		t.Fatalf("IsAvailable = false (%s)", status)
+	}
+	if lookupCtx == nil {
+		t.Fatal("credentials were not looked up")
+	}
+	if err := lookupCtx.Err(); err != nil {
+		t.Errorf("lookup context is done after IsAvailable returned: %v", err)
+	}
+}
+
 func TestAnthropicVertexProvider_SendMessage_RequiresConfig(t *testing.T) {
 	withVertexTestState(t, "", "", testGoogleCredentials(), nil)
 	err := NewAnthropicVertexProvider(nil).SendMessage(context.Background(), Request{Message: "hi"}, func(StreamEvent) {})
