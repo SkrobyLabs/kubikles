@@ -27,7 +27,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
 
-	mgr, err := ai.NewManagerWithRegistry(registry)
+	// Fall back to anthropic-api but keep the registry: a provider configured after startup
+	// (an API key or Amazon Bedrock settings) can then still be selected.
+	mgr, err := ai.NewManagerWithFallback(registry, "anthropic-api")
 	if err != nil {
 		fmt.Printf("AI registry lookup failed (%v), falling back to Anthropic API\n", err)
 		return ai.NewManager(ai.NewAnthropicAPIProvider(k8sClient))
