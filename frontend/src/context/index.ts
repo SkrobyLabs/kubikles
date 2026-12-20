@@ -7,6 +7,7 @@ export { MenuProvider, useMenu, useMenuOpen, useMenuPlacement, useMenuActions } 
 export { DebugProvider, useDebug, DEBUG_SOURCE, CATEGORY_COLORS } from './DebugContext'
 export type { DebugCategory, DebugLogEntry } from './DebugContext'
 export { ConfigProvider, useConfig } from './ConfigContext'
+export type { ConfigEditorTarget } from './ConfigContext'
 export { NotificationProvider, useNotification } from './NotificationContext'
 export { ThemeProvider, useTheme } from './ThemeContext'
 export { AIChatProvider, useAIChat } from './AIChatContext'

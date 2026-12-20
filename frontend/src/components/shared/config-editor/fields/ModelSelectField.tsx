@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { GetAIModels } from '~/lib/wailsjs-adapter/go/app/App';
 
-interface AIModelOption {
+export interface AIModelOption {
     value: string;
     label: string;
     provider: string;
@@ -16,21 +16,36 @@ interface Props {
     value: string;
     onChange: (value: string) => void;
     isModified: boolean;
+    /** Limit the list to one provider. Values are then bare model names without the provider prefix. */
+    provider?: string;
+    /** Model options to use instead of fetching them with GetAIModels. */
+    models?: AIModelOption[];
 }
 
-export default function ModelSelectField({ label, description, value, onChange, isModified }: Props) {
+export default function ModelSelectField({ label, description, value, onChange, isModified, provider, models: modelsProp }: Props) {
     const [isOpen, setIsOpen] = useState(false);
-    const [models, setModels] = useState<AIModelOption[]>([]);
+    const [fetchedModels, setModels] = useState<AIModelOption[]>([]);
     const [customInput, setCustomInput] = useState('');
     const [showCustom, setShowCustom] = useState(false);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
+        if (modelsProp) return;
         GetAIModels().then((result: AIModelOption[]) => {
             if (result) setModels(result);
         }).catch(() => {});
-    }, []);
+    }, [modelsProp]);
+
+    // In single-provider mode, keep that provider's models only and use bare model names as values
+    const models = useMemo(() => {
+        const all = modelsProp ?? fetchedModels;
+        if (!provider) return all;
+        const prefix = `${provider}/`;
+        return all
+            .filter(m => m.provider === provider)
+            .map(m => ({ ...m, value: m.value.startsWith(prefix) ? m.value.slice(prefix.length) : m.value }));
+    }, [modelsProp, fetchedModels, provider]);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -58,11 +73,14 @@ export default function ModelSelectField({ label, description, value, onChange, 
     // Find selected option label
     const selectedOption = models.find(m => m.value === value);
     const displayLabel = selectedOption
-        ? `${selectedOption.providerLabel} / ${selectedOption.label}`
+        ? (provider ? selectedOption.label : `${selectedOption.providerLabel} / ${selectedOption.label}`)
         : value || 'Select model';
 
     const handleCustomSubmit = () => {
-        const trimmed = customInput.trim();
+        let trimmed = customInput.trim();
+        if (provider && trimmed.startsWith(`${provider}/`)) {
+            trimmed = trimmed.slice(provider.length + 1);
+        }
         if (trimmed) {
             onChange(trimmed);
             setCustomInput('');
@@ -92,10 +110,12 @@ export default function ModelSelectField({ label, description, value, onChange, 
                     <div className="absolute left-0 z-50 mt-1 min-w-full bg-surface border border-border rounded shadow-lg py-1 max-h-[300px] overflow-y-auto">
                         {Object.entries(grouped).map(([provID, group]) => (
                             <div key={provID}>
-                                <div className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${group.available ? 'text-text-muted' : 'text-text-muted/50'}`}>
-                                    {group.label}
-                                    {!group.available && <span className="ml-1 text-[9px] normal-case">(not available)</span>}
-                                </div>
+                                {!provider && (
+                                    <div className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${group.available ? 'text-text-muted' : 'text-text-muted/50'}`}>
+                                        {group.label}
+                                        {!group.available && <span className="ml-1 text-[9px] normal-case">(not available)</span>}
+                                    </div>
+                                )}
                                 {group.models.map(m => (
                                     <button
                                         key={m.value}
@@ -103,7 +123,7 @@ export default function ModelSelectField({ label, description, value, onChange, 
                                             onChange(m.value);
                                             setIsOpen(false);
                                         }}
-                                        className={`w-full text-left px-3 py-1.5 pl-6 text-sm hover:bg-primary/10 whitespace-nowrap ${
+                                        className={`w-full text-left px-3 py-1.5 ${provider ? '' : 'pl-6'} text-sm hover:bg-primary/10 whitespace-nowrap ${
                                             m.value === value
                                                 ? 'text-primary font-medium'
                                                 : group.available
@@ -142,7 +162,7 @@ export default function ModelSelectField({ label, description, value, onChange, 
                                             if (e.key === 'Enter') handleCustomSubmit();
                                             if (e.key === 'Escape') { setShowCustom(false); setCustomInput(''); }
                                         }}
-                                        placeholder="provider/model"
+                                        placeholder={provider ? 'model name' : 'provider/model'}
                                         className="flex-1 px-2 py-1 text-sm bg-background border border-border rounded text-text focus:outline-none focus:border-primary min-w-0"
                                     />
                                     <button

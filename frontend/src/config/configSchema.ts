@@ -226,9 +226,21 @@ export const configSchema: Record<string, any> = {
     },
     ai: {
         _meta: { label: 'AI', description: 'AI assistant settings' },
+        model: {
+            type: 'modelSelect',
+            label: 'Default model for new chats',
+            description: 'AI model and provider used for new chat sessions',
+            default: 'anthropic-api/sonnet'
+        },
+        provider: {
+            type: 'aiProviderPanel',
+            label: 'Provider',
+            description: 'Configure one AI provider at a time and set its default model',
+        },
         apiKey: {
             type: 'apiKey',
             vendor: 'anthropic',
+            providers: ['anthropic-api'],
             label: 'Anthropic API Key',
             description: 'For Claude models. Get one at console.anthropic.com. Env: ANTHROPIC_API_KEY',
             placeholder: 'sk-ant-...',
@@ -236,6 +248,7 @@ export const configSchema: Record<string, any> = {
         openaiApiKey: {
             type: 'apiKey',
             vendor: 'openai',
+            providers: ['openai-api'],
             label: 'OpenAI API Key',
             description: 'For OpenAI models. Get one at platform.openai.com. Env: OPENAI_API_KEY',
             placeholder: 'sk-...',
@@ -243,6 +256,7 @@ export const configSchema: Record<string, any> = {
         geminiApiKey: {
             type: 'apiKey',
             vendor: 'gemini',
+            providers: ['gemini-api'],
             label: 'Gemini API Key',
             description: 'For Gemini models. Get one at aistudio.google.com. Env: GEMINI_API_KEY',
             placeholder: 'AIza...',
@@ -250,18 +264,13 @@ export const configSchema: Record<string, any> = {
         deepseekApiKey: {
             type: 'apiKey',
             vendor: 'deepseek',
+            providers: ['deepseek-api'],
             label: 'DeepSeek API Key',
             description: 'For DeepSeek models. Get one at platform.deepseek.com. Env: DEEPSEEK_API_KEY',
             placeholder: 'sk-...',
         },
-        model: {
-            type: 'modelSelect',
-            label: 'Model',
-            description: 'AI model and provider to use for chat responses',
-            default: 'anthropic-api/sonnet'
-        },
         vertex: {
-            _meta: { label: 'Google Vertex AI', isNested: true },
+            _meta: { label: 'Google Vertex AI', isNested: true, providers: ['anthropic-vertex', 'gemini-vertex'] },
             project: {
                 type: 'string',
                 label: 'Google Cloud Project',
@@ -278,7 +287,7 @@ export const configSchema: Record<string, any> = {
             }
         },
         bedrock: {
-            _meta: { label: 'Amazon Bedrock', isNested: true },
+            _meta: { label: 'Amazon Bedrock', isNested: true, providers: ['anthropic-bedrock'] },
             region: {
                 type: 'string',
                 label: 'Region',
@@ -596,4 +605,20 @@ export const searchFields = (query: string) => {
     }
 
     return Object.keys(results).length > 0 ? results : null;
+};
+
+// Provider registry keys a field (or nested group) of a section belongs to, from its
+// `providers` (field) or `_meta.providers` (group) entry. Returns [] for fields shared by
+// all providers. fieldKey may be a nested path such as "bedrock.region".
+export const getFieldProviders = (section: string, fieldKey: string): string[] => {
+    const sectionSchema = configSchema[section];
+    if (!sectionSchema) return [];
+    const [first, ...rest] = fieldKey.split('.');
+    const entry = sectionSchema[first];
+    if (!entry) return [];
+    if (entry._meta?.isNested) {
+        const field = rest.length > 0 ? entry[rest.join('.')] : null;
+        return field?.providers || entry._meta.providers || [];
+    }
+    return entry.providers || [];
 };

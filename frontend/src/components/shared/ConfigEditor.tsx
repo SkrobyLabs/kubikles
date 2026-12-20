@@ -66,7 +66,7 @@ const unflattenConfig = (text: string) => {
             continue;
         }
 
-        const match = trimmed.match(/^([a-zA-Z0-9_.]+)\s*=\s*(.+)$/);
+        const match = trimmed.match(/^([a-zA-Z0-9_.-]+)\s*=\s*(.+)$/);
         if (!match) {
             throw new Error(`Invalid line: ${trimmed}`);
         }

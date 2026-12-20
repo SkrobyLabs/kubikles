@@ -82,10 +82,27 @@ func (a *App) CheckAIProvider() AIProviderStatus {
 
 // AIProviderInfo describes a registered AI provider and its availability.
 type AIProviderInfo struct {
-	Name      string `json:"name"`
-	ID        string `json:"id"`
-	Available bool   `json:"available"`
-	Status    string `json:"status"`
+	Name       string `json:"name"`
+	ID         string `json:"id"`
+	Vendor     string `json:"vendor"`     // model vendor: claude, openai, gemini or deepseek
+	AccessMode string `json:"accessMode"` // how Kubikles reaches the vendor: api, cli, vertex or bedrock
+	Available  bool   `json:"available"`
+	Status     string `json:"status"`
+}
+
+// aiProviderKind maps each provider registry key to its vendor and access mode.
+// Every provider registered in newAIManager must have an entry.
+var aiProviderKind = map[string]struct{ Vendor, AccessMode string }{
+	"anthropic-api":     {"claude", "api"},
+	"anthropic-vertex":  {"claude", "vertex"},
+	"anthropic-bedrock": {"claude", "bedrock"},
+	"claude-cli":        {"claude", "cli"},
+	"openai-api":        {"openai", "api"},
+	"codex-cli":         {"openai", "cli"},
+	"gemini-api":        {"gemini", "api"},
+	"gemini-vertex":     {"gemini", "vertex"},
+	"gemini-cli":        {"gemini", "cli"},
+	"deepseek-api":      {"deepseek", "api"},
 }
 
 // GetAIProviders returns all registered AI providers and their availability status.
@@ -99,11 +116,14 @@ func (a *App) GetAIProviders() []AIProviderInfo {
 		}
 		p := factory()
 		available, status := p.IsAvailable()
+		kind := aiProviderKind[id]
 		providers = append(providers, AIProviderInfo{
-			Name:      p.Name(),
-			ID:        id,
-			Available: available,
-			Status:    status,
+			Name:       p.Name(),
+			ID:         id,
+			Vendor:     kind.Vendor,
+			AccessMode: kind.AccessMode,
+			Available:  available,
+			Status:     status,
 		})
 	}
 	return providers

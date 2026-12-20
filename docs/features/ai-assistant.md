@@ -72,6 +72,12 @@ Building on a provider abstraction avoids locking the product to one vendor.
   order (Anthropic API, Anthropic on Vertex AI, Anthropic on Bedrock, OpenAI
   API, Gemini API, Gemini on Vertex AI, DeepSeek API, Claude Code CLI, Codex CLI, then Gemini CLI), so the default is the same on every
   start; a model chosen in the picker switches provider per request.
+- Settings → AI configures one provider at a time: pick a provider (grouped by
+  vendor, with its access mode and a green or yellow status dot), fill in only
+  that provider's fields (API key, Vertex AI project and region, Bedrock region
+  and profile, or nothing for a CLI), choose its default model, and use "Use as
+  default for new chats" to make it the chat default (`ai.model`). Other code can
+  open this panel with `openConfigEditor({ section: 'ai', provider })`.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 

@@ -519,7 +519,7 @@ export default function Sidebar({
                         )}
                     </span>
                     <button
-                        onClick={openConfigEditor}
+                        onClick={() => openConfigEditor()}
                         className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
                         title="Settings"
                     >

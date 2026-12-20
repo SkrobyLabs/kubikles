@@ -1,0 +1,24 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('wailsjs/go/app/App', () => ({}));
+vi.mock('../lib/bulk/transport', () => ({ refreshBulkInfo: vi.fn() }));
+vi.mock('../lib/bulk/probe', () => ({ runBulkProbe: vi.fn() }));
+
+import { toConfigEditorTarget } from './ConfigContext';
+
+describe('toConfigEditorTarget', () => {
+    it('accepts a section and provider deep link', () => {
+        expect(toConfigEditorTarget({ section: 'ai', provider: 'gemini-api' })).toEqual({ section: 'ai', provider: 'gemini-api' });
+        expect(toConfigEditorTarget({ section: 'ai' })).toEqual({ section: 'ai' });
+    });
+
+    it('returns null without an argument so Settings opens the first section', () => {
+        expect(toConfigEditorTarget(undefined)).toBeNull();
+        expect(toConfigEditorTarget({})).toBeNull();
+    });
+
+    it('ignores click events passed by onClick={openConfigEditor}', () => {
+        class FakeEvent { section = 'ai'; }
+        expect(toConfigEditorTarget(new FakeEvent())).toBeNull();
+    });
+});
