@@ -91,6 +91,15 @@ Building on a provider abstraction avoids locking the product to one vendor.
   and profile, or nothing for a CLI), choose its default model, and use "Use as
   default for new chats" to make it the chat default (`ai.model`). Other code can
   open this panel with `openConfigEditor({ section: 'ai', provider })`.
+- Each chat has its own provider and model. A new chat starts with the default
+  (`ai.model`); the picker below the chat input changes the model of the current
+  chat only, and chat history restores each chat's model (chats saved before
+  this feature use `ai.model`). The picker lists configured providers by vendor
+  with their models, and providers that are not configured under "Not
+  configured" with a "Set up" action that opens Settings → AI for that
+  provider. It is disabled while a response streams. When the chat's provider
+  is not available, the panel shows the status, the picker and an "Open AI
+  settings" button.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 
