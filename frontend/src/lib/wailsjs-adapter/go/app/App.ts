@@ -481,6 +481,7 @@ export function BulkBenchIPC(...args) { return AppProxy.BulkBenchIPC(...args); }
 export function GetBulkInfo(...args) { return AppProxy.GetBulkInfo(...args); }
 export function GetBulkProbeReport(...args) { return AppProxy.GetBulkProbeReport(...args); }
 export function ReportBulkProbe(...args) { return AppProxy.ReportBulkProbe(...args); }
+export function SetAIBedrockConfig(...args) { return AppProxy.SetAIBedrockConfig(...args); }
 export function SetBulkTransport(...args) { return AppProxy.SetBulkTransport(...args); }
 export function SetLegacyEventDedupe(...args) { return AppProxy.SetLegacyEventDedupe(...args); }
 
