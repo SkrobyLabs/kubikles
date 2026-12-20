@@ -171,6 +171,15 @@ var GeminiAPIModels = []ModelInfo{
 	{Name: "gemini-2.5-flash", Label: "Gemini 2.5 Flash (Fast)"},
 }
 
+// GeminiVertexModels are the suggested models for the Gemini on Vertex AI
+// provider. Names are Vertex AI model IDs and are sent as is. Vertex AI has no
+// -latest aliases, so the list pins model versions.
+var GeminiVertexModels = []ModelInfo{
+	{Name: "gemini-2.5-pro", Label: "Gemini 2.5 Pro"},
+	{Name: "gemini-2.5-flash", Label: "Gemini 2.5 Flash (Fast)"},
+	{Name: "gemini-2.5-flash-lite", Label: "Gemini 2.5 Flash-Lite (Fastest)"},
+}
+
 // DeepSeekModels are the suggested models for the DeepSeek API provider. Names
 // are DeepSeek model IDs and are sent to the API as is. deepseek-reasoner is
 // sent no tools (see deepSeekNoToolModels).
