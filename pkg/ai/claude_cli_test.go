@@ -56,7 +56,7 @@ func TestBuildClaudeCLIArgs(t *testing.T) {
 	}
 	args := buildClaudeCLIArgs(req, "/tmp/x/mcp.json", "/tmp/x/system-prompt.md")
 
-	for _, want := range []string{"-p", "--verbose", "--strict-mcp-config", "--no-session-persistence", "--include-partial-messages"} {
+	for _, want := range []string{"-p", "--verbose", "--strict-mcp-config", "--no-session-persistence", "--include-partial-messages", "--disable-slash-commands"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("missing %s in %v", want, args)
 		}

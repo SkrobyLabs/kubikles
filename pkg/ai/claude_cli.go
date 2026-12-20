@@ -185,6 +185,9 @@ func buildClaudeCLIArgs(req Request, mcpConfigPath, systemPromptPath string) []s
 		"--strict-mcp-config",
 		"--mcp-config", mcpConfigPath,
 		"--tools", "", // no built-in tools (shell, file edit, web)
+		// The user's message is the prompt: without this, a message such as
+		// "/foo" would run a slash command or skill (which can run shell commands).
+		"--disable-slash-commands",
 	}
 
 	if tools := claudeMCPAllowedTools(req.AllowedTools); len(tools) > 0 {
