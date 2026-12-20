@@ -7,9 +7,11 @@ interface Props {
     label: string;
     description?: string;
     placeholder?: string;
+    /** Called after the key is saved or cleared. */
+    onStatusChange?: () => void;
 }
 
-export default function ApiKeyField({ vendor, label, description, placeholder }: Props) {
+export default function ApiKeyField({ vendor, label, description, placeholder, onStatusChange }: Props) {
     const [status, setStatus] = useState<string>('');
     const [inputValue, setInputValue] = useState('');
     const [isEditing, setIsEditing] = useState(false);
@@ -32,6 +34,7 @@ export default function ApiKeyField({ vendor, label, description, placeholder }:
             setInputValue('');
             setIsEditing(false);
             loadStatus();
+            onStatusChange?.();
         } catch (err) {
             console.error(`Failed to save ${vendor} API key:`, err);
         } finally {
@@ -43,6 +46,7 @@ export default function ApiKeyField({ vendor, label, description, placeholder }:
         try {
             await ClearAPIKey(vendor);
             loadStatus();
+            onStatusChange?.();
         } catch (err) {
             console.error(`Failed to clear ${vendor} API key:`, err);
         }

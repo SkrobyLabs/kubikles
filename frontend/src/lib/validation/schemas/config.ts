@@ -26,6 +26,7 @@ const logsConfigSchema = z.object({
 // AI config
 const aiConfigSchema = z.object({
   model: z.string().optional(),
+  providerModels: z.record(z.string(), z.string()).optional(),
   panelWidth: z.number().int().min(280).max(800).optional(),
   requestTimeout: z.number().int().min(1).max(60).optional(),
   allowedTools: z.array(z.string()).optional(),

@@ -28,6 +28,8 @@ interface AIVertexConfig {
 
 interface AIConfig {
     model: string;
+    // Default model per provider: provider registry key -> model name (without the provider prefix)
+    providerModels?: Record<string, string>;
     panelWidth: number;
     allowedTools: string[];
     vertex: AIVertexConfig;
@@ -97,9 +99,29 @@ interface ConfigContextValue {
     getConfigJson: () => string;
     defaultConfig: AppConfig;
     showConfigEditor: boolean;
-    openConfigEditor: () => void;
+    openConfigEditor: (target?: ConfigEditorTarget) => void;
     closeConfigEditor: () => void;
+    // Where the last openConfigEditor call asked Settings to open (null opens the first section).
+    configEditorTarget: ConfigEditorTarget | null;
 }
+
+// Deep-link target for openConfigEditor, e.g. { section: 'ai', provider: 'openai-api' }.
+export interface ConfigEditorTarget {
+    section?: string;
+    // AI provider registry key to select in Settings → AI
+    provider?: string;
+}
+
+// Accept only a plain target object; openConfigEditor is also used directly as an onClick
+// handler, which passes a DOM/React event that must not be read as a target.
+export const toConfigEditorTarget = (arg: unknown): ConfigEditorTarget | null => {
+    if (!arg || typeof arg !== 'object' || Object.getPrototypeOf(arg) !== Object.prototype) return null;
+    const { section, provider } = arg as Record<string, unknown>;
+    const target: ConfigEditorTarget = {};
+    if (typeof section === 'string' && section) target.section = section;
+    if (typeof provider === 'string' && provider) target.provider = provider;
+    return target.section || target.provider ? target : null;
+};
 
 const ConfigContext = createContext<ConfigContextValue | undefined>(undefined);
 
@@ -318,6 +340,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     const [showConfigEditor, setShowConfigEditor] = useState<boolean>(false);
+    const [configEditorTarget, setConfigEditorTarget] = useState<ConfigEditorTarget | null>(null);
 
     // Persist config to localStorage (only save values that differ from defaults)
     useEffect(() => {
@@ -417,12 +440,15 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [config]);
 
     // Open/close config editor
-    const openConfigEditor = useCallback((): void => {
+    const openConfigEditor = useCallback((target?: ConfigEditorTarget): void => {
+        // A new object on every call so an already open editor reacts to a repeated deep link.
+        setConfigEditorTarget(toConfigEditorTarget(target));
         setShowConfigEditor(true);
     }, []);
 
     const closeConfigEditor = useCallback((): void => {
         setShowConfigEditor(false);
+        setConfigEditorTarget(null);
     }, []);
 
     const value: ConfigContextValue = useMemo(() => ({
@@ -435,8 +461,9 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         defaultConfig,
         showConfigEditor,
         openConfigEditor,
-        closeConfigEditor
-    }), [config, getConfig, setConfig, updateConfig, resetConfig, getConfigJson, showConfigEditor, openConfigEditor, closeConfigEditor]);
+        closeConfigEditor,
+        configEditorTarget
+    }), [config, getConfig, setConfig, updateConfig, resetConfig, getConfigJson, showConfigEditor, openConfigEditor, closeConfigEditor, configEditorTarget]);
 
     return (
         <ConfigContext.Provider value={value}>

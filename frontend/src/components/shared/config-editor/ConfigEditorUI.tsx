@@ -7,9 +7,21 @@ import ConfigSection from './ConfigSection';
 import { getSortedSections, searchFields, getModifiedFields } from '~/config/configSchema';
 
 export default function ConfigEditorUI({ onSwitchMode }: any) {
-    const { config, setConfig, resetConfig, closeConfigEditor } = useConfig();
+    const { config, setConfig, resetConfig, closeConfigEditor, configEditorTarget } = useConfig();
     const { openModal, closeModal } = useUI();
-    const [activeSection, setActiveSection] = useState(() => getSortedSections()[0]);
+    const [activeSection, setActiveSection] = useState(() => {
+        const sections = getSortedSections();
+        const target = configEditorTarget?.section;
+        return target && sections.includes(target) ? target : sections[0];
+    });
+
+    // Follow deep links (openConfigEditor({ section, provider })) while the editor is open
+    useEffect(() => {
+        const target = configEditorTarget?.section;
+        if (target && getSortedSections().includes(target)) {
+            setActiveSection(target);
+        }
+    }, [configEditorTarget]);
     const [saved, setSaved] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [showSearch, setShowSearch] = useState(false);
@@ -215,6 +227,7 @@ export default function ConfigEditorUI({ onSwitchMode }: any) {
                         config={config}
                         onFieldChange={handleFieldChange}
                         searchResults={searchResults}
+                        editorTarget={configEditorTarget}
                     />
                 </div>
             </div>
