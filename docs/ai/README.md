@@ -197,12 +197,16 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
-│   │   ├── anthropic_api.go # Anthropic API provider (in-process tool loop)
-│   │   ├── codex_cli.go    # Codex CLI provider (headless, tools via Kubikles MCP server)
-│   │   ├── gemini_cli.go   # Gemini CLI provider (headless, isolated GEMINI_CLI_HOME, only Kubikles MCP tools)
-│   │   ├── manager.go      # AI session manager
-│   │   ├── provider.go     # Provider abstraction
-│   │   └── registry.go     # Provider registry and suggested model lists
+│   │   ├── provider.go     # Provider interface, Request, StreamEvent
+│   │   ├── registry.go     # Provider registry and suggested models per provider
+│   │   ├── manager.go      # AI session manager (history, streaming to the UI)
+│   │   ├── config.go       # MCP tool prefix and server name
+│   │   ├── anthropic_api.go, anthropic_tools.go  # anthropic-api: Messages API + shared in-process tool loop
+│   │   ├── anthropic_bedrock.go # anthropic-bedrock: Claude on Amazon Bedrock (AWS credential chain, ai.bedrock.* settings, model → inference profile mapping)
+│   │   ├── apikey.go       # API key storage (OS keyring, 0600 file fallback)
+│   │   ├── claude_cli.go   # claude-cli: Claude Code CLI in print mode (stream-json), only the Kubikles MCP server, no built-in tools, no saved sessions
+│   │   ├── codex_cli.go    # codex-cli: Codex CLI exec with the Kubikles MCP server via a temporary CODEX_HOME
+│   │   └── gemini_cli.go   # gemini-cli: Gemini CLI headless (stream-json), isolated GEMINI_CLI_HOME, only Kubikles MCP tools
 │   ├── issuedetector/       # Cluster issue detection engine
 │   │   ├── types.go         # Core types (Finding, ScanResult, ScanProgress, RuleInfo)
 │   │   ├── rule.go          # Rule interface and base helper
@@ -423,7 +427,7 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants for K8s operations through pluggable providers registered in `newAIManager` (`internal/app/app_ai.go`): `anthropic-api` (in-process tool loop over `pkg/tools`), `codex-cli` and `gemini-cli` (headless CLI runs that get tools only from the Kubikles MCP server, `kubikles --mcp-server`). CLI providers are stateless per turn: the system prompt and history are embedded in the prompt. The Gemini CLI provider runs `gemini --output-format stream-json` with `GEMINI_CLI_HOME` set to a temp dir holding copies of the top-level `~/.gemini` files (login) and a settings file whose `tools.core` allowlist names only the allowed Kubikles MCP tools, so built-in shell, file and web tools are never registered; it needs Gemini CLI 0.25.0 or later. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants for K8s operations through providers registered in `newAIManager` (`internal/app/app_ai.go`): `anthropic-api` and `anthropic-bedrock` share the in-process tool loop (`runAnthropicToolLoop`) and differ only in client setup; the CLI providers (`claude-cli`, `codex-cli`, `gemini-cli`) run the vendor CLI once per turn, pass the conversation history in the prompt, and get tools only from the Kubikles MCP server (`kubikles --mcp-server`, which enforces the tool and command allowlists) through temporary config. `anthropic-bedrock` reads `ai.bedrock.region` and `ai.bedrock.profile` (pushed from `AIChatContext` through `SetAIBedrockConfig` before each provider check), takes credentials from the standard AWS credential chain (or `AWS_BEARER_TOKEN_BEDROCK`) and stores none. The Gemini CLI provider runs `gemini --output-format stream-json` with `GEMINI_CLI_HOME` set to a temp dir holding copies of the top-level `~/.gemini` files (login) and a settings file whose `tools.core` allowlist names only the allowed Kubikles MCP tools, so built-in shell, file and web tools are never registered; it needs Gemini CLI 0.25.0 or later. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.

@@ -20,6 +20,12 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("anthropic-api", func() ai.Provider {
 		return ai.NewAnthropicAPIProvider(k8sClient)
 	}, ai.AnthropicModels)
+	registry.Register("anthropic-bedrock", func() ai.Provider {
+		return ai.NewAnthropicBedrockProvider(k8sClient)
+	}, ai.AnthropicBedrockModels)
+	registry.Register("claude-cli", func() ai.Provider {
+		return ai.NewClaudeCLIProvider()
+	}, ai.ClaudeCLIModels)
 	registry.Register("codex-cli", func() ai.Provider {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
@@ -27,12 +33,20 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 		return ai.NewGeminiCLIProvider()
 	}, ai.GeminiModels)
 
-	mgr, err := ai.NewManagerWithRegistry(registry)
+	// Fall back to anthropic-api but keep the registry: a provider configured after startup
+	// (an API key or Amazon Bedrock settings) can then still be selected.
+	mgr, err := ai.NewManagerWithFallback(registry, "anthropic-api")
 	if err != nil {
 		fmt.Printf("AI registry lookup failed (%v), falling back to Anthropic API\n", err)
 		return ai.NewManager(ai.NewAnthropicAPIProvider(k8sClient))
 	}
 	return mgr
+}
+
+// SetAIBedrockConfig applies the ai.bedrock.region and ai.bedrock.profile settings used by the
+// anthropic-bedrock provider. Credentials come from the AWS credential chain; none are stored.
+func (a *App) SetAIBedrockConfig(region, profile string) {
+	ai.SetBedrockSettings(ai.BedrockSettings{Region: region, Profile: profile})
 }
 
 // AIProviderStatus represents the availability status of the AI provider
@@ -42,7 +56,7 @@ type AIProviderStatus struct {
 	Provider  string `json:"provider"`
 }
 
-// CheckAIProvider checks if an AI provider (Claude CLI) is available
+// CheckAIProvider checks if the configured AI provider is available
 func (a *App) CheckAIProvider() AIProviderStatus {
 	if a.aiManager == nil {
 		return AIProviderStatus{Available: false, Status: "AI manager not initialized"}

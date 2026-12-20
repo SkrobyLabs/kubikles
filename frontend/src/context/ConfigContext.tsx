@@ -25,6 +25,10 @@ interface AIConfig {
     model: string;
     panelWidth: number;
     allowedTools: string[];
+    bedrock?: {
+        region?: string;
+        profile?: string;
+    };
 }
 
 interface UIConfig {

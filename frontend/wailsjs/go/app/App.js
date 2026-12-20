@@ -1226,6 +1226,10 @@ export function SendTextToEmbeddedBrowser(arg1) {
   return window['go']['app']['App']['SendTextToEmbeddedBrowser'](arg1);
 }
 
+export function SetAIBedrockConfig(arg1, arg2) {
+  return window['go']['app']['App']['SetAIBedrockConfig'](arg1, arg2);
+}
+
 export function SetAnthropicAPIKey(arg1) {
   return window['go']['app']['App']['SetAnthropicAPIKey'](arg1);
 }
