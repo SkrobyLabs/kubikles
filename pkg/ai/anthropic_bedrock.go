@@ -25,6 +25,9 @@ type AnthropicBedrockProvider struct {
 	k8sClient *k8s.Client
 	// baseURL overrides the Bedrock runtime endpoint (tests only).
 	baseURL string
+	// controlBaseURL overrides the Bedrock control-plane endpoint used to list
+	// inference profiles (tests only).
+	controlBaseURL string
 }
 
 // NewAnthropicBedrockProvider creates a new Claude on Amazon Bedrock provider.

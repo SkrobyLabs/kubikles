@@ -17,6 +17,9 @@ import (
 // AnthropicAPIProvider implements Provider using the Anthropic Messages API directly.
 type AnthropicAPIProvider struct {
 	k8sClient *k8s.Client
+	// extraOpts are appended to the client options (tests point the client
+	// at a local server with option.WithBaseURL).
+	extraOpts []option.RequestOption
 }
 
 // NewAnthropicAPIProvider creates a new Anthropic API provider.
@@ -67,7 +70,7 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 	if apiKey == "" {
 		return fmt.Errorf("anthropic API key not configured")
 	}
-	client := anthropic.NewClient(option.WithAPIKey(apiKey))
+	client := anthropic.NewClient(append([]option.RequestOption{option.WithAPIKey(apiKey)}, p.extraOpts...)...)
 	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapModel(req.Model), "anthropic API", onChunk)
 }
 

@@ -68,6 +68,19 @@ Building on a provider abstraction avoids locking the product to one vendor.
   Settings > AI is read from the OS keyring, or from a 0600 file in the
   Kubikles config directory when no keyring is available. Keys never go into
   the settings file.
+- The model picker gets each provider's models at runtime where the vendor
+  offers a list: the Anthropic, OpenAI, Gemini and DeepSeek model APIs (with
+  the configured API key), Bedrock inference profiles (with AWS credentials) and
+  the installed Codex CLI's model catalog. OpenAI is filtered to chat models and
+  Gemini to models that support `generateContent`. The Claude providers keep the
+  `sonnet`, `opus` and `haiku` aliases at the top. Lists are fetched in parallel
+  with a 5-second timeout and cached for an hour; saving or clearing an API key,
+  or changing the Bedrock or Vertex AI settings, refreshes the affected
+  provider. If a query fails or times out, or the provider is not available, the
+  picker shows the built-in list. Claude and Gemini on Vertex AI, the Claude Code
+  CLI and the Gemini CLI always use the built-in list: Vertex AI has no list of
+  the models a project can call, and the two CLIs have no machine-readable model
+  list. A model that is not listed can still be entered as a custom model.
 - At start the assistant uses the first available provider in registration
   order (Anthropic API, Anthropic on Vertex AI, Anthropic on Bedrock, OpenAI
   API, Gemini API, Gemini on Vertex AI, DeepSeek API, Claude Code CLI, Codex CLI, then Gemini CLI), so the default is the same on every

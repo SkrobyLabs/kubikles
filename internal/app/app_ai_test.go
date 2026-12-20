@@ -1,0 +1,140 @@
+package app
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+
+	"kubikles/pkg/ai"
+
+	"github.com/zalando/go-keyring"
+)
+
+// countingLister is an available provider whose runtime model list counts calls.
+type countingLister struct {
+	*ai.MockProvider
+	calls  *atomic.Int32
+	models []ai.ModelInfo
+}
+
+func (p *countingLister) ListModels(context.Context) ([]ai.ModelInfo, error) {
+	p.calls.Add(1)
+	return p.models, nil
+}
+
+// newModelTestApp returns an App whose AI registry has one listing provider
+// per ID, all available, and their call counters.
+func newModelTestApp(t *testing.T, ids ...string) (*App, map[string]*atomic.Int32) {
+	t.Helper()
+	registry := ai.NewRegistry()
+	counters := make(map[string]*atomic.Int32)
+	for _, id := range ids {
+		id := id
+		calls := &atomic.Int32{}
+		counters[id] = calls
+		registry.Register(id, func() ai.Provider {
+			mp := ai.NewMockProvider()
+			mp.SetName(id)
+			return &countingLister{MockProvider: mp, calls: calls, models: []ai.ModelInfo{
+				{Name: "sonnet", Label: "Sonnet"}, {Name: "claude-x", Label: "Claude X"}, {Name: "a-model", Label: "A"},
+			}}
+		}, []ai.ModelInfo{{Name: "static"}})
+	}
+	mgr, err := ai.NewManagerWithRegistry(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &App{aiManager: mgr}, counters
+}
+
+// isolateAPIKeyStorage keeps SaveAPIKey/ClearAPIKey away from the real keyring
+// and the real fallback key files.
+func isolateAPIKeyStorage(t *testing.T) {
+	t.Helper()
+	keyring.MockInit()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("OPENAI_API_KEY", "")
+}
+
+func TestGetAIModels_CachedUntilAPIKeyChanges(t *testing.T) {
+	isolateAPIKeyStorage(t)
+	a, calls := newModelTestApp(t, "openai-api", "gemini-api")
+
+	a.GetAIModels()
+	a.GetAIModels()
+	if calls["openai-api"].Load() != 1 {
+		t.Fatalf("openai-api queried %d times within the cache period, want 1", calls["openai-api"].Load())
+	}
+
+	if err := a.SetAPIKey(ai.VendorOpenAI, "sk-new"); err != nil {
+		t.Fatal(err)
+	}
+	a.GetAIModels()
+	if calls["openai-api"].Load() != 2 {
+		t.Fatalf("openai-api queried %d times after a new key, want 2", calls["openai-api"].Load())
+	}
+	if calls["gemini-api"].Load() != 1 {
+		t.Fatalf("gemini-api queried %d times, want 1 (its key did not change)", calls["gemini-api"].Load())
+	}
+
+	if err := a.ClearAPIKey(ai.VendorOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	a.GetAIModels()
+	if calls["openai-api"].Load() != 3 {
+		t.Fatalf("openai-api queried %d times after clearing the key, want 3", calls["openai-api"].Load())
+	}
+}
+
+func TestSetCloudConfig_InvalidatesOnlyOnChange(t *testing.T) {
+	origVertex := ai.GetVertexConfig()
+	origBedrock := ai.GetBedrockSettings()
+	t.Cleanup(func() {
+		ai.SetVertexConfig(origVertex.Project, origVertex.Region)
+		ai.SetBedrockSettings(origBedrock)
+	})
+	ai.SetVertexConfig("p", "us-east5")
+	ai.SetBedrockSettings(ai.BedrockSettings{Region: "us-east-1"})
+
+	a, calls := newModelTestApp(t, "anthropic-vertex", "gemini-vertex", "anthropic-bedrock")
+	a.GetAIModels()
+
+	a.SetVertexConfig("p", "us-east5")    // unchanged
+	a.SetAIBedrockConfig("us-east-1", "") // unchanged
+	a.GetAIModels()
+	for id, c := range calls {
+		if c.Load() != 1 {
+			t.Fatalf("%s queried %d times after unchanged settings, want 1", id, c.Load())
+		}
+	}
+
+	a.SetVertexConfig("p2", "us-east5")
+	a.SetAIBedrockConfig("eu-west-1", "")
+	a.GetAIModels()
+	for id, c := range calls {
+		if c.Load() != 2 {
+			t.Fatalf("%s queried %d times after a settings change, want 2", id, c.Load())
+		}
+	}
+}
+
+func TestGetAIModels_KeepsProviderListOrder(t *testing.T) {
+	a, _ := newModelTestApp(t, "anthropic-api")
+	opts := a.GetAIModels()
+	var got []string
+	for _, o := range opts {
+		got = append(got, o.Value)
+	}
+	want := []string{"anthropic-api/sonnet", "anthropic-api/claude-x", "anthropic-api/a-model"}
+	if len(got) != len(want) {
+		t.Fatalf("options = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("options = %v, want %v (aliases first, list order kept)", got, want)
+		}
+	}
+}
