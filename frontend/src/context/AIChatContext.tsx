@@ -211,25 +211,35 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
     // Sync the Amazon Bedrock settings to the backend, then check the provider. The check runs
     // after the sync so that a Bedrock-only setup is seen as available on startup and after the
-    // settings change.
+    // settings change. The settings fields save on every keystroke and each new value triggers an
+    // AWS credential lookup, so changes after the first sync are debounced.
     const bedrockRegion: string = getConfig('ai.bedrock.region') ?? '';
     const bedrockProfile: string = getConfig('ai.bedrock.profile') ?? '';
+    const bedrockSyncedRef = useRef<boolean>(false);
     useEffect(() => {
         let cancelled = false;
-        SetAIBedrockConfig(bedrockRegion, bedrockProfile)
-            .catch((err: any) => console.error('Failed to set Amazon Bedrock settings:', err))
-            .then(() => CheckAIProvider())
-            .then((result: AIProviderCheckResult) => {
-                if (cancelled) return;
-                setProviderAvailable(result.available);
-                setProviderStatus(result.status);
-                setProviderName(result.provider || '');
-            }).catch(() => {
-                if (cancelled) return;
-                setProviderAvailable(false);
-                setProviderStatus('Failed to check AI provider');
-            });
-        return () => { cancelled = true; };
+        const sync = () => {
+            bedrockSyncedRef.current = true;
+            SetAIBedrockConfig(bedrockRegion, bedrockProfile)
+                .catch((err: any) => console.error('Failed to set Amazon Bedrock settings:', err))
+                .then(() => CheckAIProvider())
+                .then((result: AIProviderCheckResult) => {
+                    if (cancelled) return;
+                    setProviderAvailable(result.available);
+                    setProviderStatus(result.status);
+                    setProviderName(result.provider || '');
+                }).catch(() => {
+                    if (cancelled) return;
+                    setProviderAvailable(false);
+                    setProviderStatus('Failed to check AI provider');
+                });
+        };
+        if (!bedrockSyncedRef.current) {
+            sync();
+            return () => { cancelled = true; };
+        }
+        const timer = setTimeout(sync, 600);
+        return () => { cancelled = true; clearTimeout(timer); };
     }, [bedrockRegion, bedrockProfile]);
 
     // Start session when panel opens
