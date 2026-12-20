@@ -29,6 +29,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("openai-api", func() ai.Provider {
 		return ai.NewOpenAIAPIProvider(k8sClient)
 	}, ai.OpenAIModels)
+	registry.Register("deepseek-api", func() ai.Provider {
+		return ai.NewDeepSeekAPIProvider(k8sClient)
+	}, ai.DeepSeekModels)
 	registry.Register("claude-cli", func() ai.Provider {
 		return ai.NewClaudeCLIProvider()
 	}, ai.ClaudeCLIModels)

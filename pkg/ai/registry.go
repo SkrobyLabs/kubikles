@@ -160,6 +160,14 @@ var OpenAIModels = []ModelInfo{
 	{Name: "gpt-5.4-mini", Label: "GPT-5.4 Mini (Fast)"},
 }
 
+// DeepSeekModels are the suggested models for the DeepSeek API provider. Names
+// are DeepSeek model IDs and are sent to the API as is. deepseek-reasoner is
+// sent no tools (see deepSeekNoToolModels).
+var DeepSeekModels = []ModelInfo{
+	{Name: "deepseek-chat", Label: "DeepSeek Chat"},
+	{Name: "deepseek-reasoner", Label: "DeepSeek Reasoner (No tools)"},
+}
+
 // CodexModels are the suggested models for the Codex CLI provider.
 var CodexModels = []ModelInfo{
 	{Name: "gpt-5.5", Label: "GPT-5.5"},

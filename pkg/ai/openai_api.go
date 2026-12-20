@@ -143,6 +143,9 @@ type openAIUsage struct {
 	PromptTokensDetails *struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details,omitempty"`
+	// PromptCacheHitTokens is DeepSeek's count of cached prompt tokens; it
+	// reports this instead of prompt_tokens_details.
+	PromptCacheHitTokens int `json:"prompt_cache_hit_tokens,omitempty"`
 }
 
 type openAIChunk struct {
@@ -282,7 +285,7 @@ func (c *openAIClient) streamChat(ctx context.Context, body openAIChatRequest, o
 // configured client. It is shared by providers that speak the OpenAI Chat
 // Completions API; they differ in base URL, API key and pricing. pricing returns
 // false for models without a known price, in which case no cost is reported.
-func runOpenAIToolLoop(ctx context.Context, client *openAIClient, k8sClient *k8s.Client, req Request, model, errLabel string, pricing func(model string) (modelPricing, bool), onChunk func(StreamEvent)) error { //nolint:unparam // errLabel and pricing vary once OpenAI-compatible vendors reuse the loop
+func runOpenAIToolLoop(ctx context.Context, client *openAIClient, k8sClient *k8s.Client, req Request, model, errLabel string, pricing func(model string) (modelPricing, bool), onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
 
@@ -405,13 +408,14 @@ func buildOpenAITools(allowedTools []string) []openAITool {
 }
 
 // accumulateOpenAIUsage adds one completion's usage to the running total.
-// prompt_tokens includes cached tokens; they are split out so InputTokens counts
-// only uncached input, matching the Anthropic providers.
+// prompt_tokens includes cached tokens (prompt_tokens_details.cached_tokens, or
+// prompt_cache_hit_tokens from DeepSeek); they are split out so InputTokens
+// counts only uncached input, matching the Anthropic providers.
 func accumulateOpenAIUsage(total *TokenUsage, u *openAIUsage) {
 	if u == nil {
 		return
 	}
-	cached := 0
+	cached := u.PromptCacheHitTokens
 	if u.PromptTokensDetails != nil {
 		cached = u.PromptTokensDetails.CachedTokens
 	}
