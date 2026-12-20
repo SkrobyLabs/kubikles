@@ -160,6 +160,17 @@ var OpenAIModels = []ModelInfo{
 	{Name: "gpt-5.4-mini", Label: "GPT-5.4 Mini (Fast)"},
 }
 
+// GeminiAPIModels are the suggested models for the Gemini API provider. Names
+// are Gemini model IDs and are sent to the API as is. The -latest aliases
+// resolve to the newest Pro and Flash models, so they stay current without
+// updates here; the pinned 2.5 models also report cost.
+var GeminiAPIModels = []ModelInfo{
+	{Name: "gemini-pro-latest", Label: "Gemini Pro (Latest)"},
+	{Name: "gemini-flash-latest", Label: "Gemini Flash (Latest, Fast)"},
+	{Name: "gemini-2.5-pro", Label: "Gemini 2.5 Pro"},
+	{Name: "gemini-2.5-flash", Label: "Gemini 2.5 Flash (Fast)"},
+}
+
 // CodexModels are the suggested models for the Codex CLI provider.
 var CodexModels = []ModelInfo{
 	{Name: "gpt-5.5", Label: "GPT-5.5"},
