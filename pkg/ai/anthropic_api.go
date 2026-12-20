@@ -68,13 +68,15 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 		return fmt.Errorf("anthropic API key not configured")
 	}
 	client := anthropic.NewClient(option.WithAPIKey(apiKey))
-	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapModel(req.Model), onChunk)
+	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapModel(req.Model), "anthropic API", onChunk)
 }
 
-// runAnthropicToolLoop runs the streaming Messages API tool-use loop on client. It is shared
-// by every provider that speaks the Anthropic Messages API (direct API, Amazon Bedrock); the
-// providers differ only in how they build the client and resolve the model ID.
-func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClient *k8s.Client, req Request, resolvedModel anthropic.Model, onChunk func(StreamEvent)) error {
+// runAnthropicToolLoop runs the streaming Messages API tool-use loop on an
+// already configured client. It is shared by every provider that speaks the
+// Anthropic Messages API (direct API, Vertex AI, Amazon Bedrock); the providers
+// differ only in client setup and model ID mapping. errLabel prefixes stream
+// errors (e.g. "anthropic API", "vertex AI", "bedrock").
+func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClient *k8s.Client, req Request, resolvedModel anthropic.Model, errLabel string, onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
 
@@ -141,7 +143,7 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 		// message_stop that is the normal end of the stream, not a failure.
 		if err := stream.Err(); err != nil && !(sawMessageStop && errors.Is(err, io.EOF)) {
 			stream.Close()
-			return fmt.Errorf("anthropic API stream error: %w", err)
+			return fmt.Errorf("%s stream error: %w", errLabel, err)
 		}
 		stream.Close()
 

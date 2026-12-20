@@ -237,6 +237,23 @@ export const configSchema: Record<string, any> = {
             description: 'AI model and provider to use for chat responses',
             default: 'anthropic-api/sonnet'
         },
+        vertex: {
+            _meta: { label: 'Claude on Vertex AI', isNested: true },
+            project: {
+                type: 'string',
+                label: 'Google Cloud Project',
+                description: 'Project ID for Claude models on Vertex AI. Credentials come from Google Application Default Credentials (gcloud auth application-default login).',
+                placeholder: 'e.g., my-gcp-project',
+                default: ''
+            },
+            region: {
+                type: 'string',
+                label: 'Region',
+                description: 'Vertex AI region for Claude models',
+                placeholder: 'e.g., us-east5, europe-west1, global',
+                default: ''
+            }
+        },
         bedrock: {
             _meta: { label: 'Amazon Bedrock', isNested: true },
             region: {

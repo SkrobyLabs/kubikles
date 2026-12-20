@@ -387,6 +387,7 @@ export function SelectKubeconfigFile(...args) { return AppProxy.SelectKubeconfig
 export function SendAIMessage(...args) { return AppProxy.SendAIMessage(...args); }
 export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(...args); }
 export function SetAnthropicAPIKey(...args) { return AppProxy.SetAnthropicAPIKey(...args); }
+export function SetVertexConfig(...args) { return AppProxy.SetVertexConfig(...args); }
 export function SetClientPoolSize(...args) { return AppProxy.SetClientPoolSize(...args); }
 export function SetDebugClusterConfig(...args) { return AppProxy.SetDebugClusterConfig(...args); }
 export function SetDebugEnabled(...args) { return AppProxy.SetDebugEnabled(...args); }

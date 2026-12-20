@@ -117,7 +117,7 @@ func (p *AnthropicBedrockProvider) SendMessage(ctx context.Context, req Request,
 		opts = append(opts, option.WithBaseURL(p.baseURL))
 	}
 	client := anthropic.NewClient(opts...)
-	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapBedrockModel(req.Model, s.Region), onChunk)
+	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapBedrockModel(req.Model, s.Region), "bedrock", onChunk)
 }
 
 // bedrockModelIDs maps the stable model aliases to Bedrock base model IDs.
