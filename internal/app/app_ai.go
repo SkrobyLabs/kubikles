@@ -23,6 +23,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("anthropic-bedrock", func() ai.Provider {
 		return ai.NewAnthropicBedrockProvider(k8sClient)
 	}, ai.AnthropicBedrockModels)
+	registry.Register("claude-cli", func() ai.Provider {
+		return ai.NewClaudeCLIProvider()
+	}, ai.ClaudeCLIModels)
 	registry.Register("codex-cli", func() ai.Provider {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
@@ -50,7 +53,7 @@ type AIProviderStatus struct {
 	Provider  string `json:"provider"`
 }
 
-// CheckAIProvider checks if an AI provider (Claude CLI) is available
+// CheckAIProvider checks if the configured AI provider is available
 func (a *App) CheckAIProvider() AIProviderStatus {
 	if a.aiManager == nil {
 		return AIProviderStatus{Available: false, Status: "AI manager not initialized"}

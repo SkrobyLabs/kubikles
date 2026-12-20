@@ -139,6 +139,15 @@ var AnthropicBedrockModels = []ModelInfo{
 	{Name: "haiku", Label: "Haiku 4.5 (Fastest)"},
 }
 
+// ClaudeCLIModels are the suggested models for the Claude Code CLI provider.
+// The names are Claude Code model aliases, which the CLI resolves to the
+// latest version of each model family.
+var ClaudeCLIModels = []ModelInfo{
+	{Name: "sonnet", Label: "Sonnet (Balanced)"},
+	{Name: "opus", Label: "Opus (Smartest)"},
+	{Name: "haiku", Label: "Haiku (Fastest)"},
+}
+
 // CodexModels are the suggested models for the Codex CLI provider.
 var CodexModels = []ModelInfo{
 	{Name: "gpt-5.5", Label: "GPT-5.5"},
@@ -148,8 +157,11 @@ var CodexModels = []ModelInfo{
 }
 
 func init() {
-	// Only register codex-cli in DefaultRegistry (no dependencies).
+	// Only register the CLI providers in DefaultRegistry (no dependencies).
 	// anthropic-api is registered by newAIManager which has *k8s.Client.
+	DefaultRegistry.Register("claude-cli", func() Provider {
+		return NewClaudeCLIProvider()
+	}, ClaudeCLIModels)
 	DefaultRegistry.Register("codex-cli", func() Provider {
 		return NewCodexCLIProvider()
 	}, CodexModels)

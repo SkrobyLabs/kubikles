@@ -246,16 +246,20 @@ func (p *codexStreamParser) parseLine(line string) StreamEvent {
 // buildCodexPrompt constructs a single prompt string from the request.
 // Since Codex exec is stateless, we embed system prompt and conversation history.
 func buildCodexPrompt(req Request) string {
+	if req.SystemPrompt == "" {
+		return buildHistoryPrompt(req.History, req.Message)
+	}
+	return req.SystemPrompt + "\n\n" + buildHistoryPrompt(req.History, req.Message)
+}
+
+// buildHistoryPrompt prefixes message with the earlier turns, for stateless
+// CLI providers that start a new process per turn.
+func buildHistoryPrompt(history []Message, message string) string {
 	var sb strings.Builder
 
-	if req.SystemPrompt != "" {
-		sb.WriteString(req.SystemPrompt)
-		sb.WriteString("\n\n")
-	}
-
-	if len(req.History) > 0 {
+	if len(history) > 0 {
 		sb.WriteString("<conversation_history>\n")
-		for _, msg := range req.History {
+		for _, msg := range history {
 			sb.WriteString(msg.Role)
 			sb.WriteString(": ")
 			sb.WriteString(msg.Content)
@@ -264,7 +268,7 @@ func buildCodexPrompt(req Request) string {
 		sb.WriteString("</conversation_history>\n\n")
 	}
 
-	sb.WriteString(req.Message)
+	sb.WriteString(message)
 	return sb.String()
 }
 
@@ -277,25 +281,8 @@ func writeCodexMCPConfig(k8sContext string, allowedTools []string, allowedComman
 		return "", fmt.Errorf("failed to get executable path: %w", err)
 	}
 
-	mcpArgs := []string{"--mcp-server"}
-	if k8sContext != "" {
-		mcpArgs = append(mcpArgs, "--k8s-context", k8sContext)
-	}
-
-	// Extract short MCP tool names for server-side enforcement
+	mcpArgs := kubiklesMCPServerArgs(k8sContext, allowedTools, allowedCommands)
 	cfg := GetConfig()
-	var shortNames []string
-	for _, t := range allowedTools {
-		if strings.HasPrefix(t, cfg.MCPPrefix) {
-			shortNames = append(shortNames, strings.TrimPrefix(t, cfg.MCPPrefix))
-		}
-	}
-	if len(shortNames) > 0 {
-		mcpArgs = append(mcpArgs, "--allowed-tools", strings.Join(shortNames, ","))
-	}
-
-	// Always pass command allowlist to MCP server so it doesn't fall back to defaults.
-	mcpArgs = append(mcpArgs, "--allowed-commands", strings.Join(allowedCommands, "|"))
 
 	// Create temp dir to serve as CODEX_HOME, preserving existing config (auth, etc.)
 	tempDir, err := os.MkdirTemp("", "kubikles-codex-*")

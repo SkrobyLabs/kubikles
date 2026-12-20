@@ -12,9 +12,13 @@ and cost are surfaced per turn. The same tool surface is exposed over an MCP ser
 so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
-interface, with an Anthropic API provider, a Claude on Amazon Bedrock provider and
-a Codex CLI provider registered out of the box, and a model picker that groups the
-available models by provider.
+interface, with an Anthropic API provider, a Claude on Amazon Bedrock provider, a
+Claude Code CLI provider and a Codex CLI provider registered out of the box, and a
+model picker that groups the available models by provider. The Claude Code CLI
+provider (`claude-cli`) runs `claude -p` with the user's existing Claude login; it
+gets only the Kubikles MCP tools (Claude Code's own shell, file and web tools are
+off), loads no user settings or other MCP servers, and saves no session to
+`~/.claude`.
 
 ## Why it exists
 
@@ -30,8 +34,9 @@ Building on a provider abstraction avoids locking the product to one vendor.
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
 - It needs a configured, available provider (e.g. an Anthropic API key, an AWS
-  region plus AWS credentials for Bedrock, or the Codex CLI installed); with none
-  available the panel reports the provider as unavailable.
+  region plus AWS credentials for Bedrock, or the Claude Code or Codex CLI
+  installed and logged in); with none available the panel reports the provider
+  as unavailable.
 - The Bedrock provider uses the standard AWS credential chain (environment, shared
   config and profile, SSO), or the profile set in Settings → AI → Amazon Bedrock.
   A Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` takes precedence over both.
