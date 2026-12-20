@@ -14,7 +14,7 @@ import (
 // =============================================================================
 
 // newAIManager creates an AI manager using a registry with all providers.
-// k8sClient is needed by the Anthropic API provider for tool execution.
+// k8sClient is needed by the API providers for in-process tool execution.
 func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry := ai.NewRegistry()
 	registry.Register("anthropic-api", func() ai.Provider {
@@ -26,6 +26,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("anthropic-bedrock", func() ai.Provider {
 		return ai.NewAnthropicBedrockProvider(k8sClient)
 	}, ai.AnthropicBedrockModels)
+	registry.Register("openai-api", func() ai.Provider {
+		return ai.NewOpenAIAPIProvider(k8sClient)
+	}, ai.OpenAIModels)
 	registry.Register("claude-cli", func() ai.Provider {
 		return ai.NewClaudeCLIProvider()
 	}, ai.ClaudeCLIModels)
