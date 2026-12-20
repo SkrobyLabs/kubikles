@@ -87,6 +87,25 @@ func NewManagerWithRegistry(registry *Registry) (*Manager, error) {
 	}, nil
 }
 
+// NewManagerWithFallback is like NewManagerWithRegistry, but when no provider is available yet
+// it starts with the provider registered as fallbackID. The registry is kept, so CheckProvider
+// and SendMessage can switch to a provider that becomes available later.
+func NewManagerWithFallback(registry *Registry, fallbackID string) (*Manager, error) {
+	if m, err := NewManagerWithRegistry(registry); err == nil {
+		return m, nil
+	}
+	provider, err := registry.CreateProvider(fallbackID)
+	if err != nil {
+		return nil, err
+	}
+	return &Manager{
+		provider:   provider,
+		providerID: fallbackID,
+		registry:   registry,
+		sessions:   make(map[string]*session),
+	}, nil
+}
+
 // ProviderID returns the registry key of the active provider.
 func (m *Manager) ProviderID() string {
 	m.mu.RLock()
@@ -132,13 +151,46 @@ func (m *Manager) SetEmitter(emitter events.Emitter, ctx context.Context) {
 	m.ctx = ctx
 }
 
-// CheckProvider checks if the configured AI provider is available.
+// CheckProvider checks if the configured AI provider is available. When it is not and the
+// manager has a registry, it switches to the first registered provider that is available, so
+// a provider configured after startup (for example Amazon Bedrock settings pushed from the
+// frontend) becomes usable without a restart.
 func (m *Manager) CheckProvider() (bool, string) {
-	return m.provider.IsAvailable()
+	m.mu.RLock()
+	provider, registry := m.provider, m.registry
+	m.mu.RUnlock()
+
+	available, status := provider.IsAvailable()
+	if available || registry == nil {
+		return available, status
+	}
+	next, id, err := registry.GetFirstAvailableWithID()
+	if err != nil {
+		return available, status
+	}
+	m.mu.Lock()
+	m.switchProviderLocked(next, id)
+	m.mu.Unlock()
+	return next.IsAvailable()
+}
+
+// switchProviderLocked makes provider the active provider. Existing CLI sessions are bound to
+// the old provider, so they are closed. m.mu must be held for writing.
+func (m *Manager) switchProviderLocked(provider Provider, id string) {
+	for _, s := range m.sessions {
+		if s.cliSession != nil {
+			s.cliSession.Close()
+			s.cliSession = nil
+		}
+	}
+	m.provider = provider
+	m.providerID = id
 }
 
 // ProviderName returns the name of the configured AI provider.
 func (m *Manager) ProviderName() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	return m.provider.Name()
 }
 
@@ -179,15 +231,7 @@ func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContex
 			m.emit(AIResponseEvent{SessionID: sessionID, Error: fmt.Sprintf("provider %q is not available", wantProvider), Done: true})
 			return false
 		}
-		// Close all existing CLI sessions (they're bound to the old provider)
-		for _, s := range m.sessions {
-			if s.cliSession != nil {
-				s.cliSession.Close()
-				s.cliSession = nil
-			}
-		}
-		m.provider = newProvider
-		m.providerID = wantProvider
+		m.switchProviderLocked(newProvider, wantProvider)
 	}
 	m.mu.Unlock()
 

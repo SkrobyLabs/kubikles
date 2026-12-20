@@ -260,6 +260,24 @@ export const configSchema: Record<string, any> = {
             description: 'AI model and provider to use for chat responses',
             default: 'anthropic-api/sonnet'
         },
+        bedrock: {
+            _meta: { label: 'Amazon Bedrock', isNested: true },
+            region: {
+                type: 'string',
+                label: 'Region',
+                description: 'AWS region for Claude on Amazon Bedrock models',
+                subtext: 'Credentials come from the standard AWS credential chain (environment, shared config, SSO). Kubikles stores no AWS secrets.',
+                placeholder: 'e.g., us-east-1, eu-central-1',
+                default: ''
+            },
+            profile: {
+                type: 'string',
+                label: 'Profile',
+                description: 'AWS shared config profile to use (optional; empty uses the default credential chain)',
+                placeholder: 'e.g., bedrock',
+                default: ''
+            }
+        },
         requestTimeout: {
             type: 'number',
             label: 'Request Timeout',
