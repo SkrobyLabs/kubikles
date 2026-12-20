@@ -32,6 +32,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("gemini-api", func() ai.Provider {
 		return ai.NewGeminiAPIProvider(k8sClient)
 	}, ai.GeminiAPIModels)
+	registry.Register("gemini-vertex", func() ai.Provider {
+		return ai.NewGeminiVertexProvider(k8sClient)
+	}, ai.GeminiVertexModels)
 	registry.Register("deepseek-api", func() ai.Provider {
 		return ai.NewDeepSeekAPIProvider(k8sClient)
 	}, ai.DeepSeekModels)
@@ -228,7 +231,7 @@ func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
 }
 
 // SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
-// used by the Claude on Vertex AI provider.
+// used by the Claude and Gemini on Vertex AI providers.
 func (a *App) SetVertexConfig(project, region string) {
 	ai.SetVertexConfig(project, region)
 }

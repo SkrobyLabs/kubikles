@@ -330,7 +330,7 @@ var geminiStopReasons = map[string]bool{"": true, "STOP": true, "MAX_TOKENS": tr
 // runGeminiToolLoop runs the streaming generateContent tool-use loop on a
 // configured client. It is shared by providers that speak the generateContent
 // API (Gemini API and Vertex AI); they differ in base URL and authentication.
-func runGeminiToolLoop(ctx context.Context, client *geminiClient, k8sClient *k8s.Client, req Request, model, errLabel string, onChunk func(StreamEvent)) error { //nolint:unparam // errLabel varies once the Vertex provider reuses the loop
+func runGeminiToolLoop(ctx context.Context, client *geminiClient, k8sClient *k8s.Client, req Request, model, errLabel string, onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
 

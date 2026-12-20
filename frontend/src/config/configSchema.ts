@@ -261,18 +261,18 @@ export const configSchema: Record<string, any> = {
             default: 'anthropic-api/sonnet'
         },
         vertex: {
-            _meta: { label: 'Claude on Vertex AI', isNested: true },
+            _meta: { label: 'Google Vertex AI', isNested: true },
             project: {
                 type: 'string',
                 label: 'Google Cloud Project',
-                description: 'Project ID for Claude models on Vertex AI. Credentials come from Google Application Default Credentials (gcloud auth application-default login).',
+                description: 'Project ID for Claude and Gemini models on Vertex AI. Credentials come from Google Application Default Credentials (gcloud auth application-default login).',
                 placeholder: 'e.g., my-gcp-project',
                 default: ''
             },
             region: {
                 type: 'string',
                 label: 'Region',
-                description: 'Vertex AI region for Claude models',
+                description: 'Vertex AI region for Claude and Gemini models',
                 placeholder: 'e.g., us-east5, europe-west1, global',
                 default: ''
             }

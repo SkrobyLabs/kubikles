@@ -370,7 +370,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
     }, [config.performance?.legacyEventDedupe]);
 
-    // Sync Vertex AI project and region to backend (Claude on Vertex AI provider)
+    // Sync Vertex AI project and region to backend (Claude and Gemini on Vertex AI providers)
     useEffect(() => {
         SetVertexConfig(config.ai?.vertex?.project ?? '', config.ai?.vertex?.region ?? '').catch((err: any) => {
             console.error('Failed to set Vertex AI settings:', err);
