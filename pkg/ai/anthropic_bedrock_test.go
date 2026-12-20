@@ -129,6 +129,28 @@ func TestAnthropicBedrockProvider_IsAvailable_NoCredentials(t *testing.T) {
 	}
 }
 
+func TestBedrockAWSConfig_CancelledLookupNotCached(t *testing.T) {
+	isolateAWSEnv(t)
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDENV")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
+	s := BedrockSettings{Region: "us-east-1"}
+	SetBedrockSettings(s)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _ = bedrockAWSConfig(ctx, s)
+
+	bedrockCache.mu.Lock()
+	cached := !bedrockCache.checkedAt.IsZero()
+	bedrockCache.mu.Unlock()
+	if cached {
+		t.Fatal("a lookup with a cancelled context must not be cached")
+	}
+	if avail, status := NewAnthropicBedrockProvider(nil).IsAvailable(); !avail {
+		t.Fatalf("a cancelled lookup must not be cached as unavailable, got %q", status)
+	}
+}
+
 func TestAnthropicBedrockProvider_IsAvailable_EnvCredentials(t *testing.T) {
 	isolateAWSEnv(t)
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDENV")

@@ -193,6 +193,11 @@ func bedrockAWSConfig(ctx context.Context, s BedrockSettings) (aws.Config, error
 	}
 
 	cfg, err := loadBedrockAWSConfig(ctx, s, bearerSet)
+	// A lookup cut short by the caller (for example a cancelled chat request) says nothing
+	// about the credentials, so do not let it mark Bedrock unavailable for the cache period.
+	if ctx.Err() != nil {
+		return cfg, err
+	}
 	c.settings, c.bearerSet, c.cfg, c.err, c.checkedAt = s, bearerSet, cfg, err, time.Now()
 	return cfg, err
 }
