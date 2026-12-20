@@ -152,6 +152,14 @@ var ClaudeCLIModels = []ModelInfo{
 	{Name: "haiku", Label: "Haiku (Fastest)"},
 }
 
+// OpenAIModels are the suggested models for the OpenAI API provider. Names are
+// OpenAI model IDs and are sent to the API as is.
+var OpenAIModels = []ModelInfo{
+	{Name: "gpt-5.5", Label: "GPT-5.5"},
+	{Name: "gpt-5.4", Label: "GPT-5.4"},
+	{Name: "gpt-5.4-mini", Label: "GPT-5.4 Mini (Fast)"},
+}
+
 // CodexModels are the suggested models for the Codex CLI provider.
 var CodexModels = []ModelInfo{
 	{Name: "gpt-5.5", Label: "GPT-5.5"},

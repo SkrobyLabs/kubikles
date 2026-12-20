@@ -93,7 +93,6 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 	}
 
 	var totalUsage TokenUsage
-	const maxToolLoops = 25 // safety limit to prevent infinite tool loops
 
 	for i := 0; i < maxToolLoops; i++ {
 		select {
@@ -168,9 +167,7 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 		}
 
 		// Surface each tool call to the frontend before executing it
-		for _, tu := range toolUses {
-			onChunk(StreamEvent{Type: "tool_use", ToolID: tu.ID, ToolName: tu.Name, Content: compactJSON(tu.Input)})
-		}
+		emitToolUses(anthropicToolCalls(toolUses), onChunk)
 
 		// Append the assistant message (with tool_use blocks) and tool results
 		messages = append(messages, assistantMessageParam(&msg))
@@ -318,12 +315,7 @@ var pricingTable = map[string]modelPricing{
 // populates the per-component cost fields on usage; the components sum to the returned
 // total.
 func estimateCost(usage *TokenUsage, model anthropic.Model) float64 {
-	pricing := lookupPricing(string(model))
-	usage.InputCostUSD = float64(usage.InputTokens) * pricing.InputPerMillion / 1_000_000
-	usage.OutputCostUSD = float64(usage.OutputTokens) * pricing.OutputPerMillion / 1_000_000
-	usage.CacheReadCostUSD = float64(usage.CacheReadTokens) * pricing.CacheReadPerMillion / 1_000_000
-	usage.CacheWriteCostUSD = float64(usage.CacheCreationTokens) * pricing.CacheWritePerMillion / 1_000_000
-	return usage.InputCostUSD + usage.OutputCostUSD + usage.CacheReadCostUSD + usage.CacheWriteCostUSD
+	return pricedCost(usage, lookupPricing(string(model)))
 }
 
 func lookupPricing(model string) modelPricing {
