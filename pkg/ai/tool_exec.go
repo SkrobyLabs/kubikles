@@ -105,9 +105,12 @@ func emitToolUses(calls []toolCall, onChunk func(StreamEvent)) {
 }
 
 // executeToolCalls executes each tool call with tools.CallTool and returns one
-// result per call, in order. onEvent (may be nil) receives a tool_result
-// StreamEvent per tool right after execution.
-func executeToolCalls(k8sClient *k8s.Client, calls []toolCall, onEvent func(StreamEvent)) []toolCallResult {
+// result per call, in order. A call to a tool outside allowedTools is rejected
+// without running it: models (or compatible vendors) can name tools they were
+// not offered. onEvent (may be nil) receives a tool_result StreamEvent per tool
+// right after execution.
+func executeToolCalls(k8sClient *k8s.Client, calls []toolCall, allowedTools []string, onEvent func(StreamEvent)) []toolCallResult {
+	allowed := makeAllowSet(allowedTools)
 	results := make([]toolCallResult, 0, len(calls))
 	add := func(c toolCall, content string, isError bool) {
 		results = append(results, toolCallResult{Call: c, Content: content, IsError: isError})
@@ -123,6 +126,11 @@ func executeToolCalls(k8sClient *k8s.Client, calls []toolCall, onEvent func(Stre
 	}
 
 	for _, c := range calls {
+		if !allowed[c.Name] {
+			log.Printf("[AI] Rejected tool call outside the allowlist: %s", c.Name)
+			add(c, fmt.Sprintf("tool %q is not allowed", c.Name), true)
+			continue
+		}
 		if k8sClient == nil {
 			add(c, "Kubernetes client not initialized — cannot execute tools", true)
 			continue

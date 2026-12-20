@@ -171,7 +171,7 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 
 		// Append the assistant message (with tool_use blocks) and tool results
 		messages = append(messages, assistantMessageParam(&msg))
-		messages = append(messages, executeToolsAndBuildResult(k8sClient, toolUses, onChunk))
+		messages = append(messages, executeToolsAndBuildResult(k8sClient, toolUses, req.AllowedTools, onChunk))
 	}
 
 	// Safety: exceeded max tool loops

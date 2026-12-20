@@ -58,7 +58,7 @@ func TestExecuteToolsAndBuildResult_NilClientEmitsErrorEvents(t *testing.T) {
 	}
 
 	var events []StreamEvent
-	msg := executeToolsAndBuildResult(nil, toolUses, func(e StreamEvent) {
+	msg := executeToolsAndBuildResult(nil, toolUses, []string{"get_pod_logs", "list_resources"}, func(e StreamEvent) {
 		events = append(events, e)
 	})
 
@@ -89,7 +89,7 @@ func TestExecuteToolsAndBuildResult_NilCallback(t *testing.T) {
 	toolUses := []anthropic.ToolUseBlock{
 		{ID: "t1", Name: "get_pod_logs", Input: json.RawMessage(`{}`)},
 	}
-	msg := executeToolsAndBuildResult(nil, toolUses, nil)
+	msg := executeToolsAndBuildResult(nil, toolUses, []string{"get_pod_logs"}, nil)
 	if len(msg.Content) != 1 {
 		t.Errorf("expected 1 result block, got %d", len(msg.Content))
 	}

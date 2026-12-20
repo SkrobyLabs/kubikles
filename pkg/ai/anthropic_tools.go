@@ -68,8 +68,8 @@ func anthropicToolCalls(toolUses []anthropic.ToolUseBlock) []toolCall {
 
 // executeToolsAndBuildResult executes each tool call and returns a user message containing tool results.
 // onEvent (may be nil) receives a tool_result StreamEvent per tool right after execution.
-func executeToolsAndBuildResult(k8sClient *k8s.Client, toolUses []anthropic.ToolUseBlock, onEvent func(StreamEvent)) anthropic.MessageParam {
-	results := executeToolCalls(k8sClient, anthropicToolCalls(toolUses), onEvent)
+func executeToolsAndBuildResult(k8sClient *k8s.Client, toolUses []anthropic.ToolUseBlock, allowedTools []string, onEvent func(StreamEvent)) anthropic.MessageParam {
+	results := executeToolCalls(k8sClient, anthropicToolCalls(toolUses), allowedTools, onEvent)
 	blocks := make([]anthropic.ContentBlockParamUnion, len(results))
 	for i, r := range results {
 		blocks[i] = anthropic.NewToolResultBlock(r.Call.ID, r.Content, r.IsError)

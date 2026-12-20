@@ -203,7 +203,7 @@ kubikles/
 │   │   ├── config.go       # MCP tool prefix and server name
 │   │   ├── anthropic_api.go, anthropic_tools.go  # anthropic-api: Messages API with the in-process tool loop; shared Anthropic tool loop (runAnthropicToolLoop) and Anthropic tool type conversions
 │   │   ├── openai_api.go   # openai-api: Chat Completions (SSE over net/http, base URL parameter for OpenAI-compatible vendors) with the in-process tool loop (runOpenAIToolLoop); OpenAI pricing
-│   │   ├── tool_exec.go    # Vendor-neutral tool loop helpers for API providers: allow set, tool defs, tool execution, tool_use/tool_result events, result truncation, 25-iteration limit
+│   │   ├── tool_exec.go    # Vendor-neutral tool loop helpers for API providers: allow set, tool defs, tool execution (calls outside the allowlist are rejected), tool_use/tool_result events, result truncation, 25-iteration limit
 │   │   ├── anthropic_vertex.go # anthropic-vertex: Claude on Vertex AI (ADC credentials, ai.vertex.project/region via SetVertexConfig); reuses runAnthropicToolLoop
 │   │   ├── anthropic_bedrock.go # anthropic-bedrock: Claude on Amazon Bedrock (AWS credential chain, ai.bedrock.* settings, model → inference profile mapping); reuses runAnthropicToolLoop
 │   │   ├── apikey.go       # API key storage (OS keyring, 0600 file fallback)

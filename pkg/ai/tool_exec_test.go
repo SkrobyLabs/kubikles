@@ -21,7 +21,7 @@ func TestExecuteToolCalls_NilClientAndBadInput(t *testing.T) {
 		{ID: "b", Name: "list_resources", Input: json.RawMessage(`{}`)},
 	}
 	var events []StreamEvent
-	results := executeToolCalls(nil, calls, func(e StreamEvent) { events = append(events, e) })
+	results := executeToolCalls(nil, calls, []string{"get_pod_logs", "list_resources"}, func(e StreamEvent) { events = append(events, e) })
 	if len(results) != 2 || len(events) != 2 {
 		t.Fatalf("expected 2 results and events, got %d/%d", len(results), len(events))
 	}
@@ -32,6 +32,14 @@ func TestExecuteToolCalls_NilClientAndBadInput(t *testing.T) {
 		if events[i].Type != "tool_result" || events[i].ToolID != calls[i].ID || !events[i].IsError {
 			t.Errorf("event %d: %+v", i, events[i])
 		}
+	}
+}
+
+func TestExecuteToolCalls_RejectsToolOutsideAllowlist(t *testing.T) {
+	calls := []toolCall{{ID: "a", Name: "run_command", Input: json.RawMessage(`{"command":"kubectl get pods"}`)}}
+	results := executeToolCalls(nil, calls, []string{GetConfig().MCPPrefix + "get_pod_logs"}, nil)
+	if len(results) != 1 || !results[0].IsError || results[0].Content != `tool "run_command" is not allowed` {
+		t.Errorf("expected rejection, got %+v", results)
 	}
 }
 

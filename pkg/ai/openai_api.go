@@ -347,7 +347,7 @@ func runOpenAIToolLoop(ctx context.Context, client *openAIClient, k8sClient *k8s
 			assistant.Content = strPtr(turn.Text)
 		}
 		messages = append(messages, assistant)
-		for _, r := range executeToolCalls(k8sClient, calls, onChunk) {
+		for _, r := range executeToolCalls(k8sClient, calls, req.AllowedTools, onChunk) {
 			content := r.Content
 			if r.IsError {
 				// Chat Completions has no error flag on tool messages.
