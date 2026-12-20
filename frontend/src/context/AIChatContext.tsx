@@ -7,7 +7,7 @@ import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
 import { MessageBlock, ToolEventPayload, appendText, applyToolEvent, finalizeBlocks } from '../utils/aiChatBlocks';
 import type { AIProviderInfo } from '../components/shared/config-editor/aiProviderUtils';
-import { type AIChatModelOption, DEFAULT_CHAT_MODEL, chatProviderId as resolveChatProviderId } from '../components/layout/aiChatModel';
+import { type AIChatModelOption, DEFAULT_CHAT_MODEL, chatProviderId as resolveChatProviderId, qualifiedChatModel } from '../components/layout/aiChatModel';
 
 // ===========================
 // Type Definitions
@@ -636,9 +636,11 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         generationRef.current++;
         currentUsageRef.current = null;
 
-        // The chat keeps the model of its first message even if ai.model changes later
-        const model = chatModel;
-        if (chatModelState === null) setChatModelState(model);
+        // Send the compound "provider/model": the backend switches its active provider on every
+        // compound model, so a bare name would run on whichever provider another chat used last.
+        // The chat keeps this model even if ai.model changes later.
+        const model = qualifiedChatModel(chatModel, chatProviderId);
+        if (chatModelState !== model) setChatModelState(model);
         const systemPrompt = buildSystemPrompt();
 
         // Prepend current UI context to the message sent to the provider
@@ -671,7 +673,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             .catch((err: any) => {
                 console.error('Failed to send AI message:', err);
             });
-    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState]);
+    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState, chatProviderId]);
 
     const openAndSend = useCallback((text: string) => {
         if (!text.trim()) return;
