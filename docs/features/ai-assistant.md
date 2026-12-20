@@ -13,13 +13,13 @@ so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
 interface, with an Anthropic API provider, a Claude on Vertex AI provider, a
-Claude Code CLI provider and a Codex CLI provider registered out of the box, and
-a model picker that groups the available models by provider. Claude on Vertex AI
-uses your Google Application Default Credentials
-(`gcloud auth application-default login`) and the project and region set in
-Settings → AI; Kubikles stores no Google secrets. The Claude Code CLI provider
-(`claude-cli`) runs `claude -p` with the user's existing Claude login; it gets
-only the Kubikles MCP tools (Claude Code's own shell, file and web tools are
+Claude on Amazon Bedrock provider, a Claude Code CLI provider and a Codex CLI
+provider registered out of the box, and a model picker that groups the available
+models by provider. Claude on Vertex AI uses your Google Application Default
+Credentials (`gcloud auth application-default login`) and the project and region
+set in Settings → AI; Kubikles stores no Google secrets. The Claude Code CLI
+provider (`claude-cli`) runs `claude -p` with the user's existing Claude login; it
+gets only the Kubikles MCP tools (Claude Code's own shell, file and web tools are
 off), loads no user settings or other MCP servers, and saves no session to
 `~/.claude`.
 
@@ -37,9 +37,16 @@ Building on a provider abstraction avoids locking the product to one vendor.
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
 - It needs a configured, available provider (e.g. an Anthropic API key, a Vertex
-  AI project, region and Google credentials, or the Claude Code or Codex CLI
-  installed and logged in); with none available the panel reports the provider
-  as unavailable and names what is missing.
+  AI project, region and Google credentials, an AWS region plus AWS credentials
+  for Bedrock, or the Claude Code or Codex CLI installed and logged in); with none
+  available the panel reports the provider as unavailable and names what is
+  missing.
+- The Bedrock provider uses the standard AWS credential chain (environment, shared
+  config and profile, SSO), or the profile set in Settings → AI → Amazon Bedrock.
+  A Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` takes precedence over both.
+  Kubikles stores no AWS secrets. Model aliases map to the cross-region inference
+  profile of the region's geography; a full Bedrock model ID, inference profile ID
+  or ARN entered as a custom model is used as is.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 

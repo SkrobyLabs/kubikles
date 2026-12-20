@@ -3343,6 +3343,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.SendTextToEmbeddedBrowser(p0)
+	case "SetAIBedrockConfig":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		c.app.SetAIBedrockConfig(p0, p1)
+		return nil, nil
 	case "SetAnthropicAPIKey":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

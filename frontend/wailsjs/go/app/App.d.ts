@@ -624,6 +624,8 @@ export function SendTerminalInput(arg1:string,arg2:string):Promise<void>;
 
 export function SendTextToEmbeddedBrowser(arg1:string):Promise<void>;
 
+export function SetAIBedrockConfig(arg1:string,arg2:string):Promise<void>;
+
 export function SetAnthropicAPIKey(arg1:string):Promise<void>;
 
 export function SetBulkTransport(arg1:string):Promise<void>;

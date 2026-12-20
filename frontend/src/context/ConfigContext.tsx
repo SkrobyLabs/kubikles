@@ -31,6 +31,10 @@ interface AIConfig {
     panelWidth: number;
     allowedTools: string[];
     vertex: AIVertexConfig;
+    bedrock?: {
+        region?: string;
+        profile?: string;
+    };
 }
 
 interface UIConfig {

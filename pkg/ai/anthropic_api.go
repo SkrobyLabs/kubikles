@@ -2,8 +2,11 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log"
+	"strings"
 
 	"kubikles/pkg/k8s"
 
@@ -69,9 +72,10 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 }
 
 // runAnthropicToolLoop runs the streaming Messages API tool-use loop on an
-// already configured client. The Anthropic API and Vertex AI providers share it;
-// they differ only in client setup and model ID mapping. errLabel prefixes
-// stream errors (e.g. "anthropic API", "vertex AI").
+// already configured client. It is shared by every provider that speaks the
+// Anthropic Messages API (direct API, Vertex AI, Amazon Bedrock); the providers
+// differ only in client setup and model ID mapping. errLabel prefixes stream
+// errors (e.g. "anthropic API", "vertex AI", "bedrock").
 func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClient *k8s.Client, req Request, resolvedModel anthropic.Model, errLabel string, onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
@@ -116,11 +120,15 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 		stream := client.Messages.NewStreaming(ctx, params)
 
 		msg := anthropic.Message{}
+		sawMessageStop := false
 		for stream.Next() {
 			event := stream.Current()
 			if err := msg.Accumulate(event); err != nil {
 				stream.Close()
 				return fmt.Errorf("stream accumulate error: %w", err)
+			}
+			if event.Type == "message_stop" {
+				sawMessageStop = true
 			}
 
 			// Emit text deltas as they arrive
@@ -131,7 +139,9 @@ func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClien
 			}
 		}
 
-		if err := stream.Err(); err != nil {
+		// The Bedrock event-stream decoder reports io.EOF when the response ends; after
+		// message_stop that is the normal end of the stream, not a failure.
+		if err := stream.Err(); err != nil && !(sawMessageStop && errors.Is(err, io.EOF)) {
 			stream.Close()
 			return fmt.Errorf("%s stream error: %w", errLabel, err)
 		}
@@ -317,6 +327,11 @@ func estimateCost(usage *TokenUsage, model anthropic.Model) float64 {
 }
 
 func lookupPricing(model string) modelPricing {
+	// Bedrock IDs wrap the model name, e.g. "us.anthropic.claude-sonnet-5" — price by the
+	// "claude-…" part.
+	if i := strings.Index(model, "claude-"); i > 0 {
+		model = model[i:]
+	}
 	for prefix, p := range pricingTable {
 		if len(model) >= len(prefix) && model[:len(prefix)] == prefix {
 			return p
