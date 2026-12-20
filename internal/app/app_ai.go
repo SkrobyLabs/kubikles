@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"sort"
 
@@ -61,7 +62,33 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 // SetAIBedrockConfig applies the ai.bedrock.region and ai.bedrock.profile settings used by the
 // anthropic-bedrock provider. Credentials come from the AWS credential chain; none are stored.
 func (a *App) SetAIBedrockConfig(region, profile string) {
+	before := ai.GetBedrockSettings()
 	ai.SetBedrockSettings(ai.BedrockSettings{Region: region, Profile: profile})
+	if ai.GetBedrockSettings() != before {
+		a.invalidateAIModels("anthropic-bedrock")
+	}
+}
+
+// apiKeyVendorProviders maps an API key vendor to the providers that use its key.
+var apiKeyVendorProviders = map[string][]string{
+	ai.VendorAnthropic: {"anthropic-api"},
+	ai.VendorOpenAI:    {"openai-api"},
+	ai.VendorGemini:    {"gemini-api"},
+	ai.VendorDeepSeek:  {"deepseek-api"},
+}
+
+// vertexProviders are the providers that use the ai.vertex.* settings.
+var vertexProviders = []string{"anthropic-vertex", "gemini-vertex"}
+
+// invalidateAIModels drops the cached runtime model lists of the given
+// providers after their configuration changed.
+func (a *App) invalidateAIModels(providerIDs ...string) {
+	if a.aiManager == nil {
+		return
+	}
+	if registry := a.aiManager.Registry(); registry != nil {
+		registry.InvalidateModels(providerIDs...)
+	}
 }
 
 // AIProviderStatus represents the availability status of the AI provider
@@ -118,10 +145,19 @@ type AIModelOption struct {
 	Available     bool   `json:"available"`     // whether the provider is currently available
 }
 
-// GetAIModels returns available AI model options grouped by provider.
+// GetAIModels returns available AI model options grouped by provider. Model
+// lists come from the provider backends or CLIs at runtime where possible
+// (cached for an hour), else from the built-in lists; see Registry.GetModels.
 func (a *App) GetAIModels() []AIModelOption {
+	if a.aiManager == nil || a.aiManager.Registry() == nil {
+		return nil
+	}
 	registry := a.aiManager.Registry()
-	models := registry.GetModels()
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	models := registry.GetModels(ctx)
 
 	// Build availability map
 	providerAvail := make(map[string]bool)
@@ -150,15 +186,13 @@ func (a *App) GetAIModels() []AIModelOption {
 		}
 	}
 
-	// Sort: available first, then by provider, then by value
-	sort.Slice(options, func(i, j int) bool {
+	// Sort: available first, then by provider. Within a provider the list
+	// order is kept (aliases first, then runtime models newest first).
+	sort.SliceStable(options, func(i, j int) bool {
 		if options[i].Available != options[j].Available {
 			return options[i].Available
 		}
-		if options[i].Provider != options[j].Provider {
-			return options[i].Provider < options[j].Provider
-		}
-		return options[i].Value < options[j].Value
+		return options[i].Provider < options[j].Provider
 	})
 
 	return options
@@ -222,7 +256,11 @@ func (a *App) CloseAISession(sessionID string) {
 // SetAPIKey stores an API key for a vendor ("anthropic", "openai", "gemini",
 // "deepseek") in the OS keyring, or a 0600 file when the keyring is unavailable.
 func (a *App) SetAPIKey(vendor, key string) error {
-	return ai.SaveAPIKey(vendor, key)
+	if err := ai.SaveAPIKey(vendor, key); err != nil {
+		return err
+	}
+	a.invalidateAIModels(apiKeyVendorProviders[vendor]...)
+	return nil
 }
 
 // GetAPIKeyStatus returns "env", "configured", or "not_set" for a vendor.
@@ -233,10 +271,16 @@ func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
 // SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
 // used by the Claude and Gemini on Vertex AI providers.
 func (a *App) SetVertexConfig(project, region string) {
+	before := ai.GetVertexConfig()
 	ai.SetVertexConfig(project, region)
+	if ai.GetVertexConfig() != before {
+		a.invalidateAIModels(vertexProviders...)
+	}
 }
 
 // ClearAPIKey removes the stored API key for a vendor.
 func (a *App) ClearAPIKey(vendor string) error {
-	return ai.ClearAPIKey(vendor)
+	err := ai.ClearAPIKey(vendor)
+	a.invalidateAIModels(apiKeyVendorProviders[vendor]...)
+	return err
 }
