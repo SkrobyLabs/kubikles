@@ -20,6 +20,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("anthropic-api", func() ai.Provider {
 		return ai.NewAnthropicAPIProvider(k8sClient)
 	}, ai.AnthropicModels)
+	registry.Register("anthropic-vertex", func() ai.Provider {
+		return ai.NewAnthropicVertexProvider(k8sClient)
+	}, ai.AnthropicVertexModels)
 	registry.Register("anthropic-bedrock", func() ai.Provider {
 		return ai.NewAnthropicBedrockProvider(k8sClient)
 	}, ai.AnthropicBedrockModels)
@@ -213,6 +216,12 @@ func (a *App) SetAPIKey(vendor, key string) error {
 // GetAPIKeyStatus returns "env", "configured", or "not_set" for a vendor.
 func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
 	return ai.GetAPIKeyStatus(vendor)
+}
+
+// SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
+// used by the Claude on Vertex AI provider.
+func (a *App) SetVertexConfig(project, region string) {
+	ai.SetVertexConfig(project, region)
 }
 
 // ClearAPIKey removes the stored API key for a vendor.

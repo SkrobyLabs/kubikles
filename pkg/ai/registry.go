@@ -126,6 +126,15 @@ var AnthropicModels = []ModelInfo{
 	{Name: "haiku", Label: "Haiku 4.5 (Fastest)"},
 }
 
+// AnthropicVertexModels are the suggested models for the Claude on Vertex AI
+// provider. The aliases match AnthropicModels; mapVertexModel turns them into
+// Vertex AI model IDs.
+var AnthropicVertexModels = []ModelInfo{
+	{Name: "sonnet", Label: "Sonnet 5 (Balanced)"},
+	{Name: "opus", Label: "Opus 4.8 (Smartest)"},
+	{Name: "haiku", Label: "Haiku 4.5 (Fastest)"},
+}
+
 // AnthropicBedrockModels are the suggested models for the Claude on Amazon Bedrock provider.
 // The aliases map to Bedrock inference profile IDs for the configured region (see mapBedrockModel).
 var AnthropicBedrockModels = []ModelInfo{

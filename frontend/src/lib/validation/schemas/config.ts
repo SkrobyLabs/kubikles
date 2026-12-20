@@ -30,6 +30,10 @@ const aiConfigSchema = z.object({
   requestTimeout: z.number().int().min(1).max(60).optional(),
   allowedTools: z.array(z.string()).optional(),
   commandAllowlist: z.array(z.string()).optional(),
+  vertex: z.object({
+    project: z.string().optional(),
+    region: z.string().optional(),
+  }).optional(),
 });
 
 // Sidebar layout section
