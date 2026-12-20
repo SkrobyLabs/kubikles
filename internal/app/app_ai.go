@@ -207,14 +207,15 @@ func (a *App) CloseAISession(sessionID string) {
 	a.aiManager.CloseSession(sessionID)
 }
 
-// SetAnthropicAPIKey stores the Anthropic API key securely.
-func (a *App) SetAnthropicAPIKey(key string) error {
-	return ai.SaveAnthropicAPIKey(key)
+// SetAPIKey stores an API key for a vendor ("anthropic", "openai", "gemini",
+// "deepseek") in the OS keyring, or a 0600 file when the keyring is unavailable.
+func (a *App) SetAPIKey(vendor, key string) error {
+	return ai.SaveAPIKey(vendor, key)
 }
 
-// GetAnthropicAPIKeyStatus returns "env", "configured", or "not_set".
-func (a *App) GetAnthropicAPIKeyStatus() string {
-	return ai.GetAnthropicAPIKeyStatus()
+// GetAPIKeyStatus returns "env", "configured", or "not_set" for a vendor.
+func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
+	return ai.GetAPIKeyStatus(vendor)
 }
 
 // SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
@@ -223,7 +224,7 @@ func (a *App) SetVertexConfig(project, region string) {
 	ai.SetVertexConfig(project, region)
 }
 
-// ClearAnthropicAPIKey removes the stored API key.
-func (a *App) ClearAnthropicAPIKey() error {
-	return ai.ClearAnthropicAPIKey()
+// ClearAPIKey removes the stored API key for a vendor.
+func (a *App) ClearAPIKey(vendor string) error {
+	return ai.ClearAPIKey(vendor)
 }

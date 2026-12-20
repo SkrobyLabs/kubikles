@@ -50,8 +50,8 @@ export function ClearAISession(arg1) {
   return window['go']['app']['App']['ClearAISession'](arg1);
 }
 
-export function ClearAnthropicAPIKey() {
-  return window['go']['app']['App']['ClearAnthropicAPIKey']();
+export function ClearAPIKey(arg1) {
+  return window['go']['app']['App']['ClearAPIKey'](arg1);
 }
 
 export function ClearPrometheusConfig() {
@@ -326,6 +326,10 @@ export function GetAIProviders() {
   return window['go']['app']['App']['GetAIProviders']();
 }
 
+export function GetAPIKeyStatus(arg1) {
+  return window['go']['app']['App']['GetAPIKeyStatus'](arg1);
+}
+
 export function GetActivePortForwards() {
   return window['go']['app']['App']['GetActivePortForwards']();
 }
@@ -376,10 +380,6 @@ export function GetAllPodsLogsBefore(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
 
 export function GetAllPodsLogsFromStart(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['GetAllPodsLogsFromStart'](arg1, arg2, arg3, arg4, arg5);
-}
-
-export function GetAnthropicAPIKeyStatus() {
-  return window['go']['app']['App']['GetAnthropicAPIKeyStatus']();
 }
 
 export function GetAvailablePort(arg1) {
@@ -1230,8 +1230,8 @@ export function SetAIBedrockConfig(arg1, arg2) {
   return window['go']['app']['App']['SetAIBedrockConfig'](arg1, arg2);
 }
 
-export function SetAnthropicAPIKey(arg1) {
-  return window['go']['app']['App']['SetAnthropicAPIKey'](arg1);
+export function SetAPIKey(arg1, arg2) {
+  return window['go']['app']['App']['SetAPIKey'](arg1, arg2);
 }
 
 export function SetBulkTransport(arg1) {

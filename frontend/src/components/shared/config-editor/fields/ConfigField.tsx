@@ -78,8 +78,10 @@ export default function ConfigField({ schema, value, onChange, isModified, async
         case 'apiKey':
             return (
                 <ApiKeyField
+                    vendor={schema.vendor}
                     label={label}
                     description={description}
+                    placeholder={schema.placeholder}
                 />
             );
 

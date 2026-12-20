@@ -2,8 +2,6 @@ package ai
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -84,49 +82,6 @@ func TestBuildToolParams_BareNames(t *testing.T) {
 	}
 	if !found {
 		t.Error("expected get_pod_logs to be included with bare name")
-	}
-}
-
-func TestResolveAnthropicAPIKey_EnvVar(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "sk-test-from-env")
-	got := resolveAnthropicAPIKey()
-	if got != "sk-test-from-env" {
-		t.Errorf("expected key from env, got %q", got)
-	}
-}
-
-func TestResolveAnthropicAPIKey_File(t *testing.T) {
-	// Create a temp config dir
-	tmpDir := t.TempDir()
-	keyPath := filepath.Join(tmpDir, keyFileName)
-	os.WriteFile(keyPath, []byte("sk-test-from-file\n"), 0600)
-
-	// Override the key file path function by setting env and then unsetting
-	t.Setenv("ANTHROPIC_API_KEY", "")
-
-	// Can't easily override keyFilePath, so test the file read indirectly
-	// by verifying env takes priority
-	t.Setenv("ANTHROPIC_API_KEY", "sk-env-priority")
-	got := resolveAnthropicAPIKey()
-	if got != "sk-env-priority" {
-		t.Errorf("expected env var to take priority, got %q", got)
-	}
-}
-
-func TestGetAnthropicAPIKeyStatus_Env(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "sk-test")
-	status := GetAnthropicAPIKeyStatus()
-	if status != "env" {
-		t.Errorf("expected 'env', got %q", status)
-	}
-}
-
-func TestGetAnthropicAPIKeyStatus_NotSet(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "")
-	status := GetAnthropicAPIKeyStatus()
-	// Should be "not_set" or "configured" depending on whether a file exists
-	if status != "not_set" && status != "configured" {
-		t.Errorf("expected 'not_set' or 'configured', got %q", status)
 	}
 }
 
@@ -320,12 +275,12 @@ func TestApplyMessageCacheBreakpoints_Placement(t *testing.T) {
 		count int
 		want  []int // expected marked message indices
 	}{
-		{1, nil},          // too short for any breakpoint
-		{2, nil},          // still too short (need >= 3 for writer)
-		{3, []int{1}},     // writer at len-2
-		{4, []int{2}},     // writer at len-2
-		{5, []int{1, 3}},  // reader at len-4, writer at len-2
-		{6, []int{2, 4}},  // reader at len-4, writer at len-2
+		{1, nil},         // too short for any breakpoint
+		{2, nil},         // still too short (need >= 3 for writer)
+		{3, []int{1}},    // writer at len-2
+		{4, []int{2}},    // writer at len-2
+		{5, []int{1, 3}}, // reader at len-4, writer at len-2
+		{6, []int{2, 4}}, // reader at len-4, writer at len-2
 	}
 
 	for _, tt := range tests {

@@ -146,8 +146,12 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return c.app.ClearAISession(p0), nil
-	case "ClearAnthropicAPIKey":
-		return nil, c.app.ClearAnthropicAPIKey()
+	case "ClearAPIKey":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.ClearAPIKey(p0)
 	case "ClearPrometheusConfig":
 		return nil, c.app.ClearPrometheusConfig()
 	case "CloseAISession":
@@ -850,6 +854,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return c.app.GetAIModels(), nil
 	case "GetAIProviders":
 		return c.app.GetAIProviders(), nil
+	case "GetAPIKeyStatus":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetAPIKeyStatus(p0)
+		return result, err
 	case "GetActivePortForwards":
 		return c.app.GetActivePortForwards(), nil
 	case "GetAllCertificateInfo":
@@ -1152,8 +1163,6 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetAllPodsLogsFromStart(p0, p1, p2, p3, p4)
 		return result, err
-	case "GetAnthropicAPIKeyStatus":
-		return c.app.GetAnthropicAPIKeyStatus(), nil
 	case "GetAvailablePort":
 		p0, err := unmarshalArg[int](args, 0)
 		if err != nil {
@@ -3354,12 +3363,16 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		c.app.SetAIBedrockConfig(p0, p1)
 		return nil, nil
-	case "SetAnthropicAPIKey":
+	case "SetAPIKey":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		return nil, c.app.SetAnthropicAPIKey(p0)
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.SetAPIKey(p0, p1)
 	case "SetBulkTransport":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

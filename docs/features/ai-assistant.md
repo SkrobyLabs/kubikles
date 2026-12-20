@@ -50,6 +50,15 @@ Building on a provider abstraction avoids locking the product to one vendor.
   Kubikles stores no AWS secrets. Model aliases map to the cross-region inference
   profile of the region's geography; a full Bedrock model ID, inference profile ID
   or ARN entered as a custom model is used as is.
+- API keys are kept per vendor (Anthropic, OpenAI, Gemini, DeepSeek): an
+  environment variable such as `OPENAI_API_KEY` wins, otherwise the key set in
+  Settings > AI is read from the OS keyring, or from a 0600 file in the
+  Kubikles config directory when no keyring is available. Keys never go into
+  the settings file.
+- At start the assistant uses the first available provider in registration
+  order (Anthropic API, Anthropic on Vertex AI, Anthropic on Bedrock, Claude
+  Code CLI, Codex CLI, then Gemini CLI), so the default is the same on every
+  start; a model chosen in the picker switches provider per request.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 

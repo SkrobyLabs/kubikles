@@ -228,8 +228,31 @@ export const configSchema: Record<string, any> = {
         _meta: { label: 'AI', description: 'AI assistant settings' },
         apiKey: {
             type: 'apiKey',
+            vendor: 'anthropic',
             label: 'Anthropic API Key',
-            description: 'Required for Claude AI. Get one at console.anthropic.com',
+            description: 'For Claude models. Get one at console.anthropic.com. Env: ANTHROPIC_API_KEY',
+            placeholder: 'sk-ant-...',
+        },
+        openaiApiKey: {
+            type: 'apiKey',
+            vendor: 'openai',
+            label: 'OpenAI API Key',
+            description: 'For OpenAI models. Get one at platform.openai.com. Env: OPENAI_API_KEY',
+            placeholder: 'sk-...',
+        },
+        geminiApiKey: {
+            type: 'apiKey',
+            vendor: 'gemini',
+            label: 'Gemini API Key',
+            description: 'For Gemini models. Get one at aistudio.google.com. Env: GEMINI_API_KEY',
+            placeholder: 'AIza...',
+        },
+        deepseekApiKey: {
+            type: 'apiKey',
+            vendor: 'deepseek',
+            label: 'DeepSeek API Key',
+            description: 'For DeepSeek models. Get one at platform.deepseek.com. Env: DEEPSEEK_API_KEY',
+            placeholder: 'sk-...',
         },
         model: {
             type: 'modelSelect',
