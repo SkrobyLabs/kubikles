@@ -171,6 +171,14 @@ var GeminiAPIModels = []ModelInfo{
 	{Name: "gemini-2.5-flash", Label: "Gemini 2.5 Flash (Fast)"},
 }
 
+// DeepSeekModels are the suggested models for the DeepSeek API provider. Names
+// are DeepSeek model IDs and are sent to the API as is. deepseek-reasoner is
+// sent no tools (see deepSeekNoToolModels).
+var DeepSeekModels = []ModelInfo{
+	{Name: "deepseek-chat", Label: "DeepSeek Chat"},
+	{Name: "deepseek-reasoner", Label: "DeepSeek Reasoner (No tools)"},
+}
+
 // CodexModels are the suggested models for the Codex CLI provider.
 var CodexModels = []ModelInfo{
 	{Name: "gpt-5.5", Label: "GPT-5.5"},

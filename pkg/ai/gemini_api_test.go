@@ -71,14 +71,6 @@ func runFakeGeminiLoop(t *testing.T, f *fakeGemini, req Request) ([]StreamEvent,
 	return events, err
 }
 
-func eventTypes(events []StreamEvent) string {
-	var types []string
-	for _, e := range events {
-		types = append(types, e.Type)
-	}
-	return strings.Join(types, ",")
-}
-
 func TestGeminiToolLoop_StreamsTextAndReportsUsage(t *testing.T) {
 	f := &fakeGemini{replies: [][]string{{geminiText("Hel"), geminiText("lo"), geminiFinal(1000, 200, 40, 10)}}}
 	events, err := runFakeGeminiLoop(t, f, Request{Message: "hi", SystemPrompt: "sys", Model: "gemini-2.5-pro",

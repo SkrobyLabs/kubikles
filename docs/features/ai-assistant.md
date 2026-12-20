@@ -13,14 +13,19 @@ so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
 interface, with an Anthropic API provider, a Claude on Vertex AI provider, a
-Claude on Amazon Bedrock provider, an OpenAI API provider, a Gemini API provider, a Claude Code CLI
+Claude on Amazon Bedrock provider, an OpenAI API provider, a Gemini API
+provider, a DeepSeek API provider, a Claude Code CLI
 provider, a Codex CLI provider and a Gemini CLI provider registered out of the
 box, and a model picker that groups the available models by provider. The OpenAI
 API provider (`openai-api`) uses an OpenAI API key and runs the same in-process
 tool loop as the Anthropic API provider, so the Codex CLI is not needed; it
 reports token usage per turn, and a cost only for models with a known price. The
 Gemini API provider (`gemini-api`) uses a Gemini API key (`GEMINI_API_KEY` or
-Settings → AI) with the same in-process tool loop and usage reporting. Claude on Vertex AI uses your Google
+Settings → AI) with the same in-process tool loop and usage reporting. The
+DeepSeek API provider (`deepseek-api`) uses a DeepSeek API key with the same
+OpenAI-compatible client and tool loop; it offers `deepseek-chat` (with tools) and
+`deepseek-reasoner`, which is sent no tools and answers from the conversation
+alone, and it reports token usage without a cost. Claude on Vertex AI uses your Google
 Application Default Credentials (`gcloud auth application-default login`) and the
 project and region set in Settings → AI; Kubikles stores no Google secrets. The
 Claude Code CLI provider (`claude-cli`) runs `claude -p` with the user's existing
@@ -44,7 +49,7 @@ Building on a provider abstraction avoids locking the product to one vendor.
 - The assistant can only call registered tools, and its shell tool only runs
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
-- It needs a configured, available provider (e.g. an Anthropic, OpenAI or Gemini API key, a Vertex
+- It needs a configured, available provider (e.g. an Anthropic, OpenAI, Gemini or DeepSeek API key, a Vertex
   AI project, region and Google credentials, an AWS region plus AWS credentials
   for Bedrock, or the Claude Code, Codex or Gemini CLI (0.25.0+) installed and
   logged in); with none available the panel reports the provider as unavailable
@@ -62,7 +67,7 @@ Building on a provider abstraction avoids locking the product to one vendor.
   the settings file.
 - At start the assistant uses the first available provider in registration
   order (Anthropic API, Anthropic on Vertex AI, Anthropic on Bedrock, OpenAI
-  API, Claude Code CLI, Codex CLI, then Gemini CLI), so the default is the same on every
+  API, DeepSeek API, Claude Code CLI, Codex CLI, then Gemini CLI), so the default is the same on every
   start; a model chosen in the picker switches provider per request.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
