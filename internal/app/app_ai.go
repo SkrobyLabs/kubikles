@@ -29,6 +29,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry.Register("codex-cli", func() ai.Provider {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
+	registry.Register("gemini-cli", func() ai.Provider {
+		return ai.NewGeminiCLIProvider()
+	}, ai.GeminiModels)
 
 	// Fall back to anthropic-api but keep the registry: a provider configured after startup
 	// (an API key or Amazon Bedrock settings) can then still be selected.
