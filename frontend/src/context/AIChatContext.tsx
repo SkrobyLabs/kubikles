@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
-import { CheckAIProvider, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
 import { useK8s } from './K8sContext';
 import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
 import { MessageBlock, ToolEventPayload, appendText, applyToolEvent, finalizeBlocks } from '../utils/aiChatBlocks';
+import type { AIProviderInfo } from '../components/shared/config-editor/aiProviderUtils';
+import { type AIChatModelOption, DEFAULT_CHAT_MODEL, chatProviderId as resolveChatProviderId, qualifiedChatModel } from '../components/layout/aiChatModel';
 
 // ===========================
 // Type Definitions
@@ -57,6 +59,8 @@ interface ConversationHistoryItem {
     title: string;
     messages: ChatMessage[];
     updatedAt: number;
+    // Compound "provider/model" of the chat. Chats saved without it use ai.model.
+    model?: string;
 }
 
 interface ParsedTabId {
@@ -81,6 +85,14 @@ interface AIChatContextValue {
     providerAvailable: boolean | null;
     providerStatus: string;
     providerName: string;
+    /** Model of the current chat (compound "provider/model", or a bare model name). */
+    chatModel: string;
+    /** Registry key of the provider that runs the chat model. */
+    chatProviderId: string;
+    /** Sets the model of the current chat. Does not change ai.model. */
+    setChatModel: (model: string) => void;
+    aiProviders: AIProviderInfo[];
+    aiModels: AIChatModelOption[];
     autoExecutedNavRef: React.MutableRefObject<Set<string>>;
 }
 
@@ -189,14 +201,19 @@ interface AIChatProviderProps {
 export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const { currentContext, selectedNamespaces } = useK8s();
     const { activeView, bottomTabs, activeTabId } = useUI();
-    const { getConfig } = useConfig();
+    const { getConfig, showConfigEditor } = useConfig();
 
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isStreaming, setIsStreaming] = useState<boolean>(false);
-    const [providerAvailable, setProviderAvailable] = useState<boolean | null>(null); // null = checking, true/false
-    const [providerStatus, setProviderStatus] = useState<string>('');
-    const [providerName, setProviderName] = useState<string>('');
+    // Result of CheckAIProvider: the backend's active provider (used for bare model names)
+    const [activeAvailable, setActiveAvailable] = useState<boolean | null>(null); // null = checking, true/false
+    const [activeStatus, setActiveStatus] = useState<string>('');
+    const [activeName, setActiveName] = useState<string>('');
+    const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
+    const [aiModels, setAIModels] = useState<AIChatModelOption[]>([]);
+    // Model of the current chat; null until the chat picks or sends one, so a new chat follows ai.model
+    const [chatModelState, setChatModelState] = useState<string | null>(null);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [conversationHistory, setConversationHistory] = useState<ConversationHistoryItem[]>(() => loadConversationHistory());
@@ -208,6 +225,20 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const pendingMessageRef = useRef<string | null>(null); // queued message for openAndSend
     const sessionIdRef = useRef<string | null>(sessionId);
     sessionIdRef.current = sessionId;
+
+    // Load the providers and their models for the chat picker
+    const refreshProviders = useCallback(() => {
+        GetAIProviders()
+            .then((result: AIProviderInfo[]) => setAIProviders(result || []))
+            .catch((err: any) => console.error('Failed to load AI providers:', err));
+    }, []);
+    const modelsLoadedRef = useRef<boolean>(false);
+    const refreshModels = useCallback(() => {
+        modelsLoadedRef.current = true;
+        GetAIModels()
+            .then((result: AIChatModelOption[]) => setAIModels(result || []))
+            .catch((err: any) => console.error('Failed to load AI models:', err));
+    }, []);
 
     // Sync the Amazon Bedrock settings to the backend, then check the provider. The check runs
     // after the sync so that a Bedrock-only setup is seen as available on startup and after the
@@ -225,14 +256,15 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                 .then(() => CheckAIProvider())
                 .then((result: AIProviderCheckResult) => {
                     if (cancelled) return;
-                    setProviderAvailable(result.available);
-                    setProviderStatus(result.status);
-                    setProviderName(result.provider || '');
+                    setActiveAvailable(result.available);
+                    setActiveStatus(result.status);
+                    setActiveName(result.provider || '');
                 }).catch(() => {
                     if (cancelled) return;
-                    setProviderAvailable(false);
-                    setProviderStatus('Failed to check AI provider');
-                });
+                    setActiveAvailable(false);
+                    setActiveStatus('Failed to check AI provider');
+                })
+                .then(() => { if (!cancelled) refreshProviders(); });
         };
         if (!bedrockSyncedRef.current) {
             sync();
@@ -240,7 +272,44 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         }
         const timer = setTimeout(sync, 600);
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [bedrockRegion, bedrockProfile]);
+    }, [bedrockRegion, bedrockProfile, refreshProviders]);
+
+    // Provider of the current chat and whether it is available. A provider missing from the
+    // GetAIProviders list (or a bare model name) falls back to the CheckAIProvider result.
+    const defaultModel: string = getConfig('ai.model') || DEFAULT_CHAT_MODEL;
+    const chatModel = chatModelState ?? defaultModel;
+    const chatProviderId = resolveChatProviderId(chatModel, aiProviders, activeName);
+    const chatProviderInfo = chatModel.indexOf('/') > 0 ? aiProviders.find(p => p.id === chatProviderId) : undefined;
+    const providerAvailable: boolean | null = chatProviderInfo ? chatProviderInfo.available : activeAvailable;
+    const providerStatus: string = chatProviderInfo ? chatProviderInfo.status : activeStatus;
+    const providerName: string = chatProviderInfo ? chatProviderInfo.name : activeName;
+
+    const setChatModel = useCallback((model: string) => {
+        if (model) setChatModelState(model);
+    }, []);
+
+    // Model lists can query the vendors, so load them the first time the panel opens
+    useEffect(() => {
+        if (isOpen && !modelsLoadedRef.current) refreshModels();
+    }, [isOpen, refreshModels]);
+
+    // Reload the lists when Settings closes, so a newly configured provider shows as configured
+    const configEditorWasOpenRef = useRef<boolean>(showConfigEditor);
+    useEffect(() => {
+        const wasOpen = configEditorWasOpenRef.current;
+        configEditorWasOpenRef.current = showConfigEditor;
+        if (wasOpen && !showConfigEditor) {
+            CheckAIProvider()
+                .then((result: AIProviderCheckResult) => {
+                    setActiveAvailable(result.available);
+                    setActiveStatus(result.status);
+                    setActiveName(result.provider || '');
+                })
+                .catch(() => {});
+            refreshProviders();
+            if (modelsLoadedRef.current) refreshModels();
+        }
+    }, [showConfigEditor, refreshProviders, refreshModels]);
 
     // Start session when panel opens
     useEffect(() => {
@@ -405,7 +474,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                 title: generateTitle(messages),
                 // Persist text-only: drop the transient tool-call blocks, keep flattened content
                 messages: messages.map(({ blocks, ...m }) => m),
-                updatedAt: Date.now()
+                updatedAt: Date.now(),
+                model: chatModel,
             };
 
             // Update existing or add new
@@ -426,7 +496,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             saveConversationHistory(updated);
             return updated;
         });
-    }, [messages, isStreaming, conversationId]);
+    }, [messages, isStreaming, conversationId, chatModel]);
 
     // Build system prompt with K8s context info
     const buildSystemPrompt = useCallback(() => {
@@ -566,7 +636,11 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         generationRef.current++;
         currentUsageRef.current = null;
 
-        const model = getConfig('ai.model') || 'anthropic-api/sonnet';
+        // Send the compound "provider/model": the backend switches its active provider on every
+        // compound model, so a bare name would run on whichever provider another chat used last.
+        // The chat keeps this model even if ai.model changes later.
+        const model = qualifiedChatModel(chatModel, chatProviderId);
+        if (chatModelState !== model) setChatModelState(model);
         const systemPrompt = buildSystemPrompt();
 
         // Prepend current UI context to the message sent to the provider
@@ -599,7 +673,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             .catch((err: any) => {
                 console.error('Failed to send AI message:', err);
             });
-    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig]);
+    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState, chatProviderId]);
 
     const openAndSend = useCallback((text: string) => {
         if (!text.trim()) return;
@@ -636,6 +710,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         generationRef.current = 0;
         autoExecutedNavRef.current.clear();
         setConversationId(null);
+        // A new chat starts with ai.model
+        setChatModelState(null);
     }, []);
 
     // Start a new chat (current conversation is auto-saved by the effect)
@@ -669,6 +745,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         const loadState = () => {
             setMessages(conv.messages.filter((m: any) => m.role !== 'thought'));
             setConversationId(convId);
+            // Chats saved without a model use ai.model
+            setChatModelState(conv.model || null);
             setIsStreaming(false);
             streamingMessageRef.current = null;
             generationRef.current = 0;
@@ -717,8 +795,13 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         providerAvailable,
         providerStatus,
         providerName,
+        chatModel,
+        chatProviderId,
+        setChatModel,
+        aiProviders,
+        aiModels,
         autoExecutedNavRef
-    }), [isOpen, togglePanel, messages, sendMessage, openAndSend, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName]);
+    }), [isOpen, togglePanel, messages, sendMessage, openAndSend, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName, chatModel, chatProviderId, setChatModel, aiProviders, aiModels]);
 
     return (
         <AIChatContext.Provider value={value}>

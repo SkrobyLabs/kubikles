@@ -7,6 +7,8 @@ import { useConfig } from '~/context';
 import { navLinkRegex } from './navUtils';
 import { executeNavLink } from './AIMarkdown';
 import MessageBubble, { ThinkingBubble } from './MessageBubble';
+import AIModelPicker from './AIModelPicker';
+import { chatModelLabel } from './aiChatModel';
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 800;
@@ -26,13 +28,17 @@ export default function AIPanel() {
         togglePanel,
         providerAvailable,
         providerStatus,
-        providerName,
+        chatModel,
+        chatProviderId,
+        setChatModel,
+        aiProviders,
+        aiModels,
         autoExecutedNavRef
     } = useAIChat();
 
     const { currentContext, selectedNamespaces } = useK8s();
     const { activeView, bottomTabs, activeTabId, setActiveView, navigateWithSearch, openTab, closeTab } = useUI();
-    const { getConfig } = useConfig();
+    const { getConfig, openConfigEditor } = useConfig();
 
     const [input, setInput] = useState('');
     const [copiedAll, setCopiedAll] = useState(false);
@@ -172,6 +178,23 @@ export default function AIPanel() {
         meta ? `${meta.kind}/${meta.name}` : (activeTab ? activeTab.title : null)
     ].filter(Boolean).join(' / ');
 
+    const openProviderSettings = useCallback((provider: string) => {
+        openConfigEditor({ section: 'ai', provider });
+    }, [openConfigEditor]);
+
+    const modelPicker = (
+        <AIModelPicker
+            model={chatModel}
+            providerId={chatProviderId}
+            providers={aiProviders}
+            models={aiModels}
+            disabled={isStreaming}
+            onSelectModel={setChatModel}
+            onSetUpProvider={openProviderSettings}
+        />
+    );
+    const chatModelText = chatModelLabel(chatModel, chatProviderId, aiProviders, aiModels);
+
     if (providerAvailable === false) {
         return (
             <div className="flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
@@ -183,7 +206,12 @@ export default function AIPanel() {
                 <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
                     {/* Header */}
                     <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                        <span className="text-sm font-medium text-text">AI Assistant</span>
+                        <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-medium text-text">AI Assistant</span>
+                            <span className="text-[10px] text-gray-500 truncate" title={chatModel}>
+                                {chatModelText}
+                            </span>
+                        </div>
                         <button
                             onClick={togglePanel}
                             className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-text"
@@ -193,9 +221,18 @@ export default function AIPanel() {
                     </div>
                     {/* Provider unavailable */}
                     <div className="flex-1 flex items-center justify-center p-4">
-                        <div className="text-center text-sm text-gray-400 space-y-2">
+                        <div className="flex flex-col items-center text-center text-sm text-gray-400 space-y-3 min-w-0 max-w-full">
                             <p>{providerStatus || 'AI provider is not available.'}</p>
+                            <button
+                                onClick={() => openProviderSettings(chatProviderId)}
+                                className="px-2.5 py-1.5 bg-primary/20 hover:bg-primary/30 text-primary rounded text-sm"
+                            >
+                                Open AI settings
+                            </button>
                         </div>
+                    </div>
+                    <div className="border-t border-border px-3 py-2">
+                        {modelPicker}
                     </div>
                 </div>
             </div>
@@ -212,19 +249,11 @@ export default function AIPanel() {
             <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                <div className="flex flex-col">
+                <div className="flex flex-col min-w-0">
                     <span className="text-sm font-medium text-text">AI Assistant</span>
-                    {providerName && (
-                        <span className="text-[10px] text-gray-500">
-                            {(() => {
-                                const model = getConfig('ai.model') as string | undefined;
-                                if (!model) return providerName;
-                                const slash = model.indexOf('/');
-                                if (slash >= 0) return `${model.slice(0, slash)} / ${model.slice(slash + 1)}`;
-                                return `${providerName} · ${model}`;
-                            })()}
-                        </span>
-                    )}
+                    <span className="text-[10px] text-gray-500 truncate" title={chatModel}>
+                        {chatModelText}
+                    </span>
                 </div>
                 <div className="flex items-center gap-1">
                     {messages.length > 0 && (
@@ -361,6 +390,7 @@ export default function AIPanel() {
                         </button>
                     )}
                 </div>
+                {modelPicker}
                 <div className="text-[10px] text-gray-600 truncate">
                     {contextLine}
                 </div>
