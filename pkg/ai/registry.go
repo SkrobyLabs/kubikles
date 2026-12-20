@@ -151,6 +151,14 @@ var CodexModels = []ModelInfo{
 	{Name: "gpt-5.3-codex-spark", Label: "GPT-5.3 Codex Spark (Preview)"},
 }
 
+// GeminiModels are the suggested models for the Gemini CLI provider. "pro" and
+// "flash" are Gemini CLI aliases that resolve to the newest Pro and Flash
+// models the user's account can use, so they stay current without updates here.
+var GeminiModels = []ModelInfo{
+	{Name: "pro", Label: "Gemini Pro (Latest)"},
+	{Name: "flash", Label: "Gemini Flash (Fast)"},
+}
+
 func init() {
 	// Only register the CLI providers in DefaultRegistry (no dependencies).
 	// anthropic-api is registered by newAIManager which has *k8s.Client.

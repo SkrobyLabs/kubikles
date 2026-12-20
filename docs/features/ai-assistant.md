@@ -13,12 +13,15 @@ so the assistant can also be driven headlessly.
 
 Providers are pluggable: the assistant talks to an AI backend through a provider
 interface, with an Anthropic API provider, a Claude on Amazon Bedrock provider, a
-Claude Code CLI provider and a Codex CLI provider registered out of the box, and a
-model picker that groups the available models by provider. The Claude Code CLI
-provider (`claude-cli`) runs `claude -p` with the user's existing Claude login; it
-gets only the Kubikles MCP tools (Claude Code's own shell, file and web tools are
-off), loads no user settings or other MCP servers, and saves no session to
-`~/.claude`.
+Claude Code CLI provider, a Codex CLI provider and a Gemini CLI provider registered
+out of the box, and a model picker that groups the available models by provider.
+The Claude Code CLI provider (`claude-cli`) runs `claude -p` with the user's
+existing Claude login; it gets only the Kubikles MCP tools (Claude Code's own
+shell, file and web tools are off), loads no user settings or other MCP servers,
+and saves no session to `~/.claude`. The Gemini CLI provider (`gemini-cli`) uses
+the user's existing `gemini` login and gives the model only the Kubikles tools;
+the CLI's own shell, file and web tools stay off, and the user's `~/.gemini`
+files are not changed.
 
 ## Why it exists
 
@@ -34,9 +37,9 @@ Building on a provider abstraction avoids locking the product to one vendor.
   commands matching a configured prefix allowlist — its reach is bounded by that
   allowlist plus your cluster RBAC, not by the model's discretion.
 - It needs a configured, available provider (e.g. an Anthropic API key, an AWS
-  region plus AWS credentials for Bedrock, or the Claude Code or Codex CLI
-  installed and logged in); with none available the panel reports the provider
-  as unavailable.
+  region plus AWS credentials for Bedrock, or the Claude Code, Codex or Gemini
+  CLI (0.25.0+) installed and logged in); with none available the panel reports
+  the provider as unavailable.
 - The Bedrock provider uses the standard AWS credential chain (environment, shared
   config and profile, SSO), or the profile set in Settings → AI → Amazon Bedrock.
   A Bedrock API key in `AWS_BEARER_TOKEN_BEDROCK` takes precedence over both.
@@ -49,9 +52,9 @@ Building on a provider abstraction avoids locking the product to one vendor.
   Kubikles config directory when no keyring is available. Keys never go into
   the settings file.
 - At start the assistant uses the first available provider in registration
-  order (Anthropic API, Anthropic on Bedrock, Claude Code CLI, then Codex CLI),
-  so the default is the same on every start; a model chosen in the picker
-  switches provider per request.
+  order (Anthropic API, Anthropic on Bedrock, Claude Code CLI, Codex CLI, then
+  Gemini CLI), so the default is the same on every start; a model chosen in the
+  picker switches provider per request.
 - Answers are model-generated and should be verified before acting on them,
   especially for any change to the cluster.
 
