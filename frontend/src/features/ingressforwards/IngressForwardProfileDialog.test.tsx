@@ -93,6 +93,20 @@ describe('ingress forward configuration', () => {
         expect(button(tree, 'Save forward').props.disabled).toBe(false);
         expect(api.DiscoverIngressForwardProfile).toHaveBeenCalledTimes(1);
     });
+    it('prefills the majority suffix even when controller discovery fails', async () => {
+        api.DiscoverIngressForwardProfile.mockResolvedValue({
+            warning: 'Cannot list services', domains: ['admin.example.org', 'cluster-2.dev.example.com'],
+            hostnames: ['admin.example.org', 'catalog.cluster-2.dev.example.com', 'orders.cluster-2.dev.example.com'],
+        });
+        render(null); await settle();
+        const tree = render(null);
+        expect(field(tree, 'Domain suffixes').props.value).toBe('cluster-2.dev.example.com');
+        expect(nodes(tree).find(node => node.props?.role === 'alert').props.children).toBe('Cannot list services');
+        const choices = nodes(tree).filter(node => node.props?.['aria-pressed'] !== undefined);
+        expect(choices.map(node => node.props.children.join(''))).toEqual(['✓ cluster-2.dev.example.com · 2 hosts', '+ admin.example.org · 1 host']);
+        choices[1].props.onClick();
+        expect(field(render(null), 'Domain suffixes').props.value).toBe('cluster-2.dev.example.com\nadmin.example.org');
+    });
     it('refreshes discovery-derived defaults without overwriting manual fields', async () => {
         render(null); await settle();
         change(render(null), 'Controller namespace', 'my-namespace');

@@ -45,6 +45,7 @@ type IngressForwardCapabilities struct {
 }
 
 type IngressForwardDiscovery struct {
+	Warning    string             `json:"warning,omitempty"`
 	Controller *IngressController `json:"controller,omitempty"`
 	Hostnames  []string           `json:"hostnames"`
 	Domains    []string           `json:"domains"`
@@ -913,14 +914,20 @@ func (m *IngressProfileManager) Discover(contextName string) (IngressForwardDisc
 	if m.discovery == nil {
 		return result, errors.New("Kubernetes client is unavailable")
 	}
-	services, err := m.discovery.ListServicesForContext(contextName, "")
-	if err != nil {
-		return result, fmt.Errorf("discover controller in %s: %w", contextName, err)
+	services, serviceErr := m.discovery.ListServicesForContext(contextName, "")
+	if serviceErr == nil {
+		result.Controller = discoverProfileController(services)
+	} else {
+		result.Warning = fmt.Sprintf("Could not discover the controller in %s: %v", contextName, serviceErr)
 	}
-	result.Controller = discoverProfileController(services)
 	ingresses, err := m.discovery.ListIngressesForContext(contextName, "")
 	if err != nil {
-		return result, fmt.Errorf("discover ingress domains in %s: %w", contextName, err)
+		domainErr := fmt.Errorf("discover ingress domains in %s: %w", contextName, err)
+		if result.Controller == nil {
+			return result, errors.Join(serviceErr, domainErr)
+		}
+		result.Warning = domainErr.Error()
+		return result, nil
 	}
 	hostnames := make(map[string]bool)
 	addHost := func(host string) {

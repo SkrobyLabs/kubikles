@@ -23,7 +23,11 @@ parents of multiple distinct hostnames below the registrable domain. For example
 `a.dev.example.com` and `b.dev.example.com` suggest `dev.example.com`;
 `app.example.com` and `api.example.com` do not infer all of `example.com`.
 Uncovered individual hosts remain individual entries, and redundant suffixes are
-removed. Review the prefilled suffixes before saving; manual configuration remains
+removed. When one suffix covers a majority of distinct hosts (at least two),
+the dialog prefills only that suffix. Otherwise it prefills all suggestions.
+Select a suggestion to add or remove it. Host counts include TLS names.
+Domain discovery still works when the cluster denies access to Services.
+Review the prefilled suffixes before saving. Manual configuration remains
 available if discovery fails or the cluster has no ingresses.
 
 Save the profile, then Start it. A new `reports.dev.example.com` ingress requires

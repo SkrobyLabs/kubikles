@@ -641,18 +641,19 @@ func TestIngressProfileMonitorReflectsReconnectAndRecovery(t *testing.T) {
 }
 
 type fakeIngressProfileDiscovery struct {
-	contexts  []string
-	services  []corev1.Service
-	ingresses []networkingv1.Ingress
+	serviceErr, ingressErr error
+	contexts               []string
+	services               []corev1.Service
+	ingresses              []networkingv1.Ingress
 }
 
 func (f *fakeIngressProfileDiscovery) ListServicesForContext(name, _ string) ([]corev1.Service, error) {
 	f.contexts = append(f.contexts, name)
-	return f.services, nil
+	return f.services, f.serviceErr
 }
 func (f *fakeIngressProfileDiscovery) ListIngressesForContext(name, _ string) ([]networkingv1.Ingress, error) {
 	f.contexts = append(f.contexts, name)
-	return f.ingresses, nil
+	return f.ingresses, f.ingressErr
 }
 
 func TestIngressProfileDiscoveryUsesExplicitContextAndConservativeDomains(t *testing.T) {
@@ -680,6 +681,22 @@ func TestIngressProfileDiscoveryUsesExplicitContextAndConservativeDomains(t *tes
 	if !reflect.DeepEqual(discovery.Domains, []string{"app.example.com", "dev.example.com"}) {
 		t.Fatalf("discovery inferred a broad parent domain: %#v", discovery.Domains)
 	}
+	client.ingressErr = errors.New("cannot list ingresses")
+	discovery, err = m.Discover("restricted")
+	if err != nil || discovery.Controller == nil || !strings.Contains(discovery.Warning, "cannot list ingresses") {
+		t.Fatalf("lost controller: %#v, %v", discovery, err)
+	}
+	client.ingressErr = nil
+	client.serviceErr = errors.New("cannot list services")
+	client.ingresses[0].Spec.Rules = []networkingv1.IngressRule{
+		{Host: "catalog-team-blue.cluster-2.dev.example.com"},
+		{Host: "orders-team-blue.cluster-2.dev.example.com"},
+	}
+	discovery, err = m.Discover("restricted")
+	if err != nil || !reflect.DeepEqual(discovery.Domains, []string{"cluster-2.dev.example.com"}) || !strings.Contains(discovery.Warning, "cannot list services") {
+		t.Fatalf("lost ingress suffix: %#v, %v", discovery, err)
+	}
+	client.serviceErr = nil
 	client.ingresses = nil
 	discovery, err = m.Discover("empty-cluster")
 	if err != nil || len(discovery.Hostnames) != 0 {
@@ -697,8 +714,8 @@ func TestIngressProfileDiscoverySuggestsEditableDomains(t *testing.T) {
 	}{
 		{
 			name:        "cluster siblings",
-			rules:       []string{"a.viessmann.quix.io", "b.viessmann.quix.io"},
-			wantDomains: []string{"viessmann.quix.io"},
+			rules:       []string{"a.tenant.example.net", "b.tenant.example.net"},
+			wantDomains: []string{"tenant.example.net"},
 		},
 		{
 			name:        "separate environments",
@@ -707,8 +724,8 @@ func TestIngressProfileDiscoverySuggestsEditableDomains(t *testing.T) {
 		},
 		{
 			name:        "organizational siblings stay exact",
-			rules:       []string{"app.example.com", "api.example.com", "viessmann.quix.io", "other.quix.io"},
-			wantDomains: []string{"api.example.com", "app.example.com", "other.quix.io", "viessmann.quix.io"},
+			rules:       []string{"app.example.com", "api.example.com", "tenant.example.net", "other.example.net"},
+			wantDomains: []string{"api.example.com", "app.example.com", "other.example.net", "tenant.example.net"},
 		},
 		{
 			name:        "explicit organizational wildcard",

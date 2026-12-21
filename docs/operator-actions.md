@@ -42,7 +42,7 @@ Read-only inventory of dev-ctrlp on 2026-09-08: 67 CRDs, with actions implemente
 | `datauploads.velero.io` | `v2alpha1` | Cancel an active built-in data-mover transfer. |
 | `deletebackuprequests.velero.io` | `v1` | Deletion request artifact; replay is not a useful maintenance action. |
 | `downloadrequests.velero.io` | `v1` | Download request artifact; needs a dedicated result/download flow. |
-| `environments.quix.io` | `v1` | Installed schema exposes environment identity and metadata; no verified manual maintenance trigger was available. |
+| Private environment CRD (name withheld) | `v1` | Installed schema exposes environment identity and metadata; no verified manual maintenance trigger was available. |
 | `extensionconfigs.aks.clusterconfig.azure.com` | `v1beta1` | Platform-managed configuration or observed status; no verified user maintenance trigger. |
 | `grafanaagents.monitoring.grafana.com` | `v1alpha1` | Pause/resume reconciliation and request a rollout through the operator pod template. |
 | `healthstates.azmon.container.insights` | `v1` | Platform-managed configuration or observed status; no verified user maintenance trigger. |

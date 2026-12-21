@@ -8,6 +8,24 @@ export function parseIngressDomains(value: string): string[] {
     ).filter(Boolean))];
 }
 
+// The backend supplies non-overlapping suffixes with public suffix checks.
+function rankDomains(domains: string[], hosts: string[]) {
+    const counts = new Map(domains.map(domain => [domain, 0]));
+    for (const host of hosts) {
+        let suffix = host.replace(/^\*\./, '');
+        while (suffix) {
+            if (counts.has(suffix)) {
+                counts.set(suffix, counts.get(suffix)! + 1);
+                break;
+            }
+            const dot = suffix.indexOf('.');
+            if (dot < 0) break;
+            suffix = suffix.slice(dot + 1);
+        }
+    }
+    return Array.from(counts, ([suffix, count]) => ({ suffix, count })).sort((a, b) => b.count - a.count);
+}
+
 const inputClass = 'w-full rounded border border-border bg-background px-3 py-2 text-sm text-text';
 const textInputSettings = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, autoComplete: 'off' } as const;
 const emptyController = (): IngressProfileController => ({ namespace: '', name: '', type: 'other', httpPort: 80, httpsPort: 443 });
@@ -26,7 +44,7 @@ export default function IngressForwardProfileDialog({ profile, initialContext, c
         domains: [], status: 'stopped', active: false, cleanupPending: false,
     });
     const [domainsText, setDomainsText] = useState(profile?.domains.join('\n') || '');
-    const [suggestions, setSuggestions] = useState<string[]>([]);
+    const [suggestions, setSuggestions] = useState<ReturnType<typeof rankDomains>>([]);
     const [discoveredHosts, setDiscoveredHosts] = useState<string[]>([]);
     const [discovering, setDiscovering] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -62,7 +80,7 @@ export default function IngressForwardProfileDialog({ profile, initialContext, c
         setDiscovering(true); setError('');
         try {
             const result = await DiscoverIngressForwardProfile(contextName.trim()) as {
-                controller?: IngressProfileController; hostnames: string[]; domains: string[];
+                warning?: string; controller?: IngressProfileController; hostnames: string[]; domains: string[];
             };
             if (!mountedRef.current || request !== requestRef.current) return;
             if (result.controller) setDraft(current => {
@@ -76,11 +94,17 @@ export default function IngressForwardProfileDialog({ profile, initialContext, c
                     httpsPort: controllerEditedRef.current.has('httpsPort') ? current.controller.httpsPort : discovered.httpsPort,
                 } };
             });
+            const hosts = result.hostnames || [];
+            const ranked = rankDomains(result.domains || [], hosts);
+            const top = ranked[0];
+            const defaults = top && top.count >= 2 && top.count > hosts.length / 2
+                ? [top.suffix] : ranked.map(item => item.suffix);
             setDomainsText(current => request !== requestRef.current || domainsEditedRef.current
-                ? current : parseIngressDomains((result.domains || []).join('\n')).join('\n'));
-            setSuggestions(result.domains || []);
-            setDiscoveredHosts(result.hostnames || []);
-            if (!result.controller) setError('No controller detected. Enter the controller service manually.');
+                ? current : defaults.join('\n'));
+            setSuggestions(ranked);
+            setDiscoveredHosts(hosts);
+            if (result.warning) setError(result.warning);
+            else if (!result.controller) setError('No controller detected. Enter the controller service manually.');
         } catch (err) {
             if (mountedRef.current && request === requestRef.current) setError(String(err));
         } finally {
@@ -188,12 +212,18 @@ export default function IngressForwardProfileDialog({ profile, initialContext, c
                     <p className="text-xs text-gray-400">Detected suffixes are editable, one per line. Each includes its apex and all subdomains. Save stores your choices; Start applies them. New ingresses under these suffixes work automatically.</p>
                     {suggestions.length > 0 && <div className="space-y-2">
                         <p className="text-xs text-gray-400">Suggested suffixes — select only the domains this cluster should own.</p>
-                        <div className="flex flex-wrap gap-2">{suggestions.map(suffix => <button key={suffix} type="button"
+                        <div className="flex flex-wrap gap-2">{suggestions.map(({ suffix, count }) => <button key={suffix} type="button"
+                            aria-pressed={domains.includes(suffix)}
                             className="rounded border border-border px-2 py-1 text-xs text-blue-400" onClick={() => {
                                 domainsEditedRef.current = true;
-                                setDomainsText(current => parseIngressDomains(`${current}\n${suffix}`).join('\n'));
+                                setDomainsText(current => {
+                                    const selected = new Set(parseIngressDomains(current));
+                                    if (selected.has(suffix)) selected.delete(suffix);
+                                    else selected.add(suffix);
+                                    return [...selected].join('\n');
+                                });
                             }}>
-                            Add {suffix}
+                            {domains.includes(suffix) ? '✓ ' : '+ '}{suffix} · {count} {count === 1 ? 'host' : 'hosts'}
                         </button>)}</div>
                     </div>}
                     {discoveredHosts.length > 0 && <details className="text-xs text-gray-400">
