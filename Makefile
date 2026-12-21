@@ -80,11 +80,13 @@ help:
 	@echo "  clean              Remove build artifacts"
 	@echo ""
 
-# OS Detection - check for Windows (works in MSYS/Git Bash)
+# Detect the host operating system and CPU architecture.
 ifeq ($(OS),Windows_NT)
     DETECTED_OS := Windows
+    DETECTED_ARCH :=
 else
     DETECTED_OS := $(shell uname -s)
+    DETECTED_ARCH := $(shell uname -m)
 endif
 
 # Find wails - check PATH first, then common Go bin locations (lazy: only fails when needed)
@@ -112,6 +114,17 @@ GIT_COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo "")
 GIT_DIRTY := $(shell git diff --quiet 2>/dev/null && echo "false" || echo "true")
 VERSION_LDFLAGS := -X kubikles/internal/app.GitCommit=$(GIT_COMMIT) -X kubikles/internal/app.GitDirty=$(GIT_DIRTY)
 BUILD_FLAGS := -trimpath -ldflags "-s -w $(VERSION_LDFLAGS)"
+
+# Set Apple Silicon build flags for M1 and newer processors.
+# All Apple M-series chips support ARMv8.4-A with LSE atomics and crypto extensions.
+MAC_ARM64_ENV := GOARM64=v8.4,crypto CGO_CFLAGS="-O2 -mcpu=apple-m1" CGO_LDFLAGS="-O2"
+
+# Use Apple Silicon flags for local release builds on Apple Silicon hosts.
+ifeq ($(DETECTED_OS)-$(DETECTED_ARCH),Darwin-arm64)
+    LOCAL_RELEASE_ENV := $(MAC_ARM64_ENV)
+else
+    LOCAL_RELEASE_ENV :=
+endif
 
 # Generate app icon PNG from SVG source (Wails generates icon.ico from this)
 # Uses ImageMagick v7 (magick) or v6 (convert) depending on what's installed
@@ -176,7 +189,7 @@ endif
 
 # Build optimized portable executable for current platform
 build-release: .require-wails appicon
-	$(WAILS) build -tags "$(BUILD_TAGS)" $(BUILD_FLAGS)
+	$(LOCAL_RELEASE_ENV) $(WAILS) build -tags "$(BUILD_TAGS)" $(BUILD_FLAGS)
 
 # Build WITHOUT Helm for smaller binary (lite variant)
 build-lite: .require-wails appicon
@@ -184,7 +197,7 @@ build-lite: .require-wails appicon
 
 # Build optimized portable WITHOUT Helm (lite variant)
 build-release-lite: .require-wails appicon
-	$(WAILS) build $(BUILD_FLAGS)
+	$(LOCAL_RELEASE_ENV) $(WAILS) build $(BUILD_FLAGS)
 
 # Build portable Windows executables (requires mingw-w64 on non-Windows: brew install mingw-w64)
 build-windows-amd64: .require-wails appicon
@@ -197,9 +210,9 @@ build-windows-arm64: .require-wails appicon
 build-mac: .require-wails appicon
 	$(WAILS) build -platform darwin/amd64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-amd64
 
-# Build portable macOS ARM executable (Apple Silicon)
+# Build a portable macOS ARM64 executable for Apple Silicon.
 build-mac-arm: .require-wails appicon
-	$(WAILS) build -platform darwin/arm64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-arm64
+	$(MAC_ARM64_ENV) $(WAILS) build -platform darwin/arm64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-arm64
 
 # Build portable Linux executables
 build-linux-amd64: .require-wails appicon
@@ -380,7 +393,7 @@ build-pgo: .require-wails
 		exit 1; \
 	fi
 	@echo "Building with PGO optimization from $(PGO_FILE)..."
-	$(WAILS) build $(BUILD_FLAGS) -tags "pgo $(BUILD_TAGS)"
+	$(LOCAL_RELEASE_ENV) $(WAILS) build $(BUILD_FLAGS) -tags "pgo $(BUILD_TAGS)"
 
 # Build optimized release for Apple Silicon with PGO (macOS only)
 build-mac-arm-pgo: .require-wails
@@ -392,7 +405,7 @@ else
 		exit 1; \
 	fi
 	@echo "Building Apple Silicon release with PGO..."
-	GOFLAGS="-pgo=$(PGO_FILE)" $(WAILS) build -platform darwin/arm64 $(BUILD_FLAGS) -o Kubikles-arm64-pgo
+	GOFLAGS="-pgo=$(PGO_FILE)" $(MAC_ARM64_ENV) $(WAILS) build -platform darwin/arm64 $(BUILD_FLAGS) -o Kubikles-arm64-pgo
 endif
 
 # Clean PGO profile
