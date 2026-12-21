@@ -36,7 +36,7 @@ export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,
 
 export function ClearAISession(arg1:string):Promise<string>;
 
-export function ClearAnthropicAPIKey():Promise<void>;
+export function ClearAPIKey(arg1:string):Promise<void>;
 
 export function ClearPrometheusConfig():Promise<void>;
 
@@ -174,6 +174,8 @@ export function GetAIModels():Promise<Array<app.AIModelOption>>;
 
 export function GetAIProviders():Promise<Array<app.AIProviderInfo>>;
 
+export function GetAPIKeyStatus(arg1:string):Promise<string>;
+
 export function GetActivePortForwards():Promise<Array<app.ActivePortForward>>;
 
 export function GetAllCertificateInfo(arg1:string):Promise<Array<app.CertificateInfo>>;
@@ -199,8 +201,6 @@ export function GetAllPodsLogsAll(arg1:string,arg2:Array<app.PodContainerPair>,a
 export function GetAllPodsLogsBefore(arg1:string,arg2:Array<app.PodContainerPair>,arg3:boolean,arg4:boolean,arg5:boolean,arg6:string,arg7:number):Promise<app.LogChunkResult>;
 
 export function GetAllPodsLogsFromStart(arg1:string,arg2:Array<app.PodContainerPair>,arg3:boolean,arg4:boolean,arg5:boolean):Promise<string>;
-
-export function GetAnthropicAPIKeyStatus():Promise<string>;
 
 export function GetAvailablePort(arg1:number):Promise<number>;
 
@@ -588,6 +588,8 @@ export function RestartDeployment(arg1:string,arg2:string):Promise<void>;
 
 export function RestartStatefulSet(arg1:string,arg2:string):Promise<void>;
 
+export function RestoreAISession(arg1:string,arg2:Array<Record<string, string>>):Promise<string>;
+
 export function RollbackHelmRelease(arg1:string,arg2:string,arg3:number):Promise<void>;
 
 export function RunIssueScan(arg1:Array<string>,arg2:Array<string>,arg3:Array<string>,arg4:boolean):Promise<issuedetector.ScanResult>;
@@ -618,13 +620,15 @@ export function SearchHelmChart(arg1:string):Promise<Array<helm.ChartSource>>;
 
 export function SelectKubeconfigFile():Promise<string>;
 
-export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number):Promise<boolean>;
+export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string):Promise<boolean>;
 
 export function SendTerminalInput(arg1:string,arg2:string):Promise<void>;
 
 export function SendTextToEmbeddedBrowser(arg1:string):Promise<void>;
 
-export function SetAnthropicAPIKey(arg1:string):Promise<void>;
+export function SetAIBedrockConfig(arg1:string,arg2:string):Promise<void>;
+
+export function SetAPIKey(arg1:string,arg2:string):Promise<void>;
 
 export function SetBulkTransport(arg1:string):Promise<void>;
 
@@ -657,6 +661,8 @@ export function SetOCIRegistryPriority(arg1:string,arg2:number):Promise<void>;
 export function SetRequestCancellationEnabled(arg1:boolean):Promise<void>;
 
 export function SetTheme(arg1:string):Promise<void>;
+
+export function SetVertexConfig(arg1:string,arg2:string):Promise<void>;
 
 export function SetViewActive(arg1:string,arg2:boolean):Promise<void>;
 

@@ -284,8 +284,20 @@ type PodMetricsResult struct {
 }
 
 func NewClient() (*Client, error) {
-	c := &Client{}
-	if err := c.loadConfig(""); err != nil {
+	return NewClientForContext("", nil)
+}
+
+// NewClientForContext loads the requested context directly. The default file
+// need not contain the context or have a usable current-context.
+func NewClientForContext(name string, extraPaths []string) (*Client, error) {
+	c := &Client{extraKubeconfigPaths: append([]string(nil), extraPaths...)}
+	if IsDebugClusterContext(name) {
+		if err := c.SwitchContext(name); err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
+	if err := c.loadConfig(name); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -483,6 +495,14 @@ func (c *Client) WaitForWarmup() {
 		// Timeout waiting for warmup
 		log.Printf("[Warmup] Timeout waiting for warmup to complete")
 	}
+}
+
+// ContextWithExtraPaths snapshots the active context and the ordered files
+// used in addition to ~/.kube/config for a subprocess.
+func (c *Client) ContextWithExtraPaths() (string, []string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.currentContext, append([]string(nil), c.extraKubeconfigPaths...)
 }
 
 func (c *Client) GetCurrentContext() string {

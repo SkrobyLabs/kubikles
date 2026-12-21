@@ -197,9 +197,24 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
-│   │   ├── claude_cli.go   # Claude CLI integration
-│   │   ├── manager.go      # AI session manager
-│   │   └── provider.go     # Provider abstraction
+│   │   ├── provider.go     # Provider interface, Request, StreamEvent
+│   │   ├── registry.go     # Provider registry, static (fallback) model list per provider, GetModels with runtime model lists (parallel, 5 s timeout, 1 h cache per provider, InvalidateModels)
+│   │   ├── model_list.go   # ModelLister interface and runtime model sources: Anthropic Models API, OpenAI/DeepSeek GET /models (OpenAI filtered to chat models), Gemini models.list (generateContent only), Bedrock ListInferenceProfiles (Claude profiles), `codex debug models --bundled` (temp CODEX_HOME)
+│   │   ├── manager.go      # AI session manager (history, streaming to the UI)
+│   │   ├── config.go       # MCP tool prefix and server name
+│   │   ├── anthropic_api.go, anthropic_tools.go  # anthropic-api: Messages API with the in-process tool loop; shared Anthropic tool loop (runAnthropicToolLoop) and Anthropic tool type conversions
+│   │   ├── openai_api.go   # openai-api: Chat Completions (SSE over net/http, base URL parameter for OpenAI-compatible vendors) with the in-process tool loop (runOpenAIToolLoop); OpenAI pricing
+│   │   ├── gemini_api.go   # gemini-api: generateContent streaming (SSE over net/http; base URL and auth function are parameters, so gemini-vertex reuses geminiClient) with the in-process tool loop (runGeminiToolLoop); replays thought signatures; Gemini pricing
+│   │   ├── gemini_vertex.go # gemini-vertex: Gemini on Vertex AI; reuses geminiClient and runGeminiToolLoop with the Vertex publisher base URL (regional host, or aiplatform.googleapis.com for region global) and an ADC bearer token; shares ai.vertex.project/region and the credential lookup with anthropic-vertex
+│   │   ├── deepseek_api.go # deepseek-api: DeepSeek API (base URL https://api.deepseek.com) on the OpenAI-compatible client and runOpenAIToolLoop; deepseek-reasoner is sent no tools; no pricing (usage only)
+│   │   ├── tool_exec.go    # Vendor-neutral tool loop helpers for API providers: allow set, tool defs, tool execution (calls outside the allowlist are rejected), tool_use/tool_result events, result truncation, 25-iteration limit
+│   │   ├── anthropic_vertex.go # anthropic-vertex: Claude on Vertex AI (ADC credentials, ai.vertex.project/region via SetVertexConfig); reuses runAnthropicToolLoop
+│   │   ├── anthropic_bedrock.go # anthropic-bedrock: Claude on Amazon Bedrock (AWS credential chain, ai.bedrock.* settings, model → inference profile mapping); reuses runAnthropicToolLoop
+│   │   ├── apikey.go       # API key storage (OS keyring, 0600 file fallback)
+│   │   ├── claude_cli.go   # claude-cli: Claude Code CLI in print mode (stream-json), only the Kubikles MCP server, no built-in tools, no saved sessions
+│   │   ├── cli_args.go     # Shared MCP arguments and provider-specific CLI flag previews
+│   │   ├── codex_cli.go    # codex-cli: Codex CLI exec with the Kubikles MCP server via per-invocation config overrides in a temporary workspace
+│   │   └── gemini_cli.go   # gemini-cli: Gemini CLI headless (stream-json), isolated GEMINI_CLI_HOME, only Kubikles MCP tools
 │   ├── issuedetector/       # Cluster issue detection engine
 │   │   ├── types.go         # Core types (Finding, ScanResult, ScanProgress, RuleInfo)
 │   │   ├── rule.go          # Rule interface and base helper
@@ -290,6 +305,7 @@ kubikles/
 │   │   │                   # ContextTabStrip.tsx (context tab strip, shown with two or more context tabs),
 │   │   │                   # MessageBubble.tsx (one bubble per turn),
 │   │   │                   # ToolCallCard.tsx (inline collapsible tool call), AIMarkdown.tsx
+│   │   │                   # AIModelPicker.tsx + aiChatModel.ts (per-chat provider/model picker above the chat input)
 │   │   └── shared/         # ResourceList.tsx, YamlEditor.tsx, LogViewer.tsx,
 │   │       │               # Terminal.tsx, DependencyGraph.tsx, ConfigEditor/
 │   │       ├── resourceListPipeline.ts # Pure sort/filter/unique-value logic for ResourceList
@@ -420,7 +436,20 @@ Platform-specific: PTY on Unix, conpty on Windows. WebSocket-based with resize s
 Supports HTTP/1.1 vs HTTP/2 selection. Avoids HTTP/2 flow control bottlenecks. Connection warmup/cooldown for performance.
 
 ### 7. AI Integration (`pkg/ai/`)
-Integrates AI assistants (Claude) for K8s operations. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access.
+Integrates AI assistants for K8s operations through providers registered in `newAIManager` (`internal/app/app_ai.go`): `anthropic-api` (API key), `openai-api` (OpenAI API key, Chat Completions via `runOpenAIToolLoop`, shares the vendor-neutral tool helpers in `tool_exec.go` with the Anthropic loop), `gemini-api` (Gemini API key, `streamGenerateContent` via `runGeminiToolLoop`, same shared helpers), `gemini-vertex` (Gemini on Google Vertex AI: the same client and `runGeminiToolLoop` with the Vertex AI base URL and an Application Default Credentials bearer token), `deepseek-api` (DeepSeek API key, the same OpenAI-compatible client and `runOpenAIToolLoop` with base URL `https://api.deepseek.com`; models in `deepSeekNoToolModels` such as `deepseek-reasoner` get no tools; token usage counts DeepSeek's `prompt_cache_hit_tokens` as cache reads), `anthropic-vertex` (Claude on Google Vertex AI with Application Default Credentials; the frontend pushes settings `ai.vertex.project` and `ai.vertex.region`, shared by both Vertex providers, through `SetVertexConfig`) and `anthropic-bedrock` share the in-process tool loop (`runAnthropicToolLoop`) and differ only in client setup and model ID mapping; the CLI providers (`claude-cli`, `codex-cli`, `gemini-cli`) run the vendor CLI once per turn, pass the conversation history in the prompt, and register the Kubikles MCP server (`kubikles --mcp-server`, which enforces the tool and command allowlists) through temporary config. `anthropic-bedrock` reads `ai.bedrock.region` and `ai.bedrock.profile` (pushed from `AIChatContext` through `SetAIBedrockConfig` before each provider check), takes credentials from the standard AWS credential chain (or `AWS_BEARER_TOKEN_BEDROCK`) and stores none. The Gemini CLI provider runs `gemini --output-format stream-json` with `GEMINI_CLI_HOME` set to a temp dir holding copies of the top-level `~/.gemini` files (login) and a settings file whose `tools.core` allowlist names only the allowed Kubikles MCP tools, so built-in shell, file and web tools are never registered; it needs Gemini CLI 0.25.0 or later. MCP server provides tools for AI interactions. Supports headless and server modes for programmatic access. API keys are stored per vendor (`anthropic`, `openai`, `gemini`, `deepseek`) in `apikey.go`: environment variable (`<VENDOR>_API_KEY`), then OS keyring service `kubikles` (entry `<vendor>-api-key`), then a 0600 file `<UserConfigDir>/kubikles/<vendor>_key`; bindings `SetAPIKey`, `GetAPIKeyStatus` (`env`, `configured`, `not_set`) and `ClearAPIKey` take the vendor ID, and Settings > AI shows the key field of the selected provider only. Settings > AI (`components/shared/config-editor/AIProviderSettings.tsx`, helpers in `aiProviderUtils.ts`) shows the `ai.model` default first, then a Provider dropdown grouped by vendor (from `GetAIProviders`, which returns each provider's `vendor` and `accessMode` from `aiProviderKind` in `app_ai.go`) and a panel with the selected provider's fields only: schema fields and groups tagged `providers` / `_meta.providers` in `configSchema.ts` are rendered by the panel, not by `ConfigSection`. The panel stores the provider default model in `ai.providerModels` (registry key → model name; first suggested model when unset) and its "Use as default for new chats" button sets `ai.model`. `openConfigEditor({ section, provider })` (`ConfigContext.tsx`, exposed as `configEditorTarget`) opens Settings at a section with a provider selected. Each chat has its own model (`AIChatContext.tsx`: `chatModel`, stored as `model` on each `ConversationHistoryItem`; a new chat or a history item without `model` uses `ai.model`), sent with every `SendAIMessage`; `AIPanel.tsx` shows it in `AIModelPicker.tsx` above the input (configured providers with their `GetAIModels` models, plus a "Not configured" list whose entries deep-link to Settings). The provider lists reload when Settings closes. `Registry` keeps registration order, so `GetFirstAvailable` falls back to the first available provider in the order `newAIManager` registers them.
+
+**Model lists.** `Register` takes a static model list per provider; it is the fallback. Providers that implement `ModelLister` (`model_list.go`) also list models at runtime. `Registry.GetModels(ctx)` (used by `App.GetAIModels`) calls `ListModels` for each available provider in parallel with a 5-second timeout, caches a non-empty result per provider for 1 hour, and returns the static list on error, timeout or an empty result (not cached; logged without credentials). Unavailable providers get their static list without a backend call. `App.SetAPIKey`/`ClearAPIKey` (per vendor), `SetVertexConfig` and `SetAIBedrockConfig` (when the values change) call `Registry.InvalidateModels` for the affected providers. `GetAIModels` keeps each provider's list order. Model source per provider:
+
+| Provider | Model source |
+|---|---|
+| `anthropic-api` | Runtime: Anthropic Models API (`GET /v1/models`), labels from `display_name`; aliases `sonnet`/`opus`/`haiku` first |
+| `anthropic-bedrock` | Runtime: Bedrock `ListInferenceProfiles` for the configured region and profile, active `anthropic.claude` profiles; aliases first. Needs AWS credentials (a Bedrock API key alone cannot sign the control-plane call, so the static list is used) |
+| `openai-api` | Runtime: OpenAI `GET /v1/models`, chat models only (`isOpenAIChatModel` drops embedding, audio, TTS, transcription, image, moderation, realtime, search and similar models), newest first, label = ID |
+| `gemini-api` | Runtime: Gemini `models.list`, models whose `supportedGenerationMethods` contain `generateContent`, labels from `displayName` |
+| `deepseek-api` | Runtime: DeepSeek `GET /models`, all models, label = ID |
+| `codex-cli` | Runtime: `codex debug models --bundled` (the installed CLI's model catalog, `visibility: list` entries by priority) with `CODEX_HOME` set to an empty temp dir, so `~/.codex` is not read or written |
+| `anthropic-vertex`, `gemini-vertex` | Static. The Vertex AI publisher model list (`v1beta1 publishers/*/models`) is the Model Garden catalog: it is not scoped to the configured project and location and does not show which models the project can call |
+| `claude-cli`, `gemini-cli` | Static aliases. Neither CLI has a non-interactive, machine-readable model list |
 
 ### 8. Issue Detector (`pkg/issuedetector/`)
 Rule-based cluster scanning engine. Built-in Go rules cover networking (NET), workloads (WRK), storage (STR), security (SEC), config (CFG), and deprecation (DEP) categories. YAML-based custom rules support 6 check types. Engine uses parallel resource caching, emits progress events during scans, and returns findings with severity/category/remediation.
@@ -611,3 +640,16 @@ Frontend dist is gzip'd at build time (`scripts/compress-dist.sh`). Desktop mode
 **Access Control**: Roles, ClusterRoles, RoleBindings, ClusterRoleBindings, ServiceAccounts
 **Custom**: CRDs and custom resource instances
 **Helm**: Releases and repositories
+
+### Test Codex tool access locally
+
+With Codex CLI installed, run the following from the repository root.
+The test starts a local Responses API fixture and a mock Kubernetes endpoint.
+It checks that Codex discovers the Kubikles MCP tool, calls it without interactive
+approval and receives the sample pod log. It runs with an empty home directory.
+
+```sh
+test_dir=$(mktemp -d)
+go build -tags headless -o "$test_dir/kubikles" .
+KUBIKLES_TEST_BINARY="$test_dir/kubikles" go test ./pkg/ai -run '^TestCodexPodLogsIntegration$' -count=1
+```

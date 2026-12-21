@@ -395,7 +395,7 @@ func TestToolRunCommand_DisallowedCommand(t *testing.T) {
 	args := map[string]interface{}{
 		"command": "kubectl delete pod my-pod",
 	}
-	result, isErr := toolRunCommand(args, prefixes)
+	result, isErr := toolRunCommand(nil, args, prefixes)
 
 	if !isErr {
 		t.Error("expected error for disallowed command")
@@ -411,7 +411,7 @@ func TestToolRunCommand_EmptyCommand(t *testing.T) {
 	args := map[string]interface{}{
 		"command": "",
 	}
-	result, isErr := toolRunCommand(args, prefixes)
+	result, isErr := toolRunCommand(nil, args, prefixes)
 
 	if !isErr {
 		t.Error("expected error for empty command")
@@ -425,7 +425,7 @@ func TestToolRunCommand_MissingCommand(t *testing.T) {
 	prefixes := []string{"kubectl get"}
 
 	args := map[string]interface{}{}
-	result, isErr := toolRunCommand(args, prefixes)
+	result, isErr := toolRunCommand(nil, args, prefixes)
 
 	if !isErr {
 		t.Error("expected error for missing command")
@@ -442,7 +442,7 @@ func TestToolRunCommand_ExecutesAllowedCommand(t *testing.T) {
 	args := map[string]interface{}{
 		"command": "echo hello world",
 	}
-	result, isErr := toolRunCommand(args, prefixes)
+	result, isErr := toolRunCommand(nil, args, prefixes)
 
 	if isErr {
 		t.Errorf("expected no error, got: %s", result)

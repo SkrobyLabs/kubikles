@@ -776,3 +776,91 @@ func TestManager_ProviderSwitch_InvalidProvider(t *testing.T) {
 		t.Error("expected error event for unknown provider")
 	}
 }
+
+func TestNewManagerWithFallback_NoProviderAvailable(t *testing.T) {
+	unavailable := NewMockProvider()
+	unavailable.SetAvailable(false, "not configured")
+	registry := NewRegistry()
+	registry.Register("fallback", func() Provider { return unavailable }, nil)
+
+	manager, err := NewManagerWithFallback(registry, "fallback")
+	if err != nil {
+		t.Fatalf("NewManagerWithFallback: %v", err)
+	}
+	if manager.ProviderID() != "fallback" {
+		t.Errorf("provider ID = %q, want fallback", manager.ProviderID())
+	}
+	if manager.Registry() != registry {
+		t.Error("expected the manager to keep the registry")
+	}
+	if avail, status := manager.CheckProvider(); avail || status != "not configured" {
+		t.Errorf("CheckProvider = (%v, %q), want (false, \"not configured\")", avail, status)
+	}
+}
+
+func TestManager_CheckProvider_SwitchesToProviderAvailableLater(t *testing.T) {
+	unavailable := NewMockProvider()
+	unavailable.SetAvailable(false, "not configured")
+	later := NewMockProvider()
+	later.SetName("Later")
+	later.SetAvailable(false, "region not set")
+	registry := NewRegistry()
+	registry.Register("fallback", func() Provider { return unavailable }, nil)
+	registry.Register("later", func() Provider { return later }, nil)
+
+	manager, err := NewManagerWithFallback(registry, "fallback")
+	if err != nil {
+		t.Fatalf("NewManagerWithFallback: %v", err)
+	}
+
+	// The provider becomes available after startup (e.g. settings pushed from the frontend).
+	later.SetAvailable(true, "ready")
+	if avail, status := manager.CheckProvider(); !avail || status != "ready" {
+		t.Errorf("CheckProvider = (%v, %q), want (true, \"ready\")", avail, status)
+	}
+	if manager.ProviderID() != "later" || manager.ProviderName() != "Later" {
+		t.Errorf("active provider = %q (%s), want later (Later)", manager.ProviderID(), manager.ProviderName())
+	}
+}
+
+func TestManagerRestoredChatsUseSelectedProviders(t *testing.T) {
+	registry := NewRegistry()
+	const count = 32
+	results := make(chan string, count)
+	for _, id := range []string{"a", "b"} {
+		p := NewMockProvider()
+		p.SetSupportsSession(false)
+		p.SetSendMessageFunc(func(_ context.Context, req Request, _ func(StreamEvent)) error {
+			if req.Model != id || len(req.History) != 1 || req.History[0].Content != id || !req.IsResume {
+				results <- fmt.Sprintf("provider %s received %+v", id, req)
+			} else {
+				results <- ""
+			}
+			return nil
+		})
+		registry.Register(id, func() Provider { return p }, nil)
+	}
+	m, err := NewManagerWithRegistry(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetEmitter(&mockEmitter{}, context.Background())
+	for i := 0; i < count; i++ {
+		id := []string{"a", "b"}[i%2]
+		sessionID := m.RestoreSession(m.StartSession("client"), []Message{{Role: "user", Content: id}})
+		if !m.SendMessage(sessionID, "next", "", id+"/"+id, "", nil, nil, 0) {
+			t.Fatal("send failed")
+		}
+	}
+	timeout := time.After(5 * time.Second)
+	for i := 0; i < count; i++ {
+		select {
+		case failure := <-results:
+			if failure != "" {
+				t.Error(failure)
+			}
+		case <-timeout:
+			t.Fatal("missing requests")
+		}
+	}
+}

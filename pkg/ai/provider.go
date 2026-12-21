@@ -43,21 +43,23 @@ type Message struct {
 
 // Request represents a message to send to the AI provider.
 type Request struct {
-	SessionID       string
-	Message         string
-	SystemPrompt    string
-	Model           string
-	IsResume        bool      // true for follow-up messages (Claude CLI uses --resume)
-	History         []Message // full conversation history for stateless providers
-	K8sContext      string    // current K8s context name for MCP server
-	AllowedTools    []string  // fully-qualified tool names for --allowedTools
-	AllowedCommands []string  // command prefixes for run_command tool allowlist
+	ExtraKubeconfigPaths []string // Ordered app settings for CLI MCP servers.
+	CLIOption            string   // Provider-specific option selected in Settings. Never passed as raw arguments.
+	SessionID            string
+	Message              string
+	SystemPrompt         string
+	Model                string
+	IsResume             bool      // true for follow-up messages (Claude CLI uses --resume)
+	History              []Message // full conversation history for stateless providers
+	K8sContext           string    // current K8s context name for MCP server
+	AllowedTools         []string  // fully-qualified tool names for --allowedTools
+	AllowedCommands      []string  // command prefixes for run_command tool allowlist
 }
 
 // StreamEvent represents a streaming response chunk from the AI provider.
 type StreamEvent struct {
-	Type    string // "text", "done", "error", "tool_use", "tool_result"
-	Content string // text delta; compact JSON tool input (tool_use); truncated result (tool_result)
+	Type    string      // "text", "done", "error", "tool_use", "tool_result"
+	Content string      // text delta; compact JSON tool input (tool_use); truncated result (tool_result)
 	Usage   *TokenUsage // token usage stats (may be nil)
 
 	ToolID   string // tool_use block id, correlates use → result

@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"kubikles/pkg/k8s"
 )
 
 // DefaultAllowedCommandPrefixes lists safe, read-only command prefixes
@@ -64,7 +68,7 @@ func ValidateCommand(tokens []string, prefixes []string) bool {
 // toolRunCommand validates the command against the allowlist and executes it
 // directly via exec.Command (no shell interpretation) with a 30-second timeout.
 // Commands not matching any allowed prefix are rejected.
-func toolRunCommand(args map[string]interface{}, prefixes []string) (string, bool) {
+func toolRunCommand(client *k8s.Client, args map[string]interface{}, prefixes []string) (string, bool) {
 	command := strArg(args, "command")
 	if command == "" {
 		return "command is required", true
@@ -96,6 +100,12 @@ func toolRunCommand(args map[string]interface{}, prefixes []string) (string, boo
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, tokens[0], tokens[1:]...) //nolint:gosec // command is validated against the allowlist above
+
+	if client != nil && (tokens[0] == "kubectl" || tokens[0] == "helm") {
+		if err := setCommandCluster(cmd, client.GetCurrentContext(), client.KubeconfigPaths()); err != nil {
+			return err.Error(), true
+		}
+	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -131,4 +141,35 @@ func toolRunCommand(args map[string]interface{}, prefixes []string) (string, boo
 		return "(no output)", false
 	}
 	return output, false
+}
+
+// Apply the selected cluster only to this child process, after prefix validation.
+func setCommandCluster(cmd *exec.Cmd, name string, paths []string) error {
+	if name == "" || k8s.IsDebugClusterContext(name) {
+		return fmt.Errorf("no external Kubernetes context selected")
+	}
+	flag := "--context"
+	if cmd.Args[0] == "helm" {
+		flag = "--kube-context"
+	}
+	for i, arg := range cmd.Args[1:] {
+		if arg == "--" {
+			break
+		}
+		key, value, hasValue := strings.Cut(arg, "=")
+		if key == "--kubeconfig" {
+			return fmt.Errorf("use the kubeconfig files selected in Kubikles")
+		}
+		if key == flag {
+			if !hasValue && i+2 < len(cmd.Args) {
+				value = cmd.Args[i+2]
+			}
+			if value != name {
+				return fmt.Errorf("command context must match the selected context %q", name)
+			}
+		}
+	}
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+strings.Join(paths, string(filepath.ListSeparator)))
+	cmd.Args = append([]string{cmd.Args[0], flag + "=" + name}, cmd.Args[1:]...)
+	return nil
 }

@@ -104,8 +104,10 @@ export function CancelListRequest(...args) { return AppProxy.CancelListRequest(.
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
+export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
+
 export function ClearAISession(...args) { return AppProxy.ClearAISession(...args); }
-export function ClearAnthropicAPIKey(...args) { return AppProxy.ClearAnthropicAPIKey(...args); }
+export function ClearAPIKey(...args) { return AppProxy.ClearAPIKey(...args); }
 export function ClearPrometheusConfig(...args) { return AppProxy.ClearPrometheusConfig(...args); }
 export function CloseAISession(...args) { return AppProxy.CloseAISession(...args); }
 export function CloseTerminalSession(...args) { return AppProxy.CloseTerminalSession(...args); }
@@ -172,7 +174,7 @@ export function ForceDeletePodWithUID(...args) { return AppProxy.ForceDeletePodW
 export function ForceHelmReleaseStatus(...args) { return AppProxy.ForceHelmReleaseStatus(...args); }
 export function GetAIModels(...args) { return AppProxy.GetAIModels(...args); }
 export function GetAIProviders(...args) { return AppProxy.GetAIProviders(...args); }
-export function GetAnthropicAPIKeyStatus(...args) { return AppProxy.GetAnthropicAPIKeyStatus(...args); }
+export function GetAPIKeyStatus(...args) { return AppProxy.GetAPIKeyStatus(...args); }
 export function GetActivePortForwards(...args) { return AppProxy.GetActivePortForwards(...args); }
 export function GetAllCertificateInfo(...args) { return AppProxy.GetAllCertificateInfo(...args); }
 export function GetAllContainersLogs(...args) { return AppProxy.GetAllContainersLogs(...args); }
@@ -386,7 +388,8 @@ export function SearchHelmChart(...args) { return AppProxy.SearchHelmChart(...ar
 export function SelectKubeconfigFile(...args) { return AppProxy.SelectKubeconfigFile(...args); }
 export function SendAIMessage(...args) { return AppProxy.SendAIMessage(...args); }
 export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(...args); }
-export function SetAnthropicAPIKey(...args) { return AppProxy.SetAnthropicAPIKey(...args); }
+export function SetAPIKey(...args) { return AppProxy.SetAPIKey(...args); }
+export function SetVertexConfig(...args) { return AppProxy.SetVertexConfig(...args); }
 export function SetClientPoolSize(...args) { return AppProxy.SetClientPoolSize(...args); }
 export function SetDebugClusterConfig(...args) { return AppProxy.SetDebugClusterConfig(...args); }
 export function SetDebugEnabled(...args) { return AppProxy.SetDebugEnabled(...args); }
@@ -481,6 +484,7 @@ export function BulkBenchIPC(...args) { return AppProxy.BulkBenchIPC(...args); }
 export function GetBulkInfo(...args) { return AppProxy.GetBulkInfo(...args); }
 export function GetBulkProbeReport(...args) { return AppProxy.GetBulkProbeReport(...args); }
 export function ReportBulkProbe(...args) { return AppProxy.ReportBulkProbe(...args); }
+export function SetAIBedrockConfig(...args) { return AppProxy.SetAIBedrockConfig(...args); }
 export function SetBulkTransport(...args) { return AppProxy.SetBulkTransport(...args); }
 export function SetLegacyEventDedupe(...args) { return AppProxy.SetLegacyEventDedupe(...args); }
 

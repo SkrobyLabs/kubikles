@@ -2,8 +2,11 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log"
+	"strings"
 
 	"kubikles/pkg/k8s"
 
@@ -14,6 +17,9 @@ import (
 // AnthropicAPIProvider implements Provider using the Anthropic Messages API directly.
 type AnthropicAPIProvider struct {
 	k8sClient *k8s.Client
+	// extraOpts are appended to the client options (tests point the client
+	// at a local server with option.WithBaseURL).
+	extraOpts []option.RequestOption
 }
 
 // NewAnthropicAPIProvider creates a new Anthropic API provider.
@@ -64,12 +70,19 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 	if apiKey == "" {
 		return fmt.Errorf("anthropic API key not configured")
 	}
-	client := anthropic.NewClient(option.WithAPIKey(apiKey))
+	client := anthropic.NewClient(append([]option.RequestOption{option.WithAPIKey(apiKey)}, p.extraOpts...)...)
+	return runAnthropicToolLoop(ctx, client, p.k8sClient, req, mapModel(req.Model), "anthropic API", onChunk)
+}
 
+// runAnthropicToolLoop runs the streaming Messages API tool-use loop on an
+// already configured client. It is shared by every provider that speaks the
+// Anthropic Messages API (direct API, Vertex AI, Amazon Bedrock); the providers
+// differ only in client setup and model ID mapping. errLabel prefixes stream
+// errors (e.g. "anthropic API", "vertex AI", "bedrock").
+func runAnthropicToolLoop(ctx context.Context, client anthropic.Client, k8sClient *k8s.Client, req Request, resolvedModel anthropic.Model, errLabel string, onChunk func(StreamEvent)) error {
 	// Configure command allowlist before executing any tools
 	setAllowedCommands(req.AllowedCommands)
 
-	resolvedModel := mapModel(req.Model)
 	messages := convertHistory(req.History, req.Message)
 	toolParams := buildToolParams(req.AllowedTools)
 
@@ -83,7 +96,6 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 	}
 
 	var totalUsage TokenUsage
-	const maxToolLoops = 25 // safety limit to prevent infinite tool loops
 
 	for i := 0; i < maxToolLoops; i++ {
 		select {
@@ -110,11 +122,15 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 		stream := client.Messages.NewStreaming(ctx, params)
 
 		msg := anthropic.Message{}
+		sawMessageStop := false
 		for stream.Next() {
 			event := stream.Current()
 			if err := msg.Accumulate(event); err != nil {
 				stream.Close()
 				return fmt.Errorf("stream accumulate error: %w", err)
+			}
+			if event.Type == "message_stop" {
+				sawMessageStop = true
 			}
 
 			// Emit text deltas as they arrive
@@ -125,9 +141,11 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 			}
 		}
 
-		if err := stream.Err(); err != nil {
+		// The Bedrock event-stream decoder reports io.EOF when the response ends; after
+		// message_stop that is the normal end of the stream, not a failure.
+		if err := stream.Err(); err != nil && !(sawMessageStop && errors.Is(err, io.EOF)) {
 			stream.Close()
-			return fmt.Errorf("anthropic API stream error: %w", err)
+			return fmt.Errorf("%s stream error: %w", errLabel, err)
 		}
 		stream.Close()
 
@@ -152,13 +170,11 @@ func (p *AnthropicAPIProvider) SendMessage(ctx context.Context, req Request, onC
 		}
 
 		// Surface each tool call to the frontend before executing it
-		for _, tu := range toolUses {
-			onChunk(StreamEvent{Type: "tool_use", ToolID: tu.ID, ToolName: tu.Name, Content: compactJSON(tu.Input)})
-		}
+		emitToolUses(anthropicToolCalls(toolUses), onChunk)
 
 		// Append the assistant message (with tool_use blocks) and tool results
 		messages = append(messages, assistantMessageParam(&msg))
-		messages = append(messages, executeToolsAndBuildResult(p.k8sClient, toolUses, onChunk))
+		messages = append(messages, executeToolsAndBuildResult(k8sClient, toolUses, req.AllowedTools, onChunk))
 	}
 
 	// Safety: exceeded max tool loops
@@ -302,15 +318,15 @@ var pricingTable = map[string]modelPricing{
 // populates the per-component cost fields on usage; the components sum to the returned
 // total.
 func estimateCost(usage *TokenUsage, model anthropic.Model) float64 {
-	pricing := lookupPricing(string(model))
-	usage.InputCostUSD = float64(usage.InputTokens) * pricing.InputPerMillion / 1_000_000
-	usage.OutputCostUSD = float64(usage.OutputTokens) * pricing.OutputPerMillion / 1_000_000
-	usage.CacheReadCostUSD = float64(usage.CacheReadTokens) * pricing.CacheReadPerMillion / 1_000_000
-	usage.CacheWriteCostUSD = float64(usage.CacheCreationTokens) * pricing.CacheWritePerMillion / 1_000_000
-	return usage.InputCostUSD + usage.OutputCostUSD + usage.CacheReadCostUSD + usage.CacheWriteCostUSD
+	return pricedCost(usage, lookupPricing(string(model)))
 }
 
 func lookupPricing(model string) modelPricing {
+	// Bedrock IDs wrap the model name, e.g. "us.anthropic.claude-sonnet-5" — price by the
+	// "claude-…" part.
+	if i := strings.Index(model, "claude-"); i > 0 {
+		model = model[i:]
+	}
 	for prefix, p := range pricingTable {
 		if len(model) >= len(prefix) && model[:len(prefix)] == prefix {
 			return p

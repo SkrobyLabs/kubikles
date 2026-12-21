@@ -26,10 +26,18 @@ const logsConfigSchema = z.object({
 // AI config
 const aiConfigSchema = z.object({
   model: z.string().optional(),
+  codexEffort: z.enum(['default', 'low', 'medium', 'high', 'xhigh']).optional(),
+  claudeEffort: z.enum(['default', 'low', 'medium', 'high']).optional(),
+  geminiApprovalMode: z.enum(['default', 'plan']).optional(),
+  providerModels: z.record(z.string(), z.string()).optional(),
   panelWidth: z.number().int().min(280).max(800).optional(),
   requestTimeout: z.number().int().min(1).max(60).optional(),
   allowedTools: z.array(z.string()).optional(),
   commandAllowlist: z.array(z.string()).optional(),
+  vertex: z.object({
+    project: z.string().optional(),
+    region: z.string().optional(),
+  }).optional(),
 });
 
 // Sidebar layout section

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"sort"
 
@@ -14,22 +15,80 @@ import (
 // =============================================================================
 
 // newAIManager creates an AI manager using a registry with all providers.
-// k8sClient is needed by the Anthropic API provider for tool execution.
+// k8sClient is needed by the API providers for in-process tool execution.
 func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 	registry := ai.NewRegistry()
 	registry.Register("anthropic-api", func() ai.Provider {
 		return ai.NewAnthropicAPIProvider(k8sClient)
 	}, ai.AnthropicModels)
+	registry.Register("anthropic-vertex", func() ai.Provider {
+		return ai.NewAnthropicVertexProvider(k8sClient)
+	}, ai.AnthropicVertexModels)
+	registry.Register("anthropic-bedrock", func() ai.Provider {
+		return ai.NewAnthropicBedrockProvider(k8sClient)
+	}, ai.AnthropicBedrockModels)
+	registry.Register("openai-api", func() ai.Provider {
+		return ai.NewOpenAIAPIProvider(k8sClient)
+	}, ai.OpenAIModels)
+	registry.Register("gemini-api", func() ai.Provider {
+		return ai.NewGeminiAPIProvider(k8sClient)
+	}, ai.GeminiAPIModels)
+	registry.Register("gemini-vertex", func() ai.Provider {
+		return ai.NewGeminiVertexProvider(k8sClient)
+	}, ai.GeminiVertexModels)
+	registry.Register("deepseek-api", func() ai.Provider {
+		return ai.NewDeepSeekAPIProvider(k8sClient)
+	}, ai.DeepSeekModels)
+	registry.Register("claude-cli", func() ai.Provider {
+		return ai.NewClaudeCLIProvider()
+	}, ai.ClaudeCLIModels)
 	registry.Register("codex-cli", func() ai.Provider {
 		return ai.NewCodexCLIProvider()
 	}, ai.CodexModels)
+	registry.Register("gemini-cli", func() ai.Provider {
+		return ai.NewGeminiCLIProvider()
+	}, ai.GeminiModels)
 
-	mgr, err := ai.NewManagerWithRegistry(registry)
+	// Fall back to anthropic-api but keep the registry: a provider configured after startup
+	// (an API key or Amazon Bedrock settings) can then still be selected.
+	mgr, err := ai.NewManagerWithFallback(registry, "anthropic-api")
 	if err != nil {
 		fmt.Printf("AI registry lookup failed (%v), falling back to Anthropic API\n", err)
 		return ai.NewManager(ai.NewAnthropicAPIProvider(k8sClient))
 	}
 	return mgr
+}
+
+// SetAIBedrockConfig applies the ai.bedrock.region and ai.bedrock.profile settings used by the
+// anthropic-bedrock provider. Credentials come from the AWS credential chain; none are stored.
+func (a *App) SetAIBedrockConfig(region, profile string) {
+	before := ai.GetBedrockSettings()
+	ai.SetBedrockSettings(ai.BedrockSettings{Region: region, Profile: profile})
+	if ai.GetBedrockSettings() != before {
+		a.invalidateAIModels("anthropic-bedrock")
+	}
+}
+
+// apiKeyVendorProviders maps an API key vendor to the providers that use its key.
+var apiKeyVendorProviders = map[string][]string{
+	ai.VendorAnthropic: {"anthropic-api"},
+	ai.VendorOpenAI:    {"openai-api"},
+	ai.VendorGemini:    {"gemini-api"},
+	ai.VendorDeepSeek:  {"deepseek-api"},
+}
+
+// vertexProviders are the providers that use the ai.vertex.* settings.
+var vertexProviders = []string{"anthropic-vertex", "gemini-vertex"}
+
+// invalidateAIModels drops the cached runtime model lists of the given
+// providers after their configuration changed.
+func (a *App) invalidateAIModels(providerIDs ...string) {
+	if a.aiManager == nil {
+		return
+	}
+	if registry := a.aiManager.Registry(); registry != nil {
+		registry.InvalidateModels(providerIDs...)
+	}
 }
 
 // AIProviderStatus represents the availability status of the AI provider
@@ -39,7 +98,7 @@ type AIProviderStatus struct {
 	Provider  string `json:"provider"`
 }
 
-// CheckAIProvider checks if an AI provider (Claude CLI) is available
+// CheckAIProvider checks if the configured AI provider is available
 func (a *App) CheckAIProvider() AIProviderStatus {
 	if a.aiManager == nil {
 		return AIProviderStatus{Available: false, Status: "AI manager not initialized"}
@@ -50,10 +109,28 @@ func (a *App) CheckAIProvider() AIProviderStatus {
 
 // AIProviderInfo describes a registered AI provider and its availability.
 type AIProviderInfo struct {
-	Name      string `json:"name"`
-	ID        string `json:"id"`
-	Available bool   `json:"available"`
-	Status    string `json:"status"`
+	CLIArgs    []string `json:"cliArgs,omitempty"`
+	Name       string   `json:"name"`
+	ID         string   `json:"id"`
+	Vendor     string   `json:"vendor"`     // model vendor: claude, openai, gemini or deepseek
+	AccessMode string   `json:"accessMode"` // how Kubikles reaches the vendor: api, cli, vertex or bedrock
+	Available  bool     `json:"available"`
+	Status     string   `json:"status"`
+}
+
+// aiProviderKind maps each provider registry key to its vendor and access mode.
+// Every provider registered in newAIManager must have an entry.
+var aiProviderKind = map[string]struct{ Vendor, AccessMode string }{
+	"anthropic-api":     {"claude", "api"},
+	"anthropic-vertex":  {"claude", "vertex"},
+	"anthropic-bedrock": {"claude", "bedrock"},
+	"claude-cli":        {"claude", "cli"},
+	"openai-api":        {"openai", "api"},
+	"codex-cli":         {"openai", "cli"},
+	"gemini-api":        {"gemini", "api"},
+	"gemini-vertex":     {"gemini", "vertex"},
+	"gemini-cli":        {"gemini", "cli"},
+	"deepseek-api":      {"deepseek", "api"},
 }
 
 // GetAIProviders returns all registered AI providers and their availability status.
@@ -67,11 +144,15 @@ func (a *App) GetAIProviders() []AIProviderInfo {
 		}
 		p := factory()
 		available, status := p.IsAvailable()
+		kind := aiProviderKind[id]
 		providers = append(providers, AIProviderInfo{
-			Name:      p.Name(),
-			ID:        id,
-			Available: available,
-			Status:    status,
+			Name:       p.Name(),
+			CLIArgs:    ai.ManagedCLIArgs(id),
+			ID:         id,
+			Vendor:     kind.Vendor,
+			AccessMode: kind.AccessMode,
+			Available:  available,
+			Status:     status,
 		})
 	}
 	return providers
@@ -86,10 +167,19 @@ type AIModelOption struct {
 	Available     bool   `json:"available"`     // whether the provider is currently available
 }
 
-// GetAIModels returns available AI model options grouped by provider.
+// GetAIModels returns available AI model options grouped by provider. Model
+// lists come from the provider backends or CLIs at runtime where possible
+// (cached for an hour), else from the built-in lists; see Registry.GetModels.
 func (a *App) GetAIModels() []AIModelOption {
+	if a.aiManager == nil || a.aiManager.Registry() == nil {
+		return nil
+	}
 	registry := a.aiManager.Registry()
-	models := registry.GetModels()
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	models := registry.GetModels(ctx)
 
 	// Build availability map
 	providerAvail := make(map[string]bool)
@@ -118,15 +208,13 @@ func (a *App) GetAIModels() []AIModelOption {
 		}
 	}
 
-	// Sort: available first, then by provider, then by value
-	sort.Slice(options, func(i, j int) bool {
+	// Sort: available first, then by provider. Within a provider the list
+	// order is kept (aliases first, then runtime models newest first).
+	sort.SliceStable(options, func(i, j int) bool {
 		if options[i].Available != options[j].Available {
 			return options[i].Available
 		}
-		if options[i].Provider != options[j].Provider {
-			return options[i].Provider < options[j].Provider
-		}
-		return options[i].Value < options[j].Value
+		return options[i].Provider < options[j].Provider
 	})
 
 	return options
@@ -149,18 +237,19 @@ func (a *App) StartAISession(clientID string) string {
 
 // SendAIMessage sends a message in an AI session. Streams response via ai:response events.
 // Returns true if the request was successfully initiated, false if it failed immediately.
-func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int) bool {
+func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
 	if a.aiManager == nil {
 		a.emitEvent("ai:response", ai.AIResponseEvent{
 			SessionID: sessionID, Error: "AI is not configured", Done: true,
 		})
 		return false
 	}
-	k8sCtx := ""
+	req := ai.Request{SessionID: sessionID, Message: message, SystemPrompt: systemPrompt, Model: model,
+		AllowedTools: allowedTools, AllowedCommands: allowedCommands, CLIOption: cliOption}
 	if a.k8sClient != nil {
-		k8sCtx = a.k8sClient.GetCurrentContext()
+		req.K8sContext, req.ExtraKubeconfigPaths = a.k8sClient.ContextWithExtraPaths()
 	}
-	return a.aiManager.SendMessage(sessionID, message, systemPrompt, model, k8sCtx, allowedTools, allowedCommands, timeoutSeconds)
+	return a.aiManager.SendRequest(req, timeoutSeconds)
 }
 
 // CancelAIRequest cancels the in-progress AI request for a session
@@ -179,6 +268,21 @@ func (a *App) ClearAISession(sessionID string) string {
 	return a.aiManager.ClearSession(sessionID)
 }
 
+// RestoreAISession starts a fresh session with the saved conversation's text.
+func (a *App) RestoreAISession(sessionID string, transcript []map[string]string) string {
+	if a.aiManager == nil {
+		return ""
+	}
+	history := make([]ai.Message, 0, len(transcript))
+	for _, turn := range transcript {
+		role, content := turn["role"], turn["content"]
+		if (role == "user" || role == "assistant") && content != "" {
+			history = append(history, ai.Message{Role: role, Content: content})
+		}
+	}
+	return a.aiManager.RestoreSession(sessionID, history)
+}
+
 // CloseAISession closes and cleans up an AI session
 func (a *App) CloseAISession(sessionID string) {
 	if a.aiManager == nil {
@@ -187,17 +291,34 @@ func (a *App) CloseAISession(sessionID string) {
 	a.aiManager.CloseSession(sessionID)
 }
 
-// SetAnthropicAPIKey stores the Anthropic API key securely.
-func (a *App) SetAnthropicAPIKey(key string) error {
-	return ai.SaveAnthropicAPIKey(key)
+// SetAPIKey stores an API key for a vendor ("anthropic", "openai", "gemini",
+// "deepseek") in the OS keyring, or a 0600 file when the keyring is unavailable.
+func (a *App) SetAPIKey(vendor, key string) error {
+	if err := ai.SaveAPIKey(vendor, key); err != nil {
+		return err
+	}
+	a.invalidateAIModels(apiKeyVendorProviders[vendor]...)
+	return nil
 }
 
-// GetAnthropicAPIKeyStatus returns "env", "configured", or "not_set".
-func (a *App) GetAnthropicAPIKeyStatus() string {
-	return ai.GetAnthropicAPIKeyStatus()
+// GetAPIKeyStatus returns "env", "configured", or "not_set" for a vendor.
+func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
+	return ai.GetAPIKeyStatus(vendor)
 }
 
-// ClearAnthropicAPIKey removes the stored API key.
-func (a *App) ClearAnthropicAPIKey() error {
-	return ai.ClearAnthropicAPIKey()
+// SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
+// used by the Claude and Gemini on Vertex AI providers.
+func (a *App) SetVertexConfig(project, region string) {
+	before := ai.GetVertexConfig()
+	ai.SetVertexConfig(project, region)
+	if ai.GetVertexConfig() != before {
+		a.invalidateAIModels(vertexProviders...)
+	}
+}
+
+// ClearAPIKey removes the stored API key for a vendor.
+func (a *App) ClearAPIKey(vendor string) error {
+	err := ai.ClearAPIKey(vendor)
+	a.invalidateAIModels(apiKeyVendorProviders[vendor]...)
+	return err
 }

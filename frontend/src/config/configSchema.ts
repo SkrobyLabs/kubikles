@@ -226,16 +226,113 @@ export const configSchema: Record<string, any> = {
     },
     ai: {
         _meta: { label: 'AI', description: 'AI assistant settings' },
-        apiKey: {
-            type: 'apiKey',
-            label: 'Anthropic API Key',
-            description: 'Required for Claude AI. Get one at console.anthropic.com',
-        },
         model: {
             type: 'modelSelect',
-            label: 'Model',
-            description: 'AI model and provider to use for chat responses',
+            label: 'Default model for new chats',
+            description: 'AI model and provider used for new chat sessions',
             default: 'anthropic-api/sonnet'
+        },
+        provider: {
+            type: 'aiProviderPanel',
+            label: 'Provider',
+            description: 'Configure one AI provider at a time and set its default model',
+        },
+        codexEffort: {
+            type: 'enum', providers: ['codex-cli'],
+            label: 'Reasoning effort',
+            description: 'Sets -c model_reasoning_effort. Codex uses your login and ignores personal config.toml settings.',
+            options: [
+                { value: 'default', label: 'Model default' },
+                ...['low', 'medium', 'high', 'xhigh'].map(value => ({ value, label: value })),
+            ],
+            default: 'default',
+        },
+        claudeEffort: {
+            type: 'enum', providers: ['claude-cli'],
+            label: 'Reasoning effort',
+            description: 'Sets the Claude Code --effort flag for each turn.',
+            options: [
+                { value: 'default', label: 'Model default' },
+                ...['low', 'medium', 'high'].map(value => ({ value, label: value })),
+            ],
+            default: 'default',
+        },
+        geminiApprovalMode: {
+            type: 'enum', providers: ['gemini-cli'],
+            label: 'Approval mode',
+            description: 'Sets --approval-mode. Plan mode can restrict tool calls.',
+            options: [
+                { value: 'default', label: 'CLI default' },
+                { value: 'plan', label: 'Plan (read-only)' },
+            ],
+            default: 'default',
+        },
+        apiKey: {
+            type: 'apiKey',
+            vendor: 'anthropic',
+            providers: ['anthropic-api'],
+            label: 'Anthropic API Key',
+            description: 'For Claude models. Get one at console.anthropic.com. Env: ANTHROPIC_API_KEY',
+            placeholder: 'sk-ant-...',
+        },
+        openaiApiKey: {
+            type: 'apiKey',
+            vendor: 'openai',
+            providers: ['openai-api'],
+            label: 'OpenAI API Key',
+            description: 'For OpenAI models. Get one at platform.openai.com. Env: OPENAI_API_KEY',
+            placeholder: 'sk-...',
+        },
+        geminiApiKey: {
+            type: 'apiKey',
+            vendor: 'gemini',
+            providers: ['gemini-api'],
+            label: 'Gemini API Key',
+            description: 'For Gemini models. Get one at aistudio.google.com. Env: GEMINI_API_KEY',
+            placeholder: 'AIza...',
+        },
+        deepseekApiKey: {
+            type: 'apiKey',
+            vendor: 'deepseek',
+            providers: ['deepseek-api'],
+            label: 'DeepSeek API Key',
+            description: 'For DeepSeek models. Get one at platform.deepseek.com. Env: DEEPSEEK_API_KEY',
+            placeholder: 'sk-...',
+        },
+        vertex: {
+            _meta: { label: 'Google Vertex AI', isNested: true, providers: ['anthropic-vertex', 'gemini-vertex'] },
+            project: {
+                type: 'string',
+                label: 'Google Cloud Project',
+                description: 'Project ID for Claude and Gemini models on Vertex AI. Credentials come from Google Application Default Credentials (gcloud auth application-default login).',
+                placeholder: 'e.g., my-gcp-project',
+                default: ''
+            },
+            region: {
+                type: 'string',
+                label: 'Region',
+                description: 'Vertex AI region for Claude and Gemini models',
+                placeholder: 'e.g., us-east5, europe-west1, global',
+                default: ''
+            }
+        },
+        bedrock: {
+            _meta: { label: 'Amazon Bedrock', isNested: true, providers: ['anthropic-bedrock'] },
+            region: {
+                type: 'string',
+                label: 'Region',
+                description: 'AWS region for Claude on Amazon Bedrock models',
+                subtext: 'Credentials come from the standard AWS credential chain (environment, shared config, SSO). Kubikles stores no AWS secrets.',
+                placeholder: 'e.g., us-east-1, eu-central-1',
+                default: ''
+            },
+            profile: {
+                type: 'string',
+                label: 'Profile',
+                description: 'AWS shared config profile to use (optional; empty uses the default credential chain)',
+                placeholder: 'e.g., bedrock',
+                default: ''
+            }
         },
         requestTimeout: {
             type: 'number',
@@ -538,4 +635,20 @@ export const searchFields = (query: string) => {
     }
 
     return Object.keys(results).length > 0 ? results : null;
+};
+
+// Provider registry keys a field (or nested group) of a section belongs to, from its
+// `providers` (field) or `_meta.providers` (group) entry. Returns [] for fields shared by
+// all providers. fieldKey may be a nested path such as "bedrock.region".
+export const getFieldProviders = (section: string, fieldKey: string): string[] => {
+    const sectionSchema = configSchema[section];
+    if (!sectionSchema) return [];
+    const [first, ...rest] = fieldKey.split('.');
+    const entry = sectionSchema[first];
+    if (!entry) return [];
+    if (entry._meta?.isNested) {
+        const field = rest.length > 0 ? entry[rest.join('.')] : null;
+        return field?.providers || entry._meta.providers || [];
+    }
+    return entry.providers || [];
 };

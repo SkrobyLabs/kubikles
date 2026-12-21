@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
-import { CheckAIProvider, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, RestoreAISession, CloseAISession } from 'wailsjs/go/app/App';
 import { useK8s } from './K8sContext';
 import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
 import { MessageBlock, ToolEventPayload, appendText, applyToolEvent, finalizeBlocks } from '../utils/aiChatBlocks';
+import type { AIProviderInfo } from '../components/shared/config-editor/aiProviderUtils';
+import { type AIChatModelOption, DEFAULT_CHAT_MODEL, chatProviderId as resolveChatProviderId, qualifiedChatModel } from '../components/layout/aiChatModel';
 
 // ===========================
 // Type Definitions
@@ -57,6 +59,8 @@ interface ConversationHistoryItem {
     title: string;
     messages: ChatMessage[];
     updatedAt: number;
+    // Compound "provider/model" of the chat. Chats saved without it use ai.model.
+    model?: string;
 }
 
 interface ParsedTabId {
@@ -81,6 +85,14 @@ interface AIChatContextValue {
     providerAvailable: boolean | null;
     providerStatus: string;
     providerName: string;
+    /** Model of the current chat (compound "provider/model", or a bare model name). */
+    chatModel: string;
+    /** Registry key of the provider that runs the chat model. */
+    chatProviderId: string;
+    /** Sets the model of the current chat. Does not change ai.model. */
+    setChatModel: (model: string) => void;
+    aiProviders: AIProviderInfo[];
+    aiModels: AIChatModelOption[];
     autoExecutedNavRef: React.MutableRefObject<Set<string>>;
 }
 
@@ -189,14 +201,19 @@ interface AIChatProviderProps {
 export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const { currentContext, selectedNamespaces } = useK8s();
     const { activeView, bottomTabs, activeTabId } = useUI();
-    const { getConfig } = useConfig();
+    const { getConfig, showConfigEditor } = useConfig();
 
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isStreaming, setIsStreaming] = useState<boolean>(false);
-    const [providerAvailable, setProviderAvailable] = useState<boolean | null>(null); // null = checking, true/false
-    const [providerStatus, setProviderStatus] = useState<string>('');
-    const [providerName, setProviderName] = useState<string>('');
+    // Result of CheckAIProvider: the backend's active provider (used for bare model names)
+    const [activeAvailable, setActiveAvailable] = useState<boolean | null>(null); // null = checking, true/false
+    const [activeStatus, setActiveStatus] = useState<string>('');
+    const [activeName, setActiveName] = useState<string>('');
+    const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
+    const [aiModels, setAIModels] = useState<AIChatModelOption[]>([]);
+    // Model of the current chat; null until the chat picks or sends one, so a new chat follows ai.model
+    const [chatModelState, setChatModelState] = useState<string | null>(null);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [conversationHistory, setConversationHistory] = useState<ConversationHistoryItem[]>(() => loadConversationHistory());
@@ -209,17 +226,90 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const sessionIdRef = useRef<string | null>(sessionId);
     sessionIdRef.current = sessionId;
 
-    // Check provider on mount
-    useEffect(() => {
-        CheckAIProvider().then((result: AIProviderCheckResult) => {
-            setProviderAvailable(result.available);
-            setProviderStatus(result.status);
-            setProviderName(result.provider || '');
-        }).catch(() => {
-            setProviderAvailable(false);
-            setProviderStatus('Failed to check AI provider');
-        });
+    // Load the providers and their models for the chat picker
+    const refreshProviders = useCallback(() => {
+        GetAIProviders()
+            .then((result: AIProviderInfo[]) => setAIProviders(result || []))
+            .catch((err: any) => console.error('Failed to load AI providers:', err));
     }, []);
+    const modelsLoadedRef = useRef<boolean>(false);
+    const refreshModels = useCallback(() => {
+        modelsLoadedRef.current = true;
+        GetAIModels()
+            .then((result: AIChatModelOption[]) => setAIModels(result || []))
+            .catch((err: any) => console.error('Failed to load AI models:', err));
+    }, []);
+
+    // Sync the Amazon Bedrock settings to the backend, then check the provider. The check runs
+    // after the sync so that a Bedrock-only setup is seen as available on startup and after the
+    // settings change. The settings fields save on every keystroke and each new value triggers an
+    // AWS credential lookup, so changes after the first sync are debounced.
+    const bedrockRegion: string = getConfig('ai.bedrock.region') ?? '';
+    const bedrockProfile: string = getConfig('ai.bedrock.profile') ?? '';
+    const bedrockSyncedRef = useRef<boolean>(false);
+    useEffect(() => {
+        let cancelled = false;
+        const sync = () => {
+            bedrockSyncedRef.current = true;
+            SetAIBedrockConfig(bedrockRegion, bedrockProfile)
+                .catch((err: any) => console.error('Failed to set Amazon Bedrock settings:', err))
+                .then(() => CheckAIProvider())
+                .then((result: AIProviderCheckResult) => {
+                    if (cancelled) return;
+                    setActiveAvailable(result.available);
+                    setActiveStatus(result.status);
+                    setActiveName(result.provider || '');
+                }).catch(() => {
+                    if (cancelled) return;
+                    setActiveAvailable(false);
+                    setActiveStatus('Failed to check AI provider');
+                })
+                .then(() => { if (!cancelled) refreshProviders(); });
+        };
+        if (!bedrockSyncedRef.current) {
+            sync();
+            return () => { cancelled = true; };
+        }
+        const timer = setTimeout(sync, 600);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [bedrockRegion, bedrockProfile, refreshProviders]);
+
+    // Provider of the current chat and whether it is available. A provider missing from the
+    // GetAIProviders list (or a bare model name) falls back to the CheckAIProvider result.
+    const defaultModel: string = getConfig('ai.model') || DEFAULT_CHAT_MODEL;
+    const chatModel = chatModelState ?? defaultModel;
+    const chatProviderId = resolveChatProviderId(chatModel, aiProviders, activeName);
+    const chatProviderInfo = chatModel.indexOf('/') > 0 ? aiProviders.find(p => p.id === chatProviderId) : undefined;
+    const providerAvailable: boolean | null = chatProviderInfo ? chatProviderInfo.available : activeAvailable;
+    const providerStatus: string = chatProviderInfo ? chatProviderInfo.status : activeStatus;
+    const providerName: string = chatProviderInfo ? chatProviderInfo.name : activeName;
+
+    const setChatModel = useCallback((model: string) => {
+        if (model) setChatModelState(model);
+    }, []);
+
+    // Model lists can query the vendors, so load them the first time the panel opens
+    useEffect(() => {
+        if (isOpen && !modelsLoadedRef.current) refreshModels();
+    }, [isOpen, refreshModels]);
+
+    // Reload the lists when Settings closes, so a newly configured provider shows as configured
+    const configEditorWasOpenRef = useRef<boolean>(showConfigEditor);
+    useEffect(() => {
+        const wasOpen = configEditorWasOpenRef.current;
+        configEditorWasOpenRef.current = showConfigEditor;
+        if (wasOpen && !showConfigEditor) {
+            CheckAIProvider()
+                .then((result: AIProviderCheckResult) => {
+                    setActiveAvailable(result.available);
+                    setActiveStatus(result.status);
+                    setActiveName(result.provider || '');
+                })
+                .catch(() => {});
+            refreshProviders();
+            if (modelsLoadedRef.current) refreshModels();
+        }
+    }, [showConfigEditor, refreshProviders, refreshModels]);
 
     // Start session when panel opens
     useEffect(() => {
@@ -384,7 +474,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                 title: generateTitle(messages),
                 // Persist text-only: drop the transient tool-call blocks, keep flattened content
                 messages: messages.map(({ blocks, ...m }) => m),
-                updatedAt: Date.now()
+                updatedAt: Date.now(),
+                model: chatModel,
             };
 
             // Update existing or add new
@@ -405,7 +496,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             saveConversationHistory(updated);
             return updated;
         });
-    }, [messages, isStreaming, conversationId]);
+    }, [messages, isStreaming, conversationId, chatModel]);
 
     // Build system prompt with K8s context info
     const buildSystemPrompt = useCallback(() => {
@@ -414,8 +505,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             'Provide concise, practical answers about Kubernetes resources, troubleshooting, and best practices.',
             'The user may reference resources they are currently viewing. Use the context provided with each message to understand what they are looking at.',
             'You have tools to query this cluster directly — use them immediately to answer questions with real data instead of suggesting kubectl commands. All provided tools are pre-approved by the user; call them directly without asking first. Do not say "Would you like me to fetch…" or "Shall I check…" — just call the tool and present the results.',
-            'Each message includes a "Relevant tools:" hint listing the best tools for the user\'s current view — prefer those tools when answering.',
-            'If a tool is not available or fails with a permission error, mention the tool name in backticks (e.g. `get_cluster_metrics` or `mcp__kubikles__get_cluster_metrics`) so the user can enable it via the inline toggle that appears automatically. Do not ask for permission in prose — the user cannot grant approval that way. Just reference the tool name in backticks and the UI will show an enable button. For running shell commands (kubectl, helm, etc.), the tool to use is `run_command` — never suggest `Bash` for kubectl/helm commands.',
+            'When a message includes a relevant tools hint, prefer those tools for the current view.',
+            'If a tool is disabled in Kubikles, mention the tool name in backticks (e.g. `get_cluster_metrics` or `mcp__kubikles__get_cluster_metrics`) so the user can enable it via the inline toggle that appears automatically. Do not ask for permission in prose — the user cannot grant approval that way. Just reference the tool name in backticks and the UI will show an enable button. For running shell commands (kubectl, helm, etc.), the tool to use is `run_command` — never suggest `Bash` for kubectl/helm commands.',
             'IMPORTANT: Never modify, delete, or update cluster resources without explicitly asking the user first and receiving confirmation. Read-only operations (get, list, describe) are always safe and pre-approved. For any mutating action (edit, delete, scale, patch, apply, restart), present the options and wait for the user to choose.',
             'You can create navigation links that are automatically executed when your response completes. Use markdown links with the nav:// scheme:' +
                 '\n- Navigate to a list view: [Show pods](nav://view/pods)' +
@@ -441,6 +532,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         // Add safety clause when dangerous CLI tools are enabled
         const dangerousTools = ['Bash', 'Write', 'Edit'];
         const allowedToolsForSafety = (getConfig('ai.allowedTools') as string[] | undefined) || [];
+        parts.push("Enabled tools: " + (allowedToolsForSafety.join(", ") || "none") +
+            ". Match short names to the registered Kubikles MCP tools, including any provider prefix. If an enabled tool fails, report the actual error. Do not ask the user to enable it again.");
         const hasDangerousTools = dangerousTools.some((t: any) => allowedToolsForSafety.includes(t));
         if (hasDangerousTools) {
             const enabled = dangerousTools.filter((t: any) => allowedToolsForSafety.includes(t)).join(', ');
@@ -519,12 +612,14 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             if (['deployment', 'statefulset', 'daemonset'].includes(kind)) toolSet.add('get_pod_metrics');
             if (['namespace'].includes(kind)) toolSet.add('get_namespace_summary');
         }
-        if (toolSet.size > 0) {
-            lines.push(`Relevant tools for this view: ${[...toolSet].join(', ')}`);
+        const enabled = new Set<string>(getConfig('ai.allowedTools') || []);
+        const relevant = [...toolSet].filter(name => enabled.has(name) || enabled.has(`mcp__kubikles__${name}`));
+        if (relevant.length > 0) {
+            lines.push(`Relevant tools for this view: ${relevant.join(', ')}`);
         }
 
         return lines.length > 0 ? lines.join('. ') : '';
-    }, [activeView, bottomTabs, activeTabId]);
+    }, [activeView, bottomTabs, activeTabId, getConfig]);
 
     const togglePanel = useCallback(() => {
         setIsOpen(prev => !prev);
@@ -545,7 +640,11 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         generationRef.current++;
         currentUsageRef.current = null;
 
-        const model = getConfig('ai.model') || 'anthropic-api/sonnet';
+        // Send the compound "provider/model": the backend switches its active provider on every
+        // compound model, so a bare name would run on whichever provider another chat used last.
+        // The chat keeps this model even if ai.model changes later.
+        const model = qualifiedChatModel(chatModel, chatProviderId);
+        if (chatModelState !== model) setChatModelState(model);
         const systemPrompt = buildSystemPrompt();
 
         // Prepend current UI context to the message sent to the provider
@@ -567,8 +666,14 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
         const timeoutSeconds = ((getConfig('ai.requestTimeout') as number | undefined) || 10) * 60;
 
-        // Only set isStreaming if request was successfully initiated
-        SendAIMessage(sessionId, fullMessage, systemPrompt, model, allowedTools, allowedCommands, timeoutSeconds)
+        const cliOptionKey: Record<string, string> = {
+            'codex-cli': 'ai.codexEffort',
+            'claude-cli': 'ai.claudeEffort',
+            'gemini-cli': 'ai.geminiApprovalMode',
+        };
+        const optionKey = cliOptionKey[chatProviderId];
+        const cliOption = optionKey ? getConfig(optionKey) || 'default' : '';
+        SendAIMessage(sessionId, fullMessage, systemPrompt, model, allowedTools, allowedCommands, timeoutSeconds, cliOption)
             .then((success: boolean) => {
                 if (success) {
                     setIsStreaming(true);
@@ -578,7 +683,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             .catch((err: any) => {
                 console.error('Failed to send AI message:', err);
             });
-    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig]);
+    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState, chatProviderId]);
 
     const openAndSend = useCallback((text: string) => {
         if (!text.trim()) return;
@@ -615,6 +720,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         generationRef.current = 0;
         autoExecutedNavRef.current.clear();
         setConversationId(null);
+        // A new chat starts with ai.model
+        setChatModelState(null);
     }, []);
 
     // Start a new chat (current conversation is auto-saved by the effect)
@@ -648,23 +755,23 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         const loadState = () => {
             setMessages(conv.messages.filter((m: any) => m.role !== 'thought'));
             setConversationId(convId);
+            // Chats saved without a model use ai.model
+            setChatModelState(conv.model || null);
             setIsStreaming(false);
             streamingMessageRef.current = null;
             generationRef.current = 0;
             autoExecutedNavRef.current.clear();
         };
 
-        if (sessionId) {
-            // ClearAISession cancels any pending request and creates fresh session
-            ClearAISession(sessionId).then((newId: string) => {
-                loadState();
-                if (newId) setSessionId(newId);
-            }).catch(() => {
-                loadState();
-            });
-        } else {
+        const transcript = conv.messages
+            .filter(m => !m.isError && !m.streaming && (m.role === 'user' || m.role === 'assistant'))
+            .map(({ role, content }) => ({ role, content }));
+        const current = sessionId ? Promise.resolve(sessionId) : StartAISession(getClientId() || '');
+        current.then((id: string) => id && RestoreAISession(id, transcript)).then((newId: string) => {
+            if (!newId) return;
+            setSessionId(newId);
             loadState();
-        }
+        }).catch((err: unknown) => console.error('Failed to restore AI conversation', err));
     }, [sessionId, conversationHistory]);
 
     // Delete a conversation from history
@@ -696,8 +803,13 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         providerAvailable,
         providerStatus,
         providerName,
+        chatModel,
+        chatProviderId,
+        setChatModel,
+        aiProviders,
+        aiModels,
         autoExecutedNavRef
-    }), [isOpen, togglePanel, messages, sendMessage, openAndSend, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName]);
+    }), [isOpen, togglePanel, messages, sendMessage, openAndSend, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName, chatModel, chatProviderId, setChatModel, aiProviders, aiModels]);
 
     return (
         <AIChatContext.Provider value={value}>

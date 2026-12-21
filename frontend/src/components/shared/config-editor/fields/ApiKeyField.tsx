@@ -1,20 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GetAnthropicAPIKeyStatus, SetAnthropicAPIKey, ClearAnthropicAPIKey } from '~/lib/wailsjs-adapter/go/app/App';
+import { GetAPIKeyStatus, SetAPIKey, ClearAPIKey } from '~/lib/wailsjs-adapter/go/app/App';
 
 interface Props {
+    /** Vendor ID used by the key bindings: anthropic, openai, gemini or deepseek. */
+    vendor: string;
     label: string;
     description?: string;
+    placeholder?: string;
+    /** Called after the key is saved or cleared. */
+    onStatusChange?: () => void;
 }
 
-export default function ApiKeyField({ label, description }: Props) {
+export default function ApiKeyField({ vendor, label, description, placeholder, onStatusChange }: Props) {
     const [status, setStatus] = useState<string>('');
     const [inputValue, setInputValue] = useState('');
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const loadStatus = useCallback(() => {
-        GetAnthropicAPIKeyStatus().then(setStatus).catch(() => setStatus('not_set'));
-    }, []);
+        GetAPIKeyStatus(vendor).then(setStatus).catch(() => setStatus('not_set'));
+    }, [vendor]);
 
     useEffect(() => {
         loadStatus();
@@ -25,12 +30,13 @@ export default function ApiKeyField({ label, description }: Props) {
         if (!trimmed) return;
         setSaving(true);
         try {
-            await SetAnthropicAPIKey(trimmed);
+            await SetAPIKey(vendor, trimmed);
             setInputValue('');
             setIsEditing(false);
             loadStatus();
+            onStatusChange?.();
         } catch (err) {
-            console.error('Failed to save API key:', err);
+            console.error(`Failed to save ${vendor} API key:`, err);
         } finally {
             setSaving(false);
         }
@@ -38,10 +44,11 @@ export default function ApiKeyField({ label, description }: Props) {
 
     const handleClear = async () => {
         try {
-            await ClearAnthropicAPIKey();
+            await ClearAPIKey(vendor);
             loadStatus();
+            onStatusChange?.();
         } catch (err) {
-            console.error('Failed to clear API key:', err);
+            console.error(`Failed to clear ${vendor} API key:`, err);
         }
     };
 
@@ -81,7 +88,7 @@ export default function ApiKeyField({ label, description }: Props) {
                                 if (e.key === 'Enter') handleSave();
                                 if (e.key === 'Escape') { setIsEditing(false); setInputValue(''); }
                             }}
-                            placeholder="sk-ant-..."
+                            placeholder={placeholder}
                             className="px-2 py-1 text-sm bg-background border border-border rounded text-text focus:outline-none focus:border-primary w-64"
                             autoFocus
                         />
