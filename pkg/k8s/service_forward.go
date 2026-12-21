@@ -10,13 +10,10 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
-// ResolveServicePortForward resolves the requested Service port against a
-// backing pod, preferring ready pods. Ingress tunnels require readiness;
-// ordinary forwards may also reach unready Running pods for debugging.
-// A pod forward must use targetPort, not the Service's exposed port.
-// Resolve again on reconnect because both the selected pod and named port may
-// change during a rollout.
-func (c *Client) ResolveServicePortForward(contextName, namespace, serviceName string, port int, requireReady bool) (string, int, error) {
+// ResolveServicePortForward selects a backing pod on each connection attempt.
+// Ordinary forwards store a pod port. Ingress profiles store a Service port
+// whose target must be resolved against a ready pod on every reconnect.
+func (c *Client) ResolveServicePortForward(contextName, namespace, serviceName string, port int, ingressOwned bool) (string, int, error) {
 	cs, err := c.getClientForContext(contextName)
 	if err != nil {
 		return "", 0, err
@@ -31,15 +28,17 @@ func (c *Client) ResolveServicePortForward(contextName, namespace, serviceName s
 		return "", 0, fmt.Errorf("service %s has no pod selector", serviceName)
 	}
 	var selected *corev1.ServicePort
-	for i := range service.Spec.Ports {
-		sp := &service.Spec.Ports[i]
-		if int(sp.Port) == port && (sp.Protocol == "" || sp.Protocol == corev1.ProtocolTCP) {
-			selected = sp
-			break
+	if ingressOwned {
+		for i := range service.Spec.Ports {
+			sp := &service.Spec.Ports[i]
+			if int(sp.Port) == port && (sp.Protocol == "" || sp.Protocol == corev1.ProtocolTCP) {
+				selected = sp
+				break
+			}
 		}
-	}
-	if selected == nil {
-		return "", 0, fmt.Errorf("service %s does not expose TCP port %d", serviceName, port)
+		if selected == nil {
+			return "", 0, fmt.Errorf("service %s does not expose TCP port %d", serviceName, port)
+		}
 	}
 	pods, err := cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.Set(service.Spec.Selector).String()})
 	if err != nil {
@@ -55,7 +54,10 @@ func (c *Client) ResolveServicePortForward(contextName, namespace, serviceName s
 		if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
 			continue
 		}
-		if requireReady && !podReady(pod) {
+		if !ingressOwned {
+			return pod.Name, port, nil
+		}
+		if !podReady(pod) {
 			continue
 		}
 		target, err := serviceTargetPort(*selected, pod)
@@ -63,11 +65,10 @@ func (c *Client) ResolveServicePortForward(contextName, namespace, serviceName s
 			return pod.Name, target, nil
 		}
 	}
-	state := "running"
-	if requireReady {
-		state = "ready"
+	if !ingressOwned {
+		return "", 0, fmt.Errorf("service %s has no running backing pod", serviceName)
 	}
-	return "", 0, fmt.Errorf("service %s has no %s backing pod with a valid target for TCP port %d", serviceName, state, port)
+	return "", 0, fmt.Errorf("service %s has no ready backing pod with a valid target for TCP port %d", serviceName, port)
 }
 
 func podReady(pod corev1.Pod) bool {

@@ -25,21 +25,29 @@ func TestResolveServicePortForwardTargetsReadyPodPort(t *testing.T) {
 	unready.Name = "aaa-not-ready"
 	unready.Status.Conditions = nil
 	client := newTestClient(service, pod, unready)
-	name, port, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", 443, false)
+	name, port, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", 443, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if name != "ready" || port != 8443 {
 		t.Fatalf("got %s:%d", name, port)
 	}
-	if _, _, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", 80, false); err == nil {
+	if _, _, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", 80, true); err == nil {
 		t.Fatal("unexposed port accepted")
+	}
+	// Saved pod ports remain literal even when absent from the Service
+	// or when the same number maps to a different target.
+	for _, saved := range []int{8443, 443} {
+		name, port, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", saved, false)
+		if err != nil || name != "ready" || port != saved {
+			t.Fatalf("saved pod port %d: got %s:%d: %v", saved, name, port, err)
+		}
 	}
 	// Debug forwards still work when every pod fails readiness, but ingress
 	// profiles must not publish a route to an unready controller.
 	client = newTestClient(service, unready)
 	name, port, err = client.ResolveServicePortForward("test-context", "test-ns", "ingress", 443, false)
-	if err != nil || name != unready.Name || port != 8443 {
+	if err != nil || name != unready.Name || port != 443 {
 		t.Fatalf("debug forward to unready pod: %s:%d: %v", name, port, err)
 	}
 	if _, _, err := client.ResolveServicePortForward("test-context", "test-ns", "ingress", 443, true); err == nil {
