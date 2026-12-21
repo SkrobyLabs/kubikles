@@ -445,6 +445,7 @@ func TestAnthropicBedrockProvider_ListModels(t *testing.T) {
 }
 
 func TestCodexCLIProvider_ListModels(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell script as a fake codex binary")
 	}
@@ -478,7 +479,7 @@ func TestCodexCLIProvider_ListModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(home) == "" || string(home) == codexHomeDir() {
+	if string(home) == "" || string(home) == os.Getenv("CODEX_HOME") {
 		t.Fatalf("CODEX_HOME = %q, want a temporary directory", home)
 	}
 	if _, err := os.Stat(string(home)); !os.IsNotExist(err) {

@@ -265,6 +265,21 @@ func (a *App) ClearAISession(sessionID string) string {
 	return a.aiManager.ClearSession(sessionID)
 }
 
+// RestoreAISession starts a fresh session with the saved conversation's text.
+func (a *App) RestoreAISession(sessionID string, transcript []map[string]string) string {
+	if a.aiManager == nil {
+		return ""
+	}
+	history := make([]ai.Message, 0, len(transcript))
+	for _, turn := range transcript {
+		role, content := turn["role"], turn["content"]
+		if (role == "user" || role == "assistant") && content != "" {
+			history = append(history, ai.Message{Role: role, Content: content})
+		}
+	}
+	return a.aiManager.RestoreSession(sessionID, history)
+}
+
 // CloseAISession closes and cleans up an AI session
 func (a *App) CloseAISession(sessionID string) {
 	if a.aiManager == nil {

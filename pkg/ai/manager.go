@@ -45,12 +45,13 @@ type session struct {
 	generation      uint64    // incremented per SendMessage to detect stale events
 	hasHistory      bool      // true after first message sent
 	messages        []Message // accumulated conversation history for stateless providers
-	cliSession      Session   // live CLI process for persistent session mode
-	systemPrompt    string    // cached for session restart
-	model           string    // cached for session restart
-	k8sContext      string    // cached for session restart
-	allowedTools    []string  // cached for session restart
-	allowedCommands []string  // cached for session restart
+	cliProviderID   string
+	cliSession      Session  // live CLI process for persistent session mode
+	systemPrompt    string   // cached for session restart
+	model           string   // cached for session restart
+	k8sContext      string   // cached for session restart
+	allowedTools    []string // cached for session restart
+	allowedCommands []string // cached for session restart
 }
 
 // Manager manages AI chat sessions and provider lifecycle.
@@ -174,15 +175,9 @@ func (m *Manager) CheckProvider() (bool, string) {
 	return next.IsAvailable()
 }
 
-// switchProviderLocked makes provider the active provider. Existing CLI sessions are bound to
-// the old provider, so they are closed. m.mu must be held for writing.
+// Provider selection is global for bare model names. Each request captures
+// its provider under the lock and each persistent session owns its process.
 func (m *Manager) switchProviderLocked(provider Provider, id string) {
-	for _, s := range m.sessions {
-		if s.cliSession != nil {
-			s.cliSession.Close()
-			s.cliSession = nil
-		}
-	}
 	m.provider = provider
 	m.providerID = id
 }
@@ -233,6 +228,11 @@ func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContex
 		}
 		m.switchProviderLocked(newProvider, wantProvider)
 	}
+	provider, providerID := m.provider, m.providerID
+	if exists && sess.cliSession != nil && sess.cliProviderID != providerID {
+		sess.cliSession.Close()
+		sess.cliSession = nil
+	}
 	m.mu.Unlock()
 
 	if !exists {
@@ -246,12 +246,12 @@ func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContex
 	}
 
 	// Check if provider supports persistent sessions
-	if m.provider.SupportsSession() {
-		return m.sendMessagePersistent(sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds)
+	if provider.SupportsSession() {
+		return m.sendMessagePersistent(provider, providerID, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds)
 	}
 
 	// Fallback to one-shot mode for providers that don't support sessions
-	m.sendMessageOneShot(sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds, appCtx)
+	m.sendMessageOneShot(provider, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds, appCtx)
 	return true
 }
 
@@ -277,7 +277,7 @@ func sortedEqual(a, b []string) bool {
 // sendMessagePersistent uses a persistent CLI session for fast message sending.
 // Returns true if the message was successfully queued for sending.
 // Note: timeoutSeconds is unused for persistent sessions (they handle timeouts internally)
-func (m *Manager) sendMessagePersistent(sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, _ int) bool {
+func (m *Manager) sendMessagePersistent(provider Provider, providerID string, sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, _ int) bool {
 	m.mu.Lock()
 	sess.generation++
 
@@ -338,7 +338,7 @@ func (m *Manager) sendMessagePersistent(sess *session, sessionID, message, syste
 			}
 		}
 
-		cliSession, err := m.provider.StartSession(cliSessionID, systemPrompt, model, k8sContext, allowedTools, allowedCommands, onEvent)
+		cliSession, err := provider.StartSession(cliSessionID, systemPrompt, model, k8sContext, allowedTools, allowedCommands, onEvent)
 		if err != nil {
 			gen := sess.generation
 			m.mu.Unlock()
@@ -346,6 +346,7 @@ func (m *Manager) sendMessagePersistent(sess *session, sessionID, message, syste
 			return false
 		}
 		thisSession = cliSession
+		sess.cliProviderID = providerID
 		sess.cliSession = cliSession
 	}
 	cliSession := sess.cliSession
@@ -370,7 +371,7 @@ func (m *Manager) sendMessagePersistent(sess *session, sessionID, message, syste
 }
 
 // sendMessageOneShot uses the traditional one-process-per-message approach.
-func (m *Manager) sendMessageOneShot(sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, appCtx context.Context) {
+func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, appCtx context.Context) {
 	timeout := time.Duration(timeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
@@ -413,7 +414,7 @@ func (m *Manager) sendMessageOneShot(sess *session, sessionID, message, systemPr
 		// Collect assistant response text for history
 		var responseText strings.Builder
 
-		err := m.provider.SendMessage(ctx, req, func(event StreamEvent) {
+		err := provider.SendMessage(ctx, req, func(event StreamEvent) {
 			switch event.Type {
 			case "text":
 				responseText.WriteString(event.Content)
@@ -473,6 +474,11 @@ func (m *Manager) CancelRequest(sessionID string) {
 // ClearSession resets a session by creating a new ID internally.
 // Returns the new session ID.
 func (m *Manager) ClearSession(sessionID string) string {
+	return m.RestoreSession(sessionID, nil)
+}
+
+// RestoreSession replaces the current session with a saved transcript.
+func (m *Manager) RestoreSession(sessionID string, history []Message) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -491,7 +497,7 @@ func (m *Manager) ClearSession(sessionID string) string {
 
 	// Create a fresh session with same client ownership
 	newID := uuid.New().String()
-	m.sessions[newID] = &session{id: newID, clientID: clientID}
+	m.sessions[newID] = &session{id: newID, clientID: clientID, messages: append([]Message(nil), history...), hasHistory: len(history) > 0}
 	return newID
 }
 

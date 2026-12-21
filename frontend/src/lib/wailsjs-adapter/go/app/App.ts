@@ -104,6 +104,8 @@ export function CancelListRequest(...args) { return AppProxy.CancelListRequest(.
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
+export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
+
 export function ClearAISession(...args) { return AppProxy.ClearAISession(...args); }
 export function ClearAPIKey(...args) { return AppProxy.ClearAPIKey(...args); }
 export function ClearPrometheusConfig(...args) { return AppProxy.ClearPrometheusConfig(...args); }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,38 +90,21 @@ func (c *CodexCLIProvider) SendMessage(ctx context.Context, req Request, onChunk
 		return fmt.Errorf("codex CLI not found: %w", err)
 	}
 
-	// Build the prompt with system prompt and history baked in (Codex exec is stateless)
-	prompt := buildCodexPrompt(req)
-
-	args := []string{
-		"exec",
-		"--json",
-		"--full-auto",
-		"--sandbox", "workspace-write",
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve Kubikles MCP executable: %w", err)
 	}
-
-	if req.Model != "" {
-		args = append(args, "--model", mapCodexModel(req.Model))
+	dir, err := os.MkdirTemp("", "kubikles-codex-*")
+	if err != nil {
+		return fmt.Errorf("create Codex workspace: %w", err)
 	}
+	defer os.RemoveAll(dir)
 
-	// Generate MCP config and set CODEX_HOME to a temp dir containing config.toml
-	var tempDir string
-	mcpTempDir, err := writeCodexMCPConfig(req.K8sContext, req.AllowedTools, req.AllowedCommands)
-	if err == nil {
-		tempDir = mcpTempDir
-		defer os.RemoveAll(tempDir)
-	}
-	// If MCP config fails, proceed without tools (no tempDir means no CODEX_HOME override)
-
-	// The prompt is the final positional argument
-	args = append(args, prompt)
-
-	cmd := exec.CommandContext(ctx, cliPath, args...)
-	env := os.Environ()
-	if tempDir != "" {
-		env = append(env, "CODEX_HOME="+tempDir)
-	}
-	cmd.Env = env
+	cmd := exec.CommandContext(ctx, cliPath, buildCodexCLIArgs(req, exe)...)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(buildCodexPrompt(req))
+	var stderr limitedBuffer
+	cmd.Stderr = &stderr
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -133,7 +117,7 @@ func (c *CodexCLIProvider) SendMessage(ctx context.Context, req Request, onChunk
 
 	// Read stdout line by line and parse streaming JSONL
 	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 0, 256*1024), 1024*1024)
+	scanner.Buffer(make([]byte, 0, 256*1024), 16*1024*1024)
 
 	parser := &codexStreamParser{}
 	for scanner.Scan() {
@@ -148,18 +132,21 @@ func (c *CodexCLIProvider) SendMessage(ctx context.Context, req Request, onChunk
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		onChunk(StreamEvent{Type: "error", Content: fmt.Sprintf("stream read error: %v", err)})
+	if scanner.Err() != nil {
+		_, _ = io.Copy(io.Discard, stdout)
 	}
-
-	if err := cmd.Wait(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	waitErr := cmd.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read Codex stream: %w", err)
+	}
+	if waitErr != nil {
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return fmt.Errorf("codex CLI: %w: %s", waitErr, detail)
 		}
-		onChunk(StreamEvent{Type: "error", Content: fmt.Sprintf("codex CLI exited with error: %v", err)})
+		return fmt.Errorf("codex CLI: %w", waitErr)
 	}
 
 	// Ensure done is always sent
@@ -272,59 +259,18 @@ func buildHistoryPrompt(history []Message, message string) string {
 	return sb.String()
 }
 
-// writeCodexMCPConfig creates a temporary directory with a config.toml for Codex CLI.
-// The directory is used as CODEX_HOME so Codex picks up the MCP server configuration.
-// The caller must defer os.RemoveAll on the returned path.
-func writeCodexMCPConfig(k8sContext string, allowedTools []string, allowedCommands []string) (string, error) {
-	exePath, err := os.Executable()
-	if err != nil {
-		return "", fmt.Errorf("failed to get executable path: %w", err)
+// Override only this server for the current invocation. Codex manages its own
+// authentication (including token refresh) in the original CODEX_HOME.
+func buildCodexCLIArgs(req Request, exe string) []string {
+	server := "mcp_servers." + GetConfig().MCPServerName
+	mcpArgs, _ := json.Marshal(kubiklesMCPServerArgs(req.K8sContext, req.AllowedTools, req.AllowedCommands))
+	args := []string{"exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write",
+		"-c", fmt.Sprintf("%s.command=%q", server, exe),
+		"-c", server + ".args=" + string(mcpArgs)}
+	if req.Model != "" {
+		args = append(args, "--model", mapCodexModel(req.Model))
 	}
-
-	mcpArgs := kubiklesMCPServerArgs(k8sContext, allowedTools, allowedCommands)
-	cfg := GetConfig()
-
-	// Create temp dir to serve as CODEX_HOME, preserving existing config (auth, etc.)
-	tempDir, err := os.MkdirTemp("", "kubikles-codex-*")
-	if err != nil {
-		return "", fmt.Errorf("failed to create temp dir: %w", err)
-	}
-
-	// Copy all files from real Codex home so auth tokens and other settings are preserved
-	if realHome := codexHomeDir(); realHome != "" {
-		copyCodexHome(realHome, tempDir)
-	}
-
-	// Read existing config.toml (if any) and append our MCP server section
-	var toml strings.Builder
-	configPath := filepath.Join(tempDir, "config.toml")
-	if existing, err := os.ReadFile(configPath); err == nil {
-		toml.Write(existing)
-		if len(existing) > 0 && existing[len(existing)-1] != '\n' {
-			toml.WriteString("\n")
-		}
-		toml.WriteString("\n")
-	}
-
-	toml.WriteString(fmt.Sprintf("[mcp_servers.%s]\n", cfg.MCPServerName))
-	toml.WriteString(fmt.Sprintf("command = %q\n", exePath))
-
-	// Write args array
-	toml.WriteString("args = [")
-	for i, arg := range mcpArgs {
-		if i > 0 {
-			toml.WriteString(", ")
-		}
-		toml.WriteString(fmt.Sprintf("%q", arg))
-	}
-	toml.WriteString("]\n")
-
-	if err := os.WriteFile(configPath, []byte(toml.String()), 0600); err != nil {
-		os.RemoveAll(tempDir)
-		return "", fmt.Errorf("failed to write config.toml: %w", err)
-	}
-
-	return tempDir, nil
+	return append(args, "-")
 }
 
 // findCodexCLI searches for the codex CLI binary in PATH and common locations.
@@ -353,42 +299,4 @@ func findCodexCLI() (string, error) {
 	}
 
 	return "", fmt.Errorf("codex CLI binary not found in PATH or common locations")
-}
-
-// codexHomeDir returns the real Codex CLI home directory.
-// Codex uses CODEX_HOME env var, or falls back to ~/.codex.
-func codexHomeDir() string {
-	if dir := os.Getenv("CODEX_HOME"); dir != "" {
-		if _, err := os.Stat(dir); err == nil {
-			return dir
-		}
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	dir := filepath.Join(home, ".codex")
-	if _, err := os.Stat(dir); err == nil {
-		return dir
-	}
-	return ""
-}
-
-// copyCodexHome copies files from src to dst (non-recursive, top-level files only).
-// This preserves auth tokens and other settings from the real Codex home.
-func copyCodexHome(src, dst string) {
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(src, entry.Name()))
-		if err != nil {
-			continue
-		}
-		_ = os.WriteFile(filepath.Join(dst, entry.Name()), data, 0600)
-	}
 }

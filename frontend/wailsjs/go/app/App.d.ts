@@ -34,6 +34,8 @@ export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
+export function RestoreAISession(arg1:string,arg2:Array<Record<string,string>>):Promise<string>;
+
 export function ClearAISession(arg1:string):Promise<string>;
 
 export function ClearAPIKey(arg1:string):Promise<void>;

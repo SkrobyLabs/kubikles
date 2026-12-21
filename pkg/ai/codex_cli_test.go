@@ -1,8 +1,11 @@
 package ai
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -293,82 +296,66 @@ func TestBuildCodexPrompt_NoHistoryNoSystem(t *testing.T) {
 	}
 }
 
-func TestWriteCodexMCPConfig_CreatesConfigTOML(t *testing.T) {
-	// Ensure default config is used
+func TestCodexCLIArgs(t *testing.T) {
 	SetConfig(DefaultConfig())
-
-	tempDir, err := writeCodexMCPConfig("my-context", []string{"mcp__kubikles__get_pods"}, []string{"kubectl"})
-	if err != nil {
-		t.Fatalf("writeCodexMCPConfig failed: %v", err)
+	args := buildCodexCLIArgs(Request{Model: "gpt-5.5", K8sContext: "my-context", AllowedTools: []string{"mcp__kubikles__get_pods"}}, "/path with spaces/kubikles")
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"exec --json", "--skip-git-repo-check", "--ephemeral", "--sandbox workspace-write", `mcp_servers.kubikles.command="/path with spaces/kubikles"`, `mcp_servers.kubikles.args=["--mcp-server","--k8s-context","my-context","--allowed-tools","get_pods","--allowed-commands",""]`, "--model gpt-5.5 -"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %s", want, joined)
+		}
 	}
-	defer os.RemoveAll(tempDir)
-
-	configPath := filepath.Join(tempDir, "config.toml")
-	data, err := os.ReadFile(configPath)
-	if err != nil {
-		t.Fatalf("failed to read config.toml: %v", err)
-	}
-
-	content := string(data)
-
-	// Check TOML structure
-	if !strings.Contains(content, "[mcp_servers.kubikles]") {
-		t.Error("expected [mcp_servers.kubikles] section")
-	}
-	if !strings.Contains(content, "command = ") {
-		t.Error("expected command field")
-	}
-	if !strings.Contains(content, "--mcp-server") {
-		t.Error("expected --mcp-server in args")
-	}
-	if !strings.Contains(content, "--k8s-context") {
-		t.Error("expected --k8s-context in args")
-	}
-	if !strings.Contains(content, "my-context") {
-		t.Error("expected context name in args")
-	}
-	if !strings.Contains(content, "--allowed-tools") {
-		t.Error("expected --allowed-tools in args")
+	if strings.Contains(joined, "--full-auto") {
+		t.Fatal("obsolete --full-auto flag")
 	}
 }
 
-func TestWriteCodexMCPConfig_NoTools(t *testing.T) {
-	SetConfig(DefaultConfig())
-
-	tempDir, err := writeCodexMCPConfig("", nil, nil)
+func TestCodexInstalledCLIFlags(t *testing.T) {
+	path, err := exec.LookPath("codex")
 	if err != nil {
-		t.Fatalf("writeCodexMCPConfig failed: %v", err)
+		t.Skip("codex not installed")
 	}
-	defer os.RemoveAll(tempDir)
-
-	data, err := os.ReadFile(filepath.Join(tempDir, "config.toml"))
-	if err != nil {
-		t.Fatalf("failed to read config.toml: %v", err)
-	}
-
-	content := string(data)
-	if !strings.Contains(content, "--allowed-commands") {
-		t.Error("expected --allowed-commands even with empty allowlist")
+	t.Setenv("CODEX_HOME", t.TempDir())
+	args := buildCodexCLIArgs(Request{Model: "gpt-5.5"}, os.Args[0])
+	cmd := exec.Command(path, append(args, "--help")...)
+	cmd.Dir = t.TempDir()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("codex exec rejected arguments: %v %s", err, out)
 	}
 }
 
-func TestWriteCodexMCPConfig_Cleanup(t *testing.T) {
-	SetConfig(DefaultConfig())
-
-	tempDir, err := writeCodexMCPConfig("", nil, nil)
-	if err != nil {
-		t.Fatalf("writeCodexMCPConfig failed: %v", err)
+func TestCodexCLIProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
 	}
-
-	// Verify dir exists
-	if _, err := os.Stat(tempDir); os.IsNotExist(err) {
-		t.Fatal("temp dir should exist before cleanup")
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	t.Setenv("EXPECTED_HOME", home)
+	script := filepath.Join(home, "codex")
+	body := `#!/bin/sh
+[ "$CODEX_HOME" = "$EXPECTED_HOME" ] || exit 2
+[ "$(cat)" = "hello" ] || exit 3
+case "$*" in
+  *broken*) echo "bad model" >&2; exit 4 ;;
+esac
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'
+echo '{"type":"turn.completed"}'
+`
+	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
 	}
-
-	// Simulate cleanup
-	os.RemoveAll(tempDir)
-
-	if _, err := os.Stat(tempDir); !os.IsNotExist(err) {
-		t.Error("temp dir should not exist after cleanup")
+	p := NewCodexCLIProvider()
+	p.initOnce.Do(func() { p.cliPath = script })
+	var events []StreamEvent
+	collect := func(ev StreamEvent) { events = append(events, ev) }
+	if err := p.SendMessage(context.Background(), Request{Message: "hello"}, collect); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].Content != "ok" || events[1].Type != "done" {
+		t.Fatalf("events: %+v", events)
+	}
+	err := p.SendMessage(context.Background(), Request{Message: "hello", Model: "broken"}, collect)
+	if err == nil || !strings.Contains(err.Error(), "bad model") {
+		t.Fatalf("missing stderr: %v", err)
 	}
 }

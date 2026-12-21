@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
-import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, RestoreAISession, CloseAISession } from 'wailsjs/go/app/App';
 import { useK8s } from './K8sContext';
 import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
@@ -753,17 +753,15 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             autoExecutedNavRef.current.clear();
         };
 
-        if (sessionId) {
-            // ClearAISession cancels any pending request and creates fresh session
-            ClearAISession(sessionId).then((newId: string) => {
-                loadState();
-                if (newId) setSessionId(newId);
-            }).catch(() => {
-                loadState();
-            });
-        } else {
+        const transcript = conv.messages
+            .filter(m => !m.isError && !m.streaming && (m.role === 'user' || m.role === 'assistant'))
+            .map(({ role, content }) => ({ role, content }));
+        const current = sessionId ? Promise.resolve(sessionId) : StartAISession(getClientId() || '');
+        current.then((id: string) => id && RestoreAISession(id, transcript)).then((newId: string) => {
+            if (!newId) return;
+            setSessionId(newId);
             loadState();
-        }
+        }).catch((err: unknown) => console.error('Failed to restore AI conversation', err));
     }, [sessionId, conversationHistory]);
 
     // Delete a conversation from history
