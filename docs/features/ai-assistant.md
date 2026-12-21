@@ -92,7 +92,7 @@ Building on a provider abstraction avoids locking the product to one vendor.
   default for new chats" to make it the chat default (`ai.model`). Other code can
   open this panel with `openConfigEditor({ section: 'ai', provider })`.
 - Each chat has its own provider and model. A new chat starts with the default
-  (`ai.model`); the picker below the chat input changes the model of the current
+  (`ai.model`); the picker above the chat input changes the model of the current
   chat only, and chat history restores each chat's model (chats saved before
   this feature use `ai.model`). The picker lists configured providers by vendor
   with their models, and providers that are not configured under "Not

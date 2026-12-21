@@ -8,7 +8,6 @@ import { navLinkRegex } from './navUtils';
 import { executeNavLink } from './AIMarkdown';
 import MessageBubble, { ThinkingBubble } from './MessageBubble';
 import AIModelPicker from './AIModelPicker';
-import { chatModelLabel } from './aiChatModel';
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 800;
@@ -193,7 +192,6 @@ export default function AIPanel() {
             onSetUpProvider={openProviderSettings}
         />
     );
-    const chatModelText = chatModelLabel(chatModel, chatProviderId, aiProviders, aiModels);
 
     if (providerAvailable === false) {
         return (
@@ -206,12 +204,7 @@ export default function AIPanel() {
                 <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
                     {/* Header */}
                     <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                        <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-medium text-text">AI Assistant</span>
-                            <span className="text-[10px] text-gray-500 truncate" title={chatModel}>
-                                {chatModelText}
-                            </span>
-                        </div>
+                        <span className="text-sm font-medium text-text">AI Assistant</span>
                         <button
                             onClick={togglePanel}
                             className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-text"
@@ -249,12 +242,7 @@ export default function AIPanel() {
             <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-                <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium text-text">AI Assistant</span>
-                    <span className="text-[10px] text-gray-500 truncate" title={chatModel}>
-                        {chatModelText}
-                    </span>
-                </div>
+                <span className="text-sm font-medium text-text">AI Assistant</span>
                 <div className="flex items-center gap-1">
                     {messages.length > 0 && (
                         <button
@@ -355,6 +343,10 @@ export default function AIPanel() {
                 <div ref={messagesEndRef} />
             </div>
 
+            <div className="shrink-0 px-3 pb-2">
+                {modelPicker}
+            </div>
+
             {/* Input */}
             <div className="border-t border-border px-3 py-2 space-y-1">
                 <div className="flex items-end gap-2">
@@ -390,7 +382,6 @@ export default function AIPanel() {
                         </button>
                     )}
                 </div>
-                {modelPicker}
                 <div className="text-[10px] text-gray-600 truncate">
                     {contextLine}
                 </div>

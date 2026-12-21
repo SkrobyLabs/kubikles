@@ -15,7 +15,7 @@ interface Props {
     onSetUpProvider: (providerId: string) => void;
 }
 
-// Compact button below the chat input; its menu opens upward.
+// Compact button above the chat input; its menu opens upward.
 export default function AIModelPicker({ model, providerId, providers, models, disabled, onSelectModel, onSetUpProvider }: Props) {
     const [open, setOpen] = useState(false);
     const wrapperRef = useRef<HTMLDivElement | null>(null);
