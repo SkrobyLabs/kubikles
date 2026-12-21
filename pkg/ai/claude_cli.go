@@ -97,7 +97,7 @@ func (c *ClaudeCLIProvider) SendMessage(ctx context.Context, req Request, onChun
 	}
 	defer os.RemoveAll(tempDir)
 
-	mcpConfigPath, err := writeClaudeMCPConfig(tempDir, req.K8sContext, req.AllowedTools, req.AllowedCommands)
+	mcpConfigPath, err := writeClaudeMCPConfig(tempDir, req.K8sContext, req.AllowedTools, req.AllowedCommands, req.ExtraKubeconfigPaths...)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ type claudeMCPServer struct {
 
 // writeClaudeMCPConfig writes an MCP config into dir that defines only the
 // Kubikles MCP server. With no allowed Kubikles tools, no server is defined.
-func writeClaudeMCPConfig(dir, k8sContext string, allowedTools, allowedCommands []string) (string, error) {
+func writeClaudeMCPConfig(dir, k8sContext string, allowedTools, allowedCommands []string, extraPaths ...string) (string, error) {
 	cfg := claudeMCPConfig{MCPServers: map[string]claudeMCPServer{}}
 
 	if len(claudeMCPAllowedTools(allowedTools)) > 0 {
@@ -243,7 +243,7 @@ func writeClaudeMCPConfig(dir, k8sContext string, allowedTools, allowedCommands 
 		cfg.MCPServers[GetConfig().MCPServerName] = claudeMCPServer{
 			Type:    "stdio",
 			Command: exePath,
-			Args:    kubiklesMCPArgs(k8sContext, mcpShortNames(allowedTools), allowedCommands),
+			Args:    kubiklesMCPArgs(k8sContext, mcpShortNames(allowedTools), allowedCommands, extraPaths...),
 		}
 	}
 

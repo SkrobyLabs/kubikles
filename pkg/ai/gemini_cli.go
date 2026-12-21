@@ -168,7 +168,7 @@ func (g *GeminiCLIProvider) SendMessage(ctx context.Context, req Request, onChun
 	// The isolated environment is required: without it the CLI would run with
 	// the user's own settings, built-in tools and MCP servers. Fail the turn
 	// instead of falling back.
-	env, err := prepareGeminiEnv(req.K8sContext, req.AllowedTools, req.AllowedCommands)
+	env, err := prepareGeminiEnv(req.K8sContext, req.AllowedTools, req.AllowedCommands, req.ExtraKubeconfigPaths...)
 	if err != nil {
 		return fmt.Errorf("failed to prepare Gemini CLI environment: %w", err)
 	}
@@ -293,7 +293,7 @@ func (e *geminiEnv) vars() []string {
 
 // prepareGeminiEnv creates the temp home and working directory for one run.
 // The caller must os.RemoveAll(env.root).
-func prepareGeminiEnv(k8sContext string, allowedTools, allowedCommands []string) (*geminiEnv, error) {
+func prepareGeminiEnv(k8sContext string, allowedTools, allowedCommands []string, extraPaths ...string) (*geminiEnv, error) {
 	root, err := os.MkdirTemp("", "kubikles-gemini-*")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create temp dir: %w", err)
@@ -331,7 +331,7 @@ func prepareGeminiEnv(k8sContext string, allowedTools, allowedCommands []string)
 	// replace everything that controls tools and MCP servers.
 	settingsPath := filepath.Join(dotGemini, "settings.json")
 	settings := readGeminiSettings(settingsPath)
-	applyGeminiOverrides(settings, exePath, k8sContext, allowedTools, allowedCommands)
+	applyGeminiOverrides(settings, exePath, k8sContext, allowedTools, allowedCommands, extraPaths...)
 	data, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return fail(fmt.Errorf("failed to encode settings: %w", err))
@@ -366,7 +366,7 @@ var geminiDisabledTools = []string{
 
 // applyGeminiOverrides sets the tool and MCP settings for one run on top of
 // the user's settings.
-func applyGeminiOverrides(settings map[string]any, exePath, k8sContext string, allowedTools, allowedCommands []string) {
+func applyGeminiOverrides(settings map[string]any, exePath, k8sContext string, allowedTools, allowedCommands []string, extraPaths ...string) {
 	cfg := GetConfig()
 
 	tools, _ := settings["tools"].(map[string]any)
@@ -405,7 +405,7 @@ func applyGeminiOverrides(settings map[string]any, exePath, k8sContext string, a
 	if len(shortNames) > 0 {
 		servers[cfg.MCPServerName] = map[string]any{
 			"command": exePath,
-			"args":    toAnySlice(kubiklesMCPArgs(k8sContext, shortNames, allowedCommands)),
+			"args":    toAnySlice(kubiklesMCPArgs(k8sContext, shortNames, allowedCommands, extraPaths...)),
 			// Calls need no confirmation (headless runs cannot confirm);
 			// the server and includeTools limit what can be called.
 			"trust":        true,

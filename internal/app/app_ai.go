@@ -244,11 +244,12 @@ func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allo
 		})
 		return false
 	}
-	k8sCtx := ""
+	req := ai.Request{SessionID: sessionID, Message: message, SystemPrompt: systemPrompt, Model: model,
+		AllowedTools: allowedTools, AllowedCommands: allowedCommands, CLIOption: cliOption}
 	if a.k8sClient != nil {
-		k8sCtx = a.k8sClient.GetCurrentContext()
+		req.K8sContext, req.ExtraKubeconfigPaths = a.k8sClient.ContextWithExtraPaths()
 	}
-	return a.aiManager.SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sCtx, allowedTools, allowedCommands, timeoutSeconds, cliOption)
+	return a.aiManager.SendRequest(req, timeoutSeconds)
 }
 
 // CancelAIRequest cancels the in-progress AI request for a session

@@ -37,10 +37,13 @@ func mcpShortNames(allowedTools []string) []string {
 }
 
 // kubiklesMCPArgs builds the arguments for `kubikles --mcp-server`.
-func kubiklesMCPArgs(k8sContext string, shortNames, allowedCommands []string) []string {
+func kubiklesMCPArgs(k8sContext string, shortNames, allowedCommands []string, extraPaths ...string) []string {
 	args := []string{"--mcp-server"}
 	if k8sContext != "" {
 		args = append(args, "--k8s-context", k8sContext)
+	}
+	for _, path := range extraPaths {
+		args = append(args, "--extra-kubeconfig", path)
 	}
 	if len(shortNames) > 0 {
 		args = append(args, "--allowed-tools", strings.Join(shortNames, ","))

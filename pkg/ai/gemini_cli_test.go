@@ -158,7 +158,7 @@ func TestApplyGeminiOverrides(t *testing.T) {
 	}
 	applyGeminiOverrides(settings, "/app/kubikles", "prod",
 		[]string{"mcp__kubikles__get_pod_logs", "mcp__kubikles__get_events", "Bash", "mcp__other__x"},
-		[]string{"kubectl get", "kubectl describe"})
+		[]string{"kubectl get", "kubectl describe"}, "/extra one", "/extra-two")
 
 	// Auth and unrelated settings are kept.
 	if settings["security"].(map[string]any)["auth"].(map[string]any)["selectedType"] != "oauth-personal" {
@@ -204,7 +204,7 @@ func TestApplyGeminiOverrides(t *testing.T) {
 	if srv["command"] != "/app/kubikles" || srv["trust"] != true {
 		t.Errorf("unexpected server %v", srv)
 	}
-	wantArgs := []any{"--mcp-server", "--k8s-context", "prod", "--allowed-tools", "get_pod_logs,get_events", "--allowed-commands", "kubectl get|kubectl describe"}
+	wantArgs := []any{"--mcp-server", "--k8s-context", "prod", "--extra-kubeconfig", "/extra one", "--extra-kubeconfig", "/extra-two", "--allowed-tools", "get_pod_logs,get_events", "--allowed-commands", "kubectl get|kubectl describe"}
 	if !reflect.DeepEqual(srv["args"], wantArgs) {
 		t.Errorf("args = %v, want %v", srv["args"], wantArgs)
 	}

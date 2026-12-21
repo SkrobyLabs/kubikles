@@ -2,10 +2,15 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"kubikles/pkg/ai"
+	"kubikles/pkg/k8s"
 
 	"github.com/zalando/go-keyring"
 )
@@ -173,5 +178,52 @@ func TestGetAIProvidersVendorAndAccessMode(t *testing.T) {
 		if p.Vendor != exp[0] || p.AccessMode != exp[1] {
 			t.Errorf("provider %q: vendor/accessMode = %q/%q, want %q/%q", p.ID, p.Vendor, p.AccessMode, exp[0], exp[1])
 		}
+	}
+}
+
+func TestSendAIMessageForwardsExtraKubeconfigs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	paths := []string{filepath.Join(home, "first file"), filepath.Join(home, "second")}
+	const config = `apiVersion: v1
+kind: Config
+contexts:
+- name: secondary
+  context: {cluster: test, user: test}
+clusters:
+- name: test
+  cluster: {server: "http://127.0.0.1:1"}
+users:
+- name: test
+  user: {}
+`
+	if err := os.WriteFile(paths[1], []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client, err := k8s.NewClientForContext("secondary", paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := make(chan ai.Request, 1)
+	provider := ai.NewMockProvider()
+	provider.SetSupportsSession(false)
+	provider.SetSendMessageFunc(func(_ context.Context, req ai.Request, _ func(ai.StreamEvent)) error {
+		requests <- req
+		return nil
+	})
+	manager := ai.NewManager(provider)
+	manager.SetEmitter(nil, context.Background())
+	app := &App{k8sClient: client, aiManager: manager}
+	if !app.SendAIMessage(manager.StartSession(""), "logs", "", "codex-cli/model", nil, nil, 0, "high") {
+		t.Fatal("send failed")
+	}
+	select {
+	case req := <-requests:
+		if req.K8sContext != "secondary" || !slices.Equal(req.ExtraKubeconfigPaths, paths) || req.CLIOption != "high" {
+			t.Fatalf("wrong request: %+v", req)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no request")
 	}
 }

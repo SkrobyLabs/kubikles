@@ -39,6 +39,11 @@ existing `gemini` login and gives the model only the Kubikles tools; the CLI's o
 shell, file and web tools stay off, and the user's `~/.gemini` files are not
 changed.
 
+All three CLI providers pass the active context and the ordered list of extra
+kubeconfig paths to the Kubikles MCP server. The server loads that context
+directly. The `run_command` tool sets the selected context and kubeconfig files
+for kubectl and Helm without changing the terminal's defaults.
+
 Codex CLI uses your login in a temporary working directory. It ignores your
 personal config.toml, disables shell and web search, and runs in a read-only
 sandbox. When tools are enabled, Codex must connect to the Kubikles MCP server.

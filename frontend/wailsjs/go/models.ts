@@ -35,11 +35,11 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cliArgs = source["cliArgs"];
 	        this.name = source["name"];
 	        this.id = source["id"];
 	        this.vendor = source["vendor"];
 	        this.accessMode = source["accessMode"];
-	        this.cliArgs = source["cliArgs"];
 	        this.available = source["available"];
 	        this.status = source["status"];
 	    }

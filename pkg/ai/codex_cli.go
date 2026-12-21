@@ -314,7 +314,7 @@ func buildCodexCLIArgs(req Request, exe string) []string {
 		"-c", "features.shell_tool=false", "-c", `web_search="disabled"`}
 	if names := mcpShortNames(req.AllowedTools); len(names) > 0 {
 		server := "mcp_servers." + GetConfig().MCPServerName
-		mcpArgs, _ := json.Marshal(kubiklesMCPArgs(req.K8sContext, names, req.AllowedCommands))
+		mcpArgs, _ := json.Marshal(kubiklesMCPArgs(req.K8sContext, names, req.AllowedCommands, req.ExtraKubeconfigPaths...))
 		enabled, _ := json.Marshal(names)
 		args = append(args, "-c", fmt.Sprintf("%s.command=%q", server, exe), "-c", server+".args="+string(mcpArgs),
 			"-c", server+".enabled_tools="+string(enabled), "-c", server+".required=true",

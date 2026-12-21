@@ -290,7 +290,7 @@ func CallTool(client *k8s.Client, name string, args map[string]interface{}) (str
 		if prefixes == nil {
 			prefixes = []string{} // no fallback — empty means nothing allowed
 		}
-		return toolRunCommand(args, prefixes)
+		return toolRunCommand(client, args, prefixes)
 	default:
 		return fmt.Sprintf("Unknown tool: %s", name), true
 	}

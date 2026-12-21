@@ -206,12 +206,16 @@ func (m *Manager) StartSession(clientID string) string {
 // timeoutSeconds overrides the default timeout when > 0.
 // Returns true if the request was successfully initiated, false if it failed validation.
 func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int) bool {
-	return m.SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sContext, allowedTools, allowedCommands, timeoutSeconds, "")
+	return m.SendRequest(Request{SessionID: sessionID, Message: message, SystemPrompt: systemPrompt, Model: model,
+		K8sContext: k8sContext, AllowedTools: allowedTools, AllowedCommands: allowedCommands}, timeoutSeconds)
 }
 
-func (m *Manager) SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
+// SendRequest routes a turn with the application's Kubernetes and CLI settings.
+func (m *Manager) SendRequest(req Request, timeoutSeconds int) bool {
+	sessionID := req.SessionID
 	// Parse compound model (e.g. "codex-cli/o3" → providerID="codex-cli", modelName="o3")
-	wantProvider, modelName := parseModel(model)
+	wantProvider, modelName := parseModel(req.Model)
+	req.Model = modelName
 
 	m.mu.Lock()
 	sess, exists := m.sessions[sessionID]
@@ -251,11 +255,11 @@ func (m *Manager) SendMessageWithCLIOption(sessionID, message, systemPrompt, mod
 
 	// Check if provider supports persistent sessions
 	if provider.SupportsSession() {
-		return m.sendMessagePersistent(provider, providerID, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds)
+		return m.sendMessagePersistent(provider, providerID, sess, sessionID, req.Message, req.SystemPrompt, req.Model, req.K8sContext, req.AllowedTools, req.AllowedCommands, timeoutSeconds)
 	}
 
 	// Fallback to one-shot mode for providers that don't support sessions
-	m.sendMessageOneShot(provider, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds, appCtx, cliOption)
+	m.sendMessageOneShot(provider, sess, req, timeoutSeconds, appCtx)
 	return true
 }
 
@@ -375,7 +379,8 @@ func (m *Manager) sendMessagePersistent(provider Provider, providerID string, se
 }
 
 // sendMessageOneShot uses the traditional one-process-per-message approach.
-func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, appCtx context.Context, cliOption string) {
+func (m *Manager) sendMessageOneShot(provider Provider, sess *session, req Request, timeoutSeconds int, appCtx context.Context) {
+	sessionID := req.SessionID
 	timeout := time.Duration(timeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
@@ -389,9 +394,8 @@ func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID
 	sess.cancel = cancel
 	sess.generation++
 	gen := sess.generation
-	isResume := sess.hasHistory
-	history := make([]Message, len(sess.messages))
-	copy(history, sess.messages)
+	req.IsResume = sess.hasHistory
+	req.History = append([]Message(nil), sess.messages...)
 	m.mu.Unlock()
 
 	go func() {
@@ -402,19 +406,6 @@ func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID
 				m.emit(AIResponseEvent{SessionID: sessionID, Generation: gen, Error: fmt.Sprintf("internal error: %v", r), Done: true})
 			}
 		}()
-
-		req := Request{
-			CLIOption:       cliOption,
-			SessionID:       sessionID,
-			Message:         message,
-			SystemPrompt:    systemPrompt,
-			Model:           model,
-			IsResume:        isResume,
-			History:         history,
-			K8sContext:      k8sContext,
-			AllowedTools:    allowedTools,
-			AllowedCommands: allowedCommands,
-		}
 
 		// Collect assistant response text for history
 		var responseText strings.Builder
@@ -453,7 +444,7 @@ func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID
 		if s, ok := m.sessions[sessionID]; ok {
 			s.hasHistory = true
 			s.messages = append(s.messages,
-				Message{Role: "user", Content: message},
+				Message{Role: "user", Content: req.Message},
 			)
 			if resp := responseText.String(); resp != "" {
 				s.messages = append(s.messages,

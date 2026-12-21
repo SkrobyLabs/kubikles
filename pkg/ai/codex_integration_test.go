@@ -52,7 +52,9 @@ users:
 - name: test
   user: {}
 `, cluster.URL)
-	if err := os.WriteFile(filepath.Join(home, ".kube", "config"), []byte(config), 0600); err != nil {
+	// Only the additional file defines the selected context.
+	extra := filepath.Join(home, ".kube", "extra config.yaml")
+	if err := os.WriteFile(extra, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -80,7 +82,7 @@ users:
 		fmt.Fprintf(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\",\"status\":\"completed\",\"output\":[%s]}}\n\n", item)
 	}))
 	defer model.Close()
-	req := Request{K8sContext: "test", Model: "gpt-5.5", AllowedTools: []string{"mcp__kubikles__get_pod_logs"}, Message: "Read logs for test/demo"}
+	req := Request{K8sContext: "test", ExtraKubeconfigPaths: []string{extra}, Model: "gpt-5.5", AllowedTools: []string{"mcp__kubikles__get_pod_logs"}, Message: "Read logs for test/demo"}
 	args := buildCodexCLIArgs(req, exe)
 	args = append(args[:len(args)-1], "-c", `model_provider="mock"`, "-c", `model_providers.mock.name="mock"`, "-c", `model_providers.mock.wire_api="responses"`, "-c", fmt.Sprintf("model_providers.mock.base_url=%q", model.URL+"/v1"), "-")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

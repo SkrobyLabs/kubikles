@@ -89,7 +89,7 @@ func TestBuildClaudeCLIArgs_NoToolsNoModel(t *testing.T) {
 
 func TestWriteClaudeMCPConfig(t *testing.T) {
 	dir := t.TempDir()
-	path, err := writeClaudeMCPConfig(dir, "prod", []string{"mcp__kubikles__get_pod_logs", "Bash"}, []string{"kubectl get", "helm list"})
+	path, err := writeClaudeMCPConfig(dir, "prod", []string{"mcp__kubikles__get_pod_logs", "Bash"}, []string{"kubectl get", "helm list"}, "/extra one", "/extra-two")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestWriteClaudeMCPConfig(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected kubikles server, got %v", cfg.MCPServers)
 	}
-	want := []string{"--mcp-server", "--k8s-context", "prod", "--allowed-tools", "get_pod_logs", "--allowed-commands", "kubectl get|helm list"}
+	want := []string{"--mcp-server", "--k8s-context", "prod", "--extra-kubeconfig", "/extra one", "--extra-kubeconfig", "/extra-two", "--allowed-tools", "get_pod_logs", "--allowed-commands", "kubectl get|helm list"}
 	if !slices.Equal(srv.Args, want) {
 		t.Errorf("args = %v, want %v", srv.Args, want)
 	}

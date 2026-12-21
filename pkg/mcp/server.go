@@ -80,21 +80,15 @@ func Run(k8sContext string, allowedTools []string) error {
 // allowDangerousTools allows execution of tools marked as dangerous.
 // allowedCommands sets the command prefix allowlist for the run_command tool.
 // An empty slice means no commands are allowed.
-func RunWithOptions(k8sContext string, allowedTools []string, allowDangerousTools bool, allowedCommands []string) error {
+func RunWithOptions(k8sContext string, allowedTools []string, allowDangerousTools bool, allowedCommands []string, extraPaths ...string) error {
 	// Always set the allowlist — empty means nothing allowed, nil means nothing allowed
 	if allowedCommands == nil {
 		allowedCommands = []string{}
 	}
 	tools.AllowedCommandPrefixes = allowedCommands
-	client, err := k8s.NewClient()
+	client, err := k8s.NewClientForContext(k8sContext, extraPaths)
 	if err != nil {
-		return fmt.Errorf("failed to create K8s client: %w", err)
-	}
-
-	if k8sContext != "" {
-		if err := client.SwitchContext(k8sContext); err != nil {
-			return fmt.Errorf("failed to switch to context %q: %w", k8sContext, err)
-		}
+		return fmt.Errorf("failed to create Kubernetes client for context %q: %w", k8sContext, err)
 	}
 
 	var allowed map[string]bool

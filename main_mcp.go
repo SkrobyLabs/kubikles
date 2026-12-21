@@ -12,11 +12,15 @@ import (
 func runMCPServer() bool {
 	if len(os.Args) > 1 && os.Args[1] == "--mcp-server" {
 		k8sContext := ""
+		var extraPaths []string
 		var allowedTools []string
 		var allowedCommands []string
 		for i := 2; i < len(os.Args); i++ {
 			if os.Args[i] == "--k8s-context" && i+1 < len(os.Args) {
 				k8sContext = os.Args[i+1]
+				i++
+			} else if os.Args[i] == "--extra-kubeconfig" && i+1 < len(os.Args) {
+				extraPaths = append(extraPaths, os.Args[i+1])
 				i++
 			} else if os.Args[i] == "--allowed-tools" && i+1 < len(os.Args) {
 				allowedTools = strings.Split(os.Args[i+1], ",")
@@ -30,7 +34,7 @@ func runMCPServer() bool {
 				i++
 			}
 		}
-		if err := mcp.RunWithOptions(k8sContext, allowedTools, false, allowedCommands); err != nil {
+		if err := mcp.RunWithOptions(k8sContext, allowedTools, false, allowedCommands, extraPaths...); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
