@@ -3345,7 +3345,11 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		return c.app.SendAIMessage(p0, p1, p2, p3, p4, p5, p6), nil
+		p7, err := unmarshalArg[string](args, 7)
+		if err != nil {
+			return nil, err
+		}
+		return c.app.SendAIMessage(p0, p1, p2, p3, p4, p5, p6, p7), nil
 	case "SendTerminalInput":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

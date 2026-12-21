@@ -212,6 +212,7 @@ kubikles/
 │   │   ├── anthropic_bedrock.go # anthropic-bedrock: Claude on Amazon Bedrock (AWS credential chain, ai.bedrock.* settings, model → inference profile mapping); reuses runAnthropicToolLoop
 │   │   ├── apikey.go       # API key storage (OS keyring, 0600 file fallback)
 │   │   ├── claude_cli.go   # claude-cli: Claude Code CLI in print mode (stream-json), only the Kubikles MCP server, no built-in tools, no saved sessions
+│   │   ├── cli_args.go     # Shared MCP arguments and provider-specific CLI flag previews
 │   │   ├── codex_cli.go    # codex-cli: Codex CLI exec with the Kubikles MCP server via per-invocation config overrides in a temporary workspace
 │   │   └── gemini_cli.go   # gemini-cli: Gemini CLI headless (stream-json), isolated GEMINI_CLI_HOME, only Kubikles MCP tools
 │   ├── issuedetector/       # Cluster issue detection engine
@@ -639,3 +640,16 @@ Frontend dist is gzip'd at build time (`scripts/compress-dist.sh`). Desktop mode
 **Access Control**: Roles, ClusterRoles, RoleBindings, ClusterRoleBindings, ServiceAccounts
 **Custom**: CRDs and custom resource instances
 **Helm**: Releases and repositories
+
+### Test Codex tool access locally
+
+With Codex CLI installed, run the following from the repository root.
+The test starts a local Responses API fixture and a mock Kubernetes endpoint.
+It checks that Codex discovers the Kubikles MCP tool, calls it without interactive
+approval and receives the sample pod log. It runs with an empty home directory.
+
+```sh
+test_dir=$(mktemp -d)
+go build -tags headless -o "$test_dir/kubikles" .
+KUBIKLES_TEST_BINARY="$test_dir/kubikles" go test ./pkg/ai -run '^TestCodexPodLogsIntegration$' -count=1
+```

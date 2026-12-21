@@ -505,8 +505,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             'Provide concise, practical answers about Kubernetes resources, troubleshooting, and best practices.',
             'The user may reference resources they are currently viewing. Use the context provided with each message to understand what they are looking at.',
             'You have tools to query this cluster directly — use them immediately to answer questions with real data instead of suggesting kubectl commands. All provided tools are pre-approved by the user; call them directly without asking first. Do not say "Would you like me to fetch…" or "Shall I check…" — just call the tool and present the results.',
-            'Each message includes a "Relevant tools:" hint listing the best tools for the user\'s current view — prefer those tools when answering.',
-            'If a tool is not available or fails with a permission error, mention the tool name in backticks (e.g. `get_cluster_metrics` or `mcp__kubikles__get_cluster_metrics`) so the user can enable it via the inline toggle that appears automatically. Do not ask for permission in prose — the user cannot grant approval that way. Just reference the tool name in backticks and the UI will show an enable button. For running shell commands (kubectl, helm, etc.), the tool to use is `run_command` — never suggest `Bash` for kubectl/helm commands.',
+            'When a message includes a relevant tools hint, prefer those tools for the current view.',
+            'If a tool is disabled in Kubikles, mention the tool name in backticks (e.g. `get_cluster_metrics` or `mcp__kubikles__get_cluster_metrics`) so the user can enable it via the inline toggle that appears automatically. Do not ask for permission in prose — the user cannot grant approval that way. Just reference the tool name in backticks and the UI will show an enable button. For running shell commands (kubectl, helm, etc.), the tool to use is `run_command` — never suggest `Bash` for kubectl/helm commands.',
             'IMPORTANT: Never modify, delete, or update cluster resources without explicitly asking the user first and receiving confirmation. Read-only operations (get, list, describe) are always safe and pre-approved. For any mutating action (edit, delete, scale, patch, apply, restart), present the options and wait for the user to choose.',
             'You can create navigation links that are automatically executed when your response completes. Use markdown links with the nav:// scheme:' +
                 '\n- Navigate to a list view: [Show pods](nav://view/pods)' +
@@ -532,6 +532,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         // Add safety clause when dangerous CLI tools are enabled
         const dangerousTools = ['Bash', 'Write', 'Edit'];
         const allowedToolsForSafety = (getConfig('ai.allowedTools') as string[] | undefined) || [];
+        parts.push("Enabled tools: " + (allowedToolsForSafety.join(", ") || "none") +
+            ". Match short names to the registered Kubikles MCP tools, including any provider prefix. If an enabled tool fails, report the actual error. Do not ask the user to enable it again.");
         const hasDangerousTools = dangerousTools.some((t: any) => allowedToolsForSafety.includes(t));
         if (hasDangerousTools) {
             const enabled = dangerousTools.filter((t: any) => allowedToolsForSafety.includes(t)).join(', ');
@@ -610,12 +612,14 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             if (['deployment', 'statefulset', 'daemonset'].includes(kind)) toolSet.add('get_pod_metrics');
             if (['namespace'].includes(kind)) toolSet.add('get_namespace_summary');
         }
-        if (toolSet.size > 0) {
-            lines.push(`Relevant tools for this view: ${[...toolSet].join(', ')}`);
+        const enabled = new Set<string>(getConfig('ai.allowedTools') || []);
+        const relevant = [...toolSet].filter(name => enabled.has(name) || enabled.has(`mcp__kubikles__${name}`));
+        if (relevant.length > 0) {
+            lines.push(`Relevant tools for this view: ${relevant.join(', ')}`);
         }
 
         return lines.length > 0 ? lines.join('. ') : '';
-    }, [activeView, bottomTabs, activeTabId]);
+    }, [activeView, bottomTabs, activeTabId, getConfig]);
 
     const togglePanel = useCallback(() => {
         setIsOpen(prev => !prev);
@@ -662,8 +666,14 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
         const timeoutSeconds = ((getConfig('ai.requestTimeout') as number | undefined) || 10) * 60;
 
-        // Only set isStreaming if request was successfully initiated
-        SendAIMessage(sessionId, fullMessage, systemPrompt, model, allowedTools, allowedCommands, timeoutSeconds)
+        const cliOptionKey: Record<string, string> = {
+            'codex-cli': 'ai.codexEffort',
+            'claude-cli': 'ai.claudeEffort',
+            'gemini-cli': 'ai.geminiApprovalMode',
+        };
+        const optionKey = cliOptionKey[chatProviderId];
+        const cliOption = optionKey ? getConfig(optionKey) || 'default' : '';
+        SendAIMessage(sessionId, fullMessage, systemPrompt, model, allowedTools, allowedCommands, timeoutSeconds, cliOption)
             .then((success: boolean) => {
                 if (success) {
                     setIsStreaming(true);

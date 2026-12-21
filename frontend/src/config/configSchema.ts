@@ -237,6 +237,36 @@ export const configSchema: Record<string, any> = {
             label: 'Provider',
             description: 'Configure one AI provider at a time and set its default model',
         },
+        codexEffort: {
+            type: 'enum', providers: ['codex-cli'],
+            label: 'Reasoning effort',
+            description: 'Sets -c model_reasoning_effort. Codex uses your login and ignores personal config.toml settings.',
+            options: [
+                { value: 'default', label: 'Model default' },
+                ...['low', 'medium', 'high', 'xhigh'].map(value => ({ value, label: value })),
+            ],
+            default: 'default',
+        },
+        claudeEffort: {
+            type: 'enum', providers: ['claude-cli'],
+            label: 'Reasoning effort',
+            description: 'Sets the Claude Code --effort flag for each turn.',
+            options: [
+                { value: 'default', label: 'Model default' },
+                ...['low', 'medium', 'high'].map(value => ({ value, label: value })),
+            ],
+            default: 'default',
+        },
+        geminiApprovalMode: {
+            type: 'enum', providers: ['gemini-cli'],
+            label: 'Approval mode',
+            description: 'Sets --approval-mode. Plan mode can restrict tool calls.',
+            options: [
+                { value: 'default', label: 'CLI default' },
+                { value: 'plan', label: 'Plan (read-only)' },
+            ],
+            default: 'default',
+        },
         apiKey: {
             type: 'apiKey',
             vendor: 'anthropic',

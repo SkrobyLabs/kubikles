@@ -43,6 +43,7 @@ type Message struct {
 
 // Request represents a message to send to the AI provider.
 type Request struct {
+	CLIOption       string // Provider-specific option selected in Settings. Never passed as raw arguments.
 	SessionID       string
 	Message         string
 	SystemPrompt    string
@@ -56,8 +57,8 @@ type Request struct {
 
 // StreamEvent represents a streaming response chunk from the AI provider.
 type StreamEvent struct {
-	Type    string // "text", "done", "error", "tool_use", "tool_result"
-	Content string // text delta; compact JSON tool input (tool_use); truncated result (tool_result)
+	Type    string      // "text", "done", "error", "tool_use", "tool_result"
+	Content string      // text delta; compact JSON tool input (tool_use); truncated result (tool_result)
 	Usage   *TokenUsage // token usage stats (may be nil)
 
 	ToolID   string // tool_use block id, correlates use → result

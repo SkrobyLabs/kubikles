@@ -267,6 +267,9 @@ func geminiArgs(req Request) []string {
 	if req.Model != "" {
 		args = append(args, "--model="+req.Model)
 	}
+	if req.CLIOption == "plan" {
+		args = append(args, "--approval-mode=plan")
+	}
 	return args
 }
 
@@ -410,33 +413,6 @@ func applyGeminiOverrides(settings map[string]any, exePath, k8sContext string, a
 		}
 	}
 	settings["mcpServers"] = servers
-}
-
-// mcpShortNames returns the Kubikles MCP tool names (without prefix) in allowedTools.
-func mcpShortNames(allowedTools []string) []string {
-	prefix := GetConfig().MCPPrefix
-	var names []string
-	for _, t := range allowedTools {
-		if strings.HasPrefix(t, prefix) {
-			if name := strings.TrimPrefix(t, prefix); name != "" {
-				names = append(names, name)
-			}
-		}
-	}
-	return names
-}
-
-// kubiklesMCPArgs builds the arguments for `kubikles --mcp-server`.
-func kubiklesMCPArgs(k8sContext string, shortNames, allowedCommands []string) []string {
-	args := []string{"--mcp-server"}
-	if k8sContext != "" {
-		args = append(args, "--k8s-context", k8sContext)
-	}
-	if len(shortNames) > 0 {
-		args = append(args, "--allowed-tools", strings.Join(shortNames, ","))
-	}
-	// Always pass the command allowlist so the server does not fall back to defaults.
-	return append(args, "--allowed-commands", strings.Join(allowedCommands, "|"))
 }
 
 func toAnySlice(s []string) []any {
@@ -583,7 +559,7 @@ func findGeminiCLI() (string, error) {
 // buildGeminiPrompt builds the single prompt for a stateless headless run,
 // with the system prompt and conversation history embedded.
 func buildGeminiPrompt(req Request) string {
-	prompt := buildCodexPrompt(req)
+	prompt := buildPromptWithHistory(req)
 	// The CLI runs a prompt starting with "/" as a slash command.
 	if strings.HasPrefix(prompt, "/") {
 		prompt = "User message: " + prompt

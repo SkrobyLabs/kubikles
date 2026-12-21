@@ -190,6 +190,10 @@ func buildClaudeCLIArgs(req Request, mcpConfigPath, systemPromptPath string) []s
 		"--disable-slash-commands",
 	}
 
+	switch req.CLIOption {
+	case "low", "medium", "high":
+		args = append(args, "--effort", req.CLIOption)
+	}
 	if tools := claudeMCPAllowedTools(req.AllowedTools); len(tools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(tools, ","))
 	}
@@ -239,7 +243,7 @@ func writeClaudeMCPConfig(dir, k8sContext string, allowedTools, allowedCommands 
 		cfg.MCPServers[GetConfig().MCPServerName] = claudeMCPServer{
 			Type:    "stdio",
 			Command: exePath,
-			Args:    kubiklesMCPServerArgs(k8sContext, allowedTools, allowedCommands),
+			Args:    kubiklesMCPArgs(k8sContext, mcpShortNames(allowedTools), allowedCommands),
 		}
 	}
 
@@ -252,30 +256,6 @@ func writeClaudeMCPConfig(dir, k8sContext string, allowedTools, allowedCommands 
 		return "", fmt.Errorf("failed to write MCP config: %w", err)
 	}
 	return path, nil
-}
-
-// kubiklesMCPServerArgs returns the arguments for `kubikles --mcp-server`.
-// The server enforces the tool and command allowlists itself.
-func kubiklesMCPServerArgs(k8sContext string, allowedTools, allowedCommands []string) []string {
-	args := []string{"--mcp-server"}
-	if k8sContext != "" {
-		args = append(args, "--k8s-context", k8sContext)
-	}
-
-	prefix := GetConfig().MCPPrefix
-	var shortNames []string
-	for _, t := range allowedTools {
-		if strings.HasPrefix(t, prefix) {
-			shortNames = append(shortNames, strings.TrimPrefix(t, prefix))
-		}
-	}
-	if len(shortNames) > 0 {
-		args = append(args, "--allowed-tools", strings.Join(shortNames, ","))
-	}
-
-	// Always pass the command allowlist so the server does not fall back to defaults.
-	args = append(args, "--allowed-commands", strings.Join(allowedCommands, "|"))
-	return args
 }
 
 // claudeStreamLine is one line of `claude -p --output-format stream-json` output.

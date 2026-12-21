@@ -109,12 +109,13 @@ func (a *App) CheckAIProvider() AIProviderStatus {
 
 // AIProviderInfo describes a registered AI provider and its availability.
 type AIProviderInfo struct {
-	Name       string `json:"name"`
-	ID         string `json:"id"`
-	Vendor     string `json:"vendor"`     // model vendor: claude, openai, gemini or deepseek
-	AccessMode string `json:"accessMode"` // how Kubikles reaches the vendor: api, cli, vertex or bedrock
-	Available  bool   `json:"available"`
-	Status     string `json:"status"`
+	CLIArgs    []string `json:"cliArgs,omitempty"`
+	Name       string   `json:"name"`
+	ID         string   `json:"id"`
+	Vendor     string   `json:"vendor"`     // model vendor: claude, openai, gemini or deepseek
+	AccessMode string   `json:"accessMode"` // how Kubikles reaches the vendor: api, cli, vertex or bedrock
+	Available  bool     `json:"available"`
+	Status     string   `json:"status"`
 }
 
 // aiProviderKind maps each provider registry key to its vendor and access mode.
@@ -146,6 +147,7 @@ func (a *App) GetAIProviders() []AIProviderInfo {
 		kind := aiProviderKind[id]
 		providers = append(providers, AIProviderInfo{
 			Name:       p.Name(),
+			CLIArgs:    ai.ManagedCLIArgs(id),
 			ID:         id,
 			Vendor:     kind.Vendor,
 			AccessMode: kind.AccessMode,
@@ -235,7 +237,7 @@ func (a *App) StartAISession(clientID string) string {
 
 // SendAIMessage sends a message in an AI session. Streams response via ai:response events.
 // Returns true if the request was successfully initiated, false if it failed immediately.
-func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int) bool {
+func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
 	if a.aiManager == nil {
 		a.emitEvent("ai:response", ai.AIResponseEvent{
 			SessionID: sessionID, Error: "AI is not configured", Done: true,
@@ -246,7 +248,7 @@ func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allo
 	if a.k8sClient != nil {
 		k8sCtx = a.k8sClient.GetCurrentContext()
 	}
-	return a.aiManager.SendMessage(sessionID, message, systemPrompt, model, k8sCtx, allowedTools, allowedCommands, timeoutSeconds)
+	return a.aiManager.SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sCtx, allowedTools, allowedCommands, timeoutSeconds, cliOption)
 }
 
 // CancelAIRequest cancels the in-progress AI request for a session

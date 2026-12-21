@@ -239,7 +239,7 @@ export default function AIProviderSettings({ schema, sectionSchema, config, onFi
                         );
                     }
                     const path = `ai.${key}`;
-                    const value = config?.ai?.[key];
+                    const value = config?.ai?.[key] ?? fieldSchema.default;
                     return (
                         <ConfigField
                             key={key}
@@ -252,6 +252,16 @@ export default function AIProviderSettings({ schema, sectionSchema, config, onFi
                         />
                     );
                 })}
+
+                {provider?.cliArgs?.length ? (
+                    <details className="text-xs text-text-muted">
+                        <summary className="cursor-pointer hover:text-text">Managed CLI flags</summary>
+                        <p className="my-2">Kubikles sets these arguments for each message. Placeholders depend on the model, context and enabled tools. The option above applies separately.</p>
+                        <code className="block whitespace-pre-wrap break-all rounded bg-background p-2 text-text">
+                            {provider.cliArgs.map(arg => arg === '' ? '""' : arg).join(' ')}
+                        </code>
+                    </details>
+                ) : null}
 
                 <ModelSelectField
                     label="Default model for this provider"

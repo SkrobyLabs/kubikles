@@ -30,6 +30,9 @@ interface AIConfig {
     model: string;
     // Default model per provider: provider registry key -> model name (without the provider prefix)
     providerModels?: Record<string, string>;
+    codexEffort?: string;
+    claudeEffort?: string;
+    geminiApprovalMode?: string;
     panelWidth: number;
     allowedTools: string[];
     vertex: AIVertexConfig;
@@ -142,6 +145,9 @@ const defaultConfig: AppConfig = {
     },
     ai: {
         model: 'sonnet',
+        codexEffort: 'default',
+        claudeEffort: 'default',
+        geminiApprovalMode: 'default',
         panelWidth: 384,
         allowedTools: [
             'get_pod_logs', 'get_resource_yaml', 'list_resources',

@@ -21,6 +21,7 @@ export namespace app {
 	    }
 	}
 	export class AIProviderInfo {
+	    cliArgs?: string[];
 	    name: string;
 	    id: string;
 	    vendor: string;
@@ -38,6 +39,7 @@ export namespace app {
 	        this.id = source["id"];
 	        this.vendor = source["vendor"];
 	        this.accessMode = source["accessMode"];
+	        this.cliArgs = source["cliArgs"];
 	        this.available = source["available"];
 	        this.status = source["status"];
 	    }

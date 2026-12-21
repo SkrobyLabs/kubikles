@@ -42,6 +42,19 @@ const render = (props: Partial<React.ComponentProps<typeof AIProviderSettings>> 
     );
 
 describe('AIProviderSettings', () => {
+    it.each([
+        ['codex-cli', 'model_reasoning_effort'],
+        ['claude-cli', '--effort'],
+        ['gemini-cli', '--approval-mode'],
+    ])('shows the CLI option for %s only', (targetProvider, flag) => {
+        const html = render({ targetProvider });
+        expect(html).toContain(flag);
+        for (const other of ['model_reasoning_effort', '--effort', '--approval-mode']) {
+            if (other !== flag) expect(html).not.toContain(other);
+        }
+        expect(render({ targetProvider: 'openai-api' })).not.toContain(flag);
+    });
+
     it('selects the provider of ai.model initially', () => {
         const html = render({ config: { ai: { model: 'codex-cli/o3' } } });
         expect(html).not.toContain('API Key');

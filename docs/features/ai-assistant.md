@@ -39,6 +39,13 @@ existing `gemini` login and gives the model only the Kubikles tools; the CLI's o
 shell, file and web tools stay off, and the user's `~/.gemini` files are not
 changed.
 
+Codex CLI uses your login in a temporary working directory. It ignores your
+personal config.toml, disables shell and web search, and runs in a read-only
+sandbox. When tools are enabled, Codex must connect to the Kubikles MCP server.
+Kubikles preapproves calls on that server for headless use and restricts tools
+and commands to your allowlists. The assistant can discover deferred tools with
+`tool_search`. The chat shows the tool call and its result or error.
+
 ## Why it exists
 
 Diagnosing Kubernetes problems is exactly the kind of read-heavy, multi-step
@@ -88,9 +95,14 @@ Building on a provider abstraction avoids locking the product to one vendor.
 - Settings → AI configures one provider at a time: pick a provider (grouped by
   vendor, with its access mode and a green or yellow status dot), fill in only
   that provider's fields (API key, Vertex AI project and region, Bedrock region
-  and profile, or nothing for a CLI), choose its default model, and use "Use as
+  and profile, or CLI options), choose its default model, and use "Use as
   default for new chats" to make it the chat default (`ai.model`). Other code can
   open this panel with `openConfigEditor({ section: 'ai', provider })`.
+- Expand **Managed CLI flags** in Settings → AI to inspect the argument
+  template. Choose reasoning effort for Codex or Claude Code, or approval mode
+  for Gemini. The default leaves the choice to the model or CLI. Changes apply
+  on the next message. Kubikles controls output format, authentication isolation,
+  sandbox settings and MCP registration.
 - Each chat has its own provider and model. A new chat starts with the default
   (`ai.model`); the picker above the chat input changes the model of the current
   chat only, and chat history restores each chat's model (chats saved before

@@ -359,6 +359,7 @@ func (c *CodexCLIProvider) ListModels(ctx context.Context) ([]ModelInfo, error) 
 	defer os.RemoveAll(home)
 
 	cmd := exec.CommandContext(ctx, cliPath, "debug", "models", "--bundled")
+	cmd.Dir = home
 	cmd.Env = append(os.Environ(), "CODEX_HOME="+home)
 	out, err := cmd.Output()
 	if err != nil {

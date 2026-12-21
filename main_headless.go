@@ -16,6 +16,9 @@ var assets embed.FS
 var serverPort = flag.Int("port", 8080, "Port for server")
 
 func main() {
+	if runMCPServer() {
+		return
+	}
 	flag.Parse()
 
 	// Initialize crash logging

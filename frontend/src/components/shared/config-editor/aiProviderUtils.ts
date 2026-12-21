@@ -5,6 +5,7 @@ export interface AIProviderInfo {
     name: string;
     vendor: string;
     accessMode: string;
+    cliArgs?: string[];
     available: boolean;
     status: string;
 }

@@ -206,6 +206,10 @@ func (m *Manager) StartSession(clientID string) string {
 // timeoutSeconds overrides the default timeout when > 0.
 // Returns true if the request was successfully initiated, false if it failed validation.
 func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int) bool {
+	return m.SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sContext, allowedTools, allowedCommands, timeoutSeconds, "")
+}
+
+func (m *Manager) SendMessageWithCLIOption(sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
 	// Parse compound model (e.g. "codex-cli/o3" → providerID="codex-cli", modelName="o3")
 	wantProvider, modelName := parseModel(model)
 
@@ -251,7 +255,7 @@ func (m *Manager) SendMessage(sessionID, message, systemPrompt, model, k8sContex
 	}
 
 	// Fallback to one-shot mode for providers that don't support sessions
-	m.sendMessageOneShot(provider, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds, appCtx)
+	m.sendMessageOneShot(provider, sess, sessionID, message, systemPrompt, modelName, k8sContext, allowedTools, allowedCommands, timeoutSeconds, appCtx, cliOption)
 	return true
 }
 
@@ -371,7 +375,7 @@ func (m *Manager) sendMessagePersistent(provider Provider, providerID string, se
 }
 
 // sendMessageOneShot uses the traditional one-process-per-message approach.
-func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, appCtx context.Context) {
+func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID, message, systemPrompt, model, k8sContext string, allowedTools, allowedCommands []string, timeoutSeconds int, appCtx context.Context, cliOption string) {
 	timeout := time.Duration(timeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
@@ -400,6 +404,7 @@ func (m *Manager) sendMessageOneShot(provider Provider, sess *session, sessionID
 		}()
 
 		req := Request{
+			CLIOption:       cliOption,
 			SessionID:       sessionID,
 			Message:         message,
 			SystemPrompt:    systemPrompt,

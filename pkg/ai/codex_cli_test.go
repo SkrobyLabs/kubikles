@@ -300,7 +300,7 @@ func TestCodexCLIArgs(t *testing.T) {
 	SetConfig(DefaultConfig())
 	args := buildCodexCLIArgs(Request{Model: "gpt-5.5", K8sContext: "my-context", AllowedTools: []string{"mcp__kubikles__get_pods"}}, "/path with spaces/kubikles")
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"exec --json", "--skip-git-repo-check", "--ephemeral", "--sandbox workspace-write", `mcp_servers.kubikles.command="/path with spaces/kubikles"`, `mcp_servers.kubikles.args=["--mcp-server","--k8s-context","my-context","--allowed-tools","get_pods","--allowed-commands",""]`, "--model gpt-5.5 -"} {
+	for _, want := range []string{"exec --json", "--skip-git-repo-check", "--ephemeral", "--sandbox read-only", `mcp_servers.kubikles.command="/path with spaces/kubikles"`, `mcp_servers.kubikles.args=["--mcp-server","--k8s-context","my-context","--allowed-tools","get_pods","--allowed-commands",""]`, "--model gpt-5.5 -"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in %s", want, joined)
 		}
@@ -316,7 +316,7 @@ func TestCodexInstalledCLIFlags(t *testing.T) {
 		t.Skip("codex not installed")
 	}
 	t.Setenv("CODEX_HOME", t.TempDir())
-	args := buildCodexCLIArgs(Request{Model: "gpt-5.5"}, os.Args[0])
+	args := buildCodexCLIArgs(Request{Model: "gpt-5.5", AllowedTools: []string{"mcp__kubikles__get_pod_logs"}}, os.Args[0])
 	cmd := exec.Command(path, append(args, "--help")...)
 	cmd.Dir = t.TempDir()
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -357,5 +357,39 @@ echo '{"type":"turn.completed"}'
 	err := p.SendMessage(context.Background(), Request{Message: "hello", Model: "broken"}, collect)
 	if err == nil || !strings.Contains(err.Error(), "bad model") {
 		t.Fatalf("missing stderr: %v", err)
+	}
+}
+
+func TestCodexToolDiscoveryAndApproval(t *testing.T) {
+	req := Request{AllowedTools: []string{"Bash", "mcp__kubikles__get_pod_logs"}, Message: "Check this pod"}
+	flags := strings.Join(buildCodexCLIArgs(req, "kubikles"), " ")
+	for _, want := range []string{"--ignore-user-config", "features.shell_tool=false", `web_search="disabled"`, `mcp_servers.kubikles.enabled_tools=["get_pod_logs"]`, "mcp_servers.kubikles.required=true", `mcp_servers.kubikles.default_tools_approval_mode="approve"`} {
+		if !strings.Contains(flags, want) {
+			t.Errorf("missing %q in %s", want, flags)
+		}
+	}
+	prompt := buildCodexPrompt(req)
+	if !strings.Contains(prompt, "tool_search") || !strings.Contains(prompt, "get_pod_logs") || strings.Contains(prompt, "Bash") {
+		t.Errorf("unexpected prompt %s", prompt)
+	}
+	req.AllowedTools = nil
+	if args := buildCodexCLIArgs(req, "kubikles"); strings.Contains(strings.Join(args, " "), "mcp_servers.") {
+		t.Errorf("empty allowlist started MCP: %v", args)
+	}
+}
+
+func TestCodexMCPEvents(t *testing.T) {
+	p := codexStreamParser{}
+	start := p.parseLine(`{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"kubikles","tool":"get_pod_logs","arguments":{"pod":"demo"}}}`)
+	if start.Type != "tool_use" || start.ToolName != "get_pod_logs" || start.ToolID != "item_1" || start.Content != `{"pod":"demo"}` {
+		t.Fatalf("start: %+v", start)
+	}
+	result := p.parseLine(`{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","tool":"get_pod_logs","result":{"content":[{"type":"text","text":"sample log"}]}}}`)
+	if result.Type != "tool_result" || result.ToolID != start.ToolID || result.Content != "sample log" || result.IsError {
+		t.Fatalf("result: %+v", result)
+	}
+	failure := p.parseLine(`{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","error":{"message":"interactive approval is unavailable"}}}`)
+	if !failure.IsError || failure.Content != "interactive approval is unavailable" {
+		t.Fatalf("failure: %+v", failure)
 	}
 }
