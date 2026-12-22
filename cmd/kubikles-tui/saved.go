@@ -35,7 +35,9 @@ func (m *model) storeViews(views []savedView) error {
 	if m.path == "" {
 		return fmt.Errorf("No configuration directory")
 	}
-	path := m.path + "-views.json"
+	return storeJSON(m.path+"-views.json", views)
+}
+func storeJSON(path string, views any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

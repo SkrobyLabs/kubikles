@@ -340,5 +340,9 @@ func decodeTable(data []byte, secret bool) ([]row, string, error) {
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.fetch(), m.discover, m.timer())
+	var restore tea.Cmd
+	if m.restoreForwards {
+		restore = func() tea.Msg { return restoreTunnels{} }
+	}
+	return tea.Batch(m.fetch(), m.discover, m.timer(), restore)
 }

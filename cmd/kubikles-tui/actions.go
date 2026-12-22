@@ -68,10 +68,16 @@ func (m *model) actions(x, y int) {
 			add("Events", "Events")
 			if m.page == "" {
 				add("Metrics dashboard                M", "metrics")
+				add("Prometheus history (1h)          H", "Prometheus history")
 			}
 		}
 		if m.kind == "Releases" {
 			add("Release history", "History")
+			add("Compare revisions (sensitive)...", "Compare revisions")
+			if m.page == "" && m.allowWrites && m.client != nil && !m.writing {
+				add("Rollback release...", "Rollback")
+				add("Upgrade release...", "Upgrade")
+			}
 			add("Release values (sensitive)", "Values")
 			add("Release manifest (sensitive)", "Manifest")
 		}
@@ -83,6 +89,7 @@ func (m *model) actions(x, y int) {
 		}
 		if m.supportsGraph() {
 			add("Dependencies                     d", "d")
+			add("Event timeline                   E", "Timeline")
 		}
 		if m.page != "" {
 			add("Find in viewer...                /", "find")
@@ -95,6 +102,9 @@ func (m *model) actions(x, y int) {
 			case "Pods":
 				add("Shell...", "shell")
 				add("Port forward...", "forward")
+			case "Ingresses":
+				add("Forward backend...", "forward")
+				add("Forward ingress controller...", "controller")
 			case "Services":
 				add("Port forward...", "forward")
 			case "Deployments", "StatefulSets":
@@ -132,15 +142,18 @@ func (m *model) actions(x, y int) {
 		add("New working tab", "new")
 		add("Switch tab...                    T", "tabs")
 		add("Close working tab", "close")
+		add("Cluster capacity                 U", "Cluster capacity")
 		add("Scan for issues", "Issues")
 		add("Namespace permissions", "Permissions")
+		add("Check my access...               A", "access")
 		add("Save current view...", "save")
 		add("Open saved view...               v", "views")
 	}
-	if len(m.tunnels) > 0 {
+	if len(m.tunnels) > 0 || len(m.forwards) > 0 {
 		add("Manage port forwards...          P", "tunnels")
 	}
 	add("Preferences...                   ,", "settings")
+	add("Colour theme...                  Y", "theme")
 	add("Keyboard shortcuts               ?", "help")
 	m.push(d)
 }
@@ -233,6 +246,10 @@ func (m *model) submit() tea.Cmd {
 		}
 	}
 	switch d.kind {
+	case "release", "releaseConfirm":
+		return m.submitRelease()
+	case "access":
+		return m.checkAccess()
 	case "tabs":
 		m.dialogs = nil
 		return m.tabCommand(value)
@@ -275,13 +292,28 @@ func (m *model) submit() tea.Cmd {
 		parent.fields[parent.focus].text = value
 		parent.problem = ""
 		return nil
-	case "shell", "forward", "tunnels":
+	case "theme":
+		m.theme = value
+		m.dialogs = nil
+		return nil
+	case "forgetForward":
+		return m.toggleForward(d.forwardKey)
+	case "shell", "forward", "controller", "tunnels":
 		return m.submitTerminal(value)
 	case "actions":
 		switch value {
+		case "theme":
+			m.themeDialog()
+			return nil
+		case "Compare revisions", "Rollback", "Upgrade":
+			m.releaseDialog(value)
+			return nil
+		case "access":
+			m.accessDialog()
+			return nil
 		case "edit", "create", "delete":
 			return m.beginMutation(value)
-		case "shell", "forward", "tunnels":
+		case "shell", "forward", "controller", "tunnels":
 			m.terminalDialog(value)
 			return nil
 		case "compare", "columns", "references", "filter", "Resource", "Namespace", "Context", "settings", "logOptions", "find", "help", "save", "views", "scale", "restart":
@@ -289,7 +321,7 @@ func (m *model) submit() tea.Cmd {
 		}
 		m.dialogs = nil
 		switch value {
-		case "Issues", "Permissions", "History", "Values", "Manifest":
+		case "Timeline", "Cluster capacity", "Prometheus history", "Issues", "Permissions", "History", "Values", "Manifest":
 			return m.toolPage(value)
 		case "new", "tabs", "close":
 			return m.tabCommand(value)

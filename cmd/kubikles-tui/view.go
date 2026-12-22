@@ -41,6 +41,9 @@ RESOURCES
  + / -        Grow or shrink sidebar
  p / R        Pause refresh / rediscover CRDs
  G / M / P    Global search / pod metrics / forwards
+ U / H        Cluster capacity / pod history (1h)
+ E / A        Event timeline / check my access
+ Y            Colour theme
  Ctrl+T/N/W   New / next / close working tab
  T            List working tabs
  Space        Mark a row for merged logs or deletion
@@ -124,9 +127,7 @@ func (m model) View() string {
 		mouse = "Updating"
 	}
 	caption := fmt.Sprintf("%s (%d)", m.title(m.kind), len(m.rows))
-	if len(m.workspaces) > 1 {
-		caption = fmt.Sprintf("%d/%d %s", m.active+1, len(m.workspaces), caption)
-	}
+
 	if len(m.marked) > 0 {
 		caption += fmt.Sprintf(" %d marked", len(m.marked))
 	}
@@ -136,7 +137,9 @@ func (m model) View() string {
 	if m.kind == "Pods" && m.unhealthy > 0 {
 		caption += fmt.Sprintf(" %d unhealthy", m.unhealthy)
 	}
-	if m.page != "" && m.page != "Help" {
+	if m.page != "" && m.tab < 0 {
+		line("1;30;46", m.page+"   /   "+m.cluster+"   /   "+m.namespace)
+	} else if m.page != "" && m.page != "Help" {
 		var bar strings.Builder
 		for _, t := range m.tabBar() {
 			color := "30;46"
@@ -180,7 +183,7 @@ func (m model) View() string {
 				title += " [LIVE]"
 			}
 		}
-		if len(m.rows) > 0 && m.page != "Help" {
+		if len(m.rows) > 0 && m.page != "Help" && m.page != "Metrics" && m.page != "Cluster capacity" && m.page != "Issues" && m.page != "Access check" && m.page != "Permissions" {
 			title += "   /   " + m.rows[m.selected].name
 		}
 		line("1;36", title)
@@ -224,6 +227,12 @@ func (m model) View() string {
 		hint := ""
 		if m.page != "Help" {
 			hint = "Left/right tabs   " + m.cluster + " / " + m.namespace
+		}
+		if m.tab < 0 {
+			hint = "Esc back   / find   PgUp/PgDn scroll"
+		}
+		if m.page == "Cluster capacity" || m.page == "Prometheus history" {
+			hint = "r refresh   Esc back   / find"
 		}
 		if len(m.links) > 0 {
 			l := m.links[m.link]
@@ -327,11 +336,34 @@ func (m model) View() string {
 		}
 
 	}
+	if m.width < 81 {
+		switch {
+		case m.blocks():
+			footer = "Arrows move  Space fold  t tree  Esc back"
+		case m.inLogs():
+			footer = "F live  g filter  x plain  Ctrl+Y copy  Esc back"
+		case m.page != "":
+			footer = "Esc back   / find   PgUp/PgDn scroll"
+		default:
+			footer = "? help  Tab menu  / filter  Enter open  q quit"
+		}
+	}
+	if m.writing {
+		footer = "Change in progress   " + footer
+	}
 	if m.notice != "" {
 		footer = m.notice
 	}
 	line("7", "[m] "+footer)
-	return m.overlay(out)
+	if m.inLogs() && len(m.dialogs) == 0 && m.theme != "" {
+		for i := range out {
+			if i < 2 || i >= m.height-3 {
+				out[i] = m.applyTheme(out[i])
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	return m.applyTheme(m.overlay(out))
 }
 
 type tabButton struct {
@@ -371,19 +403,22 @@ func (m model) toolbar() []tabButton {
 		menu = "WRITE"
 	}
 	add("m", menu)
+	if len(m.workspaces) > 1 {
+		add("T", fmt.Sprintf("%d/%d", m.active+1, len(m.workspaces)))
+	}
 	ns := m.namespace
 	if ns == "*" {
 		ns = "All"
 	}
-	size := min(23, max(5, (m.width-56)/2))
+	size := min(32, max(6, (m.width-50-x)/2))
 	short := func(s string) string {
 		s = printable(s)
 		if len(s) > size {
-			return s[:size-3] + "..."
+			return s[:(size-3)/2] + "..." + s[len(s)-(size-2)/2:]
 		}
 		return s
 	}
-	if m.width < 70 {
+	if m.width < 70 || m.width-x < 55 {
 		add("C", "Cluster "+short(m.cluster))
 		add("N", "NS "+short(ns))
 	} else {
@@ -405,6 +440,8 @@ func (m *model) shortcut(key string) tea.Cmd {
 		d.title = "Search actions"
 		d.fields = []control{entry("Search", "")}
 		return nil
+	case "T":
+		return m.tabCommand("tabs")
 	case "C":
 		return m.picker("Context")
 	case "N":

@@ -131,6 +131,10 @@ func (m model) list() ([]row, error) {
 	return rows, nil
 }
 func (m *model) switchContext(name string) tea.Cmd {
+	if m.writing {
+		m.notice = "Wait for the active request"
+		return nil
+	}
 	if m.client != nil {
 		client, err := k8s.NewCLIClient(name)
 		if err != nil {
@@ -144,8 +148,9 @@ func (m *model) switchContext(name string) tea.Cmd {
 		}
 		m.client, m.api = client, api
 	}
-	m.workspaces = nil
-	m.active = 0
+	m.samples = nil
+	m.filter, m.sortCol, m.metricScope = "", "", ""
+	m.reverse = false
 	m.cluster = name
 	if m.client != nil {
 		m.restoreScope()

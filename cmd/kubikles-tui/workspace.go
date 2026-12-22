@@ -12,16 +12,25 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
 	"kubikles/pkg/issuedetector"
+	"kubikles/pkg/k8s"
 )
 
 type workspace struct {
+	client                                           *k8s.Client
+	api                                              *rest.RESTClient
+	custom                                           map[string]resource
+	sections                                         []section
+	samples                                          []sample
+	lastNS, metricScope                              string
+	autoScope                                        bool
 	cluster, namespace, kind, filter, sort, name, ns string
 	reverse                                          bool
 }
 
 func (m model) workspace() workspace {
-	w := workspace{cluster: m.cluster, namespace: m.namespace, kind: m.kind, filter: m.filter, sort: m.sortCol, reverse: m.reverse}
+	w := workspace{client: m.client, api: m.api, custom: m.custom, sections: m.sections, samples: m.samples, lastNS: m.lastNS, metricScope: m.metricScope, autoScope: m.autoScope, cluster: m.cluster, namespace: m.namespace, kind: m.kind, filter: m.filter, sort: m.sortCol, reverse: m.reverse}
 	if len(m.rows) > 0 {
 		w.name = m.rows[m.selected].name
 		w.ns = m.rows[m.selected].ns
@@ -40,7 +49,10 @@ func (m *model) tabCommand(key string) tea.Cmd {
 	target := m.active
 	switch key {
 	case "new":
-		m.workspaces = append(m.workspaces, m.workspace())
+		copyTab := m.workspace()
+		copyTab.samples = slices.Clone(copyTab.samples)
+		m.workspaces = append(m.workspaces, copyTab)
+		m.samples = copyTab.samples
 		m.active = len(m.workspaces) - 1
 		m.history = nil
 		return m.picker("Resource")
@@ -64,15 +76,29 @@ func (m *model) tabCommand(key string) tea.Cmd {
 		target, _ = strconv.Atoi(key)
 	}
 	w := m.workspaces[target]
-	// Tabs share the active context. A context switch closes the old tab set.
+	m.client, m.api, m.cluster = w.client, w.api, w.cluster
+	m.custom, m.sections = w.custom, w.sections
+	m.samples, m.lastNS, m.metricScope, m.autoScope = w.samples, w.lastNS, w.metricScope, w.autoScope
+	m.notice = ""
 	m.active = target
 	m.namespace = w.namespace
 	m.history = nil
 	cmd := m.open(w.kind)
 	m.filter, m.sortCol, m.reverse, m.target, m.targetNS = w.filter, w.sort, w.reverse, w.name, w.ns
+	if m.client != nil && m.custom == nil {
+		return tea.Batch(cmd, m.discover)
+	}
 	return cmd
 }
 func (m *model) toolPage(name string) tea.Cmd {
+	snapshot := *m
+	return m.reportPage(name, func(ctx context.Context) string { return snapshot.report(ctx, name) })
+}
+func (m *model) reportPage(name string, render func(context.Context) string) tea.Cmd {
+	if m.loading {
+		m.notice = "Wait for the resource list to load"
+		return nil
+	}
 	m.request++
 	m.refreshing = false
 	m.offset = 0
@@ -81,16 +107,24 @@ func (m *model) toolPage(name string) tea.Cmd {
 	m.page = name
 	m.body = "Loading..."
 	m.tab = -1
-	snapshot := *m
 	doc := document{request: m.request, page: name}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		doc.body = snapshot.report(ctx, name)
+		doc.body = render(ctx)
 		return doc
 	}
 }
 func (m model) report(ctx context.Context, name string) string {
+	if name == "Timeline" {
+		return m.timeline()
+	}
+	if name == "Cluster capacity" {
+		return m.clusterCapacity()
+	}
+	if name == "Prometheus history" {
+		return m.podHistory(ctx)
+	}
 	if m.client == nil {
 		return "DEMO / " + name + " requires a live context"
 	}

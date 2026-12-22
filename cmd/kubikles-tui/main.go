@@ -17,6 +17,10 @@ import (
 )
 
 type model struct {
+	theme                        string
+	forwards                     []forward
+	forwardError                 string
+	restoreForwards              bool
 	workspaces                   []workspace
 	active                       int
 	metricScope                  string
@@ -224,6 +228,17 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case edited:
 		m.review(e)
 		return nil
+	case releaseResult:
+		m.writing = false
+		if e.err != nil {
+			m.push(dialog{kind: "help", title: e.plan.action + " failed / " + e.plan.name, lines: []string{e.err.Error()}, hint: "Refresh to verify release status"})
+			return nil
+		}
+		m.notice = e.plan.action + " completed / " + e.plan.name
+		if m.kind == "Releases" && m.page == "" && len(m.dialogs) == 0 {
+			return m.refresh()
+		}
+		return nil
 	case mutationResult:
 		m.writing = false
 		m.notice = fmt.Sprintf("%d changes accepted", e.count)
@@ -310,6 +325,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 		}
 		return nil
+	case restoreTunnels:
+		return m.restoreSaved()
 	case tunnelExit:
 		m.tunnels = slices.DeleteFunc(m.tunnels, func(t *tunnel) bool { return t == e.t })
 		m.notice = "Stopped " + e.t.label
@@ -442,7 +459,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 				return nil
 			}
 			if m.page != "" {
-				if e.Y == 0 && m.page != "Help" {
+				if e.Y == 0 && m.page != "Help" && m.tab >= 0 {
 					for _, t := range m.tabBar() {
 						if e.X >= t.x && e.X < t.x+len(t.label) {
 							return m.show(t.name)
@@ -555,6 +572,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 				m.link = (m.link + 1) % len(m.links)
 			}
 		case "r", "c":
+			if key == "r" && (m.page == "Cluster capacity" || m.page == "Prometheus history") {
+				return m.toolPage(m.page)
+			}
 			if m.page == "Metrics" {
 				return m.refresh()
 			}
@@ -602,6 +622,22 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.tabCommand("tabs")
 	case "G":
 		return m.globalSearch()
+	case "Y":
+		m.themeDialog()
+		return nil
+	case "A":
+		m.accessDialog()
+		return nil
+	case "E":
+		if len(m.rows) > 0 && m.supportsGraph() {
+			return m.toolPage("Timeline")
+		}
+	case "U":
+		return m.toolPage("Cluster capacity")
+	case "H":
+		if m.kind == "Pods" && len(m.rows) > 0 {
+			return m.toolPage("Prometheus history")
+		}
 	case "M":
 		if m.kind == "Pods" {
 			m.openMetrics()
@@ -722,6 +758,7 @@ func main() {
 	flag.BoolVar(keyboard, "keyboard", false, "keyboard only (alias for --no-mouse)")
 	interval := flag.Duration("refresh", 30*time.Second, "auto-refresh interval (0 disables)")
 	allNS := flag.Bool("all-namespaces", false, "list across namespaces")
+	restore := flag.Bool("restore-forwards", false, "start saved local forwards for this context with --allow-writes")
 	writes := flag.Bool("allow-writes", false, "enable workload changes, resource writes, shell and forwarding")
 	flag.Parse()
 	if len(validation.IsDNS1123Label(*namespace)) != 0 {
@@ -731,6 +768,7 @@ func main() {
 	m := newModel(*namespace)
 	m.keyboard = *keyboard
 	m.allowWrites = *writes
+	m.restoreForwards = *restore && *writes && !*demo
 	if *allNS {
 		m.lastNS = m.namespace
 		m.namespace = "*"
@@ -763,6 +801,7 @@ func main() {
 			}
 			m.focus(m.kind)
 			m.readScopes()
+			m.readForwards()
 		}
 		explicit := *allNS
 		flag.Visit(func(f *flag.Flag) {

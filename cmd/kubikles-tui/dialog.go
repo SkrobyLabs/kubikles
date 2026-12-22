@@ -25,6 +25,8 @@ func toggle(label string, on bool) control {
 }
 
 type dialog struct {
+	forwardKey                         string
+	plan                               releasePlan
 	cancel                             func()
 	ops                                []mutation
 	change                             workloadChange
@@ -277,6 +279,15 @@ func (m *model) dialogKey(k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if m.width < 54 || m.height < 10 {
+		return nil
+	}
+	if d.kind == "tunnels" && k.Type == tea.KeyCtrlD && d.index < len(d.items) {
+		opt := d.items[d.index]
+		if label, ok := strings.CutPrefix(opt.value, "start/"); ok {
+			m.push(dialog{kind: "forgetForward", forwardKey: "forget/" + label, title: "Forget saved forward?", lines: []string{label}, accept: "Forget", focus: 1})
+		} else {
+			d.problem = "Stop this forward before removing it"
+		}
 		return nil
 	}
 	if d.kind == "views" && k.Type == tea.KeyCtrlD {

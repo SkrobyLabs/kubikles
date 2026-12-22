@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -14,6 +12,8 @@ import (
 )
 
 type tunnel struct {
+	local  string
+	retry  bool
 	label  string
 	cancel context.CancelFunc
 }
@@ -30,14 +30,7 @@ type lifetime struct {
 
 func (m *model) terminalDialog(action string) {
 	if action == "tunnels" {
-		d := dialog{kind: action, title: "Local forwards", list: true, accept: "Stop", hint: "Enter stops the selected process"}
-		for _, t := range m.tunnels {
-			d.items = append(d.items, option{t.label, t.label})
-		}
-		if len(d.items) == 0 {
-			d.problem = "No port forwards"
-		}
-		m.push(d)
+		m.forwardList()
 		return
 	}
 	if len(m.rows) == 0 || m.client != nil && !m.allowWrites {
@@ -57,11 +50,25 @@ func (m *model) terminalDialog(action string) {
 		d.hint = "Run one executable in this pod. Exit to return."
 		d.accept = "Connect"
 	} else {
-		if m.kind != "Pods" && m.kind != "Services" {
+		remote := entry("Remote port", "80")
+		d.hint = "Bind to 127.0.0.1 only. Press P to manage."
+		if action == "controller" {
+			d.title = "Ingress controller / " + m.cluster
+			d.lines = []string{"Use the ingress hostname for Host or TLS SNI."}
+			remote = entry("Controller", "ingress-nginx/ingress-nginx-controller:443")
+			d.hint = "namespace/service:port   Ctrl+U clears"
+		} else if m.kind == "Ingresses" {
+			choices := ingressOptions(r)
+			if len(choices) == 0 {
+				m.push(dialog{kind: "help", title: "Ingress", lines: []string{"No supported Service backends"}})
+				return
+			}
+			remote = control{label: "Backend", text: choices[0].value, choices: choices}
+			d.hint = "Direct Service connection. Bypasses ingress rules and TLS."
+		} else if m.kind != "Pods" && m.kind != "Services" {
 			return
 		}
-		d.fields = []control{entry("Local port", "8080"), entry("Remote port", "80")}
-		d.hint = "Bind to 127.0.0.1 only. Press P to manage."
+		d.fields = []control{entry("Local port", "8080"), remote, toggle("Save", false), toggle("Reconnect", false)}
 		d.accept = "Forward"
 	}
 	m.push(d)
@@ -69,15 +76,7 @@ func (m *model) terminalDialog(action string) {
 func (m *model) submitTerminal(value string) tea.Cmd {
 	d := m.topDialog()
 	if d.kind == "tunnels" {
-		for _, t := range m.tunnels {
-			if t.label == value {
-				t.cancel()
-				m.notice = "Stopping " + value
-				break
-			}
-		}
-		m.dialogs = nil
-		return nil
+		return m.toggleForward(value)
 	}
 	if !m.allowWrites && m.client != nil {
 		return nil
@@ -99,59 +98,16 @@ func (m *model) submitTerminal(value string) tea.Cmd {
 		args = append(args, "exec", "-it", r.name, "-c", value, "--", file)
 		return tea.ExecProcess(exec.Command("kubectl", args...), func(err error) tea.Msg { return shellExit{err} })
 	}
-	var ports []string
-	for i, c := range d.fields {
-		port, err := strconv.Atoi(c.text)
-		if err != nil || port < 1 || port > 65535 {
-			d.focus = i
-			d.problem = "Ports must be between 1 and 65535"
-			return nil
-		}
-		ports = append(ports, strconv.Itoa(port))
+	f := forward{Cluster: m.cluster, Namespace: r.ns, Target: known[m.kind].plural + "/" + r.name, Local: d.fields[0].text, Remote: d.fields[1].text, Retry: d.fields[3].text == "On"}
+	if d.kind == "controller" {
+		svc, port, _ := strings.Cut(f.Remote, ":")
+		ns, name, _ := strings.Cut(svc, "/")
+		f.Namespace, f.Target, f.Remote = ns, "services/"+name, port
+	} else if m.kind == "Ingresses" {
+		f.Target, f.Remote, _ = strings.Cut(f.Remote, ":")
 	}
-	if m.client == nil {
-		d.problem = "Forwarding requires a live cluster"
-		return nil
-	}
-	mapping := strings.Join(ports, ":")
-	target := known[m.kind].plural + "/" + r.name
-	label := fmt.Sprintf("%s / %s / %s  %s", m.cluster, r.ns, target, mapping)
-	for _, t := range m.tunnels {
-		if t.label == label {
-			d.problem = "Already started"
-			return nil
-		}
-	}
-	ctx, cancel := context.WithCancel(m.life.ctx)
-	t := &tunnel{label, cancel}
-	cmd := exec.CommandContext(ctx, "kubectl", append(args, "port-forward", "--address=127.0.0.1", target, mapping)...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
-		cancel()
-		d.problem = err.Error()
-		return nil
-	}
-	m.tunnels = append(m.tunnels, t)
-	m.dialogs = nil
-	m.notice = "Starting 127.0.0.1:" + ports[0] + "   P manage"
-	m.life.wg.Add(1)
-	done := make(chan tunnelExit, 1)
-	life := m.life
-	go func() {
-		defer life.wg.Done()
-		err := cmd.Wait()
-		if ctx.Err() != nil {
-			err = nil
-		} else if err != nil {
-			err = fmt.Errorf("%v %s", err, stderr.String())
-		}
-		cancel()
-		done <- tunnelExit{t, err}
-	}()
-	return func() tea.Msg { return <-done }
+	return m.forwardFromDialog(f, d.fields[2].text == "On")
 }
-
 func runTUI(m model, opts []tea.ProgramOption) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	life := &lifetime{ctx: ctx, cancel: cancel}

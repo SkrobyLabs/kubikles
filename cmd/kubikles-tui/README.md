@@ -39,22 +39,67 @@ The viewer renders ANSI colours and highlights common log levels. Press
 and UTC or local time. Ctrl+Y sends the filtered buffer without terminal codes
 to macOS pbcopy. This can copy sensitive data beyond the visible lines.
 
-Working tabs share one context. Ctrl+T opens another resource picker,
-Ctrl+N cycles tabs, Ctrl+W closes one and T lists them. Each restores its
-namespace, resource type, filter, sorting and selected resource on reload.
-Changing context closes the tab set. Use G to search resource names in the
-current scope, including discovered custom types. This requests metadata
-across types and can return partial results.
+Use Ctrl+T to duplicate a tab and open the resource picker. Esc closes the
+picker and keeps the duplicate. Press C to choose a context in that tab.
+Ctrl+N cycles tabs, Ctrl+W closes one, and T or the tab counter in the top
+bar opens the switcher. Each tab keeps its client, namespace, resource type,
+selection, sort, filter and metrics samples. Only the active tab polls.
+Switching tabs reloads its resource list. Started forwards stay connected.
 
-On Pods, M charts up to 120 samples from list refreshes for the current
-scope. Use the menu for issue scans and permission reports. Permission
-reports require kubectl. On Releases, history, values and manifest require
-helm on PATH. Values and manifests may contain credentials and Secret data.
+Use G to search names in the current scope across built-in resources and
+discovered custom types. The search requests metadata and can return
+partial results. Press Y to try Classic, Light or Contrast for the session.
+
+## Metrics and diagnostics
+
+- M on Pods charts up to 120 samples collected during list refreshes.
+- U shows CPU, memory and pod counts for nodes reporting to metrics-server.
+  Capacity is allocatable to workloads. Requested resources come from pod
+  requests. This snapshot requires cluster-wide node and pod access.
+- H on a pod discovers Prometheus and charts per-container CPU and memory
+  over the last hour. Each column shows a peak. A question mark indicates
+  a missing sample. Use r to reload either U or H.
+- E on a supported resource shows the last hour of related events, newest
+  first, up to 300 entries. Results depend on access to related resources.
+- A checks the current identity using a Kubernetes SelfSubjectAccessReview.
+  Enter a verb and resource, optionally including a subresource such as
+  pods/log. Leave namespace blank for cluster scope. This check does not
+  perform the requested operation. The menu also offers issue scans and
+  a namespace permissions report via kubectl.
+
+## Helm releases
+
+On Releases, use m to view history, values, manifests or compare the
+manifests of two numbered revisions. These reports require helm on PATH
+and may display secrets. With --allow-writes, rollback accepts a revision
+and upgrade accepts a trusted repo/chart or oci:// reference with an exact
+version. Upgrades reuse current values. Both operations can run chart
+hooks. Check the context and target, type the release name and Tab to the
+action button. The CLI checks the latest revision immediately before the
+operation. This check is not an atomic lock. Wait for completion before
+quitting and check release status after an error.
+
+## Local forwards
+
+Use --allow-writes and kubectl. Open m on a Pod or Service and select
+Port forward. For Ingresses choose a backend Service directly (bypasses
+ingress rules and TLS termination) or enter the controller as
+namespace/service:port to retain ingress routing. Use the original host
+header and TLS server name when contacting the controller. The TUI does
+not modify DNS or the hosts file. All listeners bind to 127.0.0.1.
+
+Save stores the target and ports under the local user configuration
+directory. Reconnect retries a disconnected process with backoff up to
+30 seconds. P lists active forwards across contexts and saved entries for
+the current context. Enter starts or stops the selected forward. Ctrl+D
+on a stopped entry asks to forget it. Exiting stops all forwards. To
+start saved entries for the initial context on launch use both
+--allow-writes and --restore-forwards.
 
 ## Optional workload changes
 
 Live sessions start read-only. **The --allow-writes flag also enables
-shells, port forwarding and resource creation, editing and deletion.**
+shells, port forwarding, Helm changes and resource creation, editing and deletion.**
 Use the menu on supported resources. Shells and port forwards require
 kubectl. Forwards bind to 127.0.0.1. Press P to manage forwards.
 YAML editing uses $EDITOR (an executable path) or vi. Review the diff
@@ -62,7 +107,8 @@ before submitting. Space marks multiple rows for deletion, including
 rows hidden by filters. Review all names, type DELETE and Tab to Delete.
 Deletes check the UID and resource version and stop at the first error.
 Earlier successful deletes are permanent.
- The `--allow-writes` flag enables
+
+The `--allow-writes` flag enables
 scaling Deployments, StatefulSets and ReplicaSets and restarting rollouts
 for Deployments, StatefulSets and DaemonSets. These actions require patch
 permission on the workload. Inspect disruption budgets and autoscalers first.
