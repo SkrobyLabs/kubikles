@@ -1,0 +1,161 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	v1 "k8s.io/api/core/v1"
+	quantity "k8s.io/apimachinery/pkg/api/resource"
+)
+
+type column struct {
+	key   string
+	width int
+}
+
+func (r row) value(key string) string {
+	switch key {
+	case "Name":
+		return r.name
+	case "Namespace":
+		return r.ns
+	}
+	for _, f := range r.fields {
+		if f.title == key {
+			return f.value
+		}
+	}
+	return "-"
+}
+func compare(a, b row, key string) int {
+	x, y := a.value(key), b.value(key)
+	if key == "Age" {
+		p, ok := a.object.(*v1.Pod)
+		q, valid := b.object.(*v1.Pod)
+		if ok && valid {
+			return q.CreationTimestamp.Time.Compare(p.CreationTimestamp.Time)
+		}
+	}
+	if key == "CPU" || key == "Memory" {
+		u, e := quantity.ParseQuantity(x)
+		v, f := quantity.ParseQuantity(y)
+		if e == nil && f == nil {
+			return u.Cmp(v)
+		}
+	}
+	if key != "Name" && key != "Namespace" {
+		u, e := strconv.ParseFloat(strings.SplitN(x, "/", 2)[0], 64)
+		v, f := strconv.ParseFloat(strings.SplitN(y, "/", 2)[0], 64)
+		if e == nil && f == nil {
+			return cmp.Compare(u, v)
+		}
+		if e == nil {
+			return -1
+		}
+		if f == nil {
+			return 1
+		}
+	}
+	return strings.Compare(x, y)
+}
+func (m model) columns(w int) []column {
+	cols := []column{{"Name", w}}
+	if len(m.rows) == 0 {
+		return cols
+	}
+	minName := max(10, min(w/3, 32))
+	if w >= 58 && w < 68 {
+		minName = 18
+	}
+	if w < 50 {
+		minName = 10
+	}
+	add := func(key string, size int) {
+		if cols[0].width-size >= minName {
+			cols[0].width -= size
+			cols = append(cols, column{key, size})
+		}
+	}
+	if m.namespace == "*" && m.rows[0].ns != "" {
+		add("Namespace", min(18, w/5))
+	}
+	for _, f := range m.rows[0].fields {
+		if m.hidden[m.kind][f.title] {
+			continue
+		}
+		size := min(22, max(8, len(f.title)+2))
+		switch f.title {
+		case "Ready":
+			size = 7
+		case "Age", "CPU":
+			size = 7
+		case "Restarts":
+			size = 7
+		case "Status":
+			size = min(19, max(7, cols[0].width-minName))
+		case "Node":
+			size = 22
+		case "IP":
+			size = 17
+		default:
+			for _, r := range m.rows[:min(40, len(m.rows))] {
+				size = max(size, min(22, len(r.value(f.title))+2))
+			}
+		}
+		add(f.title, size)
+	}
+	return cols
+}
+func (m model) renderCells(cols []column, r *row, style string) string {
+	var out strings.Builder
+	for _, col := range cols {
+		s := col.key
+		if s == "Restarts" {
+			s = "Rest"
+		}
+		color := style
+		if r != nil {
+			s = r.value(col.key)
+			if col.key == "Status" && m.kind == "Pods" {
+				color += ";32"
+				if r.unhealthy {
+					color = style + ";31"
+					if r.status == "Pending" || r.status == "Terminating" {
+						color = style + ";33"
+					}
+				}
+			}
+		} else if col.key == m.sortCol {
+			color = "1;33"
+			if m.reverse {
+				s += "v"
+			} else {
+				s += "^"
+			}
+		}
+		out.WriteString(cell(color, " "+s, col.width))
+	}
+	return out.String()
+}
+func (m *model) cycleSort() {
+	if len(m.rows) == 0 {
+		return
+	}
+	keys := []string{"Name"}
+	if m.namespace == "*" {
+		keys = append(keys, "Namespace")
+	}
+	for _, f := range m.rows[0].fields {
+		if m.hidden[m.kind][f.title] {
+			continue
+		}
+		keys = append(keys, f.title)
+	}
+	m.sortCol = keys[(slices.Index(keys, m.sortCol)+1)%len(keys)]
+	m.reverse = false
+	m.applyFilter()
+	m.notice = fmt.Sprintf("Sort by %s  s next column  S reverse", m.sortCol)
+}

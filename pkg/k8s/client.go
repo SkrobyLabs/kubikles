@@ -163,6 +163,7 @@ type Client struct {
 
 	// Additional kubeconfig file paths beyond the default ~/.kube/config
 	extraKubeconfigPaths []string
+	useCLIConfig         bool
 
 	// Contexts of Kubikles link probes (see identity.go)
 	links linkProbeState
@@ -205,8 +206,19 @@ func (c *Client) SetExtraKubeconfigPaths(paths []string) {
 	c.extraKubeconfigPaths = paths
 }
 
-// getLoadingRules builds ClientConfigLoadingRules that include all kubeconfig paths.
+// NewCLIClient uses the same kubeconfig precedence as kubectl.
+func NewCLIClient(contextName string) (*Client, error) {
+	c := &Client{useCLIConfig: true}
+	if err := c.loadConfig(contextName); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 func (c *Client) getLoadingRules() *clientcmd.ClientConfigLoadingRules {
+	if c.useCLIConfig {
+		return clientcmd.NewDefaultClientConfigLoadingRules()
+	}
 	home := homedir.HomeDir()
 	primary := filepath.Join(home, ".kube", "config")
 
