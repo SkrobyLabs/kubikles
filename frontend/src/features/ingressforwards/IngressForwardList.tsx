@@ -85,7 +85,7 @@ export default function IngressForwardList() {
     const clearFilters = () => { setQuery(''); setContextFilter(''); };
     const windows = isWindowsPlatform();
 
-    return <div className="h-full min-w-0 overflow-y-auto text-text [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
+    return <div className="h-full min-w-0 overflow-y-auto text-gray-200 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4">
             <div>
                 <h1 className="text-lg font-semibold">Ingress forwards</h1>
@@ -200,7 +200,7 @@ export default function IngressForwardList() {
         {editing !== undefined && <IngressForwardProfileDialog profile={editing || undefined} initialContext={contextFilter || currentContext} contexts={contextOptions}
             profiles={profiles} onSave={saveProfile} onStart={canStart ? id => void act(() => start(id)) : undefined} onClose={() => setEditing(undefined)} />}
         {removing && <dialog ref={node => { if (node && !node.open) node.showModal(); }} aria-labelledby="remove-ingress-profile-title"
-            className="w-full max-w-md space-y-4 rounded-lg border border-border bg-surface p-5 text-text backdrop:bg-black/60"
+            className="w-full max-w-md space-y-4 rounded-lg border border-border bg-surface p-5 text-gray-200 backdrop:bg-black/60"
             onCancel={event => { event.preventDefault(); if (!pending.has(removing.id)) setRemoving(null); }}>
             <h2 id="remove-ingress-profile-title" className="text-lg font-semibold">Remove ingress forward</h2>
             <p className="text-sm text-gray-300">Delete the saved forward “{removing.label || removing.context}”? {isForwardActive(removing) && 'This also stops its traffic. '}Other forwards will keep running.</p>

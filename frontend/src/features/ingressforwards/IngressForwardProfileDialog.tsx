@@ -208,7 +208,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
         {isWindowsPlatform() ? 'Windows may ask for administrator approval.' : 'Administrator approval may be required.'}</>;
 
     return <dialog ref={dialogRef} aria-labelledby="ingress-profile-title" onCancel={event => { event.preventDefault(); close(); }}
-        className="ingress-editor max-h-[calc(100%-1.75rem)] w-[42rem] max-w-[calc(100%-1.5rem)] flex-col open:flex overflow-hidden rounded-xl border border-border bg-surface p-0 text-text shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
+        className="ingress-editor max-h-[calc(100%-1.75rem)] w-[42rem] max-w-[calc(100%-1.5rem)] flex-col open:flex overflow-hidden rounded-xl border border-border bg-surface p-0 text-gray-200 shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
         <form {...textInputSettings} onSubmit={save} onChange={() => setSaveError('')}
             onKeyDown={event => {
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -228,11 +228,11 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
             <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
                 <fieldset disabled={saving} className="min-w-0">
                     <div className="ingress-identity grid gap-3">
-                        <label>Kubernetes context
+                        <label className="text-gray-200">Kubernetes context
                             <input {...textInputSettings} className={inputClass} list="ingress-profile-contexts" value={draft.context} required onChange={event => changeContext(event.target.value)} />
                             <datalist id="ingress-profile-contexts">{contexts.map(context => <option key={context} value={context} />)}</datalist>
                         </label>
-                        <label>Label
+                        <label className="text-gray-200">Label
                             <input {...textInputSettings} className={inputClass} value={draft.label} onChange={event => {
                                 labelEditedRef.current = true;
                                 setDraft(current => ({ ...current, label: event.target.value }));
@@ -270,14 +270,14 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                         <div id="ingress-controller-fields" hidden={!showControllerFields} className="space-y-2"
                             onFocus={() => setExpandedController(true)}>
                             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                                <label className="col-span-2 sm:col-span-1">Controller namespace
+                                <label className="col-span-2 text-gray-200 sm:col-span-1">Controller namespace
                                     <input {...textInputSettings} className={inputClass} value={controller.namespace} required onChange={event => updateController({ namespace: event.target.value })} />
                                 </label>
-                                <label className="col-span-2 sm:col-span-1">Controller service
+                                <label className="col-span-2 text-gray-200 sm:col-span-1">Controller service
                                     <input {...textInputSettings} className={inputClass} value={controller.name} required onChange={event => updateController({ name: event.target.value })} />
                                 </label>
-                                <label>HTTP service port{portInput('httpPort')}</label>
-                                <label>HTTPS service port{portInput('httpsPort')}</label>
+                                <label className="text-gray-200">HTTP service port{portInput('httpPort')}</label>
+                                <label className="text-gray-200">HTTPS service port{portInput('httpsPort')}</label>
                             </div>
                             <p className="text-xs text-gray-400">Use the ports exposed by the Service. Set an unused protocol to 0.</p>
                         </div>
