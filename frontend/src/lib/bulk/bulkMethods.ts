@@ -1,5 +1,5 @@
 // Which App methods may travel over the bulk GET route. This mirrors
-// pkg/bulk/allowlist.go; bulkMethods.parity.test.ts parses that file and fails
+// pkg/bulk/allowlist.go; bulkMethods.parity.test.js parses that file and fails
 // when the two drift.
 
 export const LIST_PREFIX = 'List';

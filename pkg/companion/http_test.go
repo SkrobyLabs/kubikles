@@ -1,6 +1,8 @@
 package companion
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -66,6 +68,41 @@ func TestAllowlistAndHeaders(t *testing.T) {
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
 		t.Fatalf("wrong method = %d Allow=%q", w.Code, w.Header().Get("Allow"))
+	}
+}
+
+func TestPackagedBrowserAssets(t *testing.T) {
+	// Mirror the Wails embed path and the gzip-only files left by compress-dist.sh.
+	for _, tc := range []struct {
+		name, contentType, body string
+	}{
+		{"companion-abc.js", "text/javascript; charset=utf-8", "export const companion = true"},
+		{"vendor-react-def.js", "text/javascript; charset=utf-8", "export const shared = true"},
+		{"companionPreview-abc.css", "text/css; charset=utf-8", ":root { color: blue; }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, mux, origin := testEpoch(t)
+			var compressed bytes.Buffer
+			writer := gzip.NewWriter(&compressed)
+			if _, err := writer.Write([]byte(tc.body)); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			e.service.assets = fstest.MapFS{
+				"frontend/dist/assets/" + tc.name + ".gz": &fstest.MapFile{Data: compressed.Bytes()},
+			}
+			req := httptest.NewRequest(http.MethodGet, origin.String()+"/assets/"+tc.name, nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "gzip" ||
+				w.Header().Get("Content-Type") != tc.contentType || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+				!bytes.Equal(w.Body.Bytes(), compressed.Bytes()) {
+				t.Fatalf("incorrect browser asset response: %d %v", w.Code, w.Header())
+			}
+		})
 	}
 }
 

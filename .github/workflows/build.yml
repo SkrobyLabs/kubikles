@@ -128,7 +128,7 @@ jobs:
         run: cd frontend && npm ci
 
       - name: Test Windows companion trust, TLS, and listener diagnostics
-        run: go test -count=1 -parallel=4 ./pkg/companion -run 'Trust|ManagedTLS|WindowsListener|ExplainListener|Discover|NormalizeManaged'
+        run: go test -count=1 -parallel=4 ./pkg/companion -run 'Trust|ManagedTLS|WindowsListener|ExplainListener|Discover|NormalizeManaged|PackagedBrowserAssets'
 
       - name: Build
         shell: bash

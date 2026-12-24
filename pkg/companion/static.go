@@ -101,9 +101,18 @@ func (e *serviceEpoch) serveAsset(w http.ResponseWriter, r *http.Request, name, 
 		return
 	}
 	if contentType == "" {
-		contentType = mime.TypeByExtension(path.Ext(name))
-		if contentType == "" {
-			contentType = "application/octet-stream"
+		// Windows can supply per-machine file associations. With nosniff
+		// enabled, a text/plain association prevents the app from booting.
+		switch ext := path.Ext(name); ext {
+		case ".js", ".mjs":
+			contentType = "text/javascript; charset=utf-8"
+		case ".css":
+			contentType = "text/css; charset=utf-8"
+		default:
+			contentType = mime.TypeByExtension(ext)
+			if contentType == "" {
+				contentType = "application/octet-stream"
+			}
 		}
 	}
 	w.Header().Set("Content-Type", contentType)
