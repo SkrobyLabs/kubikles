@@ -135,7 +135,7 @@ export function LinkPhoneControl() {
             title={status} onClick={() => setOpen(true)}>
             {!running && <DevicePhoneMobileIcon className="h-4 w-4" />}
             Link phone
-            {running && <span className="rounded border border-success px-1 text-[10px] font-semibold uppercase text-success">On</span>}
+            {running && <span className="rounded border border-success px-1 text-[10px] font-semibold uppercase text-text">On</span>}
         </button>
         <span className="sr-only" id="phone-listener-status" role="status">{status}</span>
         <LinkPhoneDialog open={open} onClose={() => setOpen(false)} />
@@ -324,7 +324,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('https')}>Check HTTPS</button>;
     } else if (state.stage !== 'pair') {
         step = 'Step 2 of 3';
-        content = <VerifyAddress url={`${state.status.advertisedOrigin.replace(/\/+$/, '')}/companion/`}
+        content = <VerifyAddress origin={state.status.advertisedOrigin}
             setup={setup} onInstall={() => controller.setStage('trust')} />;
         actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('pair')}>It opened without a warning</button>;
     } else {

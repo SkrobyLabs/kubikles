@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
 import { app } from 'wailsjs/go/models';
+import { hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
 
 // Type aliases for clarity
 type Theme = app.Theme;
@@ -72,25 +73,6 @@ export const useTheme = (): ThemeContextValue => {
     return context;
 };
 
-// Convert hex color (#rrggbb or #rgb) to "R G B" space-separated string for CSS variables
-const hexToRgbTriplet = (hex: string): string | null => {
-    if (!hex) return null;
-    const cleaned = hex.replace('#', '');
-    let r: number, g: number, b: number;
-    if (cleaned.length === 3) {
-        r = parseInt(cleaned[0] + cleaned[0], 16);
-        g = parseInt(cleaned[1] + cleaned[1], 16);
-        b = parseInt(cleaned[2] + cleaned[2], 16);
-    } else if (cleaned.length === 6) {
-        r = parseInt(cleaned.slice(0, 2), 16);
-        g = parseInt(cleaned.slice(2, 4), 16);
-        b = parseInt(cleaned.slice(4, 6), 16);
-    } else {
-        return null;
-    }
-    return `${r} ${g} ${b}`;
-};
-
 // Apply theme colors to CSS variables
 const applyThemeColors = (theme: Theme | null): void => {
     if (!theme || !theme.colors) return;
@@ -107,7 +89,11 @@ const applyThemeColors = (theme: Theme | null): void => {
     root.style.setProperty('--color-surface', colors.surface || '#252526');
     root.style.setProperty('--color-surface-light', colors.surfaceLight || '#2d2d2d');
     root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#3d3d3d');
-    root.style.setProperty('--color-primary', colors.primary || '#007acc');
+    const primary = colors.primary || '#007acc';
+    const action = primaryActionColors(primary);
+    root.style.setProperty('--color-primary', primary);
+    root.style.setProperty('--color-on-primary', action.text);
+    root.style.setProperty('--color-primary-hover', action.hover);
     root.style.setProperty('--color-text', colors.text || '#cccccc');
     root.style.setProperty('--color-text-muted', colors.textMuted || '#808080');
     root.style.setProperty('--color-border', colors.border || '#3e3e42');

@@ -1,9 +1,11 @@
 /* The native dialog keeps background controls inert and returns focus to the
    sidebar. Only the body scrolls on a short, scaled desktop. */
 .link-phone {
-    --phone-soft: color-mix(in srgb, var(--color-text) 77%, var(--color-surface));
-    --phone-highlight: color-mix(in srgb, var(--color-primary) 55%, var(--color-text));
-    --phone-red: color-mix(in srgb, var(--color-error) 65%, var(--color-text));
+    /* Use the theme's strongest neutral for contrast on tinted surfaces. */
+    --phone-text: color-mix(in srgb, var(--color-text) 55%, rgb(var(--gray-100)));
+    --phone-soft: color-mix(in srgb, var(--phone-text) 80%, var(--color-surface));
+    --phone-highlight: color-mix(in srgb, var(--color-primary) 45%, rgb(var(--gray-100)));
+    --phone-red: color-mix(in srgb, var(--color-error) 55%, rgb(var(--gray-100)));
     --phone-gutter: clamp(14px, 3vw, 22px);
     width: min(42rem, 100% - 24px);
     max-width: none;
@@ -14,7 +16,7 @@
     margin: auto;
     padding: 0;
     background: var(--color-surface);
-    color: var(--color-text);
+    color: var(--phone-text);
     font-size: 14px;
     line-height: 1.45;
     overflow-wrap: anywhere;
@@ -68,11 +70,11 @@
 }
 .link-phone button.phone-primary, .link-phone button.phone-destructive {
     border-color: transparent;
-    color: white;
+    color: var(--color-on-primary);
     background: var(--color-primary);
 }
-.link-phone button.phone-primary:enabled:hover { background: color-mix(in srgb, var(--color-primary) 86%, black); }
-.link-phone button.phone-destructive { background: #b52331; }
+.link-phone button.phone-primary:enabled:hover { background: var(--color-primary-hover); }
+.link-phone button.phone-destructive { background: #b52331; color: white; }
 .link-phone button.phone-destructive:enabled:hover { background: #971b29; }
 .link-phone button:is(.phone-link,.phone-close) {
     background: transparent;
@@ -80,7 +82,8 @@
     color: var(--phone-highlight);
     padding: 5px;
 }
-.link-phone button.phone-close { min-width: 34px; min-height: 34px; color: var(--color-text); margin-right: -6px; }
+.link-phone button.phone-close { min-width: 34px; min-height: 34px; color: var(--phone-text); margin-right: -6px; }
+.link-phone button.phone-link:enabled:hover { background: transparent; text-decoration: underline; }
 .link-phone button.phone-danger { color: var(--phone-red); }
 .phone-accent { color: var(--phone-highlight); }
 .phone-muted, .phone-state { color: var(--phone-soft); }
@@ -98,7 +101,7 @@
 .phone-summary { flex-wrap: wrap; }
 .phone-note { align-items: flex-start; }
 .phone-note svg { color: var(--phone-highlight); }
-.phone-warning { color: color-mix(in srgb, var(--color-warning) 64%, var(--color-text)); }
+.phone-warning { color: color-mix(in srgb, var(--color-warning) 58%, rgb(var(--gray-100))); }
 .phone-error {
     margin-bottom: 14px;
     padding: 12px;
@@ -119,6 +122,7 @@
     width: 100%;
     min-width: 0;
     min-height: 38px;
+    color: var(--phone-text);
     padding: 8px 10px;
     margin-top: 4px;
 }
@@ -133,13 +137,18 @@
     background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
 }
 .phone-addresses button[aria-pressed="true"] svg { color: var(--phone-highlight); }
+/* Keep the safety instructions beside the code at desktop zoom. Stack only
+   when both columns really cannot fit, including any scrollbar. */
 .phone-scan {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: var(--phone-gutter);
     align-items: center;
 }
+.phone-scan > div { flex: 1 1 204px; min-width: 0; }
 .phone-qr {
+    flex: none;
     /* QRCode.toCanvas sets an inline size. Keep its high resolution but fit
        the complete code, including the white margin, above the footer. */
     width: clamp(156px, var(--phone-window-height, 100vh) - 188px, 244px) !important;
@@ -157,7 +166,8 @@
 .link-phone[data-short] .phone-scan > div > * + * { margin-top: 5px; }
 .link-phone[data-short] .phone-qr { width: clamp(156px, var(--phone-window-height, 100vh) - 156px, 224px) !important; }
 .link-phone[data-narrow] .phone-summary > div { min-width: calc(100% - 36px); }
-.link-phone[data-narrow] .phone-scan { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.link-phone[data-narrow] { --phone-gutter: 14px; }
+.link-phone[data-narrow] .phone-qr { max-width: min(100%, 184px); }
 .link-phone[data-narrow] .phone-actions { gap: 6px; }
 .link-phone[data-narrow] .phone-actions button { flex: 1 1 7rem; padding-inline: 5px; }
 .link-phone[data-narrow] .phone-shell > header { gap: 6px; }

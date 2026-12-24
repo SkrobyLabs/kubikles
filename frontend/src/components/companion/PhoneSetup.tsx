@@ -158,13 +158,15 @@ function QR({ value, pairing = false }: { value: string; pairing?: boolean }) {
         aria-label={pairing ? 'Pairing QR code' : 'QR code to open companion HTTPS page'} />;
 }
 
-export function VerifyAddress({ url, setup, onInstall }: { url: string; setup: boolean; onInstall: () => void }) {
+export function VerifyAddress({ origin, setup, onInstall }: { origin: string; setup: boolean; onInstall: () => void }) {
+    const base = origin.replace(/\/+$/, '');
+    const path = '/companion/';
     return <section className="phone-scan" aria-label="Verify HTTPS">
-        <QR value={url} />
+        <QR value={base + path} />
         <div className="space-y-2">
             <h3>Check HTTPS on your phone</h3>
             <p>Scan this code or enter the address. This only checks the connection.</p>
-            <code className="block select-text text-sm">{url}</code>
+            <code className="block select-text text-sm">{base}<wbr />{path}</code>
             <p className="phone-warning">If you see a certificate warning, stop here.</p>
             {setup && <button type="button" className="phone-link" aria-label="Phone trust installation help" onClick={onInstall}>Install the certificate</button>}
         </div>
