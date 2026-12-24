@@ -29,7 +29,8 @@ vi.mock('react', async original => ({
     },
 }));
 vi.mock('wailsjs/go/app/App', () => api);
-import IngressForwardProfileDialog, { parseIngressDomains } from './IngressForwardProfileDialog';
+import IngressForwardProfileDialog from './IngressForwardProfileDialog';
+import { parseIngressDomains } from './forwarding';
 
 const existing: IngressForwardProfile = {
     id: 'a', label: 'A', context: 'cluster-a',
@@ -40,10 +41,10 @@ const detected = {
     controller: { namespace: 'detected', name: 'traefik', type: 'traefik', httpPort: 8080, httpsPort: 8443 },
     hostnames: ['app.dev.example.com', 'api.dev.example.com'], domains: ['dev.example.com'],
 };
-const onSave = vi.fn(); const onClose = vi.fn();
-function render(profile: IngressForwardProfile | null = existing) {
+const onSave = vi.fn(); const onClose = vi.fn(); const onStart = vi.fn();
+function render(profile: IngressForwardProfile | null = existing, profiles: IngressForwardProfile[] = []) {
     harness.stateIndex = 0; harness.refIndex = 0; harness.callbackIndex = 0; harness.effectIndex = 0;
-    const tree = IngressForwardProfileDialog({ profile: profile || undefined, initialContext: 'cluster-b', contexts: ['cluster-a', 'cluster-b'], onSave, onClose });
+    const tree = IngressForwardProfileDialog({ profile: profile || undefined, profiles, initialContext: 'cluster-b', contexts: ['cluster-a', 'cluster-b'], onSave, onStart, onClose });
     for (const effect of harness.effects) {
         if (effect.pending) { effect.pending = false; effect.cleanup?.(); effect.cleanup = effect.effect(); }
     }
@@ -64,7 +65,11 @@ function field(tree: any, label: string) {
     return nodes(wrapper).find(node => node.type === 'input' || node.type === 'textarea')!;
 }
 function change(tree: any, label: string, value: string) { field(tree, label).props.onChange({ target: { value } }); }
-function submit(tree: any) { return nodes(tree).find(node => node.type === 'form')!.props.onSubmit({ preventDefault: vi.fn() }); }
+function submit(tree: any, start = false) {
+    return nodes(tree).find(node => node.type === 'form')!.props.onSubmit({
+        preventDefault: vi.fn(), nativeEvent: start ? { submitter: { getAttribute: () => 'start' } } : undefined,
+    });
+}
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -92,6 +97,71 @@ describe('ingress forward configuration', () => {
         expect(field(tree, 'Domain suffixes').props.value).toBe('dev.example.com');
         expect(button(tree, 'Save forward').props.disabled).toBe(false);
         expect(api.DiscoverIngressForwardProfile).toHaveBeenCalledTimes(1);
+    });
+    it('only starts the saved ID after explicit Save and start', async () => {
+        onSave.mockResolvedValue({ ...existing, id: 'new-id' });
+        render(null); await settle();
+        const tree = render(null);
+        const saving = submit(tree, true);
+        expect(onStart).not.toHaveBeenCalled();
+        await saving;
+        expect(onStart).toHaveBeenCalledWith('new-id');
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+    it('preserves inputs and does not start after a failed save', async () => {
+        onSave.mockRejectedValueOnce(new Error('DNS suffix is a public suffix'));
+        const tree = render();
+        await submit(tree, true);
+        expect(onStart).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(JSON.stringify(render())).toContain('public suffix');
+        expect(field(render(), 'Domain suffixes').props.value).toBe('saved.example.com');
+        await submit(render());
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(onStart).not.toHaveBeenCalled();
+    });
+    it('permits saving a conflicting suffix but prevents starting it', async () => {
+        const tree = render(existing, [{ ...existing, id: 'other', active: true, label: 'Production', domains: ['example.com'] }]);
+        expect(button(tree, 'Save forward').props.disabled).toBe(false);
+        expect(button(tree, 'Save and start')).toBeUndefined();
+        expect(JSON.stringify(tree)).toContain('Production');
+        await submit(tree, true);
+        expect(onSave).not.toHaveBeenCalled();
+        await submit(tree);
+        expect(onSave).toHaveBeenCalledOnce();
+        expect(onStart).not.toHaveBeenCalled();
+    });
+    it('applies a selected controller as a unit and retains the choice and edits on refresh', async () => {
+        api.DiscoverIngressForwardProfile.mockResolvedValue({ ...detected, controllers: [detected.controller, existing.controller] });
+        render(null); await settle();
+        const choose = nodes(render(null)).find(node => node.props?.['aria-label'] === 'Discovered controllers');
+        choose.props.onChange({ target: { value: '1' } });
+        expect(field(render(null), 'Controller namespace').props.value).toBe('ingress');
+        expect(field(render(null), 'Controller service').props.value).toBe('controller');
+        expect(field(render(null), 'HTTP service port').props.value).toBe(80);
+        change(render(null), 'HTTPS service port', '9443');
+        await button(render(null), 'Discover controller and domains').props.onClick();
+        expect(field(render(null), 'Controller service').props.value).toBe('controller');
+        expect(field(render(null), 'HTTPS service port').props.value).toBe(9443);
+    });
+    it('explains missing or invalid ports instead of treating a blank as off', async () => {
+        change(render(), 'HTTP service port', '');
+        expect(field(render(), 'HTTP service port').props.value).toBe('');
+        expect(button(render(), 'Save forward').props.disabled).toBe(true);
+        change(render(), 'HTTP service port', '0');
+        expect(button(render(), 'Save forward').props.disabled).toBe(false);
+        change(render(), 'HTTPS service port', '0');
+        expect(JSON.stringify(render())).toContain('Enable HTTP or HTTPS');
+        await submit(render());
+        expect(onSave).not.toHaveBeenCalled();
+    });
+    it('counts the apex and nested hosts without including a sibling suffix', async () => {
+        api.DiscoverIngressForwardProfile.mockResolvedValue({ ...detected, hostnames: ['dev.example.com', '*.dev.example.com', 'a.b.dev.example.com', 'notdev.example.com'] });
+        render(null); await settle();
+        const summary = () => nodes(render(null)).find(node => node.type === 'summary').props.children.join('');
+        expect(summary()).toBe('3 of 4 discovered hosts covered');
+        change(render(null), 'Domain suffixes', 'notdev.example.com');
+        expect(summary()).toBe('1 of 4 discovered hosts covered');
     });
     it('prefills the majority suffix even when controller discovery fails', async () => {
         api.DiscoverIngressForwardProfile.mockResolvedValue({

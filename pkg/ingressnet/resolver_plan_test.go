@@ -64,6 +64,21 @@ func TestResolverForeignFileAndSymlinkConflicts(t *testing.T) {
 	}
 }
 
+func TestResolverKeepsAnotherUsersRules(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dev.example.com")
+	if err := os.WriteFile(path, []byte(testMarker+"nameserver 127.0.0.1\nport 53535\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	const other = "# kubikles-ingress-v1 owner=456\n"
+	if changes, err := planResolvers(dir, other, nil, 0); err != nil || len(changes) != 0 {
+		t.Fatalf("cleanup of another account's files: %#v, %v", changes, err)
+	}
+	if _, err := planResolvers(dir, other, []string{"dev.example.com"}, 53536); err == nil {
+		t.Fatal("expected conflict with another account's resolver")
+	}
+}
+
 func TestResolverScriptRefusesConcurrentChangeBeforeMutation(t *testing.T) {
 	dir := t.TempDir()
 	initial, _ := planResolvers(dir, testMarker, []string{"dev.example.com"}, 53535)
@@ -78,7 +93,9 @@ func TestResolverScriptRefusesConcurrentChangeBeforeMutation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell transaction is macOS-specific")
 	}
-	if err := exec.Command("/bin/sh", "-c", resolverScript(dir, changes)).Run(); err == nil {
+	cmd := exec.Command("/bin/sh")
+	cmd.Stdin = strings.NewReader(resolverScript(dir, changes))
+	if err := cmd.Run(); err == nil {
 		t.Fatal("expected changed snapshot rejection")
 	}
 	data, _ := os.ReadFile(path)

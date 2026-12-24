@@ -100,8 +100,9 @@ func (a *App) StopAllPortForwards() {
 	if a.portForwardManager == nil {
 		return
 	}
-	for _, forward := range a.portForwardManager.GetActiveForwards() {
-		_ = a.portForwardManager.Stop(forward.Config.ID)
+	forwards := a.portForwardManager.GetActiveForwards()
+	for i := range forwards {
+		_ = a.portForwardManager.Stop(forwards[i].Config.ID)
 	}
 }
 

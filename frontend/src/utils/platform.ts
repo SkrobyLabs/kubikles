@@ -16,3 +16,9 @@ export function isMacPlatform(nav: NavigatorLike | null = hostNavigator()): bool
     const name = nav.userAgentData?.platform || nav.platform || nav.userAgent || '';
     return /mac|iphone|ipad|ios/i.test(name);
 }
+
+/** WebView2 exposes Windows through User-Agent Client Hints or Win32. */
+export function isWindowsPlatform(nav: NavigatorLike | null = hostNavigator()): boolean {
+    if (!nav) return false;
+    return /^(win32|win64|windows)|\bWindows NT\b/i.test(nav.userAgentData?.platform || nav.platform || nav.userAgent || '');
+}

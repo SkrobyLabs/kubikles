@@ -256,7 +256,7 @@ kubikles/
 │   │   └── emitter.go      # Event emitter
 │   ├── hosts/              # Platform-specific hosts file
 │   ├── ingressproxy/       # Portable suffix DNS, HTTP Host routing and TLS SNI passthrough
-│   ├── ingressnet/         # Owned OS resolver integration and shared listener lifecycle
+│   ├── ingressnet/         # Shared listeners, macOS resolver files, Windows NRPT transactions (nrpt.ps1)
 │   ├── certviewer/         # Certificate inspection
 │   └── crashlog/           # Crash logging
 │
@@ -286,7 +286,7 @@ kubikles/
 │   │   ├── TabIdContext.ts     # The id of the bottom tab a component renders in (tab link state)
 │   │   └── AIChatContext.tsx   # AI chat integration
 │   ├── features/
-│   │   ├── ingressforwards/ # All-context saved wildcard profiles and editor
+│   │   ├── ingressforwards/ # Cross-cluster manager and controller editor, suffix validation and coverage in forwarding.ts
 │   │   ├── workloads/      # pods/, deployments/, statefulsets/, daemonsets/,
 │   │   │                   # replicasets/, jobs/, cronjobs/; workloadSemantics.ts (controller
 │   │   │                   # owner reference and pod template reads shared by the migrated lists),
@@ -378,7 +378,7 @@ kubikles/
 │       ├── windowVisibility.ts  # Shared visibility source (useSyncExternalStore compatible)
 │       ├── valueStore.ts        # External value store with selector subscriptions (cells read, columns stay stable)
 │       ├── metricsTransform.ts  # Pure pod, node and namespace metrics transforms (legacy hooks, golden generator) and the record encoding of view cells
-│       ├── platform.ts          # Platform detection (macOS) for keyboard shortcuts and their labels
+│       ├── platform.ts          # macOS keyboard shortcuts and Windows-specific desktop guidance
 │       ├── checkedDelete.ts     # resource type to Kind table and deleteChecked: uid-carrying deletes use DeleteObjectWithUID, replaced-object error detection
 │       ├── frame.ts             # Animation frame raced against a timer, for work that must not stall in an inactive window
 │       ├── columnSemantics.ts   # Shape of the pure per-column sort/filter semantics modules (features/<area>/<type>/semantics.ts)

@@ -1,19 +1,20 @@
 # Wildcard ingress forwarding
 
-This document records the macOS implementation and the intended Windows/Linux
-follow-ups. The [feature overview](features/forwarding.md) describes the user
-behavior. This is a native Kubikles implementation inspired by kpfdns's
-architecture; it does not import or vendor kpfdns.
+The macOS and Windows desktop apps can route dedicated domains to ingress
+controllers in several clusters at once. See the [feature overview](features/forwarding.md)
+for a short introduction. Kubikles implements the routing directly.
 
 ## Desktop workflow
 
-Open **Diagnostics → Ingress Forwards**, or use **Manage ingress forwards** in
+Open **Network → Ingress Forwards**, or use **Manage ingress forwards** in
 **Network → Ingresses**, then choose **Add ingress forward**. New profiles use
 the selected kubeconfig context as their label and automatically discover the
 controller service, service ports, and domain suffixes. Selecting another known
 context repeats discovery without switching the app's selected cluster.
-**Discover controller and domains** refreshes the suggestions. All fields remain
-editable; discovery preserves manual edits and saved profiles.
+**Discover controller and domains** refreshes the suggestions. If several
+controllers are available, check the suggested service and choose another
+from the list if needed. This fills the namespace, service and ports together.
+Discovery preserves manual edits and saved profiles.
 
 Enter dedicated environment suffixes, for example `dev.example.com`.
 `*.dev.example.com` is accepted as equivalent input. The suffix itself and all
@@ -25,12 +26,15 @@ parents of multiple distinct hostnames below the registrable domain. For example
 Uncovered individual hosts remain individual entries, and redundant suffixes are
 removed. When one suffix covers a majority of distinct hosts (at least two),
 the dialog prefills only that suffix. Otherwise it prefills all suggestions.
-Select a suggestion to add or remove it. Host counts include TLS names.
+Select a suggestion to add or remove it. Expand the host count to check
+included and uncovered names, including names from TLS rules.
 Domain discovery still works when the cluster denies access to Services.
 Review the prefilled suffixes before saving. Manual configuration remains
 available if discovery fails or the cluster has no ingresses.
 
-Save the profile, then Start it. A new `reports.dev.example.com` ingress requires
+**Save forward** stores a stopped profile. Enter or Ctrl+S (Cmd+S on macOS)
+from a text field also saves without starting. Use **Save and start** to do both
+or choose **Start** later. A new `reports.dev.example.com` ingress requires
 no refresh or local configuration update. Its ingress rule, controller, and TLS
 certificate must be valid in the cluster. HTTP or HTTPS service port `0` disables
 that protocol for the profile; at least one must be enabled.
@@ -47,7 +51,9 @@ Running confirms local listener reachability and tunnel readiness; the cluster's
 ingress rules, target applications, and browser DNS settings can still affect
 individual requests.
 
-The profile list defaults to all clusters. Stop cancels that profile's tunnels
+The profile list defaults to all clusters. Search by label, context, service or
+domain. The cluster filter also sets the initial context for a new profile.
+Overlap checks include running forwards hidden by the filter. Stop cancels that profile's tunnels
 and removes its DNS/routing ownership, preserving other profiles. Remove also
 deletes its saved configuration. DNS cleanup failure remains visible and can be
 retried; the app must not forget resources it failed to remove.
@@ -94,8 +100,8 @@ not require another resolver update or administrator prompt.
 
 The UI/API contract is shared across platforms. Generated desktop bindings,
 server dispatch, and the frontend adapter must be regenerated or updated when
-exposed methods change. The wildcard feature is enabled only for macOS desktop
-mode: configuring DNS on a remote server would not configure its browser clients.
+exposed methods change. Wildcard routing requires the macOS or Windows desktop
+app because DNS must be configured on the computer running the browser.
 
 ## macOS integration
 
@@ -185,30 +191,61 @@ handling instead. Reset local DNS does not repair PF rules or browser settings.
   Kubernetes streams directly, is a follow-up for eliminating that brief port
   ownership race completely.
 
-## Windows follow-up
+## Windows integration
 
-Implement a Windows resolver adapter behind `pkg/ingressnet` while retaining the
-same profile and routing model:
+Start Kubikles normally. Windows PowerShell and its built-in DnsClient module
+are required. The app binds **127.0.0.1** on UDP/TCP 53 and TCP 80/443. If a
+local DNS service or web server already owns a port, resolve that conflict
+before starting. LAN access and a Windows Firewall exception are unnecessary.
 
-1. Use local NRPT suffix rules pointing at a reachable local DNS listener.
-   Plan for conventional TCP/UDP DNS port 53; NRPT's documented DNS-server
-   configuration does not provide the macOS per-resolver port setting.
-2. Give rules an explicit Kubikles identity and retain their returned IDs for
-   removal. Detect effective policy conflicts, including domain Group Policy and
-   VPN rules. Never remove NRPT rules by a broad suffix/prefix sweep.
-3. Use a narrowly scoped elevated helper for rule installation/removal. Keep
-   kubeconfig authentication in the user process. Decide whether a persistent
-   helper is justified for crash cleanup and port ownership.
-4. Bind frontend listeners to loopback where supported; maintain the loopback
-   peer check regardless. Validate port conflicts and Windows Firewall behavior.
-5. Add adapter tests and Windows integration tests before enabling capabilities.
-   Validate through the Windows DNS client and browsers, not only direct DNS
-   queries that bypass NRPT.
+For each suffix, Kubikles requests a local [Name Resolution Policy Table rule](https://learn.microsoft.com/en-us/windows-server/networking/dns/name-resolution-policy-table)
+for both the exact name and its descendants. These rules affect the entire PC.
+The app checks local rules and [effective policy](https://learn.microsoft.com/en-us/powershell/module/dnsclient/get-dnsclientnrptpolicy)
+for conflicts, including VPN rules. Windows domain Group Policy can override
+local rules. If a new rule fails to take effect, setup rolls back the changes.
+Ask your administrator about conflicting managed policy before retrying.
 
-Primary references:
-[NRPT and suffix matching](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/vpn/vpn-name-resolution),
-[Add-DnsClientNrptRule](https://learn.microsoft.com/en-us/powershell/module/dnsclient/add-dnsclientnrptrule),
-[Remove-DnsClientNrptRule](https://learn.microsoft.com/en-us/powershell/module/dnsclient/remove-dnsclientnrptrule).
+DNS changes prompt for administrator approval. Managed PCs can also require
+approval to read the existing policy. An embedded PowerShell
+transaction repeats the checks after approval, [adds rules](https://learn.microsoft.com/en-us/powershell/module/dnsclient/add-dnsclientnrptrule)
+with the initiating account's SID and [removes rules](https://learn.microsoft.com/en-us/powershell/module/dnsclient/remove-dnsclientnrptrule)
+by their returned IDs after rechecking ownership, namespaces and server. A
+machine-wide lock prevents two app instances from claiming the same DNS
+listener. Kubernetes authentication and traffic stay in the desktop process.
+
+If you cancel approval while stopping, choose **Retry cleanup**. After a crash,
+reopen Kubikles with the same Windows account and use **Reset local DNS** while
+all forwards are stopped. Starting a profile also reconciles stale owned rules.
+If a rule was modified outside Kubikles, review it with your administrator.
+
+### Diagnosing Windows DNS and port conflicts
+
+Run these read-only checks in PowerShell with a covered host. Use the Windows
+DNS client and the actual browser, since a query to a specific DNS server
+can bypass policy. For IPv4, expect `127.0.0.1` for both the suffix and a
+matching ingress hostname. A valid cluster certificate is still required.
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 53,80,443 | Select-Object LocalAddress,LocalPort,OwningProcess
+Get-NetUDPEndpoint -LocalPort 53 | Select-Object LocalAddress,LocalPort,OwningProcess
+Get-DnsClientNrptRule | Select-Object Name,DisplayName,Namespace,NameServers,Comment
+Get-DnsClientNrptPolicy -Effective | Select-Object Namespace,NameServers
+Resolve-DnsName dev.example.com -Type A -DnsOnly
+Resolve-DnsName app.dev.example.com -Type A -DnsOnly
+curl.exe --noproxy "*" --connect-timeout 5 --max-time 10 https://app.dev.example.com/
+```
+
+The Windows build job exercises the resolver against in-memory DnsClient
+cmdlets. For a live integration test, use an isolated, disposable Windows host
+with no existing Kubikles rules and free ports. In an elevated PowerShell
+session, the following test temporarily creates a random `.test` rule, checks
+system resolution of its apex and a nested host, then checks removal.
+
+```powershell
+$env:KUBIKLES_TEST_WINDOWS_NRPT = '1'
+try { go test -count=1 -run '^TestWindowsSystemDNS$' ./pkg/ingressnet }
+finally { Remove-Item Env:KUBIKLES_TEST_WINDOWS_NRPT }
+```
 
 ## Linux follow-up
 
@@ -247,7 +284,7 @@ two-profile isolation, context independence, cancellation during startup,
 targetPort resolution, persistence, failed DNS transactions, and local listener
 probes that reject both connection refusal and diversion to another process.
 
-Before release, run on macOS with real clusters:
+Before release, run on macOS and Windows with real clusters.
 
 1. Start two profiles with separate domain/certificate coverage. Access HTTP and
    HTTPS in both clusters; verify the certificate remains the cluster's.
@@ -264,6 +301,6 @@ Before release, run on macOS with real clusters:
    VPN/browser DNS interactions, and rejection of a connection from another
    machine on the LAN.
 
-Cross-compilation and unit tests on another OS do not replace this macOS
-acceptance pass. Repeat the platform-specific cases on Windows and each supported
-Linux resolver configuration when those adapters are delivered.
+Cross-compilation and mock tests cannot verify native elevation, system DNS or
+browser behavior. On Windows, also test a cancelled UAC prompt, a managed VPN
+policy, an occupied UDP or TCP port 53, and a second signed-in Windows account.

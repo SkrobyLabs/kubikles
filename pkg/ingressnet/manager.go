@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"reflect"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -30,6 +31,13 @@ type resolver interface {
 	Release() error
 }
 
+// PreflightError means a new forward failed before DNS could change. The
+// caller can release its tunnels without asking for another DNS transaction.
+type PreflightError struct{ Err error }
+
+func (e *PreflightError) Error() string { return e.Err.Error() }
+func (e *PreflightError) Unwrap() error { return e.Err }
+
 // Manager serializes publication of the aggregate routes from all profiles.
 // Resolver updates are transactional. If cleanup fails, the listener and its
 // ownership lock remain alive so cleanup can be retried without losing state.
@@ -45,26 +53,36 @@ type Manager struct {
 // NewManager accepts a concurrency-safe backend readiness check (or nil).
 // It is evaluated for data traffic without changing DNS during reconnects.
 func NewManager(backendAvailable func(string, string) bool) *Manager {
+	options := listenerOptions(runtime.GOOS)
+	options.BackendAvailable = backendAvailable
 	return &Manager{
-		resolver: newPlatformResolver(),
-		newRouter: func() router {
-			// On macOS, wildcard low-port binds are allowed without running the
-			// app as root. The engine rejects non-loopback peers before parsing
-			// either HTTP or TLS. DNS advertises IPv4 loopback only.
-			return ingressproxy.New(ingressproxy.Options{
-				DNSAddress: "127.0.0.1:0", HTTPAddress: ":80", HTTPSAddress: ":443",
-				BackendAvailable: backendAvailable,
-			})
-		},
+		resolver:  newPlatformResolver(),
+		newRouter: func() router { return ingressproxy.New(options) },
 	}
+}
+
+func listenerOptions(platform string) ingressproxy.Options {
+	if platform == "windows" {
+		// NRPT accepts DNS server addresses, without a custom port.
+		return ingressproxy.Options{
+			DNSAddress: "127.0.0.1:53", HTTPAddress: "127.0.0.1:80", HTTPSAddress: "127.0.0.1:443",
+		}
+	}
+	// macOS permits unprivileged low-port binds on wildcard addresses.
+	// The engine rejects non-loopback peers before parsing HTTP or TLS.
+	return ingressproxy.Options{DNSAddress: "127.0.0.1:0", HTTPAddress: ":80", HTTPSAddress: ":443"}
 }
 
 func (m *Manager) Apply(routes []ingressproxy.Route) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.applyLocked(routes)
+}
+
+func (m *Manager) applyLocked(routes []ingressproxy.Route) error {
 	if !m.acquired {
 		if err := m.resolver.Acquire(); err != nil {
-			return err
+			return &PreflightError{err}
 		}
 		m.acquired = true
 	}
@@ -91,7 +109,7 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 			m.engine = nil
 			_ = m.resolver.Release()
 			m.acquired = false
-			return fmt.Errorf("start local ingress listeners (ports 80 and 443 must be free): %w", err)
+			return &PreflightError{fmt.Errorf("start local ingress listeners: %w", err)}
 		}
 	}
 	fail := func(err error) error {
@@ -110,21 +128,21 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 		err := m.engine.CheckLocalListeners(ctx)
 		cancel()
 		if err != nil {
-			return fail(fmt.Errorf("verify local ingress listeners: %w", err))
+			return fail(&PreflightError{fmt.Errorf("verify local ingress listeners: %w", err)})
 		}
 	}
 	if err := m.engine.SetRoutes(routes); err != nil {
-		return fail(err)
+		return fail(&PreflightError{err})
 	}
 	_, portString, err := net.SplitHostPort(m.engine.DNSAddress())
 	if err != nil {
 		_ = m.engine.SetRoutes(m.routes)
-		return fail(err)
+		return fail(&PreflightError{err})
 	}
 	port, err := strconv.Atoi(portString)
 	if err != nil {
 		_ = m.engine.SetRoutes(m.routes)
-		return fail(err)
+		return fail(&PreflightError{err})
 	}
 	var domains []string
 	for _, route := range routes {
@@ -132,6 +150,11 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 	}
 	if err := m.resolver.Apply(domains, port); err != nil {
 		_ = m.engine.SetRoutes(m.routes)
+		// A partial transaction may already point Windows DNS at port 53.
+		// Keep the loopback sockets and process reservation until cleanup.
+		if errors.Is(err, errNRPTRollback) {
+			return err
+		}
 		return fail(fmt.Errorf("configure local ingress DNS: %w", err))
 	}
 	m.routes = cloneRoutes(routes)
@@ -159,4 +182,13 @@ func cloneRoutes(routes []ingressproxy.Route) []ingressproxy.Route {
 	return result
 }
 
-func (m *Manager) Close() error { return m.Apply(nil) }
+func (m *Manager) Close() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Don't launch PowerShell or ask for administrator approval just because
+	// someone quit the desktop app. Start and Reset still reconcile stale rules.
+	if runtime.GOOS == "windows" && !m.acquired && m.engine == nil {
+		return nil
+	}
+	return m.applyLocked(nil)
+}

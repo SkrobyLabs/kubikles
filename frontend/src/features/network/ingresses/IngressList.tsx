@@ -214,7 +214,7 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
                 <span className="text-sm text-gray-400">Wildcard forwarding</span>
                 <button onClick={() => setShowProfileDialog(true)} className="rounded bg-blue-600 px-2.5 py-1 text-xs text-white">Add ingress forward</button>
                 <button onClick={() => setActiveView('ingressforwards')} className="text-xs text-blue-400">Manage ingress forwards</button>
-                <span className="text-xs text-gray-500">{profileForwarding.profiles.filter(profile => profile.active).length} active across all clusters</span>
+                <span className="text-xs text-gray-400">{profileForwarding.profiles.filter(profile => profile.status === 'running').length} running across all clusters</span>
                 {isActive && <button onClick={handleStopForward} disabled={forwardLoading} className="text-xs text-red-400">Stop legacy forward ({forwardState.context})</button>}
             </div> : <div className="flex items-center gap-2 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
                 <SignalIcon className="h-4 w-4 text-gray-400" />
@@ -292,10 +292,13 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
                 )}
                 <button onClick={() => setActiveView('ingressforwards')} className="ml-auto text-xs text-blue-400">Manage ingress forwards</button>
             </div>}
-            {showProfileDialog && <IngressForwardProfileDialog initialContext={currentContext} contexts={contexts} onSave={async profile => {
-                await profileForwarding.save(profile);
+            {showProfileDialog && <IngressForwardProfileDialog initialContext={currentContext} contexts={contexts} profiles={profileForwarding.profiles} onSave={async profile => {
+                const saved = await profileForwarding.save(profile);
                 setActiveView('ingressforwards');
-            }} onClose={() => setShowProfileDialog(false)} />}
+                return saved;
+            }} onStart={isActive || profileForwarding.capabilities?.reason || !profileForwarding.capabilities?.supported
+                ? undefined : id => { void profileForwarding.start(id).catch(() => { /* The manager shows the profile's startup state. */ }); }}
+            onClose={() => setShowProfileDialog(false)} />}
 
             {/* Forward Dialog */}
             {showForwardDialog && (

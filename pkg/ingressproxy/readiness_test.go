@@ -139,9 +139,9 @@ func TestCheckLocalListenerCloseInterruptsOwnershipWait(t *testing.T) {
 	client, server := net.Pipe()
 	defer server.Close()
 	target := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443}
-	dialled := make(chan struct{})
+	dialed := make(chan struct{})
 	dial := func(context.Context, string, string) (net.Conn, error) {
-		close(dialled)
+		close(dialed)
 		return probeEndpointsConn{
 			Conn: client, local: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 30000}, remote: target,
 		}, nil
@@ -150,7 +150,7 @@ func TestCheckLocalListenerCloseInterruptsOwnershipWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	go func() { done <- engine.checkLocalListener(ctx, target, dial) }()
-	<-dialled
+	<-dialed
 	if err := engine.Close(); err != nil {
 		t.Fatal(err)
 	}

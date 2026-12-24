@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"kubikles/pkg/ingressnet"
 	"kubikles/pkg/ingressproxy"
 
 	corev1 "k8s.io/api/core/v1"
@@ -263,6 +264,18 @@ func TestIngressProfileCleanupFailureRetainsOwnershipAndCanRetryWithoutContext(t
 	}
 }
 
+func TestIngressProfilePreflightFailureDoesNotPromptAgainForCleanup(t *testing.T) {
+	m, tunnels, network := newTestIngressProfiles(t)
+	profile := saveTestIngressProfile(t, m, "a", "a.example.com")
+	network.failures = []error{&ingressnet.PreflightError{Err: errors.New("administrator approval cancelled")}}
+	if err := m.Start(profile.ID); err == nil || !strings.Contains(err.Error(), "approval cancelled") {
+		t.Fatalf("unexpected start result: %v", err)
+	}
+	if len(network.calls) != 1 || len(tunnels.snapshot()) != 0 || profileByID(t, m, profile.ID).CleanupPending {
+		t.Fatal("a failed preflight requested another DNS update or retained its tunnels")
+	}
+}
+
 func TestIngressProfileFailedStartAndRollbackRetainsCleanupState(t *testing.T) {
 	m, tunnels, network := newTestIngressProfiles(t)
 	profile := saveTestIngressProfile(t, m, "a", "a.example.com")
@@ -507,6 +520,25 @@ func TestIngressProfileMissingClientPreventsStartButAllowsCleanup(t *testing.T) 
 	}
 }
 
+func TestLosingResolverSupportDoesNotForgetPublishedRoutes(t *testing.T) {
+	m, tunnels, network := newTestIngressProfiles(t)
+	p := saveTestIngressProfile(t, m, "a", "a.example.com")
+	if err := m.Start(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.supported = func() (bool, string) { return false, "PowerShell unavailable" }
+	network.failures = []error{errors.New("resolver unavailable")}
+	if err := m.Stop(p.ID); err == nil || !profileByID(t, m, p.ID).CleanupPending {
+		t.Fatalf("lost pending DNS cleanup: %v", err)
+	}
+	if len(tunnels.snapshot()) == 0 {
+		t.Fatal("released the published tunnels early")
+	}
+	if err := m.Close(); err != nil || len(network.snapshot()) > 0 || len(tunnels.snapshot()) > 0 {
+		t.Fatalf("shutdown skipped DNS recovery: %v", err)
+	}
+}
+
 func TestIngressProfileMalformedConfigurationStillAllowsLocalDNSRepair(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ingress_forwards.json")
 	corrupt := []byte("{corrupted")
@@ -701,6 +733,31 @@ func TestIngressProfileDiscoveryUsesExplicitContextAndConservativeDomains(t *tes
 	discovery, err = m.Discover("empty-cluster")
 	if err != nil || len(discovery.Hostnames) != 0 {
 		t.Fatalf("empty cluster should permit manual configuration: %#v, %v", discovery, err)
+	}
+}
+
+func TestIngressProfileDiscoveryOffersAllControllerServices(t *testing.T) {
+	m, _, _ := newTestIngressProfiles(t)
+	svc := func(ns, name string, protocol corev1.Protocol, port int32) corev1.Service {
+		return corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
+			Spec:       corev1.ServiceSpec{Ports: []corev1.ServicePort{{Protocol: protocol, Port: port}}},
+		}
+	}
+	m.discovery = &fakeIngressProfileDiscovery{services: []corev1.Service{
+		svc("public", "traefik", corev1.ProtocolTCP, 443),
+		svc("internal", "nginx-ingress-admission", corev1.ProtocolTCP, 443),
+		svc("internal", "nginx-ingress", corev1.ProtocolTCP, 80),
+		svc("edge", "traefik-udp", corev1.ProtocolUDP, 443),
+		svc("apps", "api", corev1.ProtocolTCP, 80),
+	}}
+	got, err := m.Discover("multiple")
+	want := []IngressController{
+		{Namespace: "internal", Name: "nginx-ingress", Type: "nginx", HTTPPort: 80},
+		{Namespace: "public", Name: "traefik", Type: "traefik", HTTPSPort: 443},
+	}
+	if err != nil || !reflect.DeepEqual(got.Controllers, want) || !reflect.DeepEqual(got.Controller, &want[0]) {
+		t.Fatalf("unexpected discovery: %+v, %v", got, err)
 	}
 }
 

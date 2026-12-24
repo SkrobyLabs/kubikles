@@ -110,7 +110,8 @@ export function useIngressForwardProfiles() {
             await refresh();
             // An expected startup cancellation must not overwrite a successful
             // Stop (or hide a more useful cleanup failure from that Stop).
-            if (mounted.current && !operation.cancelRequested) setActionError(String(err));
+            // Save and Remove keep their own dialogs open with the error.
+            if (mounted.current && !operation.cancelRequested && kind !== 'save' && kind !== 'remove') setActionError(String(err));
             throw err;
         } finally {
             const current = pendingRef.current.get(id);

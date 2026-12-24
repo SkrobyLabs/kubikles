@@ -12,6 +12,7 @@ import (
 type fakeResolver struct {
 	domains  []string
 	fail     bool
+	err      error
 	released bool
 	applies  int
 }
@@ -20,11 +21,31 @@ func (*fakeResolver) Acquire() error   { return nil }
 func (r *fakeResolver) Release() error { r.released = true; return nil }
 func (r *fakeResolver) Apply(domains []string, _ int) error {
 	r.applies++
+	if r.err != nil {
+		return r.err
+	}
 	if r.fail {
 		return errors.New("authorization cancelled")
 	}
 	r.domains = append([]string(nil), domains...)
 	return nil
+}
+
+func TestIncompleteDNSRollbackKeepsListenersReservedUntilCleanup(t *testing.T) {
+	dns := &fakeResolver{err: errNRPTRollback}
+	proxy := &fakeRouter{}
+	manager := &Manager{resolver: dns, newRouter: func() router { return proxy }}
+	route := ingressproxy.Route{ID: "a", Domains: []string{"dev.example.com"}, HTTPSBackend: "127.0.0.1:10001"}
+	if err := manager.Apply([]ingressproxy.Route{route}); !errors.Is(err, errNRPTRollback) {
+		t.Fatal(err)
+	}
+	if proxy.closed || dns.released || len(proxy.routes) != 0 {
+		t.Fatal("partial DNS setup released its ports or kept routing traffic")
+	}
+	dns.err = nil
+	if err := manager.Apply(nil); err != nil || !dns.released || !proxy.closed {
+		t.Fatalf("cleanup did not release the reservation: %v", err)
+	}
 }
 
 type fakeRouter struct {
@@ -77,14 +98,25 @@ func TestFailedDNSUpdatePreservesOtherSessionsAndAllowsRetry(t *testing.T) {
 	}
 }
 
-func TestCleanupWithoutRuntimeReconcilesStaleResolverFiles(t *testing.T) {
+func TestExplicitCleanupWithoutRuntimeReconcilesStaleResolverFiles(t *testing.T) {
 	dns := &fakeResolver{domains: []string{"stale.example.com"}}
 	manager := &Manager{resolver: dns}
-	if err := manager.Close(); err != nil {
+	if err := manager.Apply(nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(dns.domains) != 0 || !dns.released {
 		t.Fatal("stale DNS not removed")
+	}
+}
+
+func TestListenerOptions(t *testing.T) {
+	options := listenerOptions("windows")
+	if options.DNSAddress != "127.0.0.1:53" || options.HTTPAddress != "127.0.0.1:80" || options.HTTPSAddress != "127.0.0.1:443" {
+		t.Fatalf("Windows listeners must use standard ports on loopback: %+v", options)
+	}
+	options = listenerOptions("darwin")
+	if options.DNSAddress != "127.0.0.1:0" || options.HTTPAddress != ":80" || options.HTTPSAddress != ":443" {
+		t.Fatalf("unexpected macOS listeners: %+v", options)
 	}
 }
 

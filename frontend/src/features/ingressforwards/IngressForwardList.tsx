@@ -1,98 +1,184 @@
 import React, { useState } from 'react';
+import {
+    ArrowsRightLeftIcon, CheckCircleIcon, ExclamationTriangleIcon, MagnifyingGlassIcon,
+    PencilSquareIcon, PlusIcon, TrashIcon,
+} from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useIngressForwardProfiles, type IngressForwardProfile } from '~/hooks/useIngressForwardProfiles';
+import { isWindowsPlatform } from '~/utils/platform';
+import { domainConflict, forwardingErrorHelp, isForwardActive } from './forwarding';
 import IngressForwardProfileDialog from './IngressForwardProfileDialog';
+
+const buttonClass = 'rounded border border-border px-3 py-1.5 text-sm font-medium hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50';
+const iconClass = 'rounded p-2 text-gray-300 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40';
+const statusLabels: Record<string, string> = {
+    starting: 'Starting…', running: 'Running', stopped: 'Stopped', reconnecting: 'Reconnecting…', stopping: 'Stopping…', error: 'Error',
+};
 
 export default function IngressForwardList() {
     const { currentContext, contexts } = useK8s();
-    const { profiles, capabilities, loading, error, pending, pendingStarts, pendingStops, save, start, stop, remove, cleanupDNS } = useIngressForwardProfiles();
+    const { profiles, capabilities, loading, error, pending, pendingStarts, pendingStops, save, start, stop, remove, cleanupDNS, refresh } = useIngressForwardProfiles();
     const [contextFilter, setContextFilter] = useState('');
+    const [query, setQuery] = useState('');
     const [editing, setEditing] = useState<IngressForwardProfile | null | undefined>(undefined);
     const [removing, setRemoving] = useState<IngressForwardProfile | null>(null);
     const [removeError, setRemoveError] = useState('');
+    const [notice, setNotice] = useState('');
     const contextOptions = [...new Set([...contexts, ...profiles.map(profile => profile.context)])].sort();
-    const visible = profiles.filter(profile => !contextFilter || profile.context === contextFilter);
-    const canResetDNS = capabilities?.supported && !loading && pending.size === 0
-        && !profiles.some(profile => profile.active || ['starting', 'running', 'reconnecting', 'stopping'].includes(profile.status));
-    const act = async (action: () => Promise<unknown>) => { try { await action(); } catch { /* Hook displays the failure. */ } };
+    const term = query.trim().toLowerCase();
+    const visible = profiles.filter(profile => (!contextFilter || profile.context === contextFilter)
+        && (!term || [profile.label, profile.context, `${profile.controller.namespace}/${profile.controller.name}`, ...profile.domains]
+            .some(value => value.toLowerCase().includes(term))));
+    const running = profiles.filter(profile => profile.status === 'running').length;
+    const canResetDNS = capabilities?.supported && !loading && pending.size === 0 && !profiles.some(isForwardActive);
+    const canStart = capabilities?.supported && !capabilities.reason && !pending.has('cleanup-dns');
+    const act = async (action: () => Promise<unknown>, success = '') => {
+        setNotice('');
+        try { await action(); setNotice(success); } catch { /* The hook reconciles state and surfaces the error. */ }
+    };
     const confirmRemove = async () => {
         if (!removing || pending.has(removing.id)) return;
         setRemoveError('');
-        try { await remove(removing.id); setRemoving(null); } catch (err) { setRemoveError(String(err)); }
+        try {
+            await remove(removing.id);
+            setNotice(`Removed “${removing.label || removing.context}”.`);
+            setRemoving(null);
+        } catch (err) { setRemoveError(String(err)); }
     };
+    const saveProfile = async (draft: IngressForwardProfile) => {
+        const saved = await save(draft);
+        if (contextFilter && contextFilter !== saved.context) setContextFilter('');
+        setQuery('');
+        setNotice(`Saved “${saved.label}”. Choose Start when you want to forward traffic.`);
+        return saved;
+    };
+    const errorInRow = visible.some(profile => profile.error && error.endsWith(profile.error));
+    const clearFilters = () => { setQuery(''); setContextFilter(''); };
+    const windows = isWindowsPlatform();
 
-    return <div className="flex h-full flex-col text-text">
-        <div className="border-b border-border bg-surface px-5 py-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-lg font-semibold">Manage ingress forwards</h1>
-                <button className="rounded bg-primary px-3 py-2 text-sm text-white" onClick={() => setEditing(null)}>Add ingress forward</button>
+    return <div className="h-full min-w-0 overflow-y-auto text-text [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4">
+            <div>
+                <h1 className="text-lg font-semibold">Ingress forwards</h1>
+                <p className="text-sm text-gray-400" aria-live="polite">{loading ? 'Loading ingress forwards…' : `${running} running · ${profiles.length} saved across all clusters`}</p>
             </div>
-            <p className="text-sm text-gray-400">Manage every cluster without changing your selected Kubernetes context. Domain suffixes include their apex and all subdomains.</p>
-            <label className="flex items-center gap-2 text-sm text-gray-300">Cluster
-                <select className="rounded border border-border bg-background px-2 py-1.5" value={contextFilter} onChange={event => setContextFilter(event.target.value)}>
-                    <option value="">All clusters</option>
-                    {contextOptions.map(context => <option key={context} value={context}>{context}</option>)}
-                </select>
-            </label>
-        </div>
-        <div className="flex-1 overflow-auto p-5 space-y-4">
-            {capabilities && (!capabilities.supported || capabilities.reason) && <p role={capabilities.supported ? 'alert' : 'status'} className="rounded border border-yellow-700/50 bg-yellow-900/10 p-3 text-sm text-yellow-300">
-                {capabilities.reason || 'Wildcard ingress forwarding currently supports macOS. Linux and Windows support is planned.'}
-                {!capabilities.supported && ' Saved profiles can still be managed here.'}
+            <button className="flex items-center gap-1.5 rounded bg-primary px-3 py-2 text-sm font-medium text-white hover:brightness-110"
+                aria-haspopup="dialog" onClick={() => setEditing(null)}><PlusIcon className="h-4 w-4" />Add ingress forward</button>
+        </header>
+        <div className="space-y-4 p-5">
+            {capabilities && (!capabilities.supported || capabilities.reason) && <p role={capabilities.supported ? 'alert' : 'status'} className="rounded border border-border bg-surface p-3 text-sm">
+                {capabilities.reason || 'Use the macOS or Windows desktop app to start wildcard forwards.'}
+                {!capabilities.supported && ' You can still manage saved profiles here.'}
             </p>}
-            {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-            {loading ? <p role="status" className="text-sm text-gray-400">Loading ingress forwards…</p> : visible.length === 0 ?
-                <p className="text-sm text-gray-400">No ingress forwards{contextFilter ? ' for this cluster' : ' saved'}. Add a cluster and its domain suffixes to get started.</p> :
-                <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-                    <thead className="border-b border-border text-gray-400"><tr>{['Forward', 'Cluster', 'Controller', 'Domain suffixes', 'Status', 'Actions'].map(title => <th key={title} className="px-3 py-2 font-medium">{title}</th>)}</tr></thead>
-                    <tbody>{visible.map(profile => {
-                        const busy = pending.has(profile.id);
-                        const starting = pendingStarts.has(profile.id);
-                        const stopping = pendingStops.has(profile.id);
-                        const live = starting || stopping || profile.active || ['starting', 'running', 'reconnecting', 'stopping'].includes(profile.status);
-                        const needsStop = live || profile.cleanupPending;
-                        const canCancel = starting && !stopping;
-                        const status = stopping ? 'stopping' : starting && profile.status === 'stopped' ? 'starting' : profile.status || 'stopped';
-                        return <tr key={profile.id} className="border-b border-border align-top">
-                            <td className="px-3 py-3 font-medium">{profile.label || profile.context}</td>
-                            <td className="px-3 py-3 break-all">{profile.context}</td>
-                            <td className="px-3 py-3"><span className="break-all">{profile.controller.namespace}/{profile.controller.name}</span>
-                                <p className="text-xs text-gray-500">HTTP {profile.controller.httpPort || 'off'} · HTTPS {profile.controller.httpsPort || 'off'}</p>
-                            </td>
-                            <td className="px-3 py-3 font-mono text-xs">{profile.domains.map(domain => <div key={domain}>{domain} + *.{domain}</div>)}</td>
-                            <td className="px-3 py-3">
-                                <span className={status === 'running' ? 'text-green-400' : profile.error ? 'text-red-400' : 'text-gray-400'}>{status}</span>
-                                {profile.cleanupPending && <p className="text-xs text-yellow-400">Cleanup required</p>}
-                                {profile.error && <p className="max-w-sm text-xs text-red-400 break-words">{profile.error}</p>}
-                            </td>
-                            <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+            {profiles.length > 0 && <div className="flex flex-wrap items-center gap-3">
+                <label className="relative min-w-0 flex-[1_1_16rem]">
+                    <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" />
+                    <input type="search" aria-label="Search ingress forwards" className="w-full min-w-0 py-1.5 pl-8"
+                        placeholder="Search names or domains" value={query} onChange={event => setQuery(event.target.value)} />
+                </label>
+                <label className="flex min-w-0 items-center gap-2 text-sm text-gray-300">Cluster
+                    <select className="min-w-0 max-w-[16rem] truncate rounded border border-border bg-background py-1.5 pl-2 pr-8" value={contextFilter} onChange={event => setContextFilter(event.target.value)}>
+                        <option value="">All clusters</option>
+                        {contextOptions.map(context => <option key={context} value={context}>{context}</option>)}
+                    </select>
+                </label>
+            </div>}
+            {error && !errorInRow && !removing && editing === undefined && <div role="alert" className="flex flex-wrap items-center gap-2 rounded border border-border p-3 text-sm">
+                <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-warning" />
+                <p className="min-w-0 flex-1">{error}</p>
+                {!capabilities && <button className={buttonClass} onClick={() => void refresh()}>Try again</button>}
+            </div>}
+            {notice && !error && <p role="status" className="flex items-center gap-2 text-sm"><CheckCircleIcon className="h-4 w-4 shrink-0 text-success" />{notice}</p>}
+            {!loading && (profiles.length === 0 ? <section className="mx-auto flex max-w-md flex-col items-center gap-2 py-8 text-center">
+                <ArrowsRightLeftIcon className="mb-1 h-8 w-8 text-gray-400" />
+                <h2 className="font-semibold">Reach ingresses by their usual names</h2>
+                <p className="text-sm leading-relaxed text-gray-400">Add a forward to discover a cluster’s controller and domains. Start it to send a domain like <code>dev.example.com</code> and all its subdomains to that cluster.</p>
+            </section> : visible.length === 0 ? <div className="space-y-3 py-8 text-center text-sm">
+                <p role="status">No forwards match these filters.</p>
+                <button className={buttonClass} onClick={clearFilters}>Clear filters</button>
+            </div> : <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {visible.map(profile => {
+                    const busy = pending.has(profile.id);
+                    const starting = pendingStarts.has(profile.id) || profile.status === 'starting';
+                    const stopping = pendingStops.has(profile.id) || profile.status === 'stopping';
+                    const needsStop = starting || stopping || isForwardActive(profile) || profile.cleanupPending;
+                    const canCancel = starting && !stopping;
+                    const status = stopping ? 'stopping' : starting ? 'starting' : profile.status || 'stopped';
+                    const name = profile.label || profile.context;
+                    const domains = term ? [...profile.domains].sort((a, b) => Number(b.includes(term)) - Number(a.includes(term))) : profile.domains;
+                    const conflict = needsStop ? '' : domainConflict(profile.id, profile.domains, profiles);
+                    const statusColor = status === 'running' ? 'text-success' : profile.cleanupPending || status === 'error' ? 'text-error'
+                        : status === 'stopped' ? 'text-gray-400' : 'text-warning';
+                    const stopAction = stopping ? 'Stopping…' : canCancel ? 'Cancel' : profile.cleanupPending ? 'Retry cleanup' : 'Stop';
+                    const help = profile.error && forwardingErrorHelp(profile.error);
+                    return <li key={profile.id} className="space-y-2 px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                            <div className="min-w-0 flex-[1_1_14rem]">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <h2 className="text-sm font-semibold text-gray-100">{name}</h2>
+                                    <span role="status" className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusColor}`}>
+                                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                        {profile.cleanupPending && !stopping ? 'Cleanup required' : statusLabels[status] || status}
+                                    </span>
+                                </div>
+                                {name !== profile.context && <p className="mt-1 text-xs text-gray-300">{profile.context}</p>}
+                                <p className="mt-1 text-xs text-gray-400">{profile.controller.namespace}/{profile.controller.name}</p>
+                                <p className="mt-0.5 text-xs text-gray-400">HTTP {profile.controller.httpPort || 'off'} · HTTPS {profile.controller.httpsPort || 'off'}</p>
+                            </div>
+                            <div className="min-w-0 flex-[1_1_12rem] space-y-1 text-xs">
+                                <p className="text-gray-400">Domains and subdomains</p>
+                                {domains.slice(0, 2).map(domain => <code key={domain} className="block text-gray-200">{domain}</code>)}
+                                {domains.length > 2 && <details>
+                                    <summary className="cursor-pointer text-gray-300 underline underline-offset-2">{domains.length - 2} more {domains.length === 3 ? 'domain' : 'domains'}</summary>
+                                    {domains.slice(2).map(domain => <code key={domain} className="mt-1 block">{domain}</code>)}
+                                </details>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1">
                                 {needsStop ?
-                                    <button disabled={busy && !canCancel} aria-label={`Stop ${profile.label || profile.context}`} className="text-red-400 disabled:opacity-50" onClick={() => act(() => stop(profile.id))}>{stopping ? 'Stopping…' : canCancel ? 'Cancel' : profile.cleanupPending ? 'Retry cleanup' : 'Stop'}</button> :
-                                    <button disabled={busy || pending.has('cleanup-dns') || !capabilities?.supported} title={!capabilities?.supported ? capabilities?.reason : undefined} aria-label={`Start ${profile.label || profile.context}`}
-                                        className="text-blue-400 disabled:opacity-50" onClick={() => act(() => start(profile.id))}>Start</button>}
-                                <button disabled={busy || needsStop} className="text-gray-300 disabled:opacity-50" title={needsStop ? 'Stop this forward before editing it.' : undefined} onClick={() => setEditing(profile)}>Edit</button>
-                                <button disabled={busy} aria-label={`Remove ${profile.label || profile.context}`} className="text-gray-300 disabled:opacity-50" onClick={() => { setRemoveError(''); setRemoving(profile); }}>Remove</button>
-                            </div></td>
-                        </tr>;
-                    })}</tbody>
-                </table></div>}
-            <p className="text-xs text-gray-500">Stop keeps a saved profile. Remove stops forwarding and deletes the profile. Profiles start only when you choose Start.</p>
+                                    <button disabled={stopping || (busy && !canCancel)} aria-label={`${stopAction} ${name}`} className={`${buttonClass} mr-1 min-w-20`}
+                                        onClick={() => act(() => stop(profile.id))}>{stopAction}</button> :
+                                    <button disabled={busy || !canStart || !!conflict} title={conflict || capabilities?.reason || undefined} aria-label={`Start ${name}`}
+                                        className="mr-1 min-w-20 rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                                        onClick={() => act(() => start(profile.id))}>Start</button>}
+                                <button disabled={busy || needsStop} className={iconClass} aria-label={`Edit ${name}`} title={needsStop ? 'Stop before editing' : 'Edit forward'}
+                                    onClick={() => setEditing(profile)}><PencilSquareIcon className="h-4 w-4" /></button>
+                                <button disabled={busy} aria-label={`Remove ${name}`} className={`${iconClass} hover:text-error`} title="Remove forward"
+                                    onClick={() => { setRemoveError(''); setRemoving(profile); }}><TrashIcon className="h-4 w-4" /></button>
+                            </div>
+                        </div>
+                        {conflict && <p className="text-sm text-gray-300">{conflict}</p>}
+                        {profile.error && !starting && !stopping && <div role="alert" className="border-l-2 border-error pl-3 text-sm">
+                            {help ? <><p>{help}</p><details className="mt-1 text-xs text-gray-400">
+                                <summary className="cursor-pointer">Technical details</summary>{profile.error}
+                            </details></> : <p>{profile.error}</p>}
+                        </div>}
+                    </li>;
+                })}
+            </ul>)}
+            {capabilities?.supported && <p className="text-xs leading-relaxed text-gray-400">
+                Start and Stop may ask for administrator approval to update local DNS. {windows
+                    ? 'Windows uses PowerShell to update DNS rules for this computer. Keep ports 53, 80 and 443 free.'
+                    : 'Keep local ports 80 and 443 free.'} Stop keeps the saved profile.
+            </p>}
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-                <button disabled={!canResetDNS} onClick={() => act(cleanupDNS)} className="rounded border border-border px-3 py-1.5 text-sm text-gray-300 disabled:opacity-50">Reset local DNS</button>
-                <p className="text-xs text-gray-500">Remove DNS settings left by an interrupted session. Stop all ingress forwards first.</p>
+                <button disabled={!canResetDNS} onClick={() => act(cleanupDNS, 'Local DNS cleanup complete.')} className={buttonClass}>
+                    {pending.has('cleanup-dns') ? 'Cleaning up…' : 'Reset local DNS'}
+                </button>
+                <p className="min-w-0 flex-[1_1_15rem] text-xs text-gray-400">Remove only Kubikles DNS settings left by an interrupted session. Stop all forwards first.</p>
             </div>
         </div>
-        {editing !== undefined && <IngressForwardProfileDialog profile={editing || undefined} initialContext={currentContext} contexts={contextOptions} onSave={save} onClose={() => setEditing(undefined)} />}
-        {removing && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
-            <div role="dialog" aria-modal="true" aria-labelledby="remove-ingress-profile-title" className="w-full max-w-md rounded-lg border border-border bg-surface p-5 space-y-4">
-                <h2 id="remove-ingress-profile-title" className="text-lg font-semibold">Remove ingress forward</h2>
-                <p className="text-sm text-gray-300">Stop forwarding and remove “{removing.label || removing.context}”? Other clusters will keep forwarding.</p>
-                {removeError && <p role="alert" className="text-sm text-red-400">{removeError}</p>}
-                <div className="flex justify-end gap-3">
-                    <button disabled={pending.has(removing.id)} onClick={() => setRemoving(null)}>Cancel</button>
-                    <button disabled={pending.has(removing.id)} className="rounded bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={confirmRemove}>Remove forward</button>
-                </div>
+        {editing !== undefined && <IngressForwardProfileDialog profile={editing || undefined} initialContext={contextFilter || currentContext} contexts={contextOptions}
+            profiles={profiles} onSave={saveProfile} onStart={canStart ? id => void act(() => start(id)) : undefined} onClose={() => setEditing(undefined)} />}
+        {removing && <dialog ref={node => { if (node && !node.open) node.showModal(); }} aria-labelledby="remove-ingress-profile-title"
+            className="w-full max-w-md space-y-4 rounded-lg border border-border bg-surface p-5 text-text backdrop:bg-black/60"
+            onCancel={event => { event.preventDefault(); if (!pending.has(removing.id)) setRemoving(null); }}>
+            <h2 id="remove-ingress-profile-title" className="text-lg font-semibold">Remove ingress forward</h2>
+            <p className="text-sm text-gray-300">Delete the saved forward “{removing.label || removing.context}”? {isForwardActive(removing) && 'This also stops its traffic. '}Other forwards will keep running.</p>
+            {removeError && <p role="alert" className="text-sm text-error">{removeError}</p>}
+            <div className="flex justify-end gap-3">
+                <button disabled={pending.has(removing.id)} onClick={() => setRemoving(null)} className={buttonClass}>Cancel</button>
+                <button disabled={pending.has(removing.id)} className="rounded bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={confirmRemove}>Remove forward</button>
             </div>
-        </div>}
+        </dialog>}
     </div>;
 }

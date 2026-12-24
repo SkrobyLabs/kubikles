@@ -19,9 +19,9 @@ Browser-friendly (HTTPS) handling means forwarded endpoints work smoothly for we
 UIs served from inside the cluster, including when Kubikles itself runs in server
 mode.
 
-## Wildcard ingress forwards on macOS
+## Wildcard ingress forwards on macOS and Windows
 
-The desktop app's **Diagnostics → Ingress Forwards** view manages saved forwarding
+The desktop app's **Network → Ingress Forwards** view manages saved forwarding
 profiles across clusters. It is also available through **Manage ingress forwards**
 in **Network → Ingresses**. Each profile specifies a kubeconfig context, ingress
 controller service, HTTP/HTTPS service ports, and explicit domain suffixes.
@@ -30,8 +30,11 @@ simultaneously using normal HTTP and HTTPS URLs.
 
 New profiles prefill the label from the selected context and automatically
 discover controller details and domain suffixes. Repeated hosts under a dedicated
-environment domain are grouped into that suffix. The detected values remain
-editable, and later discovery does not overwrite manual edits.
+environment domain are grouped into that suffix. If the cluster has several
+controllers, choose the service to use and check which hosts are covered. The
+detected values remain editable, and later discovery preserves manual edits.
+**Save forward** stores the profile. **Save and start** also starts the tunnels
+and requests permission for any DNS changes.
 
 A suffix such as `dev.example.com` covers that name and its subdomains. Once a
 profile is running, new ingress hostnames within that suffix work without
@@ -45,14 +48,15 @@ currently selected cluster cannot connect. **Stop** retains the saved profile;
 switching the selected context or contacting the cluster. Profiles are restored
 as stopped after restarting the app and start only on request.
 
-macOS asks for administrator authorization when domain resolver files need to
-change. The new path uses scoped DNS configuration and leaves the hosts file and
-packet filter unchanged. **Reset local DNS** removes Kubikles-owned resolver
-settings left by an interrupted session, after all forwards have stopped.
+macOS uses domain resolver files. Windows uses the local Name Resolution Policy
+Table (NRPT) through Windows PowerShell. Changes may request administrator
+approval and affect applications across the computer. Kubikles leaves the hosts
+file, default DNS servers and firewall settings unchanged. After an interrupted
+session, stop all forwards and use **Reset local DNS** to remove this account's
+Kubikles resolver settings.
 
-The wildcard feature currently supports the macOS desktop app. Windows and Linux
-retain the existing ingress-forwarding behavior. For setup, validation, design
-boundaries, and the platform follow-up plan, see
+Linux retains the existing ingress-forwarding behavior. For setup, validation,
+and troubleshooting, see
 [Wildcard ingress forwarding](../ingress-forwarding.md).
 
 ## Notable constraints
@@ -61,7 +65,8 @@ boundaries, and the platform follow-up plan, see
   replaced, the forward re-establishes against the new target where possible.
 - Saved forwards live in local user settings, not in the cluster.
 - A local port already in use will prevent that forward from binding.
-- Wildcard profiles require local ports 80 and 443 to be free.
+- Wildcard profiles require local TCP ports 80 and 443. Windows also needs
+  TCP and UDP port 53 on IPv4 loopback.
 - Domain suffixes belonging to active profiles must not overlap. Use dedicated
   environment domains because every hostname under a forwarded suffix is routed
   locally, including names that do not represent an ingress.

@@ -16,7 +16,7 @@ vi.mock('react', async original => ({
 }));
 vi.mock('~/context', () => ({ useK8s: () => ({ currentContext: 'selected-offline-cluster', contexts: ['cluster-a', 'cluster-b'] }) }));
 vi.mock('~/hooks/useIngressForwardProfiles', () => ({ useIngressForwardProfiles: () => ({
-    profiles: harness.profiles, capabilities: { supported: harness.supported, reason: harness.reason || (harness.supported ? '' : 'macOS only; Linux and Windows are planned.') },
+    profiles: harness.profiles, capabilities: { supported: harness.supported, reason: harness.reason || (harness.supported ? '' : 'Requires macOS or Windows.') },
     loading: false, error: '', pending: harness.pending, pendingStarts: harness.pendingStarts, pendingStops: harness.pendingStops,
     save: vi.fn(), start: harness.start, stop: harness.stop, remove: harness.remove, cleanupDNS: harness.cleanupDNS,
 }) }));
@@ -64,10 +64,10 @@ describe('global ingress forwarding management', () => {
         harness.profiles[0] = { ...harness.profiles[0], active: false, status: 'error', cleanupPending: true };
         const tree = render();
         expect(action(tree, 'Start cluster-b').props.disabled).toBe(true);
-        expect(action(tree, 'Stop cluster-a').props.disabled).toBe(false);
-        expect(action(tree, 'Stop cluster-a').props.children).toBe('Retry cleanup');
+        expect(action(tree, 'Retry cleanup cluster-a').props.disabled).toBe(false);
+        expect(action(tree, 'Retry cleanup cluster-a').props.children).toBe('Retry cleanup');
         expect(action(tree, 'Remove cluster-a').props.disabled).toBe(false);
-        expect(JSON.stringify(tree)).toContain('Linux and Windows');
+        expect(JSON.stringify(tree)).toContain('Requires macOS or Windows');
     });
     it('keeps a failed removal visible for retry', async () => {
         harness.remove.mockRejectedValue(new Error('Resolver cleanup failed'));
@@ -88,22 +88,47 @@ describe('global ingress forwarding management', () => {
     it('allows cancelling a pending start before a backend status event arrives', async () => {
         harness.pending.add('b'); harness.pendingStarts.add('b');
         const tree = render();
-        const cancel = action(tree, 'Stop cluster-b');
+        const cancel = action(tree, 'Cancel cluster-b');
         expect(cancel.props.children).toBe('Cancel');
         expect(cancel.props.disabled).toBe(false);
         expect(action(tree, 'Remove cluster-b').props.disabled).toBe(true);
         await cancel.props.onClick();
         expect(harness.stop).toHaveBeenCalledWith('b');
         harness.pendingStops.add('b');
-        expect(action(render(), 'Stop cluster-b').props.disabled).toBe(true);
-        expect(action(render(), 'Stop cluster-b').props.children).toBe('Stopping…');
+        expect(action(render(), 'Stopping… cluster-b').props.disabled).toBe(true);
+        expect(action(render(), 'Stopping… cluster-b').props.children).toBe('Stopping…');
     });
     it('shows startup problems on supported platforms while keeping DNS recovery available', () => {
         harness.reason = 'Unable to load ingress profiles: invalid configuration.';
         harness.profiles = [];
         const tree = render();
         expect(nodes(tree).find(node => node.props?.role === 'alert')!.props.children).toContain(harness.reason);
-        expect(JSON.stringify(tree)).not.toContain('Linux and Windows');
+        expect(JSON.stringify(tree)).not.toContain('Requires macOS or Windows');
         expect(action(tree, 'Reset local DNS').props.disabled).toBe(false);
+    });
+    it('searches hidden domains, keeps all clusters in the conflict check and restores filters', () => {
+        harness.profiles[1].domains = ['another.example.org', 'apps.example.org', 'api.cluster-a.example.com'];
+        const search = nodes(render()).find(node => node.props?.type === 'search');
+        search.props.onChange({ target: { value: 'API.CLUSTER-A' } });
+        const tree = render();
+        expect(action(tree, 'Stop cluster-a')).toBeUndefined();
+        expect(action(tree, 'Start cluster-b').props.disabled).toBe(true);
+        expect(nodes(tree).find(node => node.type === 'code').props.children).toBe('api.cluster-a.example.com');
+        expect(action(tree, 'Start cluster-b').props.title).toContain('cluster-a');
+        search.props.onChange({ target: { value: 'zz-nothing' } });
+        action(render(), 'Clear filters').props.onClick();
+        expect(action(render(), 'Stop cluster-a')).toBeTruthy();
+    });
+    it('prevents starting with an unavailable client but allows recovery', () => {
+        harness.reason = 'Kubernetes client is unavailable';
+        harness.profiles = [profile('b', 'cluster-b')];
+        const tree = render();
+        expect(action(tree, 'Start cluster-b').props.disabled).toBe(true);
+        expect(action(tree, 'Reset local DNS').props.disabled).toBe(false);
+    });
+    it('lets an operator cancel a start made from the ingresses view', async () => {
+        harness.profiles[1].status = 'starting';
+        await action(render(), 'Cancel cluster-b').props.onClick();
+        expect(harness.stop).toHaveBeenCalledWith('b');
     });
 });

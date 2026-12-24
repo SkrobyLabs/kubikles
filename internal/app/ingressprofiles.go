@@ -45,10 +45,11 @@ type IngressForwardCapabilities struct {
 }
 
 type IngressForwardDiscovery struct {
-	Warning    string             `json:"warning,omitempty"`
-	Controller *IngressController `json:"controller,omitempty"`
-	Hostnames  []string           `json:"hostnames"`
-	Domains    []string           `json:"domains"`
+	Warning     string              `json:"warning,omitempty"`
+	Controller  *IngressController  `json:"controller,omitempty"`
+	Controllers []IngressController `json:"controllers,omitempty"`
+	Hostnames   []string            `json:"hostnames"`
+	Domains     []string            `json:"domains"`
 }
 
 type storedIngressProfile struct {
@@ -490,7 +491,8 @@ func (m *IngressProfileManager) Start(id string) error {
 	m.mu.Unlock()
 	routes = append(routes, route)
 	if err := m.network.Apply(routes); err != nil {
-		return m.failStart(s, fmt.Errorf("publish ingress domains: %w", err), true)
+		var preflight *ingressnet.PreflightError
+		return m.failStart(s, fmt.Errorf("publish ingress domains: %w", err), !errors.As(err, &preflight))
 	}
 	s.published = true
 	if err := ctx.Err(); err != nil {
@@ -673,7 +675,7 @@ func (m *IngressProfileManager) stopLocked(s *ingressProfileSession) error {
 	routes := m.routesLocked(s.profile.ID)
 	m.mu.Unlock()
 	m.emitChanged()
-	if supported, _ := m.supported(); supported {
+	if supported, _ := m.supported(); supported || s.published || s.profile.CleanupPending {
 		if err := m.network.Apply(routes); err != nil {
 			m.mu.Lock()
 			s.profile.Status, s.profile.CleanupPending = "error", true
@@ -747,7 +749,7 @@ func (m *IngressProfileManager) Close() error {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	var networkErr error
-	if supported, _ := m.supported(); supported {
+	if supported, _ := m.supported(); supported || m.HasActive() {
 		networkErr = m.network.Close()
 	}
 	if networkErr != nil {
@@ -916,7 +918,12 @@ func (m *IngressProfileManager) Discover(contextName string) (IngressForwardDisc
 	}
 	services, serviceErr := m.discovery.ListServicesForContext(contextName, "")
 	if serviceErr == nil {
-		result.Controller = discoverProfileController(services)
+		result.Controllers = discoverProfileControllers(services)
+		// Keep the existing default for clients that only understand one
+		// controller. The editor can also present every candidate for review.
+		if len(result.Controllers) > 0 {
+			result.Controller = &result.Controllers[0]
+		}
 	} else {
 		result.Warning = fmt.Sprintf("Could not discover the controller in %s: %v", contextName, serviceErr)
 	}
@@ -1007,10 +1014,11 @@ func suggestIngressProfileDomains(hostnames []string) []string {
 	return domains
 }
 
-func discoverProfileController(services []corev1.Service) *IngressController {
+func discoverProfileControllers(services []corev1.Service) []IngressController {
 	sort.Slice(services, func(i, j int) bool {
 		return services[i].Namespace+"/"+services[i].Name < services[j].Namespace+"/"+services[j].Name
 	})
+	var controllers []IngressController
 	for _, service := range services {
 		identity := strings.ToLower(service.Name + " " + service.Labels["app"] + " " + service.Labels["app.kubernetes.io/name"])
 		controllerType := ""
@@ -1046,8 +1054,8 @@ func discoverProfileController(services []corev1.Service) *IngressController {
 			}
 		}
 		if controller.HTTPPort > 0 || controller.HTTPSPort > 0 {
-			return controller
+			controllers = append(controllers, *controller)
 		}
 	}
-	return nil
+	return controllers
 }

@@ -213,9 +213,6 @@ func (e *Engine) Start() error {
 		}
 	}
 	listen := func(address string) (net.Listener, error) {
-		if address == "" {
-			return nil, nil
-		}
 		listener, err := net.Listen("tcp", address)
 		if err != nil {
 			return nil, err
@@ -223,15 +220,20 @@ func (e *Engine) Start() error {
 		opened = append(opened, listener)
 		return &localListener{Listener: listener, connections: &e.connections}, nil
 	}
-	httpListener, err := listen(e.options.HTTPAddress)
-	if err != nil {
-		rollback()
-		return fmt.Errorf("listen for HTTP: %w", err)
+	var httpListener, httpsListener net.Listener
+	if e.options.HTTPAddress != "" {
+		httpListener, err = listen(e.options.HTTPAddress)
+		if err != nil {
+			rollback()
+			return fmt.Errorf("listen for HTTP: %w", err)
+		}
 	}
-	httpsListener, err := listen(e.options.HTTPSAddress)
-	if err != nil {
-		rollback()
-		return fmt.Errorf("listen for HTTPS: %w", err)
+	if e.options.HTTPSAddress != "" {
+		httpsListener, err = listen(e.options.HTTPSAddress)
+		if err != nil {
+			rollback()
+			return fmt.Errorf("listen for HTTPS: %w", err)
+		}
 	}
 	e.dnsUDP = udp
 	e.dnsTCP = &localListener{Listener: tcp, connections: &e.connections}

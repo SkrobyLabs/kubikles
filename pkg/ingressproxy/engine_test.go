@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -113,7 +114,11 @@ func dnsQuery(t *testing.T, address, network, host string, qtype dnsmessage.Type
 	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 	if network == "tcp" {
 		header := make([]byte, 2)
-		binary.BigEndian.PutUint16(header, uint16(len(data)))
+		size := len(data)
+		if size > math.MaxUint16 {
+			t.Fatal("oversized DNS query")
+		}
+		binary.BigEndian.PutUint16(header, uint16(size))
 		if err := writeAll(conn, append(header, data...)); err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +244,7 @@ func TestHTTPHostRoutingAndPreservation(t *testing.T) {
 	}
 }
 
-func startTLSEcho(t *testing.T) (string, tls.Certificate) {
+func backendCertificate(t *testing.T, hostname string) tls.Certificate {
 	t.Helper()
 	// Different certificates identify the selected backend and prove that the
 	// proxy leaves its TLS handshake unchanged.
@@ -251,7 +256,8 @@ func startTLSEcho(t *testing.T) (string, tls.Certificate) {
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
-		DNSNames:     []string{"*.example.test"},
+		DNSNames:     []string{hostname},
+		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
@@ -259,8 +265,17 @@ func startTLSEcho(t *testing.T) (string, tls.Certificate) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	certificate := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: privateKey}
-	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{certificate}})
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: privateKey, Leaf: leaf}
+}
+
+func startTLSEcho(t *testing.T, hostname string) (string, tls.Certificate) {
+	t.Helper()
+	certificate := backendCertificate(t, hostname)
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,11 +304,15 @@ func startTLSEcho(t *testing.T) (string, tls.Certificate) {
 	return listener.Addr().String(), certificate
 }
 
-func tlsConnect(t *testing.T, address, hostname string) *tls.Conn {
+func clientTLS(hostname string, cert tls.Certificate) *tls.Config {
+	roots := x509.NewCertPool()
+	roots.AddCert(cert.Leaf)
+	return &tls.Config{ServerName: hostname, RootCAs: roots, MinVersion: tls.VersionTLS12}
+}
+
+func tlsConnect(t *testing.T, address, hostname string, cert tls.Certificate) *tls.Conn {
 	t.Helper()
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 2 * time.Second}, "tcp", address, &tls.Config{
-		ServerName: hostname, InsecureSkipVerify: true, // backend identity checked explicitly below
-	})
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 2 * time.Second}, "tcp", address, clientTLS(hostname, cert))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,13 +337,13 @@ func assertEcho(t *testing.T, conn net.Conn, message string) {
 }
 
 func TestTLSPassthroughAndRemovingOneActiveRoute(t *testing.T) {
-	a, cert := startTLSEcho(t)
-	b, certB := startTLSEcho(t)
+	a, cert := startTLSEcho(t, "new.deep.a.example.test")
+	b, certB := startTLSEcho(t, "new.b.example.test")
 	routes := testRoutes(a, b)
 	engine := startEngine(t, routes)
 	address := engine.httpsTCP.Addr().String()
-	clientA := tlsConnect(t, address, "new.deep.a.example.test")
-	clientB := tlsConnect(t, address, "new.b.example.test")
+	clientA := tlsConnect(t, address, "new.deep.a.example.test", cert)
+	clientB := tlsConnect(t, address, "new.b.example.test", certB)
 	if !bytes.Equal(clientA.ConnectionState().PeerCertificates[0].Raw, cert.Certificate[0]) {
 		t.Fatal("proxy replaced the backend TLS certificate")
 	}
@@ -355,13 +374,13 @@ func TestTLSPassthroughAndRemovingOneActiveRoute(t *testing.T) {
 }
 
 func TestTLSRefusesUnknownNoSNIAndMalformed(t *testing.T) {
-	backend, _ := startTLSEcho(t)
+	// Trust both the unknown name and loopback IP so certificate errors
+	// cannot disguise a proxy that accidentally accepts either connection.
+	backend, cert := startTLSEcho(t, "unknown.example.test")
 	engine := startEngine(t, []Route{{ID: "a", Domains: []string{"a.example.test"}, HTTPSBackend: backend}})
 	address := engine.httpsTCP.Addr().String()
 	for _, hostname := range []string{"unknown.example.test", ""} {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", address, &tls.Config{
-			ServerName: hostname, InsecureSkipVerify: true,
-		})
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", address, clientTLS(hostname, cert))
 		if err == nil {
 			_ = conn.Close()
 			t.Fatalf("TLS accepted %q", hostname)
@@ -404,7 +423,11 @@ func TestHTTPWebSocketUpgradeAndRemoval(t *testing.T) {
 	buffer := bufio.NewReader(conn)
 	request, _ := http.NewRequest(http.MethodGet, "http://ws.a.example.test/socket", nil)
 	response, err := http.ReadResponse(buffer, request)
-	if err != nil || response.StatusCode != http.StatusSwitchingProtocols {
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatalf("upgrade failed: %v, %v", response, err)
 	}
 	// A WebSocket text frame with a masking key; opaque upgraded traffic must

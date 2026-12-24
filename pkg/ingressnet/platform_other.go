@@ -1,11 +1,11 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package ingressnet
 
 import "fmt"
 
 func Supported() (bool, string) {
-	return false, "Wildcard ingress forwarding is currently available on macOS. Windows and Linux resolver integration is planned; existing port and ingress forwarding remains available."
+	return false, "Wildcard ingress forwarding requires the macOS or Windows desktop app. You can still use ordinary port and ingress forwards."
 }
 
 type unsupportedResolver struct{}

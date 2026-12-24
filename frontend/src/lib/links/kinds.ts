@@ -71,7 +71,7 @@ const BY_VIEW = new Map<string, KindPlace>(BUILTIN_KINDS.map(p => [p.view, p]));
  * opens the view and nothing else.
  */
 const PLAIN_VIEWS: ReadonlySet<string> = new Set([
-    'metrics-overview', 'metrics-settings', 'portforwards', 'helmreleases', 'helmrepos', 'issue-detector', 'scratchpad',
+    'metrics-overview', 'metrics-settings', 'portforwards', 'ingressforwards', 'helmreleases', 'helmrepos', 'issue-detector', 'scratchpad',
 ]);
 
 /**

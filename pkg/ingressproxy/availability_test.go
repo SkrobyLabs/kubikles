@@ -139,6 +139,8 @@ func TestBackendAvailabilityPreventsTLSBackendContact(t *testing.T) {
 			connections.Add(1)
 		}
 	}
+	cert := backendCertificate(t, "new.a.example.test")
+	backend.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	backend.StartTLS()
 	defer backend.Close()
 	address := backend.Listener.Addr().String()
@@ -150,16 +152,14 @@ func TestBackendAvailabilityPreventsTLSBackendContact(t *testing.T) {
 		return id == "a" && target == address && ready.Load()
 	})
 	proxyAddress := engine.httpsTCP.Addr().String()
-	first := tlsConnect(t, proxyAddress, "new.a.example.test")
+	first := tlsConnect(t, proxyAddress, "new.a.example.test", cert)
 	_ = first.Close()
 	if got := connections.Load(); got != 1 {
 		t.Fatalf("ready TLS backend accepted %d connections, want 1", got)
 	}
 
 	ready.Store(false)
-	blocked, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", proxyAddress, &tls.Config{
-		ServerName: "new.a.example.test", InsecureSkipVerify: true,
-	})
+	blocked, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", proxyAddress, clientTLS("new.a.example.test", cert))
 	if err == nil {
 		_ = blocked.Close()
 		t.Fatal("TLS handshake succeeded against an unavailable backend")
@@ -173,7 +173,7 @@ func TestBackendAvailabilityPreventsTLSBackendContact(t *testing.T) {
 	}
 
 	ready.Store(true)
-	reconnected := tlsConnect(t, proxyAddress, "new.a.example.test")
+	reconnected := tlsConnect(t, proxyAddress, "new.a.example.test", cert)
 	_ = reconnected.Close()
 	if got := connections.Load(); got != 2 {
 		t.Fatalf("re-enabled TLS backend accepted %d connections, want 2", got)

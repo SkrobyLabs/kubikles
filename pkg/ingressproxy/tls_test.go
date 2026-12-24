@@ -25,7 +25,10 @@ func (c *helloCapture) SetWriteDeadline(time.Time) error {
 func captureHello(t *testing.T, hostname string) []byte {
 	t.Helper()
 	conn := &helloCapture{}
-	client := tls.Client(conn, &tls.Config{ServerName: hostname, InsecureSkipVerify: true})
+	if hostname == "" {
+		hostname = "127.0.0.1" // IP literals omit SNI.
+	}
+	client := tls.Client(conn, &tls.Config{ServerName: hostname, MinVersion: tls.VersionTLS12})
 	_ = client.Handshake()
 	if conn.Len() < 5 {
 		t.Fatal("TLS client produced no ClientHello")

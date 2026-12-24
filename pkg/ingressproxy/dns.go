@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -126,10 +127,11 @@ func (e *Engine) serveDNSTCP(listener net.Listener) {
 					return
 				}
 				response := e.dnsResponse(packet)
-				if response == nil {
+				responseSize := len(response)
+				if responseSize == 0 || responseSize > math.MaxUint16 {
 					return
 				}
-				binary.BigEndian.PutUint16(header[:], uint16(len(response)))
+				binary.BigEndian.PutUint16(header[:], uint16(responseSize))
 				if err := writeAll(conn, header[:]); err != nil {
 					return
 				}

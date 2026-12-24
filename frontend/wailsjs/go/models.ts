@@ -401,6 +401,7 @@ export namespace app {
 	export class IngressForwardDiscovery {
 	    warning?: string;
 	    controller?: IngressController;
+	    controllers?: IngressController[];
 	    hostnames: string[];
 	    domains: string[];
 
@@ -412,6 +413,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.warning = source["warning"];
 	        this.controller = this.convertValues(source["controller"], IngressController);
+	        this.controllers = this.convertValues(source["controllers"], IngressController);
 	        this.hostnames = source["hostnames"];
 	        this.domains = source["domains"];
 	    }

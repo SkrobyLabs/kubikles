@@ -95,6 +95,7 @@ var reviewedBulkMethods = []string{
 	"ListHelmReleases",
 	"ListHelmRepositories",
 	"ListIngressClasses",
+	"ListIngressForwardProfiles", // Copies the in-memory snapshot without discovery, startup or DNS changes.
 	"ListIngresses",
 	"ListIssueRules",
 	"ListJobs",
