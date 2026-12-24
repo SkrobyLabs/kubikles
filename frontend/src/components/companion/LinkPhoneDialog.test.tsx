@@ -59,7 +59,7 @@ describe('LinkPhoneDialog trust guidance', () => {
         expect(html).toContain('Android installation help');
         expect(html).toContain('CA certificate');
         expect(html).toContain('Do not choose Wi-Fi or user/client certificate');
-        expect(html).toContain('same address prepared above');
+        expect(html).toContain('After installation, choose Check HTTPS, then open the address on your phone.');
     });
 
     it('keeps setup instructions out of the compact overview', () => {

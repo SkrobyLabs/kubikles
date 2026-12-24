@@ -54,7 +54,7 @@ export function TrustInstallationInstructions({ onSave, busy, trust }: InstallPr
             </div>
         </details>
         {trust && <TrustIdentity trust={trust} />}
-        <p className="phone-muted">After installation, check the same address prepared above in the phone browser. Stop if the browser shows a security warning.</p>
+        <p className="phone-muted">After installation, choose Check HTTPS, then open the address on your phone. Stop if the browser shows a security warning.</p>
     </section>;
 }
 
