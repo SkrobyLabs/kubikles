@@ -19,11 +19,6 @@ import { isBulkMethod } from '../../../bulk/bulkMethods';
 import { setBulkInfoLoader, tryBulkCall } from '../../../bulk/transport';
 
 const isServerMode = () => typeof window.go === 'undefined';
-const nativeOnlyMethods = new Set([
-    'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
-    'CreateCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
-    'GetCompanionSetupInfo', 'PrepareCompanionTrust', 'ExportCompanionTrust', 'ResetCompanionTrust',
-]);
 
 // HTTP API caller for server mode
 const API_TIMEOUT_MS = 60_000; // 60 seconds
@@ -74,7 +69,7 @@ const handler = {
                 if (bulk.used) return bulk.value;
             }
             if (isServerMode()) {
-                if (nativeOnlyMethods.has(prop)) {
+                if (typeof prop === 'string' && prop.includes('Companion')) {
                     throw new Error(`${String(prop)} is available only in the desktop application`);
                 }
                 return callAPI(prop, ...args);

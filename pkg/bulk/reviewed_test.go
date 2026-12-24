@@ -143,6 +143,14 @@ func TestAllowedMethodsMatchReviewedList(t *testing.T) {
 	}
 }
 
+func TestCompanionMethodsAreDesktopOnly(t *testing.T) {
+	for _, method := range []string{"ListCompanionSessions", "GetCompanionHistory"} {
+		if IsAllowed(method) {
+			t.Errorf("%s must never be bulk routable", method)
+		}
+	}
+}
+
 func TestListPodFilesIsDenied(t *testing.T) {
 	if IsAllowed("ListPodFiles") {
 		t.Fatal("ListPodFiles execs in the pod and must not be bulk routable")

@@ -44,7 +44,8 @@ var forbiddenPrefixes = []string{
 
 // IsAllowed reports whether name may be called through /_kubikles/v1/call.
 func IsAllowed(name string) bool {
-	if name == "" {
+	// Session lists and every other Companion binding are desktop-only.
+	if name == "" || strings.Contains(name, "Companion") {
 		return false
 	}
 	for _, d := range denied {

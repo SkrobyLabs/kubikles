@@ -44,11 +44,6 @@ type resultInfo struct {
 	TypeStr string
 }
 
-var nativeOnlyMethods = map[string]bool{
-	"GetCompanionStatus": true, "EnableCompanion": true, "DisableCompanion": true,
-	"CreateCompanionInvitation": true, "ListCompanionSessions": true, "RevokeCompanionSession": true,
-}
-
 func main() {
 	// The directory of the package that holds the App struct.
 	rootDir := "."
@@ -137,7 +132,9 @@ func parseAppMethods(fset *token.FileSet, dir string) ([]methodInfo, string) {
 			if !unicode.IsUpper(rune(methodName[0])) {
 				continue
 			}
-			if nativeOnlyMethods[methodName] {
+			// All Companion administration belongs to the native desktop.
+			// Keep new bindings out of the dispatcher without maintaining a list.
+			if strings.Contains(methodName, "Companion") {
 				continue
 			}
 

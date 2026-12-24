@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Node built-ins: this project ships no Node typings, so the imports are untyped here.
-// @ts-expect-error untyped Node built-in
-import { readFileSync, readdirSync } from 'fs';
-// @ts-expect-error untyped Node built-in
-import { join, dirname } from 'path';
-// @ts-expect-error untyped Node built-in
-import { fileURLToPath } from 'url';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ALL_MENU_ITEMS } from '../../constants/menuStructure';
 import {
     BUILTIN_KINDS,

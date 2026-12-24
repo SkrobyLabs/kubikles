@@ -8,10 +8,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,13 +27,14 @@ import (
 
 func TestCompanionManagementMethodsAreAbsentFromServerDispatcher(t *testing.T) {
 	caller := NewAppMethodCaller(&App{})
-	for _, method := range []string{
-		"GetCompanionStatus", "EnableCompanion", "DisableCompanion",
-		"CreateCompanionInvitation", "ListCompanionSessions", "RevokeCompanionSession",
-		"GetCompanionSetupInfo", "PrepareCompanionTrust", "ExportCompanionTrust", "ResetCompanionTrust",
-	} {
-		if _, err := caller.CallMethod(method, nil); err == nil {
-			t.Errorf("%s was exposed by the server dispatcher", method)
+	methods := reflect.TypeOf(&App{})
+	for i := 0; i < methods.NumMethod(); i++ {
+		method := methods.Method(i).Name
+		if !strings.Contains(method, "Companion") {
+			continue
+		}
+		if _, err := caller.CallMethod(method, nil); err == nil || err.Error() != fmt.Sprintf("method %q not found", method) {
+			t.Errorf("%s was exposed by the server dispatcher: %v", method, err)
 		}
 	}
 }

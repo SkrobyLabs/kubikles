@@ -24,7 +24,7 @@ export const FORBIDDEN_PREFIXES = [
 ];
 
 export function isBulkMethod(name: string): boolean {
-    if (!name) return false;
+    if (!name || name.includes('Companion')) return false;
     if (DENIED_METHODS.includes(name)) return false;
     for (const p of FORBIDDEN_PREFIXES) if (name.startsWith(p)) return false;
     if (name.startsWith(LIST_PREFIX)) return true;

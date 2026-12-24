@@ -4,17 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 )
 
-var nativeOnlyMethods = map[string]struct{}{
-	"GetCompanionStatus": {}, "EnableCompanion": {}, "DisableCompanion": {},
-	"CreateCompanionInvitation": {}, "ListCompanionSessions": {}, "RevokeCompanionSession": {},
-	"GetCompanionSetupInfo": {}, "PrepareCompanionTrust": {}, "ExportCompanionTrust": {}, "ResetCompanionTrust": {},
-}
-
+// Match the desktop-only naming rule in cmd/gen-dispatcher.
 func isNativeOnlyMethod(methodName string) bool {
-	_, denied := nativeOnlyMethods[methodName]
-	return denied
+	return strings.Contains(methodName, "Companion")
 }
 
 // MethodCaller is the interface that the App must implement to handle API calls.
