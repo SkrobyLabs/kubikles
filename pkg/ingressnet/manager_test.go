@@ -109,6 +109,31 @@ func TestExplicitCleanupWithoutRuntimeReconcilesStaleResolverFiles(t *testing.T)
 	}
 }
 
+func TestCancelledDNSResetReleasesOnlyIdleReservation(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		dns := &fakeResolver{}
+		proxy := &fakeRouter{}
+		manager := &Manager{resolver: dns, newRouter: func() router { return proxy }}
+		if active {
+			route := ingressproxy.Route{ID: "a", Domains: []string{"dev.example.com"}, HTTPSBackend: "127.0.0.1:10001"}
+			if err := manager.Apply([]ingressproxy.Route{route}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dns.err = &PreflightError{errors.New("administrator approval cancelled")}
+		if err := manager.Apply(nil); !errors.Is(err, dns.err) {
+			t.Fatalf("expected a cancelled reset, got %v", err)
+		}
+		if manager.acquired != active || dns.released == active || proxy.closed {
+			t.Fatalf("active=%t, reserved=%t, released=%t, closed=%t", active, manager.acquired, dns.released, proxy.closed)
+		}
+		dns.err = nil
+		if err := manager.Apply(nil); err != nil || manager.acquired || !dns.released {
+			t.Fatalf("retry failed: %v", err)
+		}
+	}
+}
+
 func TestListenerOptions(t *testing.T) {
 	options := listenerOptions("windows")
 	if options.DNSAddress != "127.0.0.1:53" || options.HTTPAddress != "127.0.0.1:80" || options.HTTPSAddress != "127.0.0.1:443" {

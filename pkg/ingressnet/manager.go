@@ -80,7 +80,8 @@ func (m *Manager) Apply(routes []ingressproxy.Route) error {
 }
 
 func (m *Manager) applyLocked(routes []ingressproxy.Route) error {
-	if !m.acquired {
+	newReservation := !m.acquired
+	if newReservation {
 		if err := m.resolver.Acquire(); err != nil {
 			return &PreflightError{err}
 		}
@@ -89,6 +90,13 @@ func (m *Manager) applyLocked(routes []ingressproxy.Route) error {
 	if len(routes) == 0 {
 		// Include stale owned resolver files from an earlier crashed process.
 		if err := m.resolver.Apply(nil, 0); err != nil {
+			// Cancelling an idle Reset must not reserve DNS until exit or prompt
+			// again on quit. Keep the reservation for any live or partial setup.
+			var preflight *PreflightError
+			if newReservation && errors.As(err, &preflight) {
+				err = errors.Join(err, m.resolver.Release())
+				m.acquired = false
+			}
 			return fmt.Errorf("remove local ingress DNS: %w", err)
 		}
 		var err error

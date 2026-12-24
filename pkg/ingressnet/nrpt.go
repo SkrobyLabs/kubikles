@@ -84,25 +84,26 @@ func applyNRPT(sid string, domains []string, port int, elevated bool, run func(s
 	if err != nil || code == 0 {
 		return err
 	}
-	if elevated {
-		return nrptError(code, detail)
+	if !elevated {
+		if code != 10 {
+			return &PreflightError{nrptError(code, detail)}
+		}
+		script, err = nrptCommand(sid, domains, port, true)
+		if err != nil {
+			return &PreflightError{err}
+		}
+		command, err := elevationCommand(nrptSetup + script)
+		if err != nil {
+			return &PreflightError{err}
+		}
+		code, detail, err = run(command)
+		if err != nil || code == 0 {
+			return err
+		}
 	}
-	if code != 10 {
-		return &PreflightError{nrptError(code, detail)}
-	}
-	script, err = nrptCommand(sid, domains, port, true)
-	if err != nil {
-		return err
-	}
-	command, err := elevationCommand(nrptSetup + script)
-	if err != nil {
-		return &PreflightError{err}
-	}
-	code, detail, err = run(command)
-	if err != nil || code == 0 {
-		return err
-	}
-	if code == 15 {
+	// The privileged process rechecks policy before writing. A conflict at
+	// this point (11) is as safe to abandon as a declined UAC prompt (15).
+	if code == 11 || code == 15 {
 		return &PreflightError{nrptError(code, detail)}
 	}
 	return nrptError(code, detail)

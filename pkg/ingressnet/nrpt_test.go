@@ -21,6 +21,8 @@ func TestNRPTRequestsElevationOnlyForChanges(t *testing.T) {
 		{"no changes", []int{0}, false, ""},
 		{"conflicting policy", []int{11}, false, "conflicting"},
 		{"already elevated", []int{0}, true, ""},
+		{"elevated conflict", []int{11}, true, "conflicting"},
+		{"policy changed during UAC", []int{10, 11}, false, "conflicting"},
 		{"approved", []int{10, 0}, false, ""},
 		{"cancelled", []int{10, 15}, false, "approval"},
 		{"incomplete rollback", []int{10, 14}, false, "Retry cleanup"},
@@ -45,7 +47,12 @@ func TestNRPTRequestsElevationOnlyForChanges(t *testing.T) {
 			if calls != len(tt.codes) || (err == nil) != (tt.failure == "") || err != nil && !strings.Contains(err.Error(), tt.failure) {
 				t.Fatalf("processes=%d, error=%v", calls, err)
 			}
-			if tt.codes[len(tt.codes)-1] == 14 && !errors.Is(err, errNRPTRollback) {
+			code := tt.codes[len(tt.codes)-1]
+			var preflight *PreflightError
+			if errors.As(err, &preflight) != (code == 11 || code == 15) {
+				t.Fatalf("unexpected DNS cleanup requirement for exit code %d: %v", code, err)
+			}
+			if code == 14 && !errors.Is(err, errNRPTRollback) {
 				t.Fatal("lost recovery signal")
 			}
 		})

@@ -44,6 +44,17 @@ func TestIdleWindowsCloseDoesNotRequestDNSAccess(t *testing.T) {
 	}
 }
 
+func TestCancelledIdleResetDoesNotPromptOnQuit(t *testing.T) {
+	resolver := &fakeResolver{err: &PreflightError{nrptError(15, "")}}
+	manager := &Manager{resolver: resolver}
+	if err := manager.Apply(nil); err == nil {
+		t.Fatal("expected a cancelled DNS reset")
+	}
+	if err := manager.Close(); err != nil || resolver.applies != 1 || !resolver.released {
+		t.Fatalf("quit retried a cancelled DNS reset: calls=%d, err=%v", resolver.applies, err)
+	}
+}
+
 // This opt-in test uses the real Windows DNS Client. Only run on a disposable
 // elevated Windows host. Refuse to reconcile any pre-existing Kubikles rules.
 func TestWindowsSystemDNS(t *testing.T) {
