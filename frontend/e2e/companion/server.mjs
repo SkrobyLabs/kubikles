@@ -47,9 +47,22 @@ createServer(async (request, response) => {
     if (path.endsWith('/resources')) {
       record.resourceCalls++
       if (cookies(request)['companion-e2e-revoke-resources'] === '1') return json(response, { code: 'unauthenticated', message: 'The companion session has ended.', retryable: false }, 401)
-      return cookies(request)['companion-e2e-fail-resources'] === '1'
-        ? json(response, { code: 'cluster_unavailable', message: 'The cluster is unavailable.', retryable: true }, 503)
-        : json(response, { items: url.searchParams.get('resource') === 'deployments' ? [{ ...workload, identity: { ...workloadIdentity, context: url.searchParams.get('context'), resourceVersion: record.actionSubmitted ? '8' : '7' } }] : url.searchParams.get('resource') === 'widgets' ? [widget] : Array.from({ length: 201 }, (_, index) => item(index === 0 ? 'alpha-pod' : index === 1 ? 'sparse-pod' : `pod-${String(index).padStart(3, '0')}-with-a-long-synthetic-name`)).map(value => ({ ...value, identity: { ...value.identity, context: url.searchParams.get('context') } })) })
+      if (cookies(request)['companion-e2e-fail-resources'] === '1') {
+        return json(response, { code: 'cluster_unavailable', message: 'The cluster is unavailable.', retryable: true }, 503)
+      }
+      // Match ResourceSummary on the wire. The detail endpoint alone carries
+      // status objects, specs and metadata.
+      const context = url.searchParams.get('context')
+      const resource = url.searchParams.get('resource')
+      if (resource === 'deployments') return json(response, { items: [{
+        identity: { ...workloadIdentity, context, resourceVersion: record.actionSubmitted ? '8' : '7' },
+        kind: workloadKind, createdAt: workload.metadata.creationTimestamp, ready: { ready: 2, total: 2 },
+      }] })
+      if (resource === 'widgets') return json(response, { items: [{
+        identity: { ...widgetIdentity, context }, kind: widgetKind, createdAt: widget.metadata.creationTimestamp,
+      }] })
+      const items = Array.from({ length: 201 }, (_, index) => item(index === 0 ? 'alpha-pod' : index === 1 ? 'sparse-pod' : 'pod-' + String(index).padStart(3, '0') + '-with-a-long-synthetic-name'))
+      return json(response, { items: items.map(value => ({ ...value, identity: { ...value.identity, context } })) })
     }
     if (path.endsWith('/resource-events')) return json(response, { identity: workloadIdentity, checkedAt: '2026-09-16T00:00:00Z', events: [{ type: 'Warning', reason: 'SyntheticWarning', message: 'A bounded simulated warning.', count: 1, lastTimestamp: '2026-09-16T00:00:00Z' }], truncated: false })
     if (path.endsWith('/resource-actions')) {
@@ -65,6 +78,16 @@ createServer(async (request, response) => {
     if (path.endsWith('/resource-actions/execute')) { record.posts++; record.actionSubmitted = true; const requestId = JSON.parse(await body(request)).requestId; const isWidget = record.widgetAction === true; const source = isWidget ? widgetIdentity : workloadIdentity; const target = isWidget ? widgetTarget : workloadTarget; if (cookies(request)['companion-e2e-unknown-action'] === '1') return json(response, { code: 'transport_unknown', message: 'The connection closed after submission.', retryable: true }, 503); return json(response, { requestId, outcome: 'accepted', identity: source, target, actionId: isWidget ? 'operator.restart' : 'workload.scale', label: isWidget ? 'Restart Widget' : 'Scale', message: 'The simulated update was accepted.', checkedAt: '2026-09-16T00:00:00Z', generation: isWidget ? undefined : 9 }) }
     if (path.endsWith('/resource-actions/result')) { const isWidget = url.searchParams.get('resource') === 'widgets'; const source = isWidget ? widgetIdentity : workloadIdentity; const target = isWidget ? widgetTarget : workloadTarget; return json(response, { requestId: url.searchParams.get('requestId'), outcome: cookies(request)['companion-e2e-unknown-action'] === '1' ? 'pending' : 'accepted', identity: source, target, actionId: isWidget ? 'operator.restart' : 'workload.scale', label: isWidget ? 'Restart Widget' : 'Scale', message: cookies(request)['companion-e2e-unknown-action'] === '1' ? 'Request is in progress; acceptance is not yet confirmed.' : 'The simulated update remains accepted.', checkedAt: '2026-09-16T00:00:01Z', generation: isWidget ? undefined : 9 }) }
     if (path.endsWith('/resource')) { if (url.searchParams.get('namespace') !== 'acceptance') return json(response, { code: 'unsupported_resource', message: 'Namespace required' }, 400); if (cookies(request)['companion-e2e-delay-detail'] === '1') await new Promise(resolveDelay => setTimeout(resolveDelay, 300)); if (url.searchParams.get('resource') === 'deployments') return json(response, { ...workload, identity: { ...workloadIdentity, resourceVersion: record.actionSubmitted ? '8' : '7' }, metadata: { ...workload.metadata, resourceVersion: record.actionSubmitted ? '8' : '7' }, object: { metadata: { generation: record.actionSubmitted ? 9 : 8 } } }); return json(response, url.searchParams.get('resource') === 'widgets' ? widget : detail(url.searchParams.get('name') || 'alpha-pod')) }
+    if (path.endsWith('/pods/logs') && url.searchParams.get('follow') === 'true') {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
+      response.write('event: status\ndata: {"state":"streaming","message":"Following the simulated container."}\n\n')
+      let sequence = 0
+      const line = () => response.write('event: log\ndata: ' + JSON.stringify({ text: 'Simulated line ' + ++sequence, truncated: false }) + '\n\n')
+      for (let i = 0; i < 70; i++) line()
+      const timer = setInterval(line, 75)
+      response.on('close', () => clearInterval(timer))
+      return
+    }
     if (path.endsWith('/pods/logs')) return json(response, { text: url.searchParams.get('container') === 'init' ? 'synthetic init log marker\nsecond line' : 'synthetic log marker\nsecond line', truncated: false })
     if (path.endsWith('/pods/eviction-preview')) return json(response, { identity: identity('alpha-pod'), category: 'killable', action: 'Kill', allowed: true, previewToken: 'synthetic-preview', expiresAt: '2030-01-01T00:00:00Z' })
     if (path.endsWith('/pods/evictions')) { record.posts++; return cookies(request)['companion-e2e-unknown-eviction'] === '1' ? json(response, { code: 'eviction_outcome_unknown', message: 'The connection closed after submission.', retryable: false }, 503) : json(response, { outcome: 'accepted', identity: identity('alpha-pod') }) }

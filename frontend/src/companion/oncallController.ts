@@ -55,11 +55,14 @@ export class OncallController {
     if (!action || !action.modes.some(item => item.id === mode) || this.state.phase === 'submitting') return
     this.replace({ phase: 'ready', action, mode, replicas: action.requiresReplicas ? replicas : undefined, preview: undefined, message: undefined })
   }
-  setReplicas(replicas: number | undefined) { if (this.state.action?.requiresReplicas && this.state.phase === 'ready') this.replace({ replicas }) }
+  setReplicas(replicas: number | undefined) { if (this.state.action?.requiresReplicas && this.state.phase === 'ready') this.replace({ replicas, message: undefined }) }
   async prepare(target?: ActionTarget) {
     const { action, mode, replicas } = this.state
     if (!action || !mode || !this.scope || this.state.phase !== 'ready' && this.state.phase !== 'selecting') return
-    if (action.requiresReplicas && (!Number.isInteger(replicas) || replicas! < 0 || replicas! > 2147483647)) { this.replace({ phase: 'unavailable', message: 'Enter a whole replica count from 0 to 2147483647.' }); return }
+    if (action.requiresReplicas && (!Number.isInteger(replicas) || replicas! < 0 || replicas! > 2147483647)) {
+      this.replace({ message: 'Enter a whole replica count from 0 to 2147483647.' })
+      return
+    }
     const prior = this.state.preview
     if (target && (!prior?.requiresSelection || !prior.selectionToken || !prior.targets.some(item => item.identity.uid === target.identity.uid))) return
     const operation = this.begin(); this.replace({ phase: 'preparing', message: undefined }); this.ports.onBusyChange?.(true)
@@ -74,7 +77,7 @@ export class OncallController {
         if (preview.allowed || preview.previewToken || !preview.selectionToken || !preview.targets.length) { this.unavailable('The server returned an invalid target selection.'); return }
         this.replace({ phase: 'selecting', preview }); return
       }
-      if (!preview.allowed || !preview.previewToken || !preview.expiresAt || Date.parse(preview.expiresAt) <= this.now() || preview.targets.length !== 1) { this.unavailable(preview.reason || 'This action is not available.', preview); return }
+      if (!preview.allowed || !preview.previewToken || !preview.expiresAt || !(Date.parse(preview.expiresAt) > this.now()) || preview.targets.length !== 1) { this.unavailable(preview.reason || 'This action is not available.', preview); return }
       this.replace({ phase: 'confirming', preview })
     } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) this.unavailable(messageFor(error)) }
     finally { if (this.current(operation) && !this.holdsDetailPolling()) this.ports.onBusyChange?.(false) }
@@ -82,7 +85,8 @@ export class OncallController {
   cancel() { this.cancelRequest(); this.ports.onBusyChange?.(false); this.replace({ phase: 'ready', preview: undefined, message: undefined }) }
   async confirm() {
     const preview = this.state.preview
-    if (this.state.phase !== 'confirming' || !preview || !this.validPreview(preview)) { this.unavailable('This confirmation has expired. Request a new preview.'); return }
+    if (this.state.phase !== 'confirming' || !preview) return
+    if (!this.validPreview(preview)) { this.unavailable('This confirmation expired. Refresh details to get a new preview.'); return }
     const requestId = this.state.requestId || this.requestID()
     const operation = this.begin(); this.replace({ phase: 'submitting', requestId }); this.ports.onBusyChange?.(true)
     try {

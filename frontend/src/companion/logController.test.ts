@@ -8,6 +8,53 @@ const detail: ResourceDetail = { identity: { context: 'ctx', group: '', version:
 const response = (data: unknown) => new Response(JSON.stringify({ data }), { headers: { 'Content-Type': 'application/json' } })
 
 describe('companion log controller', () => {
+  it('distinguishes empty logs from a blank line and keeps multiline history readable', async () => {
+    let text = ''
+    const api = new CompanionAPI(async () => response({ text, truncated: false }))
+    const controller = new LogController(api)
+    controller.open(detail, new ScopeManager().replace(1, detail.identity))
+    await tick()
+    expect(controller.snapshot().lines).toEqual([])
+    text = 'one\n\ntwo\n'
+    controller.select('main')
+    await tick()
+    expect(controller.snapshot().lines.map(line => line.text)).toEqual(['one', '', 'two'])
+  })
+  it('resets its byte budget on container change and counts UTF-8 bytes while trimming', async () => {
+    const line = 'é'.repeat(32 * 1024)
+    const api = new CompanionAPI(async input => response({
+      text: String(input).includes('container=init') ? 'setup' : Array(34).fill(line).join('\n'),
+      truncated: false,
+    }))
+    const controller = new LogController(api)
+    controller.open(detail, new ScopeManager().replace(1, detail.identity))
+    await tick()
+    expect(controller.snapshot().trimmed).toBe(3)
+    expect(controller.snapshot().lines).toHaveLength(31)
+    controller.select('init')
+    await tick()
+    expect(controller.snapshot()).toMatchObject({ trimmed: 0, container: 'init', lines: [{ text: 'setup' }] })
+  })
+  it('ignores repeat start activations and never follows a departed view', async () => {
+    let streams = 0
+    const scopes = new ScopeManager()
+    const controller = new LogController(new CompanionAPI(async () => response({ text: 'history', truncated: false })), {
+      fetcher: async function (this: unknown) {
+        if (this === undefined) streams++
+        return new Response('')
+      },
+    })
+    controller.open(detail, scopes.replace(1, detail.identity))
+    await tick()
+    controller.start()
+    controller.start()
+    await tick()
+    expect(streams).toBe(1)
+    expect(controller.snapshot().following).toBe(false)
+    scopes.invalidate()
+    controller.start()
+    expect(streams).toBe(1)
+  })
   it('selects a regular container first and accepts init/terminated containers', () => {
     expect(defaultContainer(detail.pod!.containers)).toBe('main')
     expect(defaultContainer([detail.pod!.containers[1]])).toBe('init')
@@ -70,6 +117,7 @@ describe('companion log controller', () => {
     controller.start()
     await tick()
     expect(validations).toBe(1)
+    expect(controller.snapshot().following).toBe(false)
     expect(controller.snapshot().lines).toEqual([])
   })
 

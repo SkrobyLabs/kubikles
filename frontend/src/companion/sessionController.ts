@@ -2,7 +2,8 @@ import { CompanionAPI, CompanionAPIError } from './api'
 import type { SessionInfo } from './types'
 
 export type SessionPhase = 'booting' | 'pairing' | 'authenticated' | 'reconnecting' | 'unauthenticated' | 'logoutPending'
-export type SessionState = { phase: SessionPhase; session?: Omit<SessionInfo, 'csrfToken'>; generation: number; connected: boolean; message?: string }
+export type GateReason = 'ready' | 'invitation' | 'ended' | 'signedOut' | 'unreachable'
+export type SessionState = { phase: SessionPhase; gate?: GateReason; session?: Omit<SessionInfo, 'csrfToken'>; generation: number; connected: boolean; message?: string }
 export type SessionEvent = Pick<EventSource, 'close' | 'onerror' | 'onmessage'>
 export type SessionPorts = {
   api?: CompanionAPI
@@ -53,6 +54,7 @@ export class SessionController {
 
   private publish(next: Partial<SessionState>) {
     this.state = { ...this.state, ...next }
+    if (this.state.phase !== 'unauthenticated') this.state.gate = undefined
     this.listeners.forEach(listener => listener(this.state))
   }
 
@@ -137,13 +139,14 @@ export class SessionController {
       }
       if (this.hasLatch()) return
       const unavailable = error instanceof CompanionAPIError && error.status === 410
-      this.publish({ phase: 'unauthenticated', connected: false, message: unavailable ? 'This pairing link is unavailable. Create a fresh invitation in Kubikles.' : 'Pairing could not be completed. Check the link and try a fresh invitation.' })
+      this.publish({ phase: 'unauthenticated', gate: 'invitation', connected: false, message: unavailable ? 'This pairing link is unavailable. Create a fresh invitation in Kubikles.' : 'Pairing could not be completed. Check the link and try a fresh invitation.' })
     }
   }
 
   private authenticate(session: SessionInfo) {
     if (this.destroyed || this.hasLatch()) return
     const generation = this.state.generation + 1
+    if (this.state.session) this.ports.onClear?.()
     this.api.setSession(session.csrfToken, generation)
     this.publish({ phase: 'authenticated', session: publicSession(session), generation, connected: true, message: undefined })
     this.openEvents(generation)
@@ -158,13 +161,13 @@ export class SessionController {
       .then(session => {
         if (!this.destroyed && !this.hasLatch() && expected === this.state.generation) {
           this.clearReconnect()
-          if (this.state.session) {
+          if (this.state.session?.id === session.id) {
             this.api.setSession(session.csrfToken, expected)
             this.publish({ phase: 'authenticated', session: publicSession(session), connected: true, message: undefined })
             this.openEvents(expected)
           } else this.authenticate(session)
         }
-        return !this.hasLatch()
+        return !this.destroyed && !this.hasLatch() && this.state.phase === 'authenticated' && this.state.connected
       })
       .catch(error => {
         if (error instanceof CompanionAPIError && error.status === 401) this.invalidate(expected, 'Your session has ended. Pair again from Kubikles.')
@@ -172,7 +175,7 @@ export class SessionController {
           if (reconnecting || this.state.session) {
             this.publish({ phase: 'reconnecting', connected: false, message: 'Reconnecting to Kubikles…' })
             this.scheduleReconnect()
-          } else this.publish({ phase: 'unauthenticated', connected: false, message: 'Companion is unavailable. Retry when Kubikles is reachable.' })
+          } else this.publish({ phase: 'unauthenticated', gate: 'unreachable', connected: false, message: 'Companion is unavailable. Retry when Kubikles is reachable.' })
         }
         return false
       })
@@ -256,7 +259,7 @@ export class SessionController {
     this.clearReconnect()
     this.setLatch(false)
     this.api.setSession(undefined, this.state.generation + 1)
-    this.publish({ phase: 'unauthenticated', session: undefined, generation: this.state.generation + 1, connected: false, message: 'You are logged out. Pair again from Kubikles.' })
+    this.publish({ phase: 'unauthenticated', gate: 'signedOut', session: undefined, generation: this.state.generation + 1, connected: false, message: 'You are logged out. Pair again from Kubikles.' })
   }
 
   private invalidate(generation: number, message: string) {
@@ -267,9 +270,18 @@ export class SessionController {
       this.finishLogout()
       return
     }
+    // A phone opening the public HTTPS check has no cookie yet. This is
+    // expected. A later 401 from an authenticated session still reports a loss.
+    const { phase, gate } = this.state
+    if (phase === 'unauthenticated' && gate && gate !== 'unreachable') return
+    const ready = phase === 'booting' || gate === 'unreachable'
     this.ports.onClear?.()
     this.api.setSession(undefined, generation + 1)
-    this.publish({ phase: 'unauthenticated', session: undefined, generation: generation + 1, connected: false, message })
+    this.publish({
+      phase: 'unauthenticated', gate: ready ? 'ready' : 'ended',
+      session: undefined, generation: generation + 1, connected: false,
+      message: ready ? 'Your phone can reach Kubikles.' : message,
+    })
   }
 
   dispose() { this.destroyed = true; this.events?.close(); this.clearReconnect(); this.listeners.clear() }

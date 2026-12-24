@@ -28,11 +28,23 @@ export class ActionController {
     this.cancelRequest(); this.scope = scope; this.replace({ phase: 'loading', preview: undefined, message: undefined }); const operation = this.begin()
     void this.load(operation)
   }
-  ask() { if (this.state.phase === 'ready' && this.validPreview()) this.replace({ phase: 'confirming' }) }
-  cancel() { this.cancelRequest(); this.replace({ phase: 'idle', preview: undefined, message: undefined }) }
+  ask() {
+    if (this.state.phase !== 'ready' || !this.scope?.isCurrent()) return
+    if (this.validPreview()) this.replace({ phase: 'confirming' })
+    else this.replace({ phase: 'unavailable', preview: undefined, message: 'This confirmation expired. Refresh details to get a new preview.' })
+  }
+  cancel() {
+    if (this.state.phase !== 'confirming') return
+    this.cancelRequest()
+    this.replace({ phase: 'ready', message: undefined })
+  }
   async confirm() {
     const preview = this.state.preview
-    if (this.state.phase !== 'confirming' || !preview || !this.validPreview()) { if (preview) this.replace({ phase: 'unavailable', message: 'This confirmation has expired. Request a new preview.' }); return }
+    if (this.state.phase !== 'confirming' || !preview) return
+    if (!this.validPreview()) {
+      this.replace({ phase: 'unavailable', preview: undefined, message: 'This confirmation expired. Refresh details to get a new preview.' })
+      return
+    }
     const operation = this.begin(); const requestId = this.requestID(); this.replace({ phase: 'submitting' })
     try {
       await this.api.request('POST', '/companion/api/v1/pods/evictions', { body: { previewToken: preview.previewToken, requestId }, signal: this.abort!.signal })
@@ -51,7 +63,7 @@ export class ActionController {
       if (!this.current(operation)) return
       if (!sameIdentity(preview.identity, identity)) { this.replace({ phase: 'unavailable', message: 'This pod changed. Refresh it before requesting an action.' }); return }
       if (!preview.allowed) { this.replace({ phase: 'unavailable', preview, message: preview.reason || 'This pod cannot be evicted.' }); return }
-      if (!preview.previewToken || !preview.expiresAt || Date.parse(preview.expiresAt) <= this.now()) { this.replace({ phase: 'unavailable', message: 'This confirmation has expired. Request a new preview.' }); return }
+      if (!preview.previewToken || !preview.expiresAt || !(Date.parse(preview.expiresAt) > this.now())) { this.replace({ phase: 'unavailable', message: 'This confirmation has expired. Request a new preview.' }); return }
       this.replace({ phase: 'ready', preview, message: undefined })
     } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) this.replace({ phase: 'unavailable', message: actionMessage(error) }) }
   }

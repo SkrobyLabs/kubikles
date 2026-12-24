@@ -50,8 +50,17 @@ describe('companion detail presentation', () => {
     const scope = new ScopeManager().replace(1, workload.identity)
     const pending = renderToStaticMarkup(<ResourceDetailView detail={workload} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
     expect(pending).toContain('Recovery pending/unknown')
-    const recovered = renderToStaticMarkup(<ResourceDetailView detail={{ ...workload, status: { readyReplicas: 2, observedGeneration: 9 } }} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
+    const recovered = renderToStaticMarkup(<ResourceDetailView detail={{ ...workload, spec: { replicas: 2 }, status: { readyReplicas: 2, updatedReplicas: 2, observedGeneration: 9 } }} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
     expect(recovered).toContain('Ready now')
+    const observed = { ...workload, spec: { replicas: 3 }, status: { replicas: 2, readyReplicas: 2, updatedReplicas: 2, observedGeneration: 9 } }
+    const scaling = renderToStaticMarkup(<ResourceDetailView detail={observed} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: accepted.identity }} />)
+    expect(scaling).toContain('2/3 ready')
+    expect(scaling).toContain('Recovery pending/unknown')
+    expect(scaling).not.toContain('Ready now')
+    const daemon = { ...workload, kind: { ...workload.kind, resource: 'daemonsets' }, status: { desiredNumberScheduled: 3, currentNumberScheduled: 3, updatedNumberScheduled: 2, numberReady: 1 } }
+    const scheduled = renderToStaticMarkup(<ResourceDetailView detail={daemon} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} />)
+    expect(scheduled).toContain('1/3 ready')
+    expect(scheduled).toContain('2 updated')
     const wrongUID = renderToStaticMarkup(<ResourceDetailView detail={workload} scope={scope} api={api} onOpenLogs={() => {}} onRefresh={() => {}} actionResult={{ requestId: 'r', message: 'Accepted', outcome: accepted, identity: { ...accepted.identity, uid: 'replacement' } }} />)
     expect(wrongUID).not.toContain('Ready now')
     expect(wrongUID).not.toContain('accepted action readiness')

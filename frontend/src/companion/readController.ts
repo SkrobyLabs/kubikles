@@ -38,6 +38,7 @@ export class ReadController {
   private work?: AbortController
   private generation = 0
   private refreshTimer?: ReturnType<typeof setInterval>
+  private detailPoll?: AbortController
   private detailRefreshTimer?: ReturnType<typeof setInterval>
 
   constructor(api: CompanionAPI) { this.api = api }
@@ -49,15 +50,18 @@ export class ReadController {
     const generation = ++this.generation
     this.cancel()
     this.publish({ phase: 'loading', error: undefined, items: [], complete: false, detail: undefined, events: undefined })
+    const abort = new AbortController()
+    this.work = abort
     try {
-      const result = await this.api.request<{ contexts: ContextItem[]; initialContext: string }>('GET', '/companion/api/v1/contexts')
-      if (generation !== this.generation) return
+      const result = await this.api.request<{ contexts: ContextItem[]; initialContext: string }>('GET', '/companion/api/v1/contexts', { signal: abort.signal })
+      if (generation !== this.generation || abort.signal.aborted) return
       const contexts = result.contexts.map(item => item.name)
       const preferred = initialContext || result.initialContext
       const context = contexts.includes(preferred) ? preferred : ''
       this.publish({ contexts, context, phase: context ? 'idle' : 'complete', warnings: context ? [] : [initialContext ? 'The paired context is not available. Select a context to continue.' : 'Select a context to begin browsing.'] })
       if (context) await this.selectContext(context)
-    } catch (error) { if (generation === this.generation) this.fail(error) }
+    } catch (error) { if (generation === this.generation && !abort.signal.aborted) this.fail(error) }
+    finally { if (this.work === abort) this.work = undefined }
   }
 
   async selectContext(context: string) {
@@ -108,7 +112,14 @@ export class ReadController {
     const generation = ++this.generation
     this.cancel()
     const abort = new AbortController(); this.work = abort
-    this.publish({ phase: this.state.items.length ? 'refreshing' : 'loading', items: [], complete: false, error: undefined, detail: undefined, events: undefined })
+    // Keep a complete list mounted during a same-scope refresh. Publishing
+    // empty rows or only the first page would collapse the scroll position.
+    const refreshing = this.state.items.length > 0 && this.state.complete && this.state.kind === kind && this.state.namespace === namespace
+    this.publish({
+      phase: refreshing ? 'refreshing' : 'loading',
+      items: refreshing ? this.state.items : [], complete: refreshing,
+      error: undefined, detail: undefined, events: undefined,
+    })
     let continuation: string | undefined
     const seen = new Set<string>()
     const values = new Map<string, ResourceSummary>()
@@ -120,7 +131,7 @@ export class ReadController {
         if (page.continue && seen.has(page.continue)) throw new CompanionAPIError(0, { code: 'pagination_loop', message: 'The resource list could not be completed. Refresh to try again.', retryable: true })
         if (page.continue) seen.add(page.continue)
         continuation = page.continue
-        this.publish({ items: [...values.values()], complete: !continuation, phase: continuation ? 'loading' : 'complete' })
+        if (!refreshing || !continuation) this.publish({ items: [...values.values()], complete: !continuation, phase: continuation ? 'loading' : 'complete' })
       } while (continuation)
     } catch (error) {
       if (generation !== this.generation || abort.signal.aborted) return
@@ -133,13 +144,17 @@ export class ReadController {
     }
   }
 
-  async loadDetail(name: string, uid?: string) {
+  async loadDetail(name: string, uid?: string, background = false) {
     const kind = this.state.kind
     if (!kind || !this.state.context) return
     const generation = ++this.generation
     this.cancel()
     const abort = new AbortController(); this.work = abort
-    this.publish({ phase: 'loading', detail: undefined, events: undefined, error: undefined })
+    if (background && uid && this.state.detail?.identity.uid === uid && this.state.detail.identity.name === name) {
+      this.detailPoll = abort
+    } else {
+      this.publish({ phase: 'loading', detail: undefined, events: undefined, error: undefined })
+    }
     try {
       const query = { context: this.state.context, group: kind.group, version: kind.version, resource: kind.resource, namespace: kind.namespaced ? this.state.namespace : '', name, uid }
       const [detailResult, eventsResult] = await Promise.allSettled([
@@ -148,8 +163,13 @@ export class ReadController {
       ])
       if (detailResult.status === 'rejected') throw detailResult.reason
       if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'complete', detail: detailResult.value, events: eventsResult.status === 'fulfilled' ? eventsResult.value : undefined })
-    } catch (error) { if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'error', error: this.asError(error) }) }
-    finally { if (generation === this.generation && this.work === abort) this.work = undefined }
+    } catch (error) {
+      // A failed check must never leave an actionable stale identity on screen.
+      if (generation === this.generation && !abort.signal.aborted) this.publish({ phase: 'error', detail: undefined, events: undefined, error: this.asError(error) })
+    } finally {
+      if (this.work === abort) this.work = undefined
+      if (this.detailPoll === abort) this.detailPoll = undefined
+    }
   }
 
   async loadDetailRoute(route: CompanionRoute) {
@@ -164,7 +184,7 @@ export class ReadController {
     await this.loadDetail(route.name, route.uid)
   }
 
-  async loadListRoute(route: CompanionRoute) {
+  async loadListRoute(route: CompanionRoute, search = '') {
     if (route.view !== 'list' || !route.context) return
     if (this.state.context !== route.context || !this.state.kinds.length) await this.selectContext(route.context)
     const kind = this.state.kinds.find(value => value.group === route.group && value.version === route.version && value.resource === route.resource)
@@ -173,7 +193,7 @@ export class ReadController {
       return
     }
     const namespace = kind.namespaced ? route.namespace : ''
-    this.publish({ kind, namespace, search: '', detail: undefined, events: undefined })
+    this.publish({ kind, namespace, items: [], search, complete: false, detail: undefined, events: undefined })
     await this.loadList(kind, namespace)
   }
 
@@ -187,11 +207,20 @@ export class ReadController {
     this.stopDetailPolling()
     if (!visible || !activeDetail) return
     this.detailRefreshTimer = setInterval(() => {
-      if (!this.work && this.state.detail) void this.loadDetail(this.state.detail.identity.name, this.state.detail.identity.uid)
+      if (!this.work && this.state.detail) void this.loadDetail(this.state.detail.identity.name, this.state.detail.identity.uid, true)
     }, 5_000)
   }
-  stopDetailPolling() { if (this.detailRefreshTimer !== undefined) clearInterval(this.detailRefreshTimer); this.detailRefreshTimer = undefined }
-  cancel() { this.work?.abort(); this.work = undefined }
+  stopDetailPolling() {
+    if (this.detailRefreshTimer !== undefined) clearInterval(this.detailRefreshTimer)
+    this.detailRefreshTimer = undefined
+    // Entering a confirmation also cancels a poll that is already in flight.
+    if (this.detailPoll) {
+      this.detailPoll.abort()
+      if (this.work === this.detailPoll) this.work = undefined
+      this.detailPoll = undefined
+    }
+  }
+  cancel() { this.work?.abort(); this.work = undefined; this.detailPoll = undefined }
   clear() { ++this.generation; this.cancel(); this.stopPolling(); this.stopDetailPolling(); this.publish({ phase: 'idle', contexts: [], kinds: [], namespaces: [], warnings: [], context: '', namespace: '', kind: undefined, items: [], search: '', complete: false, detail: undefined, events: undefined, error: undefined }) }
   dispose() { this.clear(); this.listeners.clear() }
   private asError(error: unknown) { return error instanceof CompanionAPIError ? error : new CompanionAPIError(0, { code: 'transport_error', message: 'Companion cannot be reached', retryable: true }) }

@@ -2,6 +2,21 @@
 
 The automated companion controller and static-markup suites cover pairing/session recovery, logout gating, browsing pagination, history state, detail safety, extension cancellation, isolated production imports, and the CSS constraints that support a 360 CSS pixel portrait layout.
 
+## Browser checks
+
+In `frontend`, run `npm run test:companion:e2e` with Playwright Chromium and
+WebKit installed. The test server builds a separate copy of the browser
+entries under `node_modules/.cache` and listens on loopback. Its desktop bridge
+and Kubernetes responses are simulated. This leaves the release build alone.
+
+The first HTTPS visit should explain how to get the second QR code. No
+resource request should occur before pairing. On a narrow phone, scroll
+through the list, open **Resources**, and filter by name or API group. In a
+pod, open **Logs**, switch containers and toggle **Previous container**.
+During live follow, scroll up to pause automatic scrolling and use
+**Jump to latest** to resume it. Rotate the viewport and check that Back
+remains visible.
+
 ## Live mobile preview on a computer
 
 In the running desktop app, open **Link phone**, start Companion through **Pair phone** if needed, then choose **Open mobile preview**. This opens your default browser at the Companion HTTPS address with a fresh pairing invitation. The computer browser must trust the same Companion certificate; use **Manage certificate** to export the root certificate and install it in the computer's trust store if needed. If setup takes longer than the invitation lifetime, open a fresh preview afterward.
@@ -17,7 +32,8 @@ This previews layout and live interactions using your PC browser. It does not em
 | Frontend tests, typecheck, and build | WQ-6 integration log | Automated |
 | Headless Go regression suite | WQ-6 integration log | Automated |
 | Companion dependency boundary | `dependencyGraph.test.ts` | Automated |
-| CSS overflow, wrapping, focus, and 44px controls | `dependencyGraph.test.ts` | Automated source check |
+| Touch targets, rotation, long lists, history and live logs | `mobile-layout.spec.ts` and `journey.spec.ts` | Browser simulation |
+| Scaled Windows layout, QR codes, cancellation and revocation | `desktop.spec.ts` | Browser simulation |
 | iPhone Safari portrait and trusted HTTPS/network | User-run physical acceptance | Deferred by delivery instructions |
 | Android Chrome portrait and trusted HTTPS/network | User-run physical acceptance | Deferred by delivery instructions |
 | Disposable Kubernetes cluster list/detail/Back interaction | User-run physical acceptance | Deferred by delivery instructions |

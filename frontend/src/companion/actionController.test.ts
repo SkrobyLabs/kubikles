@@ -9,6 +9,20 @@ const preview = { identity, category: 'killable' as const, action: 'Kill' as con
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(status < 300 ? { data } : { error: data }), { status, headers: { 'Content-Type': 'application/json' } })
 
 describe('companion action controller', () => {
+  it('leaves Cancel usable and tells the user how to recover when an idle preview expires', async () => {
+    let now = 0
+    const api = new CompanionAPI(async () => response(preview))
+    const controller = new ActionController(api, { now: () => now })
+    controller.open(new ScopeManager().replace(1, identity))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    controller.ask()
+    controller.cancel()
+    expect(controller.snapshot().phase).toBe('ready')
+    now = Date.parse(preview.expiresAt) + 1
+    controller.ask()
+    expect(controller.snapshot()).toMatchObject({ phase: 'unavailable', message: expect.stringContaining('Refresh details') })
+    expect(controller.snapshot().preview).toBeUndefined()
+  })
   it('rejects an identity or resource-version mismatch before confirmation', async () => {
     const api = new CompanionAPI(async () => response({ ...preview, identity: { ...identity, resourceVersion: '2' } }))
     const controller = new ActionController(api, { now: () => 0 })
@@ -34,6 +48,7 @@ describe('companion action controller', () => {
     controller.open(scope)
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
     controller.ask(); void controller.confirm(); void controller.confirm()
+    expect(controller.snapshot().phase).toBe('submitting')
     expect(requests.filter(request => request.method === 'POST')).toHaveLength(1)
     resolvePost(response({ outcome: 'accepted', identity }))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('terminal'))

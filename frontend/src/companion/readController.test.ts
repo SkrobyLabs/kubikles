@@ -8,6 +8,68 @@ const item = (name: string, uid = name) => ({ identity: { context: 'ctx', group:
 
 describe('companion resource reader', () => {
   afterEach(() => vi.useRealTimers())
+  it('keeps the whole visible list through refresh and swaps all pages together', async () => {
+    let release!: (value: Response) => void
+    let refreshing = false
+    const reader = new ReadController(new CompanionAPI(async input => {
+      const url = new URL(String(input), 'https://test')
+      if (url.pathname.endsWith('/kinds')) return json({ kinds: [kind] })
+      if (url.pathname.endsWith('/namespaces')) return json({ namespaces: [] })
+      if (!refreshing) return json({ items: [item('visible'), item('also-visible')] })
+      if (url.searchParams.get('continue')) return new Promise<Response>(resolve => { release = resolve })
+      return json({ items: [item('new')], continue: 'next' })
+    }))
+    await reader.selectContext('ctx')
+    refreshing = true
+    const pending = reader.refresh()
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(reader.snapshot()).toMatchObject({ phase: 'refreshing', items: [item('visible'), item('also-visible')] })
+    release(json({ items: [item('second-page')] }))
+    await pending
+    expect(reader.snapshot()).toMatchObject({ phase: 'complete', items: [item('new'), item('second-page')] })
+  })
+  it('cancels a late detail poll on confirmation and clears actions on a failed identity check', async () => {
+    let release!: (value: Response) => void
+    let requests = 0
+    const reader = new ReadController(new CompanionAPI(async input => {
+      const url = new URL(String(input), 'https://test')
+      if (url.pathname.endsWith('/kinds')) return json({ kinds: [kind] })
+      if (url.pathname.endsWith('/namespaces')) return json({ namespaces: [] })
+      if (url.pathname.endsWith('/resource')) {
+        requests++
+        if (requests === 2) return new Promise<Response>(resolve => { release = resolve })
+        if (requests === 3) return errorResponse('stale_resource', 404)
+        return json(item('pod'))
+      }
+      return json({ items: [item('pod')] })
+    }))
+    await reader.selectContext('ctx')
+    await reader.loadDetailRoute({ view: 'detail', ...item('pod').identity })
+    const background = reader.loadDetail('pod', 'pod', true)
+    expect(reader.snapshot().detail?.identity.name).toBe('pod')
+    reader.stopDetailPolling()
+    release(json(item('late')))
+    await background
+    expect(reader.snapshot().detail?.identity.name).toBe('pod')
+    await reader.loadDetail('pod', 'pod', true)
+    expect(reader.snapshot().detail).toBeUndefined()
+    expect(reader.snapshot().error?.code).toBe('stale_resource')
+  })
+  it('cannot continue discovery after initial context loading is suspended', async () => {
+    let release!: (value: Response) => void
+    const requests: string[] = []
+    const reader = new ReadController(new CompanionAPI(async input => {
+      requests.push(String(input))
+      if (requests.length === 1) return new Promise<Response>(resolve => { release = resolve })
+      return json({ kinds: [], namespaces: [] })
+    }))
+    const loading = reader.initialize('ctx')
+    reader.cancel()
+    release(json({ contexts: [{ name: 'ctx' }], initialContext: 'ctx' }))
+    await loading
+    expect(requests).toEqual(['/companion/api/v1/contexts'])
+  })
+
   it('retries failed discovery and uses the server initial context including slashes', async () => {
     let fail = true
     const calls: URL[] = []

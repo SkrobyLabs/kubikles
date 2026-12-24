@@ -8,6 +8,45 @@ const error = (code: string, message: string, status: number) => new Response(JS
 
 describe('companion session lifecycle', () => {
   afterEach(() => vi.useRealTimers())
+  it('keeps the first HTTPS visit ready on repeated checks and pairs once from the new fragment', async () => {
+    let hash = ''
+    const requests: string[] = []
+    const api = new CompanionAPI(async (input, init) => {
+      requests.push(init!.method + ' ' + input)
+      return String(input).endsWith('/pair') ? response(session) : error('unauthenticated', 'no cookie', 401)
+    })
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' }, storage: new MapStorage() })
+    await controller.bootstrap()
+    const initial = controller.snapshot()
+    expect(initial).toMatchObject({ phase: 'unauthenticated', gate: 'ready', connected: false })
+    await controller.resume()
+    expect(controller.snapshot()).toEqual(initial)
+    hash = '#pair=abcdefghijklmnop'
+    await controller.bootstrap()
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', connected: true, session: { id: session.id } })
+    expect(controller.snapshot().gate).toBeUndefined()
+    expect(requests.filter(request => request.startsWith('POST'))).toEqual(['POST /companion/api/v1/pair'])
+    expect(hash).toBe('')
+    await controller.resume()
+    expect(controller.snapshot()).toMatchObject({ phase: 'unauthenticated', gate: 'ended', connected: false })
+    await controller.resume()
+    expect(controller.snapshot().gate).toBe('ended')
+  })
+
+  it('clears the old view if another tab has paired a different session', async () => {
+    let id = 'first'
+    const clear = vi.fn()
+    const api = new CompanionAPI(async () => response({ ...session, id }))
+    const controller = new SessionController({ api, hash: () => '', storage: new MapStorage(), onClear: clear })
+    await controller.bootstrap()
+    const generation = controller.snapshot().generation
+    await controller.resume()
+    expect(clear).not.toHaveBeenCalled()
+    id = 'second'
+    await controller.resume()
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(controller.snapshot()).toMatchObject({ phase: 'authenticated', generation: generation + 1, session: { id } })
+  })
   it('removes a pairing fragment before its only exchange request', async () => {
     const sequence: string[] = []
     const api = new CompanionAPI(async input => { sequence.push(`fetch:${input}`); return response(session) })

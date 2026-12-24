@@ -11,6 +11,26 @@ const outcome = { requestId: '00000000-0000-4000-8000-000000000001', outcome: 'a
 const response = (data: unknown) => new Response(JSON.stringify({ data }), { headers: { 'Content-Type': 'application/json' } })
 
 describe('on-call action controller', () => {
+  it('keeps the form editable after an invalid replica count and waits for a valid preview request', async () => {
+    const posts: string[] = []
+    const controller = new OncallController(new CompanionAPI(async (input, init) => {
+      if (init?.method === 'POST') posts.push(String(input))
+      return String(input).includes('/resource-actions?') ? response(catalog) : response(preview)
+    }), { now: () => 0 })
+    controller.open(new ScopeManager().replace(1, identity))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    for (const value of [undefined, -1, 0.1, 2147483648]) {
+      controller.setReplicas(value)
+      await controller.prepare()
+      expect(controller.snapshot()).toMatchObject({ phase: 'ready', message: expect.stringContaining('whole replica count') })
+    }
+    expect(posts).toEqual([])
+    controller.setReplicas(0)
+    expect(controller.snapshot().message).toBeUndefined()
+    await controller.prepare()
+    expect(controller.snapshot().phase).toBe('confirming')
+    expect(posts).toEqual(['/companion/api/v1/resource-actions/preview'])
+  })
   it('uses only the catalog action, confirms one exact preview, and blocks duplicate dispatch', async () => {
     const requests: { input: string; init?: RequestInit }[] = []
     const api = new CompanionAPI(async (input, init) => {

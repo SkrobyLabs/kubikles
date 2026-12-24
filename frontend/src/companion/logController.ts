@@ -19,6 +19,8 @@ export class LogController {
   private scope?: ViewScope
   private detail?: ResourceDetail
   private nextID = 1
+  private retainedBytes = 0
+  private readonly encoder = new TextEncoder()
   private readonly fetcher: FetchLike
   private readonly validateSession: () => Promise<boolean>
 
@@ -30,6 +32,7 @@ export class LogController {
   snapshot() { return this.state }
 
   open(detail: ResourceDetail, scope: ViewScope) {
+    this.cancel()
     this.detail = detail; this.scope = scope
     const container = defaultContainer(detail.pod?.containers || [])
     this.replace({ container, previous: false, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
@@ -37,21 +40,21 @@ export class LogController {
     else this.replace({ phase: 'error', message: 'No container logs are available for this pod.', error: { code: 'container_unavailable', message: 'No container logs are available for this pod.', retryable: false } })
   }
   select(container: string) {
-    if (!this.detail || !this.scope || !this.available(container)) return
+    if (!this.detail || !this.scope?.isCurrent() || !this.available(container)) return
     this.cancel()
     this.replace({ container, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
     void this.history(container, this.state.previous)
   }
   setPrevious(previous: boolean) {
     const container = this.state.container
-    if (!container || !this.detail || !this.scope || this.state.previous === previous) return
+    if (!container || !this.detail || !this.scope?.isCurrent() || this.state.previous === previous) return
     this.cancel()
     this.replace({ previous, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
     void this.history(container, previous)
   }
   start() {
     const container = this.state.container
-    if (!container || !this.detail || !this.scope || this.state.previous) return
+    if (!container || !this.detail || !this.scope?.isCurrent() || this.state.previous || this.state.following) return
     this.cancel()
     this.replace({ lines: [], trimmed: 0, phase: 'loading', following: true, gap: true, message: 'Live logs can have gaps or overlap after a restart.', error: undefined })
     void this.follow(container)
@@ -73,9 +76,15 @@ export class LogController {
     const operation = this.begin()
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     try {
-      const response = await this.fetcher(`/companion/api/v1/pods/logs?${new URLSearchParams({ ...this.query(container), follow: 'true' }).toString()}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: this.abort!.signal, headers: { Accept: 'text/event-stream' } })
+      // Native fetch rejects a LogController as its receiver in browsers.
+      const fetcher = this.fetcher
+      const response = await fetcher(`/companion/api/v1/pods/logs?${new URLSearchParams({ ...this.query(container), follow: 'true' }).toString()}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: this.abort!.signal, headers: { Accept: 'text/event-stream' } })
       if (!this.current(operation)) return
-      if (response.status === 401) { await this.validateSession(); return }
+      if (response.status === 401) {
+        this.replace({ phase: 'ended', following: false, message: 'Log access ended. Checking your session…' })
+        await this.validateSession()
+        return
+      }
       if (!response.ok || !response.body) throw new CompanionAPIError(response.status, { code: 'cluster_unavailable', message: 'Log stream is unavailable', retryable: response.status >= 500 })
       this.replace({ phase: 'following', following: true })
       reader = response.body.getReader()
@@ -115,7 +124,7 @@ export class LogController {
     this.abort = controller
     const parent = this.scope!.signal
     const abort = () => controller.abort()
-    parent.addEventListener('abort', abort, { once: true })
+    parent.addEventListener('abort', abort, { once: true, signal: controller.signal })
     return ++this.operation
   }
   private cancel() { this.operation++; this.abort?.abort(); this.abort = undefined }
@@ -126,17 +135,38 @@ export class LogController {
     const apiError = error instanceof CompanionAPIError ? error : { code: 'transport_error', message: 'Log stream cannot be reached.', retryable: true }
     this.replace({ phase: 'error', following: false, error: apiError, message: apiError.message })
   }
-  private addText(text: string, truncated: boolean) { this.addLines(text.split('\n'), truncated) }
+  private addText(text: string, truncated: boolean) {
+    if (!text) return
+    const values = text.split('\n')
+    if (values[values.length - 1] === '') values.pop()
+    this.addLines(values, truncated)
+  }
   private add(text: string, truncated: boolean) { this.addLines([text], truncated) }
   private addLines(values: string[], truncated: boolean) {
-    const lines = [...this.state.lines, ...values.map(text => ({ id: this.nextID++, text: text.length > 64 * 1024 ? `${text.slice(0, 64 * 1024)} [line truncated]` : text, truncated }))]
-    const encoder = new TextEncoder()
-    let bytes = lines.reduce((total, line) => total + encoder.encode(`${line.text}\n`).byteLength, 0)
+    // Count a line only on insertion and eviction. Re-encoding up to 2 MiB
+    // on every streamed line was particularly costly on phones.
+    const lines = [...this.state.lines]
     let trimmed = this.state.trimmed
-    while (lines.length > maxLines || bytes > maxBytes) { const line = lines.shift()!; bytes -= encoder.encode(`${line.text}\n`).byteLength; trimmed++ }
-    this.replace({ lines, trimmed, gap: this.state.gap || truncated })
+    const skip = Math.max(0, values.length - maxLines)
+    trimmed += skip
+    this.nextID += skip
+    for (let i = skip; i < values.length; i++) {
+      const value = values[i]
+      const text = value.slice(0, 64 * 1024)
+      lines.push({ id: this.nextID++, text, truncated: truncated || text.length < value.length })
+      this.retainedBytes += this.encoder.encode(text).byteLength + 1
+    }
+    let remove = 0
+    while (lines.length - remove > maxLines || this.retainedBytes > maxBytes) {
+      this.retainedBytes -= this.encoder.encode(lines[remove++].text).byteLength + 1
+    }
+    this.replace({ lines: remove ? lines.slice(remove) : lines, trimmed: trimmed + remove, gap: this.state.gap || truncated || !!(skip + remove) })
   }
-  private replace(update: Partial<LogState>) { this.state = { ...this.state, ...update }; this.listeners.forEach(listener => listener(this.state)) }
+  private replace(update: Partial<LogState>) {
+    if (update.lines?.length === 0) this.retainedBytes = 0
+    this.state = { ...this.state, ...update }
+    this.listeners.forEach(listener => listener(this.state))
+  }
 }
 
 export function defaultContainer(containers: PodContainer[]) { return containers.find(container => !container.init)?.name || containers[0]?.name }
