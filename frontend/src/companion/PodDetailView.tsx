@@ -3,7 +3,7 @@ import type { CompanionAPI } from './api'
 import type { ViewScope } from './navigation'
 import type { ActionOutcome, ResourceDetail, ResourceEvents } from './types'
 import { PodActions } from './PodActions'
-import { ResourceActions } from './ResourceActions'
+import { ResourceActions, type RetainedResult } from './ResourceActions'
 import { formatAge, formatWhen } from '../utils/formatting'
 
 export type DetailExtension = (scope: Pick<ViewScope, 'identity' | 'signal' | 'isCurrent'>) => React.ReactNode
@@ -16,7 +16,7 @@ type DetailProps = {
   onActionTerminal?: (message: string) => void
   onActionUncertain?: () => void
   events?: ResourceEvents
-  actionResult?: { requestId: string; message: string; outcome?: ActionOutcome; identity: ResourceDetail['identity'] }
+  actionResult?: RetainedResult
   onActionOutcome?: (outcome: ActionOutcome) => void
   onActionUnknown?: (requestId: string, identity: ResourceDetail['identity']) => void
   onActionBusyChange?: (busy: boolean) => void

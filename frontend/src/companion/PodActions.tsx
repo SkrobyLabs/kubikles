@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { useActionFocus } from './useActionFocus'
 import { ActionController, type ActionState } from './actionController'
 import type { CompanionAPI } from './api'
 import type { ViewScope } from './navigation'
@@ -14,6 +15,7 @@ export function PodActions({ scope, api, onRefresh, onTerminal, onUncertain, onB
     onUncertain: () => ports.current.onUncertain?.(),
   }), [api])
   const [state, setState] = useState<ActionState>(controller.snapshot())
+  const focus = useActionFocus(state.phase)
   useEffect(() => {
     const unsubscribe = controller.subscribe(next => {
       setState(next)
@@ -27,13 +29,13 @@ export function PodActions({ scope, api, onRefresh, onTerminal, onUncertain, onB
   if (state.phase === 'terminal') return <p className="companion-warning" role="status">{state.message}</p>
   const preview = state.preview
   if (!preview) return null
-  if (state.phase === 'ready') return <button type="button" className="companion-danger" onClick={() => controller.ask()}>{preview.action}</button>
-  return <ActionConfirmation preview={preview} submitting={state.phase === 'submitting'} onCancel={() => controller.cancel()} onConfirm={() => void controller.confirm()} />
+  if (state.phase === 'ready') return <button ref={focus.trigger} type="button" className="companion-danger" onClick={() => controller.ask()}>{preview.action}</button>
+  return <ActionConfirmation reviewRef={focus.review} preview={preview} submitting={state.phase === 'submitting'} onCancel={() => controller.cancel()} onConfirm={() => void controller.confirm()} />
 }
 
-export function ActionConfirmation({ preview, submitting, onCancel, onConfirm }: { preview: NonNullable<ActionState['preview']>; submitting: boolean; onCancel: () => void; onConfirm: () => void }) {
+export function ActionConfirmation({ reviewRef, preview, submitting, onCancel, onConfirm }: { reviewRef?: Ref<HTMLElement>; preview: NonNullable<ActionState['preview']>; submitting: boolean; onCancel: () => void; onConfirm: () => void }) {
   const owner = preview.owner ? `${preview.owner.kind}/${preview.owner.name}` : 'No controller owner'
-  return <section className="companion-action-confirmation" aria-label={`${preview.action} confirmation`}>
+  return <section ref={reviewRef} tabIndex={-1} className="companion-action-confirmation" aria-label={`${preview.action} confirmation`}>
     <h2>Confirm {preview.action}</h2>
     <p>{preview.action} requests graceful Kubernetes eviction. A controller may replace this pod. Acceptance does not confirm termination.</p>
     <dl><dt>Context</dt><dd>{preview.identity.context}</dd><dt>Namespace</dt><dd>{preview.identity.namespace}</dd><dt>Pod</dt><dd>{preview.identity.name}</dd><dt>Owner</dt><dd>{owner}</dd></dl>

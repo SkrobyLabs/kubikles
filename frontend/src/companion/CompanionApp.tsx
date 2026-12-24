@@ -36,6 +36,8 @@ export default function CompanionApp() {
   const header = useRef<HTMLElement>(null)
   const [actionNotices, setActionNotices] = useState<ActionNotice[]>([])
   const [actionBusy, setActionBusy] = useState(false)
+  const actionResult = useRef<HTMLElement>(null)
+  const revealAction = useRef<{ notice: ActionNotice; navigation: number }>()
   const session = useMemo(() => new SessionController({
     api, hash: () => window.location.hash,
     replaceURL: () => window.history.replaceState({ entryKey: crypto.randomUUID() }, '', rootURL()),
@@ -46,6 +48,7 @@ export default function CompanionApp() {
       reads.clear()
       setPanel(undefined)
       setActionNotices([])
+      revealAction.current = undefined
       setActionBusy(false)
       setDetailName(undefined)
       setDetailUID(undefined)
@@ -192,7 +195,21 @@ export default function CompanionApp() {
   const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail?.identity.uid, detail?.identity.resourceVersion, scope, scopeNonce, sessionState.generation])
   const allowed = sessionState.phase === 'authenticated' && sessionState.connected
   const matchingActionNotice = actionNotices.find(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity))
-  const rememberAction = (notice: ActionNotice) => setActionNotices(current => [...current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity)), notice].slice(-20))
+  const rememberAction = (notice: ActionNotice) => {
+    if (notice.requestId && viewScope?.isCurrent()) revealAction.current = { notice, navigation: navigationRequest.current }
+    setActionNotices(current => [...current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity)), notice].slice(-20))
+  }
+  // A submission refresh temporarily removes the detail. Reveal the result
+  // once it returns, never on Back or when a later poll updates its health.
+  useEffect(() => {
+    const pending = revealAction.current
+    if (!pending || pending.notice !== matchingActionNotice) return
+    revealAction.current = undefined
+    const result = actionResult.current
+    if (pending.navigation !== navigationRequest.current || !result || result.closest('[inert]')) return
+    result.focus({ preventScroll: true })
+    result.scrollIntoView({ block: 'start' })
+  }, [matchingActionNotice])
 
   const changeSelection = (load: () => Promise<void>, clearActionResults = false) => {
     scope.invalidate(); setScopeNonce(value => value + 1)
@@ -263,7 +280,7 @@ export default function CompanionApp() {
         </div> : null}
         {detail && viewScope ? <ResourceDetailView detail={detail} scope={viewScope} api={api} events={readState.events}
           actionResult={matchingActionNotice?.requestId ? {
-            requestId: matchingActionNotice.requestId, message: matchingActionNotice.message,
+            resultRef: actionResult, requestId: matchingActionNotice.requestId, message: matchingActionNotice.message,
             outcome: matchingActionNotice.outcome, identity: matchingActionNotice.identity,
           } : undefined}
           onOpenLogs={() => {

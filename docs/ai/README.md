@@ -324,6 +324,7 @@ kubikles/
 │   │           └── TabActiveContext.ts # Whether the hosting bottom-panel tab is shown
 │   ├── components/companion/ # Desktop Link phone dialog and controller
 │   ├── companion/          # Standalone mobile browser UI and its session-scoped API client
+│   │   └── useActionFocus.ts # Focus for action previews, cancellations and results
 │   ├── companionPreview/   # Desktop browser preview of the mobile UI
 │   ├── features/cluster/nodes/NodeMetricCells.tsx    # Node metric bars and their store-backed (legacy) and view-row cells
 │   ├── features/cluster/nodes/NodeCells.tsx, bulkCordon.ts, useSelectedNodeCordonState.ts, semantics.ts, viewColumns.tsx    # Conditions and taints cells; sort/filter semantics (createNodeSemantics, metrics read through a lookup); windowed columns

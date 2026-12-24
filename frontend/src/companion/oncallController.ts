@@ -30,6 +30,12 @@ const sameSource = (a: ResourceIdentity, b: ResourceIdentity) => a.context === b
 // strict, but let a later read of the same UID recover the recorded result.
 const sameResultTarget = (a: ResourceIdentity, b: ResourceIdentity) => a.context === b.context && a.group === b.group && a.version === b.version && a.resource === b.resource && a.namespace === b.namespace && a.name === b.name && a.uid === b.uid
 
+// A result lookup must not replace a live selection, preview or submission.
+// A failed catalog refresh still allows a read of the previous request.
+export function canCheckOutcome(phase: OncallPhase) {
+  return phase === 'ready' || phase === 'terminal' || phase === 'unavailable'
+}
+
 /** Owns the catalog -> preview -> one-target -> execute on-call flow. */
 export class OncallController {
   private state: OncallState = { phase: 'idle' }
@@ -101,7 +107,7 @@ export class OncallController {
     }
   }
   async recover(requestId: string) {
-    if (!this.scope || !requestId || this.state.phase === 'submitting') return
+    if (!this.scope || !requestId || !canCheckOutcome(this.state.phase)) return
     const operation = this.begin(); this.replace({ phase: 'preparing', requestId, message: 'Checking the recorded outcome…' }); this.ports.onBusyChange?.(true)
     try {
       const outcome = await this.api.request<ActionOutcome>('GET', '/companion/api/v1/resource-actions/result', { query: { requestId }, signal: this.abort!.signal })

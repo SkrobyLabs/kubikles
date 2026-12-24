@@ -66,6 +66,7 @@ createServer(async (request, response) => {
     }
     if (path.endsWith('/resource-events')) return json(response, { identity: workloadIdentity, checkedAt: '2026-09-16T00:00:00Z', events: [{ type: 'Warning', reason: 'SyntheticWarning', message: 'A bounded simulated warning.', count: 1, lastTimestamp: '2026-09-16T00:00:00Z' }], truncated: false })
     if (path.endsWith('/resource-actions')) {
+      if (cookies(request)['companion-e2e-catalog-error'] === '1') return json(response, { code: 'cluster_unavailable', message: 'Action list unavailable.', retryable: true }, 503)
       const source = url.searchParams.get('resource') === 'widgets' ? widgetIdentity : workloadIdentity
       return json(response, { identity: { ...source, resourceVersion: record.actionSubmitted && source.resource === 'deployments' ? '8' : source.resourceVersion }, actions: source.resource === 'widgets' ? [{ id: 'operator.restart', label: 'Restart Widget', description: 'Restart exactly one provider target.', modes: [{ id: 'selected', label: 'Select one', selectTarget: true }], requiresReplicas: false }] : [{ id: 'workload.scale', label: 'Scale', description: 'Change the requested replica count.', modes: [{ id: 'single', label: 'One target', selectTarget: false }], requiresReplicas: true, currentReplicas: 2 }] })
     }

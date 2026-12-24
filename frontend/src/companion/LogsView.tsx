@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LogController, type LogState } from './logController'
 import type { CompanionAPI } from './api'
 import type { ResourceDetail } from './types'
@@ -6,11 +6,15 @@ import type { ViewScope } from './navigation'
 
 type Props = { detail: ResourceDetail; scope: ViewScope; api: CompanionAPI; validateSession: () => Promise<boolean>; onBack: () => void }
 
+// Pin before paint in the browser. Static markup has no scroll geometry.
+const useLogLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
+
 /** Full-screen, plain-text pod log viewer. Work is owned by LogController. */
 export function LogsView({ detail, scope, api, validateSession, onBack }: Props) {
   const controller = useMemo(() => new LogController(api, { validateSession }), [api, validateSession])
   const [state, setState] = useState<LogState>(controller.snapshot())
   const viewer = useRef<HTMLPreElement>(null)
+  const pinnedTop = useRef<number>()
   const [tail, setTail] = useState(true)
   const [wrap, setWrap] = useState(true)
   useEffect(() => controller.subscribe(setState), [controller])
@@ -18,9 +22,19 @@ export function LogsView({ detail, scope, api, validateSession, onBack }: Props)
     controller.open(detail, scope)
     return () => controller.stop()
   }, [controller, detail, scope])
-  useEffect(() => {
+  useLogLayoutEffect(() => {
+    const element = viewer.current
+    if (!tail || !element) { pinnedTop.current = undefined; return }
+    // A new batch can arrive after the reader scrolls up but before the
+    // browser dispatches scroll. Avoid taking them back to the tail.
+    if (pinnedTop.current !== undefined && element.scrollTop < pinnedTop.current - 4 &&
+        element.scrollTop + element.clientHeight < element.scrollHeight - 4) {
+      setTail(false)
+      return
+    }
     // At the retention limit the line count stays constant as the tail advances.
-    if (tail && viewer.current) viewer.current.scrollTop = viewer.current.scrollHeight
+    element.scrollTop = element.scrollHeight
+    pinnedTop.current = element.scrollTop
   }, [state.lines, tail, wrap])
   const containers = detail.pod?.containers || []
   const canRetry = state.container && (state.phase === 'ended' || state.phase === 'error')
