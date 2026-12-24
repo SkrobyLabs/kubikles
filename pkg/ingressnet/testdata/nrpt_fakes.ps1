@@ -12,6 +12,11 @@ function New-TestRule($domain) {
         Comment = 'Kubikles ingress v1 owner=S-1-5-21-1001'
         Namespace = @($domain, ".$domain")
         NameServers = @('127.0.0.1')
+        DnsSecEnabled = $false
+        DirectAccessEnabled = $false
+        DnsSecValidationRequired = $false
+        DnsSecQueryIPsecRequired = $false
+        DirectAccessQueryIPsecRequired = $false
     }
     return $rules[$id]
 }

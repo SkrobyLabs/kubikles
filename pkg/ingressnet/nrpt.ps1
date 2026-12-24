@@ -5,6 +5,13 @@ $ErrorActionPreference = 'Stop'
 $marker = "Kubikles ingress v1 owner=$owner"
 $server = '127.0.0.1'
 
+# These are the returned DnsClient CIM property names. The switches accepted
+# by Add-DnsClientNrptRule use different names.
+function Test-AdditionalPolicy($rule) {
+    return ($rule.DirectAccessEnabled -or $rule.DirectAccessQueryIPsecRequired -or
+        $rule.DnsSecEnabled -or $rule.DnsSecValidationRequired -or $rule.DnsSecQueryIPsecRequired)
+}
+
 function Get-OwnedDomain($rule) {
     if ($rule.Comment -cne $marker) { return }
     $domain = ([string]$rule.DisplayName) -creplace '^Kubikles: ', ''
@@ -15,7 +22,7 @@ function Get-OwnedDomain($rule) {
         @($rule.Namespace).Count -ne 2 -or
         $rule.Namespace -cnotcontains $domain -or $rule.Namespace -cnotcontains ".$domain" -or
         @($rule.NameServers).Count -ne 1 -or @($rule.NameServers)[0] -ne $server -or
-        $rule.DnsSecEnable -or $rule.DAEnable) {
+        (Test-AdditionalPolicy $rule)) {
         throw 'A Kubikles DNS rule was modified externally. Review the rule before retrying.'
     }
     return $domain
@@ -36,7 +43,8 @@ function Test-EffectivePolicy {
     foreach ($policy in Get-DnsClientNrptPolicy -Effective) {
         foreach ($scope in $policy.Namespace) {
             if ($owned.ContainsKey($scope.TrimStart('.')) -and
-                @($policy.NameServers).Count -eq 1 -and @($policy.NameServers)[0] -eq $server) {
+                @($policy.NameServers).Count -eq 1 -and @($policy.NameServers)[0] -eq $server -and
+                !(Test-AdditionalPolicy $policy)) {
                 $found[$scope] = $true
             } else {
                 Assert-FreeNamespace $scope
