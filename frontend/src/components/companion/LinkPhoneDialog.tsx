@@ -1,18 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+    ArrowTopRightOnSquareIcon, CheckCircleIcon, DevicePhoneMobileIcon, ShieldCheckIcon, XMarkIcon,
+} from '@heroicons/react/24/outline';
 import { BrowserOpenURL, ClipboardSetText } from 'wailsjs/runtime/runtime';
 import {
-    CreateCompanionInvitation, DisableCompanion, EnableCompanion, GetCompanionStatus,
+    CancelCompanionInvitation, CreateCompanionInvitation, DisableCompanion, EnableCompanion, GetCompanionStatus,
     ListCompanionSessions, RevokeCompanionSession, GetCompanionSetupInfo,
     PrepareCompanionTrust, ExportCompanionTrust, ResetCompanionTrust,
 } from 'wailsjs/go/app/App';
-import { LinkPhoneController, type CompanionConfig, type LinkPhoneState } from './linkPhoneController';
+import { LinkPhoneController, type CompanionConfig, type CompanionSession, type LinkPhoneState } from './linkPhoneController';
+import { CertificateFields, InvitationPanel, StartInfo, TrustIdentity, TrustInstallationInstructions, VerifyAddress } from './PhoneSetup';
+import './LinkPhoneDialog.css';
+
+export { TrustInstallationInstructions } from './PhoneSetup';
 
 const desktopAPI = {
     getStatus: () => GetCompanionStatus(),
     enable: (config: CompanionConfig) => EnableCompanion(config),
     disable: () => DisableCompanion(),
     createInvitation: () => CreateCompanionInvitation(),
+    cancelInvitation: (id: string) => CancelCompanionInvitation(id),
     listSessions: () => ListCompanionSessions(),
     revokeSession: (id: string) => RevokeCompanionSession(id),
     getSetupInfo: () => GetCompanionSetupInfo(),
@@ -26,229 +33,266 @@ const initialConfig: CompanionConfig = {
     certificateMode: 'managed',
 };
 
-export function TrustInstallationInstructions() {
-    return <section className="mt-3 space-y-2 text-gray-300" aria-label="Phone trust installation help">
-        <p className="text-sm">After saving the certificate, choose your phone for step-by-step installation help. Reopen the exact HTTPS address before pairing.</p>
-        <details className="rounded border border-border p-3">
-            <summary className="cursor-pointer font-medium text-white">iPhone and iPad installation help</summary>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-                <li>Save the <code>.mobileconfig</code> profile, then AirDrop it from your own desktop and accept it on the phone.</li>
-                <li>Open <strong>Settings → General → VPN &amp; Device Management → Kubikles Companion Trust → Install</strong>. <strong>Profile Downloaded → Install</strong> is an optional shortcut while it is available.</li>
-                <li>Then open <strong>Settings → General → About → Certificate Trust Settings</strong> and enable full trust for this exact Kubikles root.</li>
-                <li>Reopen the exact HTTPS address without accepting a certificate warning, then return here to pair.</li>
-            </ol>
-            <p className="mt-2 text-sm">Email is also suitable: send the saved profile as an attachment to your own private account already signed in to Mail on the phone.</p>
-        </details>
-        <details className="rounded border border-border p-3">
-            <summary className="cursor-pointer font-medium text-white">Android installation help</summary>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-                <li>Transfer the saved <code>.cer</code> file to the phone.</li>
-                <li>In the Android certificate installer, choose <strong>CA certificate</strong>, then select the file. Do not choose Wi-Fi or user/client certificate.</li>
-                <li>Menu names vary by device and managed-device policy. If the CA option is missing, consult the device vendor or administrator.</li>
-                <li>Reopen the exact HTTPS address without accepting a certificate warning, then return here to pair.</li>
-            </ol>
-            <p className="mt-2 text-sm">Some Android apps do not trust user-installed roots. This guide only helps establish the phone browser connection.</p>
-        </details>
-        <p className="text-sm">Developer Mode is not required. If no profile appears, check Profile Downloaded while it is available, then General → VPN &amp; Device Management. Certificate Trust Settings shows a Kubikles switch only when an additional root is installed. If the profile is installed but no Kubikles root switch appears, contact support with the exported profile and certificate for inspection. If the page still warns, verify the phone opened the same address prepared above.</p>
-    </section>;
-}
-
-const buttonClass = 'rounded border border-border px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50';
-const inputClass = 'mt-1 w-full rounded border border-border bg-background p-2';
+const progress = {
+    setup: 'Checking setup…', prepare: 'Preparing certificate…', reset: 'Removing certificate…',
+    enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…',
+    invitation: 'Creating invitation…', revoke: 'Revoking access…', preview: 'Opening preview…',
+    cancel: 'Cancelling invitation…',
+};
 
 export function CompanionError({ message }: { message: string }) {
-    const detailsMarker = message.indexOf('Details: ');
-    const guidance = detailsMarker < 0 ? message : message.slice(0, detailsMarker).trim();
-    const details = detailsMarker < 0 ? '' : message.slice(detailsMarker + 'Details: '.length);
+    const marker = message.indexOf('Details: ');
+    const guidance = marker < 0 ? message : message.slice(0, marker).trim();
+    const details = marker < 0 ? '' : message.slice(marker + 'Details: '.length);
     const [summary, ...steps] = guidance.split(/\n\s*\n/);
-
-    return <div className="mb-4 space-y-3 rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200" role="alert">
-        <p className="font-medium break-words">{summary}</p>
-        {steps.map((step, index) => <p key={index} className="break-words">{step}</p>)}
-        {details && <div className="border-t border-red-500/20 pt-2">
+    return <div className="phone-error" role="alert">
+        <p className="font-medium">{summary}</p>
+        {steps.map((step, index) => <p key={index}>{step}</p>)}
+        {details && <div className="border-t border-border pt-2">
             <p className="text-xs font-medium">Technical details</p>
-            <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{details}</pre>
+            <pre className="mt-1 select-text whitespace-pre-wrap text-xs">{details}</pre>
         </div>}
     </div>;
 }
 
-function HTTPSQRCode({ url }: { url: string }) {
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const [error, setError] = useState(false);
+function sessionName(session: CompanionSession) {
+    return [session.label || 'Phone', session.browser].filter(Boolean).join(' · ');
+}
 
-    useEffect(() => {
-        let active = true;
-        setError(false);
-        if (canvas.current) {
-            void QRCode.toCanvas(canvas.current, url, { width: 180, margin: 4 })
-                .catch(() => { if (active) setError(true); });
-        }
-        return () => { active = false; };
-    }, [url]);
-
-    return <div className="mt-3 flex flex-wrap items-center gap-4">
-        <canvas ref={canvas} hidden={error} className="rounded bg-white" role="img" aria-label="QR code to open companion HTTPS page" />
-        <p>{error ? 'Unable to render the QR code. Open the HTTPS address above in your phone browser.' : 'Scan with your phone camera to open this HTTPS address in its browser.'}</p>
+function Overview({ state, onManage, onPreview, onRevoke }: {
+    state: LinkPhoneState;
+    onManage: () => void;
+    onPreview: () => void;
+    onRevoke: (session: CompanionSession) => void;
+}) {
+    const advanced = state.configuredConfig?.certificateMode === 'advanced';
+    const address = state.status.advertisedOrigin || state.configuredConfig?.advertisedOrigin || state.trust?.leafHost;
+    const busy = !!state.pending;
+    return <div className="space-y-4">
+        {!state.status.enabled && <div>
+            <h3>{address ? 'Connect your phone again' : 'Use Kubikles on your phone'}</h3>
+            <p className="phone-muted">{address
+                ? 'Start the companion and scan a new invitation. Phones that already trust this certificate can skip installation.'
+                : 'Browse resources, check logs and run supported actions from your phone browser. Keep Kubikles open on the same trusted network.'}</p>
+        </div>}
+        <div className="phone-summary">
+            <ShieldCheckIcon className="phone-accent" />
+            <div className="min-w-0 flex-1">
+                <strong>{advanced ? 'Configured certificate' : address ? 'Saved certificate' : 'Set up a secure connection'}</strong>
+                <p className="phone-muted select-text">{address || state.setup?.managedError || 'Choose Pair phone to create a certificate and connect.'}</p>
+            </div>
+            <button type="button" onClick={onManage} disabled={busy}>Manage certificate</button>
+        </div>
+        {state.status.enabled && <>
+            <section aria-label="Paired phones" className="space-y-2">
+                <h3>Paired phones</h3>
+                {!state.sessions.length ? <p className="phone-muted">No phones are paired. Create an invitation to connect one.</p> :
+                    <ul className="divide-y divide-border">{state.sessions.map(session => <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <div className="min-w-0"><strong>{sessionName(session)}</strong>
+                            <p className="phone-muted text-xs">Last seen {new Date(session.lastSeen).toLocaleString()}</p>
+                        </div>
+                        <button type="button" className="phone-danger" disabled={busy} aria-label={`Revoke ${sessionName(session)}`}
+                            onClick={() => onRevoke(session)}>Revoke</button>
+                    </li>)}</ul>}
+            </section>
+            <details className="phone-details" aria-label="Mobile preview">
+                <summary>Mobile preview</summary>
+                <div className="space-y-2">
+                    <p>Preview uses live clusters. Your actions change real resources. Your desktop browser must trust the Companion certificate.</p>
+                    <button type="button" disabled={busy} onClick={onPreview}><ArrowTopRightOnSquareIcon />Open mobile preview</button>
+                </div>
+            </details>
+        </>}
     </div>;
 }
 
+type Confirmation = 'stop' | 'remove' | CompanionSession;
+
 export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const controller = useMemo(() => new LinkPhoneController(desktopAPI, { writeText: ClipboardSetText }, undefined, BrowserOpenURL), []);
-    const [state, setState] = useState<LinkPhoneState>(controller.snapshot());
+    const [state, setState] = useState<LinkPhoneState>(() => controller.snapshot());
     const [config, setConfig] = useState<CompanionConfig>(initialConfig);
-    const [editedHost, setManagedHost] = useState<string | undefined>();
-    const managedHost = editedHost ?? state.trust?.leafHost ?? '';
-    const [qrError, setQRError] = useState('');
-    const canvas = useRef<HTMLCanvasElement>(null);
+    const [editedHost, setHost] = useState<string>();
+    const [confirmation, setConfirmation] = useState<Confirmation>();
+    const dialog = useRef<HTMLDialogElement>(null);
     const title = useRef<HTMLHeadingElement>(null);
+    const body = useRef<HTMLDivElement>(null);
     const busy = !!state.pending;
+    const host = editedHost ?? state.trust?.leafHost ?? '';
     const managed = config.certificateMode !== 'advanced';
     const configuredManaged = state.configuredConfig?.certificateMode !== 'advanced';
-    const certificateReady = !!state.configuredConfig || !!state.trust;
-    const certificateWizard = state.wizard === 'certificate';
-    const pairingWizard = state.wizard === 'pairing';
+    const running = state.status.enabled;
+    const pairing = state.wizard === 'pairing';
+    const editing = state.wizard === 'certificate';
+    const activeInvitation = !!state.invitation;
+    const error = state.error || state.statusError;
 
     useEffect(() => controller.subscribe(setState), [controller]);
     useEffect(() => {
-        if (open) controller.open();
-        else controller.close();
-        return () => controller.close();
-    }, [controller, open]);
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || controller.snapshot().pending) return;
-            if (controller.snapshot().wizard) controller.returnToOverview();
-            else { controller.close(); onClose(); }
+        const element = dialog.current;
+        if (!open || !element) return;
+        const opener = document.activeElement;
+        element.showModal();
+        controller.open();
+        return () => {
+            controller.close();
+            element.close();
+            // React may detach the dialog before the browser restores focus.
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
         };
-        if (open) window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [controller, open, onClose]);
-    useEffect(() => { title.current?.focus(); }, [open, state.wizard, state.wizardComplete]);
+    }, [controller, open]);
+
     useEffect(() => {
-        let active = true;
-        setQRError('');
-        if (state.invitation && canvas.current) {
-            void QRCode.toCanvas(canvas.current, state.invitation.url, { width: 180, margin: 1 })
-                .catch(() => { if (active) setQRError('Unable to render the QR code. Copy the invitation URL or create a new invitation.'); });
+        if (!open) {
+            setConfirmation(undefined);
+            return;
         }
-        return () => { active = false; };
-    }, [state.invitation?.url]);
+        if (body.current) body.current.scrollTop = 0;
+        title.current?.focus({ preventScroll: true });
+    }, [open, state.wizard, state.wizardComplete, state.stage, running, activeInvitation, confirmation]);
+
     useEffect(() => {
-        if (!open || !state.invitation) return;
+        if (error && body.current) body.current.scrollTop = 0;
+    }, [error]);
+
+    useEffect(() => {
+        if (!open || !activeInvitation) return;
         const timer = window.setInterval(() => setState(controller.snapshot()), 1_000);
         return () => window.clearInterval(timer);
-    }, [controller, open, state.invitation?.url]);
+    }, [controller, open, activeInvitation]);
 
     if (!open) return null;
-    const httpsURL = `${state.status.advertisedOrigin.replace(/\/+$/, '')}/companion/`;
-    const expiresIn = state.invitation ? Math.max(0, Math.ceil((state.invitation.expiresAt - Date.now()) / 1_000)) : 0;
-    const update = (field: keyof CompanionConfig, value: string) => setConfig(current => ({ ...current, [field]: value }));
-    const close = () => {
+
+    const leave = async () => {
         if (busy) return;
-        if (state.wizard) controller.returnToOverview();
-        else { controller.close(); onClose(); }
+        if (confirmation) {
+            setConfirmation(undefined);
+        } else if (state.wizard) {
+            if (!activeInvitation || await controller.cancelInvitation()) controller.returnToOverview();
+        } else {
+            onClose();
+        }
     };
-    const certificateAction = 'Manage certificate';
-    const wizardTitle = certificateWizard ? certificateAction : 'Pair phone';
-    const exports = <div className="flex flex-wrap gap-2">
-        <button className={buttonClass} disabled={busy} onClick={() => void controller.exportTrust('mobileconfig')}>Save iPhone profile</button>
-        <button className={buttonClass} disabled={busy} onClick={() => void controller.exportTrust('cer')}>Save Android certificate</button>
-    </div>;
+    const start = (wizard: 'pairing' | 'certificate', continuePairing = false) => {
+        setConfig(state.configuredConfig ?? initialConfig);
+        setHost(undefined);
+        controller.startWizard(wizard, continuePairing);
+    };
+    const applyCertificate = () => {
+        if (!managed) controller.configureCertificate(config);
+        else if (state.setup?.managedAvailable && host.trim()) void controller.prepareTrust(host.trim());
+    };
+    const backToCheck = async () => {
+        if (!activeInvitation || await controller.cancelInvitation()) controller.setStage('https');
+    };
 
-    return <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="link-phone-title">
-        <button className="absolute inset-0 bg-black/50" disabled={busy} aria-label={state.wizard ? 'Return to Link phone' : 'Close Link phone'} onClick={close} />
-        <div className={`relative max-h-[90vh] w-full ${state.wizard ? 'max-w-2xl' : 'max-w-lg'} overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-xl`}>
-            <div className="mb-5 flex items-start justify-between gap-4">
-                <h2 ref={title} tabIndex={-1} id="link-phone-title" className="text-lg font-semibold">{state.wizard ? wizardTitle : 'Link phone'}</h2>
-                <button className={buttonClass} disabled={busy} onClick={close}>{state.wizard ? state.wizardComplete ? 'Done' : 'Cancel' : 'Close'}</button>
+    let heading = editing && !state.continuePairing ? 'Manage certificate' : state.wizard ? 'Pair phone' : 'Link phone';
+    let step: string | undefined;
+    let content: ReactNode;
+    let actions: ReactNode;
+    const done = <button type="button" className={editing ? undefined : 'phone-primary'} onClick={() => void leave()}>Done</button>;
+    const setup = configuredManaged && !!state.trust;
+
+    if (confirmation) {
+        const stop = confirmation === 'stop';
+        const remove = confirmation === 'remove';
+        heading = stop ? 'Stop companion?' : remove ? 'Remove saved certificate?' : 'Revoke phone access?';
+        content = <div className="space-y-2">
+            {stop ? <p>All connected phones will be signed out and invitations will stop working. Your certificate stays saved.</p>
+                : remove ? <p>This removes the saved root and its private key from this computer. Remove the old root on each phone before installing a new one. You can change the address without removing the root.</p>
+                    : <p><strong>{sessionName(confirmation)}</strong> will lose access immediately. Other sessions stay connected.</p>}
+        </div>;
+        actions = <>
+            <button type="button" onClick={() => setConfirmation(undefined)}>Cancel</button>
+            <button type="button" className="phone-destructive" onClick={() => {
+                setConfirmation(undefined);
+                if (stop) void controller.disable();
+                else if (remove) { setHost(undefined); void controller.resetTrust(); }
+                else void controller.revokeSession(confirmation.id);
+            }}>{stop ? 'Stop and sign out' : remove ? 'Remove certificate' : 'Revoke access'}</button>
+        </>;
+    } else if (!state.wizard) {
+        content = <Overview state={state} onManage={() => start('certificate')} onPreview={() => void controller.openMobilePreview()} onRevoke={setConfirmation} />;
+        actions = <>
+            {running && <button type="button" className="phone-link phone-danger mr-auto" onClick={() => setConfirmation('stop')}>Stop companion</button>}
+            <button type="button" className="phone-primary" onClick={() => start('pairing')}>Pair phone</button>
+        </>;
+    } else if (editing && !state.wizardComplete) {
+        if (running) {
+            content = <p>Stop companion before changing its address or certificate. This signs out paired phones and cancels unused invitations.</p>;
+            actions = <button type="button" className="phone-destructive" onClick={() => void controller.disable()}>Stop companion and continue</button>;
+        } else {
+            content = <form id="phone-certificate" onSubmit={event => { event.preventDefault(); applyCertificate(); }}>
+                <CertificateFields state={state} host={host} onHost={setHost} config={config} onConfig={setConfig}
+                    onRefresh={() => void controller.refreshSetup()} onRemove={() => setConfirmation('remove')} />
+            </form>;
+            // A reused Cancel button could become a submitter during the same click.
+            actions = <button key="apply-certificate" type="submit" form="phone-certificate" className="phone-primary"
+                disabled={managed && (!state.setup?.managedAvailable || !host.trim())}>
+                {!managed ? 'Set certificate' : !state.trust ? 'Generate certificate' : host.trim() === state.trust.leafHost ? 'Use saved certificate' : 'Update address'}
+            </button>;
+        }
+    } else if (editing) {
+        content = <section className="space-y-3" aria-label="Certificate complete">
+            <h3>{!configuredManaged ? 'Certificate configured' : state.savedAddressChanged ? 'Certificate ready' : 'Certificate generated'}</h3>
+            <p>{state.configuredConfig?.advertisedOrigin || host}</p>
+            {setup && state.trust && <TrustIdentity trust={state.trust} />}
+            <p className="phone-muted">{state.savedAddressChanged ? 'Your trusted root is unchanged.' : 'Pair phone will guide you through the next steps.'}</p>
+        </section>;
+        actions = <>{done}<button type="button" className="phone-primary" onClick={() => start('pairing')}>Pair phone</button></>;
+    } else if (pairing && state.wizardComplete) {
+        content = <section className="space-y-2" aria-label="Pairing complete" role="status">
+            <CheckCircleIcon className="h-9 w-9 text-success" />
+            <h3>Phone paired successfully</h3>
+            <p>{state.pairedSession ? sessionName(state.pairedSession) : 'Your phone'} is connected. Keep Kubikles open to stay signed in.</p>
+        </section>;
+        actions = done;
+    } else if (!running) {
+        step = 'Step 1 of 3';
+        content = <StartInfo address={state.configuredConfig?.advertisedOrigin || state.trust?.leafHost || ''} managed={configuredManaged} />;
+        actions = <>
+            <button type="button" className="phone-link mr-auto" onClick={() => start('certificate', true)}>Change address</button>
+            <button type="button" className="phone-primary" onClick={() => void controller.startConfiguredCompanion()}>Start companion</button>
+        </>;
+    } else if (state.stage === 'trust' && setup) {
+        step = 'Step 2 of 3';
+        content = <TrustInstallationInstructions trust={state.trust} busy={busy} onSave={format => void controller.exportTrust(format)} />;
+        actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('https')}>Check HTTPS</button>;
+    } else if (state.stage !== 'pair') {
+        step = 'Step 2 of 3';
+        content = <VerifyAddress url={`${state.status.advertisedOrigin.replace(/\/+$/, '')}/companion/`}
+            setup={setup} onInstall={() => controller.setStage('trust')} />;
+        actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('pair')}>It opened without a warning</button>;
+    } else {
+        step = 'Step 3 of 3';
+        content = <InvitationPanel state={state} onCopy={() => void controller.copyInvitation()} />;
+        actions = <>
+            <button type="button" className="phone-link mr-auto" onClick={() => void backToCheck()}>Back to HTTPS check</button>
+            <button type="button" className={activeInvitation ? undefined : 'phone-primary'} onClick={() => void controller.createInvitation()}>
+                {activeInvitation || state.invitationExpired ? 'New invitation' : 'Create invitation'}
+            </button>
+        </>;
+    }
+
+    return <dialog ref={dialog} className="link-phone" aria-labelledby="link-phone-title"
+        onCancel={event => { event.preventDefault(); void leave(); }}
+        onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
+        <div className="phone-shell">
+            <header>
+                <DevicePhoneMobileIcon className="phone-accent h-5 w-5 shrink-0" />
+                <h2 id="link-phone-title" ref={title} tabIndex={-1} className="outline-none">{heading}</h2>
+                {step && <span className="phone-muted text-xs">{step}</span>}
+                {!state.wizard && !confirmation && <span className="phone-state" data-running={running}>{running ? 'Running' : 'Stopped'}</span>}
+                <button type="button" className="phone-close ml-auto" disabled={busy}
+                    aria-label={state.wizard && !state.wizardComplete && !confirmation ? 'Cancel' : 'Close'} onClick={() => void leave()}><XMarkIcon /></button>
+            </header>
+            <div className="phone-body" ref={body}>
+                {error && <CompanionError message={error} />}
+                {content}
             </div>
-            {state.error && <CompanionError message={state.error} />}
-            {busy && <p className="mb-3 text-sm text-gray-300" role="status">{({ prepare: 'Generating certificate…', reset: 'Regenerating certificate…', enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…', invitation: 'Creating invitation…', preview: 'Opening mobile preview…', revoke: 'Revoking phone…', setup: 'Loading setup…' })[state.pending!]} Please wait before leaving.</p>}
-
-            {!state.wizard && <div className="space-y-4">
-                <div className="space-y-1 text-sm" aria-label="Companion status">
-                    <p>Companion: {state.status.enabled ? 'Running' : 'Stopped'}</p>
-                    {state.status.enabled && <p className="break-all">{state.status.advertisedOrigin}</p>}
-                    <p>Certificate: {!configuredManaged ? `Configured certificate for ${state.configuredConfig?.advertisedOrigin}` : state.trust ? `Saved certificate for ${state.trust.leafHost || state.trust.label}` : state.status.enabled ? 'Configured for the active companion' : 'Not generated'}</p>
-                </div>
-                {state.continuePairing && <p className="text-sm">{certificateReady ? 'Certificate ready. Continue pairing when you are ready.' : 'Generate a certificate to continue pairing, or use advanced certificates in setup.'}</p>}
-                <div className="flex flex-wrap gap-2">
-                    <button className={buttonClass} disabled={busy} onClick={() => controller.startWizard('pairing')}>{state.continuePairing && certificateReady ? 'Continue pairing' : 'Pair phone'}</button>
-                    <button className={buttonClass} disabled={busy} onClick={() => controller.startWizard('certificate')}>{certificateAction}</button>
-                    {state.status.enabled && <button className={buttonClass} disabled={busy} onClick={() => void controller.disable()}>Stop companion</button>}
-                </div>
-                <section className="space-y-2 rounded border border-border p-3" aria-label="Mobile preview">
-                    <h3 className="font-medium">Mobile preview</h3>
-                    <p className="text-sm text-gray-300">Test the phone layout in your desktop browser. It uses your live clusters; actions change real resources.</p>
-                    {state.status.enabled ? <>
-                        <button className={buttonClass} disabled={busy} onClick={() => void controller.openMobilePreview()}>Open mobile preview</button>
-                        <p className="text-sm text-gray-400">Your desktop browser must trust the Companion certificate, just like your phone.</p>
-                    </> : <p className="text-sm text-gray-400">Use Pair phone to set up and start Companion, then open the preview here.</p>}
-                </section>
-                <section aria-label="Paired phones">
-                    <h3 className="font-medium">Paired phones</h3>
-                    {!state.sessions.length ? <p className="mt-2 text-sm text-gray-400">No phones are paired.</p> : <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{state.sessions.map(session => <li key={session.id} className="flex items-center justify-between gap-2 rounded bg-background p-3 text-sm">
-                        <span><strong>{session.label || 'Phone'}</strong>{session.browser && ` · ${session.browser}`}</span>
-                        <button className={buttonClass} disabled={busy} onClick={() => void controller.revokeSession(session.id)}>Revoke</button>
-                    </li>)}</ul>}
-                </section>
-            </div>}
-
-            {certificateWizard && !state.wizardComplete && <section className="space-y-4" aria-label="Certificate setup">
-                {state.continuePairing && <p>Generate or set a certificate before pairing. Done will return you to Link phone to continue pairing.</p>}
-                {managed && state.replacingTrust && <p className="rounded border border-amber-500/30 p-3 text-sm">Regenerating replaces your saved root. Existing phones must remove the old root and install the new one. Stopping companion also disconnects paired phones.</p>}
-                {state.status.enabled ? <div className="space-y-3"><p>Stop companion before changing its certificate.</p><button className={buttonClass} disabled={busy} onClick={() => void controller.disable()}>Stop companion and continue</button></div> : <>
-                    <div className="flex gap-4 text-sm" role="radiogroup" aria-label="Certificate mode">
-                        <label><input type="radio" checked={managed} disabled={busy} onChange={() => update('certificateMode', 'managed')} /> Generate Kubikles certificate</label>
-                        <label><input type="radio" checked={!managed} disabled={busy} onChange={() => update('certificateMode', 'advanced')} /> Set existing certificate</label>
-                    </div>
-                    {managed ? <>
-                    {!state.setup?.managedAvailable && <p className="text-sm text-amber-200">{state.setup?.managedError || 'Guided certificate setup is not available yet.'} <button className={buttonClass} disabled={busy} onClick={() => void controller.refreshSetup()}>Retry setup</button></p>}
-                    <label className="block text-sm">Phone HTTPS name or LAN IP<input value={managedHost} disabled={busy} onChange={event => setManagedHost(event.target.value)} className={inputClass} placeholder="192.168.1.20 or kubikles.local" /></label>
-                    <div className="flex flex-wrap gap-2">{state.setup?.addresses?.map(address => <button key={`${address.interface}-${address.address}`} className={buttonClass} disabled={busy} onClick={() => setManagedHost(address.address)}>{address.label}</button>)}</div>
-                    <p className="text-sm text-gray-400">Choose an address your phone can reach on your network.</p>
-                    <button className={buttonClass} disabled={busy || !managedHost.trim() || !state.setup?.managedAvailable} onClick={() => {
-                        update('certificateMode', 'managed');
-                        void (state.replacingTrust && state.trust ? controller.replaceTrust(managedHost.trim()) : controller.prepareTrust(managedHost.trim()));
-                    }}>{state.error ? 'Retry' : state.replacingTrust ? 'Regenerate certificate' : 'Generate certificate'}</button>
-                    </> : <>
-                        <div className="grid gap-3 sm:grid-cols-2">{([
-                            ['bindAddress', 'Bind address'], ['advertisedOrigin', 'Advertised HTTPS origin'], ['certificatePath', 'Certificate path'], ['privateKeyPath', 'Private key path'],
-                        ] as const).map(([field, label]) => <label key={field} className="text-sm">{label}<input value={config[field]} disabled={busy} onChange={event => update(field, event.target.value)} className={inputClass} /></label>)}</div>
-                        <p className="text-sm text-gray-400">Pairing will use these settings. The certificate files are checked when companion starts.</p>
-                        <button className={buttonClass} disabled={busy} onClick={() => controller.configureCertificate(config)}>Set certificate</button>
-                    </>}
-                </>}
-            </section>}
-
-            {certificateWizard && state.wizardComplete && <section className="space-y-4" aria-label="Certificate complete">
-                <h3 className="font-medium text-green-400">{!configuredManaged ? 'Certificate configured' : state.replacingTrust ? 'Certificate regenerated' : 'Certificate generated'}</h3>
-                <p>{configuredManaged ? 'The certificate is saved. Install it on your phone during the pairing wizard.' : 'Pairing will use the configured certificate and HTTPS address.'}</p>
-                {configuredManaged && state.trust && <p className="text-sm">{state.trust.label}<br />Address: {state.trust.leafHost}<br />SHA-256: <code className="break-all">{state.trust.fingerprint}</code><br />Root expires {new Date(state.trust.expiresAt).toLocaleDateString()}.</p>}
-                {configuredManaged ? exports : <p className="break-all text-sm">{state.configuredConfig?.advertisedOrigin}</p>}
-                <button className={buttonClass} disabled={busy} onClick={() => controller.returnToOverview()}>Done</button>
-            </section>}
-
-            {pairingWizard && state.wizardComplete && <section className="space-y-4" aria-label="Pairing complete"><h3 className="font-medium text-green-400">Phone paired successfully</h3><p>Your phone is connected. Phone sessions end when Kubikles stops.</p><button className={buttonClass} onClick={() => controller.returnToOverview()}>Done</button></section>}
-            {pairingWizard && !state.wizardComplete && <section className="space-y-4" aria-label="Phone pairing setup">
-                <p className="text-sm text-gray-400">{!state.status.enabled ? 'Step 1 of 3: Start companion' : state.stage !== 'pair' ? 'Step 2 of 3: Trust and verify HTTPS' : 'Step 3 of 3: Connect your phone'}</p>
-                {!state.status.enabled ? <>
-                    <p>Use the configured certificate for {state.configuredConfig?.advertisedOrigin || state.trust?.leafHost}.</p>
-                    <button className={buttonClass} disabled={busy} onClick={() => void controller.startConfiguredCompanion()}>Start companion</button>
-                </> : state.stage !== 'pair' ? <>
-                    {configuredManaged && state.trust && <>{exports}<TrustInstallationInstructions /></>}
-                    <div className="rounded border border-border p-3 text-sm"><strong>Open HTTPS first.</strong><p className="mt-1 break-all">Open {httpsURL} on the phone. It must open without a certificate warning. Kubikles cannot verify this remotely.</p><HTTPSQRCode url={httpsURL} /></div>
-                    <button className={buttonClass} disabled={busy} onClick={() => controller.setStage('pair')}>It opened without a warning</button>
-                </> : <>
-                    <p>Scan the invitation with your phone and finish connecting in its browser.</p>
-                    <button className={buttonClass} disabled={busy} onClick={() => void controller.createInvitation()}>{state.invitation ? 'New invitation' : 'Create invitation'}</button>
-                    {state.invitation ? <div className="flex flex-wrap items-center gap-4">
-                        <canvas ref={canvas} className="rounded bg-white p-2" aria-label="Pairing QR code" />
-                        <div className="min-w-0 flex-1"><p className="text-sm">Expires in {expiresIn}s. Waiting for your phone to connect…</p>{qrError && <p role="alert" className="text-sm text-red-300">{qrError}</p>}<button className={buttonClass} onClick={() => void controller.copyInvitation()}>Copy invitation URL</button></div>
-                    </div> : <p className="text-sm text-gray-400">Invitations expire automatically. Create a new invitation to try again.</p>}
-                    <button className={buttonClass} disabled={busy} onClick={() => controller.setStage('https')}>Back to HTTPS check</button>
-                </>}
-            </section>}
+            <fieldset className="phone-actions" disabled={busy}>
+                {state.pending ? <p className="phone-muted mr-auto" role="status">{progress[state.pending]}</p> : actions}
+            </fieldset>
         </div>
-    </div>;
+    </dialog>;
 }

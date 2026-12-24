@@ -88,3 +88,38 @@ func TestAdmissionRevokeRace(t *testing.T) {
 	default:
 	}
 }
+
+func TestInvitationCancellationIsScopedToTheDisplayedCode(t *testing.T) {
+	origin, _ := parseAdvertisedOrigin("https://phone.example:8443")
+	r := newSessionRegistry(time.Now, rand.Reader, nil, context.Background())
+	service := &Service{active: &serviceEpoch{registry: r, origin: origin}}
+	first, err := service.CreateInvitation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.CreateInvitation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == "" || first.ID == second.ID || strings.Contains(second.URL, second.ID) {
+		t.Fatal("cancellation ID must be independent of the invitation URL")
+	}
+	service.CancelInvitation(first.ID)
+	token := strings.TrimPrefix(second.URL, origin.String()+"/companion/#pair=")
+	if _, _, err := r.exchange(token, "", ""); err != nil {
+		t.Fatalf("late cancellation affected the next invitation: %v", err)
+	}
+	service.CancelInvitation(second.ID)
+	if len(r.listSessions()) != 1 {
+		t.Fatal("cancellation revoked a connected phone")
+	}
+	third, err := service.CreateInvitation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.CancelInvitation(third.ID)
+	token = strings.TrimPrefix(third.URL, origin.String()+"/companion/#pair=")
+	if _, _, err := r.exchange(token, "", ""); !errors.Is(err, errInvitationUnavailable) {
+		t.Fatal("cancelled invitation was still usable")
+	}
+}

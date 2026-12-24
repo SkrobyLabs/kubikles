@@ -39,7 +39,9 @@ describe('LinkPhoneController', () => {
         const controller = new LinkPhoneController(api, { writeText: vi.fn() });
         controller.open();
         await vi.waitFor(() => expect(controller.snapshot().status.enabled).toBe(false));
-        await controller.replaceTrust('kubikles.local');
+        await controller.resetTrust();
+        expect(api.prepareTrust).not.toHaveBeenCalled();
+        await controller.prepareTrust('kubikles.local');
         expect(api.resetTrust).toHaveBeenCalledOnce();
         expect(api.prepareTrust).toHaveBeenCalledWith('kubikles.local');
         expect(controller.snapshot().trust).toEqual(trust);
@@ -220,7 +222,7 @@ async function openController(overrides: Partial<CompanionAPI> = {}) {
 }
 
 describe('dedicated wizard journeys', () => {
-    it('routes pairing through certificate generation then returns to a continue action', async () => {
+    it('continues from first-time address setup to an explicit start without returning to the overview', async () => {
         const { api, controller } = await openController({
             getStatus: vi.fn().mockResolvedValue(stopped),
             prepareTrust: vi.fn().mockResolvedValue(savedTrust),
@@ -229,11 +231,8 @@ describe('dedicated wizard journeys', () => {
             controller.startWizard('pairing');
             expect(controller.snapshot()).toMatchObject({ wizard: 'certificate', continuePairing: true, wizardComplete: false });
             await controller.prepareTrust('kubikles.local');
-            expect(controller.snapshot()).toMatchObject({ wizard: 'certificate', wizardComplete: true, trust: savedTrust });
-            controller.returnToOverview();
-            expect(controller.snapshot()).toMatchObject({ wizard: undefined, continuePairing: true, trust: savedTrust });
-            controller.startWizard('pairing');
-            expect(controller.snapshot().wizard).toBe('pairing');
+            expect(controller.snapshot()).toMatchObject({ wizard: 'pairing', wizardComplete: false, trust: savedTrust, stage: 'trust' });
+            expect(api.enable).not.toHaveBeenCalled();
             expect(api.createInvitation).not.toHaveBeenCalled();
         } finally { controller.close(); }
     });
@@ -290,19 +289,20 @@ describe('dedicated wizard journeys', () => {
         } finally { controller.close(); }
     });
 
-    it('keeps regeneration in its wizard and requires stopping the active companion', async () => {
+    it('requires a stopped listener and an explicit reset before creating a different root', async () => {
         const { api, controller } = await openController({
             getSetupInfo: vi.fn().mockResolvedValue({ managedAvailable: true, addresses: [], trust: savedTrust }),
             resetTrust: vi.fn().mockResolvedValue(undefined), prepareTrust: vi.fn().mockResolvedValue({ ...savedTrust, fingerprint: 'BB' }),
         });
         try {
             controller.startWizard('certificate');
-            expect(controller.snapshot().replacingTrust).toBe(true);
-            await controller.replaceTrust('kubikles.local');
+            await controller.resetTrust();
             expect(api.resetTrust).not.toHaveBeenCalled();
             await controller.disable();
-            await controller.replaceTrust('kubikles.local');
+            await controller.resetTrust();
             expect(api.resetTrust).toHaveBeenCalledOnce();
+            expect(api.prepareTrust).not.toHaveBeenCalled();
+            await controller.prepareTrust('kubikles.local');
             expect(controller.snapshot()).toMatchObject({ wizard: 'certificate', wizardComplete: true, trust: { fingerprint: 'BB' } });
         } finally { controller.close(); }
     });
@@ -386,4 +386,68 @@ it.each([
         expect(api.enable).toHaveBeenCalledTimes(2);
         expect(controller.snapshot().error).toBeUndefined();
     } finally { controller.close(); }
+});
+
+describe('invitation and setup recovery', () => {
+    it('keeps the displayed invitation until the backend confirms cancellation', async () => {
+        const cancel = vi.fn().mockRejectedValueOnce(new Error('Unable to cancel')).mockResolvedValue(undefined);
+        const { controller } = await openController({
+            cancelInvitation: cancel,
+            createInvitation: vi.fn().mockResolvedValue({ id: 'abc', url: 'https://phone.example:8443/companion/#pair=example', expiresAt: '2026-01-01T00:05:00Z' }),
+        });
+        try {
+            controller.startWizard('pairing');
+            controller.setStage('pair');
+            await controller.createInvitation();
+            expect(await controller.cancelInvitation()).toBe(false);
+            expect(controller.snapshot().error).toBe('Unable to cancel');
+            expect(controller.snapshot().invitation?.id).toBe('abc');
+            expect(await controller.cancelInvitation()).toBe(true);
+            expect(controller.snapshot().invitation).toBeUndefined();
+            expect(cancel.mock.calls).toEqual([['abc'], ['abc']]);
+        } finally { controller.close(); }
+    });
+
+    it('discards an undelivered invitation after closing the dialog', async () => {
+        const cancel = vi.fn().mockResolvedValue(undefined);
+        let resolve!: (value: CompanionInvitation) => void;
+        const { controller } = await openController({
+            cancelInvitation: cancel,
+            createInvitation: () => new Promise<CompanionInvitation>(accept => { resolve = accept; }),
+        });
+        const pending = controller.createInvitation();
+        controller.close();
+        resolve({ id: 'stale', url: 'https://phone.example:8443/companion/#pair=example', expiresAt: '2026-01-01T00:05:00Z' });
+        await pending;
+        expect(cancel).toHaveBeenCalledWith('stale');
+        expect(controller.snapshot().invitation).toBeUndefined();
+    });
+
+    it('discards late status and session snapshots after a successful stop', async () => {
+        const { controller, api } = await openController();
+        try {
+            let resolve!: (value: typeof stopped) => void;
+            vi.mocked(api.getStatus).mockImplementationOnce(() => new Promise(accept => { resolve = accept; }));
+            const poll = controller.refresh(true);
+            await controller.disable();
+            resolve({ enabled: true, advertisedOrigin: 'https://old.example', bindAddress: '0.0.0.0:8443' });
+            await poll;
+            expect(controller.snapshot()).toMatchObject({ status: stopped, sessions: [] });
+        } finally { controller.close(); }
+    });
+
+    it('keeps a trusted root when editing the address', async () => {
+        const { controller, api } = await openController({
+            getStatus: vi.fn().mockResolvedValue(stopped),
+            getSetupInfo: vi.fn().mockResolvedValue({ managedAvailable: true, addresses: [], trust: savedTrust }),
+            resetTrust: vi.fn(),
+            prepareTrust: vi.fn().mockResolvedValue({ ...savedTrust, leafHost: '192.0.2.42' }),
+        });
+        try {
+            controller.startWizard('certificate');
+            await controller.prepareTrust('192.0.2.42');
+            expect(api.resetTrust).not.toHaveBeenCalled();
+            expect(controller.snapshot()).toMatchObject({ savedAddressChanged: true, wizardComplete: true, trust: { leafHost: '192.0.2.42' } });
+        } finally { controller.close(); }
+    });
 });

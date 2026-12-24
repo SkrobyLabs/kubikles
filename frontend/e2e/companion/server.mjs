@@ -1,8 +1,19 @@
 import { createReadStream, existsSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { extname, normalize, resolve } from 'node:path'
+import { extname, normalize, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
 
-const dist = resolve(new URL('../../dist/', import.meta.url).pathname)
+// Exercise the real browser entries plus a desktop-only test page. Keep the
+// fixture and its simulated native methods out of the release dist directory.
+const dist = fileURLToPath(new URL('../../node_modules/.cache/companion-test', import.meta.url))
+await build({
+  logLevel: 'error',
+  build: {
+    outDir: dist,
+    rollupOptions: { input: { desktopTest: fileURLToPath(new URL('desktop.html', import.meta.url)) } },
+  },
+})
 const sessions = new Map()
 const session = { id: 'simulated-session', label: 'Simulated phone', browser: 'Playwright', pairedAt: '2026-09-16T00:00:00Z', lastSeen: '2026-09-16T00:00:00Z', initialContext: 'ctx-a', csrfToken: 'simulated-csrf' }
 const kind = { group: '', version: 'v1', resource: 'pods', kind: 'Pod', label: 'Pods', namespaced: true }
@@ -62,7 +73,7 @@ createServer(async (request, response) => {
   }
   const shell = url.pathname === '/companion/' ? 'companion/index.html' : url.pathname === '/companion/preview/' ? 'companion/preview/index.html' : undefined
   const file = resolve(dist, normalize(shell || url.pathname.slice(1)))
-  if (!file.startsWith(dist) || !existsSync(file)) { response.writeHead(404); return response.end() }
+  if (!file.startsWith(dist + sep) || !existsSync(file)) { response.writeHead(404); return response.end() }
   if (shell) response.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${shell === 'companion/index.html' ? "'self'" : "'none'"}; form-action 'self'`)
   response.writeHead(200, { 'content-type': contentType[extname(file)] || 'application/octet-stream' })
   createReadStream(file).pipe(response)

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const methods = [
     'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
-    'CreateCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
+    'CreateCompanionInvitation', 'CancelCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
     'GetCompanionSetupInfo', 'PrepareCompanionTrust', 'ExportCompanionTrust', 'ResetCompanionTrust',
 ];
 
@@ -34,6 +34,7 @@ describe('native-only companion adapter methods', () => {
         await app.EnableCompanion({ bindAddress: '0.0.0.0:8443' });
         await app.DisableCompanion();
         await app.CreateCompanionInvitation();
+        await app.CancelCompanionInvitation('id');
         await app.ListCompanionSessions();
         await app.RevokeCompanionSession('session');
         await app.GetCompanionSetupInfo();
@@ -44,6 +45,7 @@ describe('native-only companion adapter methods', () => {
         expect(calls.get('EnableCompanion')).toHaveBeenCalledWith({ bindAddress: '0.0.0.0:8443' });
         expect(calls.get('DisableCompanion')).toHaveBeenCalledWith();
         expect(calls.get('CreateCompanionInvitation')).toHaveBeenCalledWith();
+        expect(calls.get('CancelCompanionInvitation')).toHaveBeenCalledWith('id');
         expect(calls.get('ListCompanionSessions')).toHaveBeenCalledWith();
         expect(calls.get('RevokeCompanionSession')).toHaveBeenCalledWith('session');
         expect(calls.get('GetCompanionSetupInfo')).toHaveBeenCalledWith();

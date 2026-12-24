@@ -23,6 +23,8 @@ export function BulkBenchIPC(arg1:number):Promise<Array<Record<string, any>>>;
 
 export function CancelAIRequest(arg1:string):Promise<void>;
 
+export function CancelCompanionInvitation(arg1:string):Promise<void>;
+
 export function CancelConnectionTest():Promise<void>;
 
 export function CancelLinkProbes():Promise<void>;

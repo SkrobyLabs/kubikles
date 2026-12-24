@@ -2,6 +2,7 @@ package companion
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -36,6 +37,7 @@ type sessionRegistry struct {
 }
 
 type storedInvitation struct {
+	id        string
 	hash      [32]byte
 	expiresAt time.Time
 }
@@ -96,8 +98,9 @@ func (r *sessionRegistry) createInvitation(origin *url.URL) (Invitation, error) 
 		return Invitation{}, errors.New("unable to create companion invitation")
 	}
 	expires := r.now().Add(invitationTTL)
-	r.invitation = &storedInvitation{hash: hash, expiresAt: expires}
-	return Invitation{URL: origin.String() + "/companion/#pair=" + token, ExpiresAt: expires}, nil
+	// The UI cancels by a separate identifier, never by echoing the bearer URL.
+	r.invitation = &storedInvitation{id: rand.Text(), hash: hash, expiresAt: expires}
+	return Invitation{ID: r.invitation.id, URL: origin.String() + "/companion/#pair=" + token, ExpiresAt: expires}, nil
 }
 
 func (r *sessionRegistry) exchange(token, label, browser string) (*companionSession, string, error) {

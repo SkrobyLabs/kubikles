@@ -22,6 +22,10 @@ export function CancelAIRequest(arg1) {
   return window['go']['app']['App']['CancelAIRequest'](arg1);
 }
 
+export function CancelCompanionInvitation(arg1) {
+  return window['go']['app']['App']['CancelCompanionInvitation'](arg1);
+}
+
 export function CancelConnectionTest() {
   return window['go']['app']['App']['CancelConnectionTest']();
 }

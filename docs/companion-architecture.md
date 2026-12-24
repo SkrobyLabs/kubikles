@@ -125,8 +125,10 @@ that session's work. Already-sent bytes and accepted Kubernetes actions cannot b
 recalled. Disconnection leaves a session revocable. On resume, the browser probes
 the session before refresh and discards stale work through generation guards.
 
-LINK owns native-only administration: status, enable/disable, invitation,
-session list, and revoke. These methods must be denied through legacy remote
+LINK owns native-only administration of status, enable/disable, invitation,
+session list, and revocation. Leaving the pairing step invalidates the displayed
+unused invitation by its independent ID. A late cancellation cannot revoke
+another invitation or an established session. These methods must be denied through legacy remote
 method dispatch. Its popup supplies TLS setup, QR/copy, expiry/replacement, and
 session label/browser/paired/last-seen/revocation without changing global desktop
 events.

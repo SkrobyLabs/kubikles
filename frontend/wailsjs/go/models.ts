@@ -363,6 +363,7 @@ export namespace app {
 	    }
 	}
 	export class CompanionInvitation {
+	    id: string;
 	    url: string;
 	    // Go type: time
 	    expiresAt: any;
@@ -373,6 +374,7 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.url = source["url"];
 	        this.expiresAt = this.convertValues(source["expiresAt"], null);
 	    }

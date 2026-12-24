@@ -6,9 +6,11 @@ on phones you control and remove it when the desktop or root is no longer
 trusted. The displayed SHA-256 fingerprint, label, and expiry help identify the
 root; they do not authenticate an untrusted transfer channel.
 
-1. In **Link phone**, choose a LAN address or enter an IP address/DNS name. Do
-   not choose a VPN address unless the phone is on that VPN. Prepare the trust
-   root while Link phone is disabled.
+1. Open **Link phone → Pair phone**. Choose the Wi-Fi or Ethernet address
+   that your phone can reach. Use a VPN address only if the phone uses that
+   VPN. A DNS name listens on all interfaces. **Generate certificate** saves
+   the certificate without opening a port. Choose **Start companion** when
+   you are ready to accept connections on the trusted network.
 2. For an iPhone, save the `.mobileconfig`, then AirDrop it from the controlled
    desktop and accept it on the phone. Open **Settings > General > VPN & Device
    Management > Kubikles Companion Trust > Install**. **Profile Downloaded >
@@ -26,9 +28,14 @@ root; they do not authenticate an untrusted transfer channel.
    credentials > Install a certificate > CA certificate**. Do not select Wi-Fi
    or user/client certificate. A direct USB file transfer is also possible
    where supported; macOS MTP support varies.
-4. Open the token-free `https://host:8443/companion/` URL. Do not continue past
-   a certificate warning. Once it opens without a warning, return to Kubikles
-   and explicitly create a fresh five-minute pairing invitation.
+4. Choose **Check HTTPS**. Scan the first code or type the token-free
+   `https://host:8443/companion/` address in the phone browser. Stop at
+   any security warning. If you reached Kubikles without a warning, select
+   **It opened without a warning** on the desktop.
+5. Choose **Create invitation** and scan the new code on your phone. This code
+   grants access to your clusters. Keep it private. The invitation is single-use
+   and expires after five minutes. **Back to HTTPS check** and Cancel invalidate
+   a displayed, unused invitation. **New invitation** replaces it.
 
 Disable Link phone before changing its address or root. Disabling, restarting,
 revoking, or logging out invalidates application pairing but does not remove the
@@ -60,8 +67,13 @@ does not replace the physical browser and pairing verification matrix.
 
 ### Returning to companion
 
-Kubikles keeps the managed trust root, server certificate and selected hostname in its private configuration directory. Reopening **Link phone** restores that hostname and shows the saved certificate fingerprint. Choose **Start companion** to reuse this setup; exporting or reinstalling trust is unnecessary on a phone that already trusts that root.
+Open **Link phone → Pair phone → Start companion** to reuse the saved address
+and certificate. Phones that already trust the root can skip installation.
+Choose **Install the certificate** during the HTTPS check to connect a new
+phone. Sessions end when you stop companion or quit Kubikles. Reconnecting
+after a restart needs a new invitation.
 
-**Pair a phone** is a separate expandable section. It offers certificate exports for another phone and creates an invitation only on request. Sessions currently end when companion stops or Kubikles exits, so reconnecting after restart needs a new invitation, but not a new trusted certificate.
-
-To deliberately replace the root, stop companion and choose **Create new certificate**, then confirm. Phones must install and trust the replacement. Changing the hostname or renewing an expiring server certificate keeps the same root, so it does not require reinstalling phone trust.
+To change networks, stop companion and choose **Manage certificate**. Select
+the new address and choose **Update address**. This preserves the root. To
+discard it deliberately, choose **Remove saved certificate** and confirm.
+Generate and install a new certificate before pairing again.

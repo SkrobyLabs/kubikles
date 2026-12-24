@@ -28,6 +28,7 @@ export interface CompanionStatus {
 }
 
 export interface CompanionInvitation {
+    id?: string;
     url: string;
     expiresAt: string | Date;
 }
@@ -45,6 +46,7 @@ export interface CompanionAPI {
     enable(config: CompanionConfig): Promise<void>;
     disable(): Promise<void>;
     createInvitation(): Promise<CompanionInvitation>;
+    cancelInvitation?(id: string): Promise<void>;
     listSessions(): Promise<CompanionSession[]>;
     revokeSession(id: string): Promise<void>;
     getSetupInfo?(): Promise<CompanionSetupInfo>;
@@ -54,14 +56,14 @@ export interface CompanionAPI {
 }
 
 export interface ClipboardWriter {
-    writeText(text: string): Promise<void>;
+    writeText(text: string): Promise<void | boolean>;
 }
 
 export interface LinkPhoneState {
     open: boolean;
     wizard?: 'certificate' | 'pairing';
     wizardComplete?: boolean;
-    replacingTrust?: boolean;
+    savedAddressChanged?: boolean;
     continuePairing?: boolean;
     configuredConfig?: CompanionConfig;
     status: CompanionStatus;
@@ -69,8 +71,12 @@ export interface LinkPhoneState {
     setup?: CompanionSetupInfo;
     trust?: CompanionTrustMetadata;
     stage?: 'address' | 'trust' | 'https' | 'pair';
-    invitation?: { url: string; expiresAt: number };
-    pending?: 'enable' | 'disable' | 'invitation' | 'preview' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset';
+    invitation?: { id?: string; url: string; expiresAt: number };
+    invitationExpired?: boolean;
+    invitationCopied?: boolean;
+    pairedSession?: CompanionSession;
+    statusError?: string;
+    pending?: 'enable' | 'disable' | 'invitation' | 'preview' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset' | 'cancel';
     error?: string;
 }
 
@@ -83,7 +89,9 @@ export class LinkPhoneController {
     private listeners = new Set<(state: LinkPhoneState) => void>();
     private generation = 0;
     private pollTimer?: Timer;
-    private polling = false;
+    private pollSequence = 0;
+    private polling?: number;
+    private setupSequence = 0;
     private pairingBaseline?: Set<string>;
 
     constructor(
@@ -117,7 +125,13 @@ export class LinkPhoneController {
     close() {
         this.generation++;
         this.state.open = false;
+        this.polling = undefined;
         this.state.pending = undefined;
+        this.state.continuePairing = false;
+        this.state.pairedSession = undefined;
+        this.state.wizardComplete = false;
+        this.state.statusError = undefined;
+        this.discard(this.state.invitation);
         this.state.wizard = undefined;
         this.state.error = undefined;
         this.pairingBaseline = undefined;
@@ -127,56 +141,72 @@ export class LinkPhoneController {
         this.notify();
     }
 
-    async refresh() {
-        if (!this.state.open || this.polling) return;
-        this.polling = true;
+    async refresh(force = false) {
+        if (!this.state.open || (!force && this.polling)) return;
+        const request = ++this.pollSequence;
+        this.polling = request;
         const generation = this.generation;
         try {
             const [status, sessions] = await Promise.all([this.api.getStatus(), this.api.listSessions()]);
-            if (this.state.open && generation === this.generation) {
-                this.state.status = status;
-                this.state.sessions = sessions;
-                if (this.state.wizard === 'pairing' && this.pairingBaseline && sessions.some(session => !this.pairingBaseline!.has(session.id))) {
+            if (!this.state.open || generation !== this.generation || request !== this.pollSequence) return;
+            this.state.statusError = undefined;
+            this.state.status = status;
+            this.state.sessions = sessions;
+            if (!status.enabled) {
+                this.clearInvitation();
+                this.pairingBaseline = undefined;
+            } else if (this.state.wizard === 'pairing' && this.pairingBaseline) {
+                const baseline = this.pairingBaseline;
+                const paired = sessions.find(session => !baseline.has(session.id));
+                if (paired) {
+                    this.state.pairedSession = paired;
                     this.state.wizardComplete = true;
                     this.state.continuePairing = false;
                     this.pairingBaseline = undefined;
                     this.clearInvitation();
+                    this.state.error = undefined;
                 }
+            }
+            this.notify();
+        } catch (error) {
+            if (this.state.open && generation === this.generation && request === this.pollSequence) {
+                this.state.statusError = error instanceof Error ? error.message : 'Unable to check companion status.';
                 this.notify();
             }
-        } catch (error) {
-            if (this.state.open && generation === this.generation) this.setError(error);
         } finally {
-            this.polling = false;
+            if (this.polling === request) this.polling = undefined;
         }
     }
 
     async refreshSetup() {
         if (!this.state.open || !this.api.getSetupInfo) return;
         const generation = this.generation;
+        const request = ++this.setupSequence;
         try {
             const setup = await this.api.getSetupInfo();
-            if (this.state.open && generation === this.generation) {
+            if (this.state.open && generation === this.generation && request === this.setupSequence) {
                 this.state.setup = setup;
                 this.state.trust = setup.trust?.fingerprint ? setup.trust : undefined;
                 this.state.stage ??= 'address';
                 this.notify();
             }
-        } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
+        } catch (error) { if (this.state.open && generation === this.generation && request === this.setupSequence) this.setError(error); }
     }
 
-    startWizard(wizard: 'certificate' | 'pairing') {
+    startWizard(wizard: 'certificate' | 'pairing', continuePairing = false) {
         if (this.state.pending) return;
         this.state.error = undefined;
         this.state.wizardComplete = false;
+        this.state.pairedSession = undefined;
+        this.state.savedAddressChanged = false;
+        this.state.continuePairing = continuePairing;
         this.pairingBaseline = undefined;
         this.clearInvitation();
-        if (wizard === 'pairing' && !this.state.configuredConfig && !this.state.status.enabled && !this.state.trust) {
+        if (wizard === 'pairing' && !this.state.configuredConfig && !this.state.status.enabled && !this.state.trust?.leafHost) {
             this.state.continuePairing = true;
             wizard = 'certificate';
         }
         this.state.wizard = wizard;
-        this.state.replacingTrust = wizard === 'certificate' && !!this.state.trust;
         this.state.stage = wizard === 'certificate' ? 'address' : 'https';
         this.notify();
     }
@@ -198,7 +228,8 @@ export class LinkPhoneController {
         configured.bindAddress ||= '0.0.0.0:8443';
         this.state.configuredConfig = configured;
         this.state.error = undefined;
-        this.state.wizardComplete = true;
+        this.state.stage = 'https';
+        this.certificateReady();
         this.notify();
     }
 
@@ -208,29 +239,41 @@ export class LinkPhoneController {
             certificateMode: 'managed' as const, certificatePath: '', privateKeyPath: '',
         } : undefined);
         if (!config) {
-            this.startWizard('certificate');
-            this.state.continuePairing = true;
-            this.notify();
+            this.startWizard('certificate', true);
             return;
         }
         await this.enable(config);
     }
 
+    private certificateReady() {
+        if (this.state.wizard !== 'certificate') return;
+        if (this.state.continuePairing) {
+            this.state.wizard = 'pairing';
+            this.state.continuePairing = false;
+        } else {
+            this.state.wizardComplete = true;
+        }
+    }
+
     private useManagedCertificate(trust: CompanionTrustMetadata) {
+        this.state.savedAddressChanged = !!this.state.trust && this.state.trust.fingerprint === trust.fingerprint;
         this.state.trust = trust;
         this.state.configuredConfig = {
             bindAddress: '0.0.0.0:8443', advertisedOrigin: trust.leafHost || '',
             certificateMode: 'managed', certificatePath: '', privateKeyPath: '',
         };
-        this.state.stage = 'trust';
-        this.state.wizardComplete = this.state.wizard === 'certificate';
+        this.state.stage = this.state.savedAddressChanged ? 'https' : 'trust';
+        this.certificateReady();
     }
 
     returnToOverview() {
         if (this.state.pending) return;
         this.state.wizard = undefined;
         this.state.wizardComplete = false;
+        this.state.continuePairing = false;
         this.state.error = undefined;
+        this.state.pairedSession = undefined;
+        this.discard(this.state.invitation);
         this.pairingBaseline = undefined;
         this.clearInvitation();
         this.notify();
@@ -239,6 +282,8 @@ export class LinkPhoneController {
     }
 
     setStage(stage: NonNullable<LinkPhoneState['stage']>) {
+        if (this.state.pending) return;
+        this.discard(this.state.invitation);
         this.clearInvitation();
         this.state.error = undefined;
         this.pairingBaseline = undefined;
@@ -249,6 +294,7 @@ export class LinkPhoneController {
     async prepareTrust(host: string) {
         if (this.state.pending || !this.api.prepareTrust) return;
         const generation = this.generation;
+        ++this.setupSequence;
         this.state.pending = 'prepare'; this.state.error = undefined; this.notify();
         try {
             const trust = await this.api.prepareTrust(host);
@@ -267,28 +313,30 @@ export class LinkPhoneController {
     }
 
     async resetTrust() {
-        if (this.state.pending || !this.api.resetTrust) return;
+        if (this.state.pending || this.state.status.enabled || !this.api.resetTrust) return;
         const generation = this.generation;
-        this.clearInvitation(); this.state.pending = 'reset'; this.state.error = undefined; this.notify();
-        try { await this.api.resetTrust(); if (this.state.open && generation === this.generation) { this.state.trust = undefined; this.state.stage = 'address'; await this.refreshSetup(); } }
-        catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
-        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
-    }
-
-    async replaceTrust(host: string) {
-        if (this.state.pending || this.state.status.enabled || !host || !this.api.resetTrust || !this.api.prepareTrust) return;
-        const generation = this.generation;
-        this.clearInvitation(); this.state.pending = 'reset'; this.state.error = undefined; this.notify();
+        ++this.setupSequence;
+        this.clearInvitation();
+        this.state.pending = 'reset';
+        this.state.error = undefined;
+        this.notify();
         try {
             await this.api.resetTrust();
             if (!this.state.open || generation !== this.generation) return;
             this.state.trust = undefined;
             if (this.state.configuredConfig?.certificateMode === 'managed') this.state.configuredConfig = undefined;
             this.state.stage = 'address';
-            const trust = await this.api.prepareTrust(host);
-            if (this.state.open && generation === this.generation) { this.useManagedCertificate(trust); }
-        } catch (error) { if (this.state.open && generation === this.generation) this.setError(error); }
-        finally { if (generation === this.generation) { this.state.pending = undefined; this.notify(); } }
+            this.state.savedAddressChanged = false;
+            this.state.wizardComplete = false;
+            await this.refreshSetup();
+        } catch (error) {
+            if (this.state.open && generation === this.generation) this.setError(error);
+        } finally {
+            if (generation === this.generation) {
+                this.state.pending = undefined;
+                this.notify();
+            }
+        }
     }
 
     async enable(config: CompanionConfig) {
@@ -301,8 +349,8 @@ export class LinkPhoneController {
             await this.api.enable({ ...config, bindAddress: config.bindAddress || '0.0.0.0:8443' });
             if (this.state.open && generation === this.generation) {
                 this.clearInvitation();
-                this.state.stage = 'https';
-                await this.refresh();
+                if (this.state.stage !== 'trust') this.state.stage = 'https';
+                await this.refresh(true);
             }
         } catch (error) {
             if (this.state.open && generation === this.generation) this.setError(error);
@@ -324,6 +372,7 @@ export class LinkPhoneController {
         try {
             await this.api.disable();
             if (this.state.open && generation === this.generation) {
+                ++this.pollSequence;
                 this.state.status = { enabled: false, bindAddress: '', advertisedOrigin: '' };
                 this.state.sessions = [];
                 this.state.stage = 'address';
@@ -341,7 +390,9 @@ export class LinkPhoneController {
     async createInvitation() {
         if (this.state.pending) return;
         const generation = this.generation;
+        this.discard(this.state.invitation);
         this.clearInvitation();
+        this.pairingBaseline = undefined;
         const baseline = new Set(this.state.sessions.map(session => session.id));
         this.state.pending = 'invitation';
         this.state.error = undefined;
@@ -349,10 +400,17 @@ export class LinkPhoneController {
         try {
             const invitation = await this.api.createInvitation();
             const expiresAt = new Date(invitation.expiresAt).getTime();
-            if (!Number.isFinite(expiresAt)) throw new Error('The companion returned an invalid invitation expiry');
-            if (this.state.open && generation === this.generation && expiresAt > this.now()) {
-                this.state.invitation = { url: invitation.url, expiresAt };
-                this.pairingBaseline ??= baseline;
+            if (!Number.isFinite(expiresAt)) {
+                this.discard(invitation);
+                throw new Error('The companion returned an invalid invitation expiry');
+            }
+            if (!this.state.open || generation !== this.generation) {
+                this.discard(invitation);
+            } else if (expiresAt > this.now()) {
+                this.state.invitation = { id: invitation.id, url: invitation.url, expiresAt };
+                this.pairingBaseline = baseline;
+            } else {
+                this.state.invitationExpired = true;
             }
         } catch (error) {
             if (this.state.open && generation === this.generation) this.setError(error);
@@ -370,8 +428,10 @@ export class LinkPhoneController {
         if (!invitation) return;
         const generation = this.generation;
         try {
-            await this.clipboard.writeText(invitation.url);
+            const copied = await this.clipboard.writeText(invitation.url);
             if (generation !== this.generation || this.state.invitation !== invitation) return;
+            if (copied === false) throw new Error('Could not copy the invitation. Scan the code or try again.');
+            this.state.invitationCopied = true;
             this.state.error = undefined;
         } catch (error) {
             if (generation === this.generation && this.state.invitation === invitation) this.setError(error);
@@ -383,13 +443,15 @@ export class LinkPhoneController {
         if (!this.state.open || !this.state.status.enabled || this.state.pending || !this.openURL) return;
         const generation = this.generation;
         const origin = this.state.status.advertisedOrigin;
+        this.discard(this.state.invitation);
         this.clearInvitation();
         this.pairingBaseline = undefined;
         this.state.pending = 'preview';
         this.state.error = undefined;
         this.notify();
+        let invitation: CompanionInvitation | undefined;
         try {
-            const invitation = await this.api.createInvitation();
+            invitation = await this.api.createInvitation();
             if (!this.state.open || generation !== this.generation || !this.state.status.enabled) return;
             const expiresAt = new Date(invitation.expiresAt).getTime();
             if (!Number.isFinite(expiresAt) || expiresAt <= this.now()) {
@@ -403,9 +465,11 @@ export class LinkPhoneController {
             url.pathname = '/companion/preview/';
             url.search = '';
             await this.openURL(url.href);
+            invitation = undefined; // The browser is now responsible for redeeming it.
         } catch (error) {
             if (this.state.open && generation === this.generation) this.setError(error);
         } finally {
+            this.discard(invitation);
             if (generation === this.generation) {
                 this.state.pending = undefined;
                 this.notify();
@@ -422,6 +486,7 @@ export class LinkPhoneController {
         try {
             await this.api.revokeSession(id);
             if (this.state.open && generation === this.generation) {
+                ++this.pollSequence;
                 this.state.sessions = this.state.sessions.filter(session => session.id !== id);
             }
         } catch (error) {
@@ -434,12 +499,49 @@ export class LinkPhoneController {
         }
     }
 
+    // Back and Cancel wait for acknowledgement. Abrupt unmounts and late
+    // responses also discard by ID, so they cannot invalidate a newer code.
+    async cancelInvitation(): Promise<boolean> {
+        if (this.state.pending) return false;
+        const invitation = this.state.invitation;
+        if (!invitation?.id || !this.api.cancelInvitation) return true;
+        const generation = this.generation;
+        this.state.pending = 'cancel';
+        this.state.error = undefined;
+        this.notify();
+        try {
+            await this.api.cancelInvitation(invitation.id);
+            if (!this.state.open || generation !== this.generation) return false;
+            this.clearInvitation();
+            this.pairingBaseline = undefined;
+            return true;
+        } catch (error) {
+            if (generation === this.generation) this.setError(error);
+            return false;
+        } finally {
+            if (generation === this.generation) {
+                this.state.pending = undefined;
+                this.notify();
+            }
+        }
+    }
+
+    private discard(invitation?: { id?: string }) {
+        if (invitation?.id) void this.api.cancelInvitation?.(invitation.id).catch(() => {});
+    }
+
     expireInvitation() {
-        if (this.state.invitation && this.state.invitation.expiresAt <= this.now()) this.clearInvitation();
+        if (this.state.invitation && this.state.invitation.expiresAt <= this.now()) {
+            this.clearInvitation();
+            this.state.invitationExpired = true;
+            this.state.error = undefined;
+        }
     }
 
     private clearInvitation() {
         this.state.invitation = undefined;
+        this.state.invitationExpired = false;
+        this.state.invitationCopied = false;
     }
 
     private setError(error: unknown) {

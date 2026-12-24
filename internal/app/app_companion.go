@@ -39,6 +39,7 @@ type CompanionStatus struct {
 }
 
 type CompanionInvitation struct {
+	ID        string    `json:"id"`
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -240,7 +241,16 @@ func (a *App) CreateCompanionInvitation() (CompanionInvitation, error) {
 	if err != nil {
 		return CompanionInvitation{}, err
 	}
-	return CompanionInvitation{URL: invitation.URL, ExpiresAt: invitation.ExpiresAt}, nil
+	return CompanionInvitation{ID: invitation.ID, URL: invitation.URL, ExpiresAt: invitation.ExpiresAt}, nil
+}
+
+func (a *App) CancelCompanionInvitation(id string) error {
+	service, err := a.companionForNative()
+	if err != nil {
+		return err
+	}
+	service.CancelInvitation(id)
+	return nil
 }
 
 func (a *App) ListCompanionSessions() ([]CompanionSession, error) {

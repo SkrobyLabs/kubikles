@@ -548,7 +548,9 @@ export default function Sidebar({
                     {!isServerMode && (
                         <button
                             onClick={() => setShowLinkPhone(true)}
-                            className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
+                            className="p-1 rounded transition-colors text-text hover:bg-surface-hover focus-visible:outline-primary"
+                            aria-haspopup="dialog"
+                            aria-label="Link phone"
                             title="Link phone"
                         >
                             <DevicePhoneMobileIcon className="w-4 h-4" />

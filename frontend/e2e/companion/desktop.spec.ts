@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test'
+
+declare global {
+  interface Window {
+    companionFixture: { calls: string[]; pair(): void }
+  }
+}
+
+test.use({ isMobile: false, hasTouch: false, viewport: { width: 911, height: 460 }, deviceScaleFactor: 1.5 })
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const calls = (page: Page) => page.evaluate(() => window.companionFixture.calls)
+
+async function openDialog(page: Page, query = '') {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'Windows' } })
+  })
+  await page.goto('/e2e/companion/desktop.html?' + query)
+  await button(page, 'Link phone').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+async function expectFullCode(page: Page, name: string) {
+  const code = page.getByRole('img', { name, exact: true })
+  await expect(code).toBeVisible()
+  await expect.poll(() => code.evaluate((canvas: HTMLCanvasElement) => {
+    const box = canvas.getBoundingClientRect()
+    const body = canvas.closest('.phone-body')!.getBoundingClientRect()
+    const pixel = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data
+    return box.width >= 156 && box.top >= body.top && box.bottom <= body.bottom &&
+      box.left >= body.left && box.right <= body.right && canvas.height === canvas.width &&
+      pixel[0] === 255 && pixel[1] === 255 && pixel[2] === 255 && pixel[3] === 255
+  })).toBe(true)
+}
+
+test('guides first setup, verifies HTTPS separately and pairs only after an explicit invitation', async ({ page }) => {
+  await openDialog(page)
+  await button(page, 'Pair phone').click()
+  await expect(button(page, 'Generate certificate')).toBeDisabled()
+  await button(page, 'Wi-Fi — 192.0.2.20').click()
+  await expect(page.getByLabel('Phone HTTPS name or LAN IP')).toHaveValue('192.0.2.20')
+  await button(page, 'Generate certificate').click()
+  await expect(page.getByText(/Windows Firewall/)).toBeVisible()
+  expect(await calls(page)).toEqual(['prepare'])
+  await button(page, 'Start companion').click()
+  await page.getByText('iPhone and iPad installation help').click()
+  await expect(page.getByText(/private, trusted account/)).toBeVisible()
+  await button(page, 'Save iPhone profile').click()
+  await button(page, 'Check HTTPS').click()
+  await expectFullCode(page, 'QR code to open companion HTTPS page')
+  expect(await calls(page)).toEqual(['prepare', 'start-managed', 'export-mobileconfig'])
+  await button(page, 'It opened without a warning').click()
+  await button(page, 'Create invitation').click()
+  await expectFullCode(page, 'Pairing QR code')
+  await expect(page.getByRole('dialog')).not.toContainText('#pair=')
+  await button(page, 'Copy invitation URL').click()
+  await expect(button(page, 'Invitation copied')).toBeVisible()
+  await page.evaluate(() => window.companionFixture.pair())
+  await expect(page.getByText('Phone paired successfully')).toBeVisible()
+  await expect(page.locator('canvas')).toHaveCount(0)
+  await button(page, 'Done').click()
+  await button(page, 'Revoke Test phone · Safari').click()
+  await button(page, 'Cancel').click()
+  expect(await calls(page)).not.toContain('revoke')
+  await button(page, 'Revoke Test phone · Safari').click()
+  await button(page, 'Revoke access').click()
+  await expect(page.getByText(/No phones are paired/)).toBeVisible()
+  await button(page, 'Stop companion').click()
+  await button(page, 'Stop and sign out').click()
+  await expect(page.getByText('Stopped', { exact: true })).toBeVisible()
+  expect(await calls(page)).toEqual(['prepare', 'start-managed', 'export-mobileconfig', 'invite', 'copy', 'revoke', 'stop'])
+})
+
+test('shows both whole codes on a small scaled screen and cancels the current invitation on Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 335 })
+  await openDialog(page, 'saved&running')
+  await button(page, 'Pair phone').click()
+  await expectFullCode(page, 'QR code to open companion HTTPS page')
+  await button(page, 'It opened without a warning').click()
+  await button(page, 'Create invitation').click()
+  await expectFullCode(page, 'Pairing QR code')
+  for (let index = 0; index < 7; index++) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('dialog') != null || document.activeElement === document.body)).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Pair phone')).toBeVisible()
+  expect(await calls(page)).toEqual(['invite', 'cancel-displayed-invitation'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(page, 'Link phone')).toBeFocused()
+})
+
+test('updates a saved address without removing its trusted root and confirms removal separately', async ({ page }) => {
+  await openDialog(page, 'saved')
+  await button(page, 'Manage certificate').click()
+  await page.getByLabel('Phone HTTPS name or LAN IP').fill('192.0.2.42')
+  await button(page, 'Refresh').click()
+  await expect(page.getByLabel('Phone HTTPS name or LAN IP')).toHaveValue('192.0.2.42')
+  await button(page, 'Update address').click()
+  await expect(page.getByText('Your trusted root is unchanged.')).toBeVisible()
+  await button(page, 'Done').click()
+  await button(page, 'Manage certificate').click()
+  await button(page, 'Remove saved certificate…').click()
+  await button(page, 'Cancel').click()
+  expect(await calls(page)).toEqual(['prepare'])
+  await button(page, 'Remove saved certificate…').click()
+  await button(page, 'Remove certificate').click()
+  await expect(button(page, 'Generate certificate')).toBeDisabled()
+  expect(await calls(page)).toEqual(['prepare', 'reset'])
+})
+
+test('expires a code without renewing it, reports clipboard failure and offers recovery', async ({ page }) => {
+  await openDialog(page, 'saved&running&short&clipboardError')
+  await button(page, 'Pair phone').click()
+  await button(page, 'It opened without a warning').click()
+  await button(page, 'Create invitation').click()
+  await button(page, 'Copy invitation URL').click()
+  await expect(page.getByRole('alert')).toContainText('Could not copy')
+  await expect(page.getByText('This invitation expired')).toBeVisible()
+  await expect(page.locator('canvas')).toHaveCount(0)
+  expect(await calls(page)).toEqual(['invite', 'copy'])
+  await button(page, 'New invitation').click()
+  await expectFullCode(page, 'Pairing QR code')
+})
+
+test('keeps supplied certificates available if managed trust is locked', async ({ page }) => {
+  await openDialog(page, 'locked')
+  await button(page, 'Pair phone').click()
+  await expect(page.getByRole('alert')).toContainText('Windows could not unlock')
+  await page.getByLabel('Set existing certificate').check()
+  await page.getByLabel('Advertised HTTPS origin').fill('https://phone.example:8443')
+  await page.getByLabel('Certificate path').fill('C:\\certs\\phone.pem')
+  await page.getByLabel('Private key path').fill('C:\\certs\\phone-key.pem')
+  await button(page, 'Set certificate').click()
+  await button(page, 'Start companion').click()
+  await expectFullCode(page, 'QR code to open companion HTTPS page')
+  expect(await calls(page)).toEqual(['start-advanced'])
+})

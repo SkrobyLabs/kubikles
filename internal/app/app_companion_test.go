@@ -45,6 +45,7 @@ func TestCompanionManagementMethodsFailClosedOutsideDesktopStartup(t *testing.T)
 		"GetCompanionStatus":        func() error { _, err := app.GetCompanionStatus(); return err },
 		"EnableCompanion":           func() error { return app.EnableCompanion(CompanionConfig{}) },
 		"DisableCompanion":          func() error { return app.DisableCompanion() },
+		"CancelCompanionInvitation": func() error { return app.CancelCompanionInvitation("id") },
 		"CreateCompanionInvitation": func() error { _, err := app.CreateCompanionInvitation(); return err },
 		"ListCompanionSessions":     func() error { _, err := app.ListCompanionSessions(); return err },
 		"RevokeCompanionSession":    func() error { return app.RevokeCompanionSession("session") },

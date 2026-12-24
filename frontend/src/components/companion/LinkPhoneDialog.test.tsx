@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('wailsjs/runtime/runtime', () => ({ BrowserOpenURL: vi.fn(), ClipboardSetText: vi.fn() }));
 vi.mock('wailsjs/go/app/App', () => ({
-    CreateCompanionInvitation: vi.fn(), DisableCompanion: vi.fn(), EnableCompanion: vi.fn(), GetCompanionStatus: vi.fn(),
+    CreateCompanionInvitation: vi.fn(), CancelCompanionInvitation: vi.fn(), DisableCompanion: vi.fn(), EnableCompanion: vi.fn(), GetCompanionStatus: vi.fn(),
     ListCompanionSessions: vi.fn(), RevokeCompanionSession: vi.fn(), GetCompanionSetupInfo: vi.fn(),
     PrepareCompanionTrust: vi.fn(), ExportCompanionTrust: vi.fn(), ResetCompanionTrust: vi.fn(),
 }));
@@ -39,7 +39,7 @@ describe('LinkPhoneDialog trust guidance', () => {
             expect(html).toContain('Saved certificate');
             expect(html).toContain('Pair phone');
             expect(html).toContain('Manage certificate');
-            expect(html).toContain('Use Pair phone to set up and start Companion');
+            expect(html).toContain('Phones that already trust this certificate can skip installation');
             expect(html).not.toContain('Open mobile preview');
             expect(html).not.toContain('Create invitation');
         } finally { snapshot.mockRestore(); }

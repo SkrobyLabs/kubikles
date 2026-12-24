@@ -44,6 +44,7 @@ type Status struct {
 // Invitation is returned once to the native desktop UI. Its URL contains the
 // short-lived pairing secret only in a fragment, which browsers do not send.
 type Invitation struct {
+	ID        string    `json:"id"`
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -197,6 +198,23 @@ func (s *Service) CreateInvitation() (Invitation, error) {
 		return Invitation{}, errors.New("companion service is disabled")
 	}
 	return e.registry.createInvitation(e.origin)
+}
+
+// CancelInvitation invalidates only the matching unused code. A delayed
+// cancellation cannot revoke a new invitation or a successfully paired phone.
+func (s *Service) CancelInvitation(id string) {
+	s.mu.Lock()
+	e := s.active
+	s.mu.Unlock()
+	if e == nil || id == "" {
+		return
+	}
+	r := e.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.invitation != nil && r.invitation.id == id {
+		r.invitation = nil
+	}
 }
 
 // ListSessions returns revocable sessions, including currently disconnected browsers.
