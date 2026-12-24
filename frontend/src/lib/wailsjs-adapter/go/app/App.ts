@@ -399,6 +399,7 @@ export function ScaleReplicaSet(...args) { return AppProxy.ScaleReplicaSet(...ar
 export function ScaleStatefulSet(...args) { return AppProxy.ScaleStatefulSet(...args); }
 export function SearchChartInSource(...args) { return AppProxy.SearchChartInSource(...args); }
 export function SearchHelmChart(...args) { return AppProxy.SearchHelmChart(...args); }
+export function SelectCompanionTLSFile(...args) { return AppProxy.SelectCompanionTLSFile(...args); }
 export function SelectKubeconfigFile(...args) { return AppProxy.SelectKubeconfigFile(...args); }
 export function SendAIMessage(...args) { return AppProxy.SendAIMessage(...args); }
 export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(...args); }

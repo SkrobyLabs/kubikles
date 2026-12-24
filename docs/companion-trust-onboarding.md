@@ -11,16 +11,16 @@ root; they do not authenticate an untrusted transfer channel.
    VPN. A DNS name listens on all interfaces. **Generate certificate** saves
    the certificate without opening a port. Choose **Start companion** when
    you are ready to accept connections on the trusted network.
-2. For an iPhone, save the `.mobileconfig`, then AirDrop it from the controlled
-   desktop and accept it on the phone. Open **Settings > General > VPN & Device
+2. For an iPhone, save the `.mobileconfig`. On Windows, use a trusted private
+   account that is already signed in to Mail on your phone. On a Mac, you can
+   also use AirDrop. Open the profile on the phone, then **Settings > General > VPN & Device
    Management > Kubikles Companion Trust > Install**. **Profile Downloaded >
    Install** is an optional shortcut while it is available. Then open **Settings
    > General > About > Certificate Trust Settings** and enable full trust for
    that specific Kubikles root. Developer Mode is not required. If the profile
    is installed but no Kubikles root switch appears, keep the exported profile
-   and certificate for support inspection; do not assume the installation is
-   complete. Private email to an account already signed into iPhone Mail is a
-   concise alternative transfer route.
+   and certificate for support inspection. Wait until you can verify the
+   installation before pairing.
 3. For Android, save the `.cer`. On the controlled desktop upload it to a
    private Google Drive folder using the same account signed into the phone. On
    the phone verify the account avatar/email, use **More > Download**, then use
@@ -64,6 +64,20 @@ vendor documentation when the CA option is unavailable.
 One user has reported successfully installing the generated profile through
 **VPN & Device Management** and enabling its full-trust switch. That report
 does not replace the physical browser and pairing verification matrix.
+
+### Using an existing certificate
+
+In **Manage certificate**, choose **Set existing certificate**. Use **Browse**
+to select the PEM certificate chain and its matching private key, or paste
+their paths. The bind address and the advertised HTTPS address must use the
+same port. For example, bind to `192.168.1.20:8443` and advertise
+`https://phone.example:8443` if that name points to this computer and the
+certificate covers it. Use an address your phone can reach on a trusted network.
+
+**Set certificate** keeps the paths in memory until the desktop app closes.
+**Start companion** verifies the pair before opening the listener. If you
+use a managed certificate, **Manage certificate** also lets you save the
+public certificate or iPhone profile while phones are connected.
 
 ### Returning to companion
 

@@ -43,6 +43,11 @@ const app = {
     if (host === 'bad') throw new Error('Choose a valid address.')
     return (trust = saved(host))
   },
+  SelectCompanionTLSFile: async (field: string) => {
+    calls.push('browse-' + field)
+    if (query.has('cancelBrowse')) return ''
+    return field === 'certificatePath' ? 'C:\\TLS Files\\phone.pem' : 'C:\\TLS Files\\phone-key.pem'
+  },
   ResetCompanionTrust: async () => { calls.push('reset'); trust = undefined },
   ExportCompanionTrust: async (format: string) => { calls.push('export-' + format) },
   EnableCompanion: async (config: CompanionConfig) => {

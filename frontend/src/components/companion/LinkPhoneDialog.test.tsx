@@ -5,7 +5,7 @@ vi.mock('wailsjs/runtime/runtime', () => ({ BrowserOpenURL: vi.fn(), ClipboardSe
 vi.mock('wailsjs/go/app/App', () => ({
     CreateCompanionInvitation: vi.fn(), CancelCompanionInvitation: vi.fn(), DisableCompanion: vi.fn(), EnableCompanion: vi.fn(), GetCompanionStatus: vi.fn(),
     ListCompanionSessions: vi.fn(), RevokeCompanionSession: vi.fn(), GetCompanionSetupInfo: vi.fn(),
-    PrepareCompanionTrust: vi.fn(), ExportCompanionTrust: vi.fn(), ResetCompanionTrust: vi.fn(),
+    SelectCompanionTLSFile: vi.fn(), PrepareCompanionTrust: vi.fn(), ExportCompanionTrust: vi.fn(), ResetCompanionTrust: vi.fn(),
 }));
 
 vi.mock('./linkPhoneController', () => ({

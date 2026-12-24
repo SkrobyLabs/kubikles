@@ -14,6 +14,7 @@ import (
 )
 
 var saveCompanionTrustFileDialog = runtime.SaveFileDialog
+var openCompanionTLSFileDialog = runtime.OpenFileDialog
 
 // CompanionConfig contains only local TLS paths and listener configuration.
 // It is retained in memory for the lifetime of the desktop process.
@@ -150,6 +151,31 @@ func (a *App) PrepareCompanionTrust(host string) (companion.TrustMetadata, error
 		return companion.TrustMetadata{}, errors.New("disable companion before changing its address or trust")
 	}
 	return a.companionTrust.Prepare(host)
+}
+
+// SelectCompanionTLSFile returns only the path picked by the desktop user.
+// Loading and validating the key pair remains part of EnableCompanion.
+func (a *App) SelectCompanionTLSFile(field string) (string, error) {
+	service, err := a.companionForNative()
+	if err != nil {
+		return "", err
+	}
+	if service.Status().Enabled {
+		return "", errors.New("stop companion before changing the certificate")
+	}
+	var filter runtime.FileFilter
+	switch field {
+	case "certificatePath":
+		filter = runtime.FileFilter{DisplayName: "TLS certificate", Pattern: "*.pem;*.crt;*.cer"}
+	case "privateKeyPath":
+		filter = runtime.FileFilter{DisplayName: "TLS private key", Pattern: "*.pem;*.key"}
+	default:
+		return "", errors.New("choose a certificate or private key")
+	}
+	return openCompanionTLSFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Choose " + filter.DisplayName,
+		Filters: []runtime.FileFilter{filter, {DisplayName: "All files", Pattern: "*.*"}},
+	})
 }
 
 // ExportCompanionTrust presents a native save dialog for the public-only CA

@@ -52,6 +52,7 @@ func TestCompanionManagementMethodsFailClosedOutsideDesktopStartup(t *testing.T)
 		"GetCompanionSetupInfo":     func() error { _, err := app.GetCompanionSetupInfo(); return err },
 		"PrepareCompanionTrust":     func() error { _, err := app.PrepareCompanionTrust("192.168.1.2"); return err },
 		"ExportCompanionTrust":      func() error { return app.ExportCompanionTrust("cer") },
+		"SelectCompanionTLSFile":    func() error { _, err := app.SelectCompanionTLSFile("privateKeyPath"); return err },
 		"ResetCompanionTrust":       func() error { return app.ResetCompanionTrust() },
 	}
 	for name, check := range checks {
@@ -164,6 +165,33 @@ func TestManagedEnableWhileActiveDoesNotMutateTrust(t *testing.T) {
 	}
 	if afterMetadata != beforeMetadata {
 		t.Fatalf("trust metadata changed after rejected managed enable: before=%+v after=%+v", beforeMetadata, afterMetadata)
+	}
+}
+
+func TestSelectCompanionTLSFile(t *testing.T) {
+	app := companionTestApp()
+	original := openCompanionTLSFileDialog
+	defer func() { openCompanionTLSFileDialog = original }()
+	var prompts []runtime.OpenDialogOptions
+	path := "C:\\TLS Files\\my cert.pem"
+	openCompanionTLSFileDialog = func(_ context.Context, options runtime.OpenDialogOptions) (string, error) {
+		prompts = append(prompts, options)
+		return path, nil
+	}
+	if _, err := app.SelectCompanionTLSFile("unknown"); err == nil || len(prompts) != 0 {
+		t.Fatal("invalid selection opened a dialog")
+	}
+	got, err := app.SelectCompanionTLSFile("certificatePath")
+	if err != nil || got != path || len(prompts) != 1 || !strings.Contains(prompts[0].Filters[0].Pattern, "*.crt") {
+		t.Fatalf("certificate picker = %q, %v, %#v", got, err, prompts)
+	}
+	path = ""
+	got, err = app.SelectCompanionTLSFile("privateKeyPath")
+	if err != nil || got != "" || len(prompts) != 2 || !strings.Contains(prompts[1].Filters[0].Pattern, "*.key") {
+		t.Fatalf("cancelled key picker = %q, %v, %#v", got, err, prompts)
+	}
+	if app.companionService.Status().Enabled {
+		t.Fatal("choosing a file opened a listener")
 	}
 }
 

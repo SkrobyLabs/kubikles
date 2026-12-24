@@ -6,9 +6,9 @@ import { BrowserOpenURL, ClipboardSetText } from 'wailsjs/runtime/runtime';
 import {
     CancelCompanionInvitation, CreateCompanionInvitation, DisableCompanion, EnableCompanion, GetCompanionStatus,
     ListCompanionSessions, RevokeCompanionSession, GetCompanionSetupInfo,
-    PrepareCompanionTrust, ExportCompanionTrust, ResetCompanionTrust,
+    PrepareCompanionTrust, ExportCompanionTrust, ResetCompanionTrust, SelectCompanionTLSFile,
 } from 'wailsjs/go/app/App';
-import { LinkPhoneController, type CompanionConfig, type CompanionSession, type LinkPhoneState } from './linkPhoneController';
+import { LinkPhoneController, type CompanionConfig, type CompanionSession, type LinkPhoneState, type TLSFileField } from './linkPhoneController';
 import { CertificateFields, InvitationPanel, StartInfo, TrustIdentity, TrustInstallationInstructions, VerifyAddress } from './PhoneSetup';
 import './LinkPhoneDialog.css';
 
@@ -26,6 +26,7 @@ const desktopAPI = {
     prepareTrust: (host: string) => PrepareCompanionTrust(host),
     exportTrust: (format: 'cer' | 'mobileconfig') => ExportCompanionTrust(format),
     resetTrust: () => ResetCompanionTrust(),
+    selectTLSFile: (field: TLSFileField) => SelectCompanionTLSFile(field),
 };
 
 const initialConfig: CompanionConfig = {
@@ -37,7 +38,7 @@ const progress = {
     setup: 'Checking setup…', prepare: 'Preparing certificate…', reset: 'Removing certificate…',
     enable: 'Starting companion…', disable: 'Stopping companion…', export: 'Saving certificate…',
     invitation: 'Creating invitation…', revoke: 'Revoking access…', preview: 'Opening preview…',
-    cancel: 'Cancelling invitation…',
+    cancel: 'Cancelling invitation…', browse: 'Choosing a file…',
 };
 
 export function CompanionError({ message }: { message: string }) {
@@ -89,6 +90,7 @@ function Overview({ state, onManage, onPreview, onRevoke }: {
                 {!state.sessions.length ? <p className="phone-muted">No phones are paired. Create an invitation to connect one.</p> :
                     <ul className="divide-y divide-border">{state.sessions.map(session => <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                         <div className="min-w-0"><strong>{sessionName(session)}</strong>
+                            <p className="phone-muted text-xs">Paired {new Date(session.pairedAt).toLocaleString()}</p>
                             <p className="phone-muted text-xs">Last seen {new Date(session.lastSeen).toLocaleString()}</p>
                         </div>
                         <button type="button" className="phone-danger" disabled={busy} aria-label={`Revoke ${sessionName(session)}`}
@@ -219,11 +221,29 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         </>;
     } else if (editing && !state.wizardComplete) {
         if (running) {
-            content = <p>Stop companion before changing its address or certificate. This signs out paired phones and cancels unused invitations.</p>;
-            actions = <button type="button" className="phone-destructive" onClick={() => void controller.disable()}>Stop companion and continue</button>;
+            content = <div className="space-y-3">
+                {setup && state.trust && <>
+                    <h3>Current certificate</h3>
+                    <TrustIdentity trust={state.trust} />
+                    <p className="phone-muted">Save the public certificate or profile without disconnecting any phones. The private key stays on this computer.</p>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={busy} onClick={() => void controller.exportTrust('cer')}>Save certificate (.cer)</button>
+                        <button type="button" disabled={busy} onClick={() => void controller.exportTrust('mobileconfig')}>Save iPhone profile</button>
+                    </div>
+                </>}
+                <p>Stop companion before changing its address or certificate. This signs out paired phones and cancels unused invitations.</p>
+            </div>;
+            actions = <>
+                <button type="button" onClick={() => void leave()}>Back</button>
+                <button type="button" className="phone-destructive" onClick={() => void controller.disable()}>Stop companion and continue</button>
+            </>;
         } else {
             content = <form id="phone-certificate" onSubmit={event => { event.preventDefault(); applyCertificate(); }}>
                 <CertificateFields state={state} host={host} onHost={setHost} config={config} onConfig={setConfig}
+                    onBrowse={async field => {
+                        const path = await controller.selectTLSFile(field);
+                        if (path) setConfig(current => ({ ...current, [field]: path }));
+                    }}
                     onRefresh={() => void controller.refreshSetup()} onRemove={() => setConfirmation('remove')} />
             </form>;
             // A reused Cancel button could become a submitter during the same click.
@@ -249,7 +269,8 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         actions = done;
     } else if (!running) {
         step = 'Step 1 of 3';
-        content = <StartInfo address={state.configuredConfig?.advertisedOrigin || state.trust?.leafHost || ''} managed={configuredManaged} />;
+        content = <StartInfo address={state.configuredConfig?.advertisedOrigin || state.trust?.leafHost || ''} managed={configuredManaged}
+            bindAddress={state.configuredConfig?.bindAddress} />;
         actions = <>
             <button type="button" className="phone-link mr-auto" onClick={() => start('certificate', true)}>Change address</button>
             <button type="button" className="phone-primary" onClick={() => void controller.startConfiguredCompanion()}>Start companion</button>

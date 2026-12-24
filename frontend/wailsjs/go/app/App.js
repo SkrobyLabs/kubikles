@@ -1258,6 +1258,10 @@ export function SearchHelmChart(arg1) {
   return window['go']['app']['App']['SearchHelmChart'](arg1);
 }
 
+export function SelectCompanionTLSFile(arg1) {
+  return window['go']['app']['App']['SelectCompanionTLSFile'](arg1);
+}
+
 export function SelectKubeconfigFile() {
   return window['go']['app']['App']['SelectKubeconfigFile']();
 }

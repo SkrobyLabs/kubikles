@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDownTrayIcon, CheckIcon, ClipboardIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline';
 import QRCode from 'qrcode';
 import { isWindowsPlatform } from '~/utils/platform';
-import type { CompanionConfig, CompanionTrustMetadata, LinkPhoneState } from './linkPhoneController';
+import type { CompanionConfig, CompanionTrustMetadata, LinkPhoneState, TLSFileField } from './linkPhoneController';
 
 export function TrustIdentity({ trust }: { trust: CompanionTrustMetadata }) {
     return <details className="phone-details">
@@ -64,11 +64,12 @@ interface AddressProps {
     onHost: (value: string) => void;
     config: CompanionConfig;
     onConfig: (value: CompanionConfig) => void;
+    onBrowse: (field: TLSFileField) => void;
     onRefresh: () => void;
     onRemove: () => void;
 }
 
-export function CertificateFields({ state, host, onHost, config, onConfig, onRefresh, onRemove }: AddressProps) {
+export function CertificateFields({ state, host, onHost, config, onConfig, onBrowse, onRefresh, onRemove }: AddressProps) {
     const managed = config.certificateMode !== 'advanced';
     const addresses = state.setup?.addresses ?? [];
     const trimmed = host.trim();
@@ -112,23 +113,30 @@ export function CertificateFields({ state, host, onHost, config, onConfig, onRef
                     ['advertisedOrigin', 'Advertised HTTPS origin', 'https://phone.example:8443'],
                     ['certificatePath', 'Certificate path', isWindowsPlatform() ? 'C:\\certs\\phone.pem' : '/path/to/phone.pem'],
                     ['privateKeyPath', 'Private key path', isWindowsPlatform() ? 'C:\\certs\\phone-key.pem' : '/path/to/phone-key.pem'],
-                ] as const).map(([field, label, placeholder]) => <label key={field}>{label}
-                    <input type="text" value={config[field]} required autoComplete="off" spellCheck={false} placeholder={placeholder}
-                        onChange={event => onConfig({ ...config, [field]: event.target.value })} />
-                </label>)}
+                ] as const).map(([field, label, placeholder]) => <div key={field} className="min-w-0">
+                    <label htmlFor={'phone-' + field}>{label}</label>
+                    <div className="phone-file-row">
+                        <input id={'phone-' + field} type="text" value={config[field]} required autoComplete="off" spellCheck={false}
+                            placeholder={placeholder} onChange={event => onConfig({ ...config, [field]: event.target.value })} />
+                        {(field === 'certificatePath' || field === 'privateKeyPath') && <button type="button"
+                            aria-label={field === 'certificatePath' ? 'Browse for certificate' : 'Browse for private key'}
+                            onClick={() => onBrowse(field)}>Browse…</button>}
+                    </div>
+                </div>)}
             </div>
-            <p className="phone-muted">Use matching ports and a certificate your phone trusts. Kubikles checks both files when you start and remembers these paths until you quit.</p>
+            <p className="phone-muted">Choose a certificate and matching private key in PEM format. Use the same port for both addresses. Kubikles checks the files when you start and remembers their paths until you quit.</p>
         </>}
     </fieldset>;
 }
 
-export function StartInfo({ address, managed }: { address: string; managed: boolean }) {
-    const allInterfaces = managed && /[a-z]/i.test(address) && !address.includes(':');
+export function StartInfo({ address, managed, bindAddress }: { address: string; managed: boolean; bindAddress?: string }) {
+    const allInterfaces = managed ? /[a-z]/i.test(address) && !address.includes(':')
+        : !!bindAddress && /^(0\.0\.0\.0|\[::\]):/.test(bindAddress);
     return <section className="space-y-3" aria-label="Start companion">
         <h3>Connect on a trusted network</h3>
         <p>Use the configured certificate for <strong className="select-text">{address}</strong>. Keep Kubikles open while you use your phone.</p>
         <p className="phone-muted">Paired phones can view and change resources using your desktop permissions. Only phones you invite can connect.</p>
-        {allInterfaces && <p className="phone-warning">This DNS name listens on every network interface on port 8443.</p>}
+        {allInterfaces && <p className="phone-warning">This address listens on every network interface on port {managed ? '8443' : bindAddress?.split(':').pop()}. Choose a LAN IP to limit access.</p>}
         {isWindowsPlatform() && <p className="phone-note"><LockClosedIcon />If Windows Firewall asks, allow Kubikles only on a trusted private network. Leave public networks unchecked.</p>}
     </section>;
 }

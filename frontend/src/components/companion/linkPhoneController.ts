@@ -1,3 +1,5 @@
+export type TLSFileField = 'certificatePath' | 'privateKeyPath';
+
 export interface CompanionConfig {
     bindAddress: string;
     advertisedOrigin: string;
@@ -51,6 +53,7 @@ export interface CompanionAPI {
     revokeSession(id: string): Promise<void>;
     getSetupInfo?(): Promise<CompanionSetupInfo>;
     prepareTrust?(host: string): Promise<CompanionTrustMetadata>;
+    selectTLSFile?(field: TLSFileField): Promise<string>;
     exportTrust?(format: 'cer' | 'mobileconfig'): Promise<void>;
     resetTrust?(): Promise<void>;
 }
@@ -76,7 +79,7 @@ export interface LinkPhoneState {
     invitationCopied?: boolean;
     pairedSession?: CompanionSession;
     statusError?: string;
-    pending?: 'enable' | 'disable' | 'invitation' | 'preview' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset' | 'cancel';
+    pending?: 'enable' | 'disable' | 'invitation' | 'preview' | 'revoke' | 'setup' | 'prepare' | 'export' | 'reset' | 'cancel' | 'browse';
     error?: string;
 }
 
@@ -211,21 +214,57 @@ export class LinkPhoneController {
         this.notify();
     }
 
+    async selectTLSFile(field: TLSFileField): Promise<string | undefined> {
+        if (!this.state.open || this.state.pending || this.state.status.enabled ||
+            this.state.wizard !== 'certificate' || !this.api.selectTLSFile) return;
+        const generation = this.generation;
+        this.state.pending = 'browse';
+        this.state.error = undefined;
+        this.notify();
+        try {
+            const path = await this.api.selectTLSFile(field);
+            if (path && this.state.open && generation === this.generation) return path;
+        } catch (error) {
+            if (this.state.open && generation === this.generation) this.setError(error);
+        } finally {
+            if (generation === this.generation) {
+                this.state.pending = undefined;
+                this.notify();
+            }
+        }
+    }
+
     configureCertificate(config: CompanionConfig) {
         if (this.state.pending || this.state.status.enabled || this.state.wizard !== 'certificate') return;
         const configured = { ...config, certificateMode: 'advanced' as const };
         for (const field of ['bindAddress', 'advertisedOrigin', 'certificatePath', 'privateKeyPath'] as const) {
             configured[field] = configured[field].trim();
         }
-        try {
-            const origin = new URL(configured.advertisedOrigin);
-            if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error();
-            if (!configured.certificatePath || !configured.privateKeyPath) throw new Error();
-        } catch {
-            this.setError(new Error('Enter an HTTPS origin, certificate path, and private key path.'));
+        configured.bindAddress ||= '0.0.0.0:8443';
+        const bind = /^(?:\[[^\]]+\]|[^\s:/?#@]+):([1-9]\d{0,4})$/.exec(configured.bindAddress);
+        if (!bind || Number(bind[1]) > 65535) {
+            this.setError('Enter the address and port to listen on, for example 192.168.1.20:8443.');
             return;
         }
-        configured.bindAddress ||= '0.0.0.0:8443';
+        let origin: URL;
+        try {
+            origin = new URL(configured.advertisedOrigin);
+            if (!/^https:\/\//i.test(configured.advertisedOrigin) || origin.protocol !== 'https:' ||
+                origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash ||
+                ['0.0.0.0', '[::]'].includes(origin.hostname)) throw new Error();
+        } catch {
+            this.setError('Enter the HTTPS address your phone can open, for example https://phone.example:8443. Leave off paths and credentials.');
+            return;
+        }
+        if ((origin.port || '443') !== bind[1]) {
+            this.setError('Use port ' + bind[1] + ' in the HTTPS address or change the bind port to match.');
+            return;
+        }
+        if (!configured.certificatePath || !configured.privateKeyPath) {
+            this.setError('Choose both the certificate and its private key.');
+            return;
+        }
+        configured.advertisedOrigin = origin.origin;
         this.state.configuredConfig = configured;
         this.state.error = undefined;
         this.state.stage = 'https';

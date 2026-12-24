@@ -451,3 +451,44 @@ describe('invitation and setup recovery', () => {
         } finally { controller.close(); }
     });
 });
+
+it('ignores file dialogs that finish after Link phone closed or reopened', async () => {
+    let finish!: (path: string) => void;
+    const selectTLSFile = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+    const { controller } = await openController({ getStatus: vi.fn().mockResolvedValue(stopped), selectTLSFile });
+    try {
+        controller.startWizard('certificate');
+        const selection = controller.selectTLSFile('certificatePath');
+        expect(controller.snapshot().pending).toBe('browse');
+        await controller.selectTLSFile('privateKeyPath');
+        expect(selectTLSFile).toHaveBeenCalledTimes(1);
+        controller.close();
+        controller.open();
+        finish('C:\\TLS Files\\my.pem');
+        expect(await selection).toBeUndefined();
+        expect(controller.snapshot().pending).toBeUndefined();
+    } finally { controller.close(); }
+});
+
+it('validates the listener, advertised port and files before keeping supplied settings', async () => {
+    const { api, controller } = await openController({ getStatus: vi.fn().mockResolvedValue(stopped) });
+    try {
+        const config = {
+            certificateMode: 'advanced' as const, bindAddress: '[::]:9443', advertisedOrigin: 'https://[fd00::5]:9443',
+            certificatePath: 'C:\\Certificates\\file.pem', privateKeyPath: 'C:\\Certificates\\file-key.pem',
+        };
+        controller.startWizard('certificate');
+        for (const fields of [
+            { advertisedOrigin: 'https://phone.example' }, { advertisedOrigin: 'http://phone.example:9443' },
+            { advertisedOrigin: 'https://0.0.0.0:9443' }, { advertisedOrigin: 'https://phone.example:9443/path' },
+            { bindAddress: 'localhost' }, { bindAddress: '0.0.0.0:70000' }, { privateKeyPath: ' ' },
+        ]) {
+            controller.configureCertificate({ ...config, ...fields });
+            expect(controller.snapshot().error).toBeTruthy();
+            expect(controller.snapshot().configuredConfig).toBeUndefined();
+        }
+        controller.configureCertificate(config);
+        expect(controller.snapshot().configuredConfig).toEqual(config);
+        expect(api.enable).not.toHaveBeenCalled();
+    } finally { controller.close(); }
+});
