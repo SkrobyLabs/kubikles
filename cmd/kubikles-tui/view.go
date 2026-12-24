@@ -48,6 +48,10 @@ RESOURCES
  T            List working tabs
  Space        Mark a row for merged logs or deletion
  d            Dependency blocks
+ g            Go to resource in the list
+ Up/down j/k  Select a value, Ctrl+Y or c to copy
+ C            Copy entire YAML or details
+ v            Start selection, extend with j/k, Esc clears
  t / Space    Tree toggle / fold selected block
  h/l          Pan blocks left/right
  Left/right   Change inspector tab
@@ -61,47 +65,32 @@ RESOURCES
  c            Next container in logs
  F / End      Toggle live stream / resume tail
  g / x        Filter, JSON, timezone / toggle plain
- Ctrl+Y       Copy filtered plain logs on macOS
+ Ctrl+Y       Copy filtered plain logs
 
 MOUSE
  Click menu item to open. Click its left edge to star.
  Click a row to select. Click again for details.
  Scroll to move. Click the viewer title to return.
 
- q            Quit`
+ Ctrl+Q       Quit`
 
-// Strip terminal control sequences from cluster data before styling.
-func printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r < 32 || r > 126 {
-			return '?'
-		}
-		return r
-	}, s)
-}
 func cell(style, s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
 	s = printable(s)
-	if w < 3 && len(s) > w {
-		s = s[:w]
+	if n := cells(s); n > w && w < 3 {
+		s = cellSlice(s, 0, w)
+	} else if n > w {
+		s = cellSlice(s, 0, w-3) + "..."
 	}
-	if len(s) > w {
-		s = s[:w-3] + "..."
-	}
-	return fmt.Sprintf("\033[%sm%-*s\033[0m", style, w, s)
+	return "\033[" + style + "m" + pad(s, w) + "\033[0m"
 }
 func (m model) content() []string { return wrapText(m.body, max(51, m.width-3)) }
 func wrapText(body string, w int) []string {
 	var lines []string
 	for _, line := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
-		line = printable(line)
-		for len(line) > w {
-			lines = append(lines, line[:w])
-			line = line[w:]
-		}
-		lines = append(lines, line)
+		lines = append(lines, wrapCells(printable(line), w)...)
 	}
 	return lines
 }
@@ -110,7 +99,7 @@ func (m model) View() string {
 		if len(m.dialogs) > 0 {
 			return "Resize to 54x10 or press Esc to cancel."
 		}
-		return "Resize to 54x10 or larger. q quits."
+		return "Resize to 54x10 or larger. Ctrl+Q quits."
 	}
 	w := m.width - 1
 	var out []string
@@ -167,12 +156,12 @@ func (m model) View() string {
 					style = "1;37;41"
 				}
 			}
-			bar.WriteString(cell(style, t.label, len(t.label)))
-			used += len(t.label)
+			bar.WriteString(cell(style, t.label, cells(t.label)))
+			used += cells(t.label)
 		}
 		out = append(out, bar.String()+cell("1;30;46", " "+caption+"  "+mouse, w-used))
 	}
-	footer := "? help  Tab menu  / filter  Enter open  y YAML  l logs  r refresh  q quit"
+	footer := "? help  Tab menu  / filter  Enter open  y YAML  l logs  r refresh  Ctrl+Q quit"
 	if m.page != "" {
 		page := m.wrapped
 		title := "< Back   /   " + m.page
@@ -191,6 +180,18 @@ func (m model) View() string {
 			text := ""
 			if i < len(page) {
 				text = page[i]
+			}
+			if highlighted := m.highlightText(i, text, w); highlighted != "" {
+				out = append(out, highlighted)
+				continue
+			}
+			if highlighted := m.values.highlight(i, text, w); highlighted != "" {
+				out = append(out, highlighted)
+				continue
+			}
+			if colored := m.values.colored(i, text, w); colored != "" && (m.search == "" || i != m.match) {
+				out = append(out, colored)
+				continue
 			}
 			if m.inLogs() && i < len(m.logView.styled) && (m.search == "" || i != m.match) {
 				out = append(out, m.logView.styled[i])
@@ -223,41 +224,11 @@ func (m model) View() string {
 				line(style, text)
 			}
 		}
-		line("36", fmt.Sprintf("Lines %d-%d of %d", m.offset+1, min(m.offset+m.capacity(), len(page)), len(page)))
-		hint := ""
-		if m.page != "Help" {
-			hint = "Left/right tabs   " + m.cluster + " / " + m.namespace
-		}
-		if m.tab < 0 {
-			hint = "Esc back   / find   PgUp/PgDn scroll"
-		}
-		if m.page == "Cluster capacity" || m.page == "Prometheus history" {
-			hint = "r refresh   Esc back   / find"
-		}
-		if len(m.links) > 0 {
-			l := m.links[m.link]
-			hint = fmt.Sprintf("[ ] Enter  %d/%d  %s / %s", m.link+1, len(m.links), l.kind, l.name)
-		}
-		if m.blocks() {
-			hint = m.graph.selectionHint()
-			if m.graph.pan > 0 {
-				hint = "< " + hint
-			}
-			if m.graph.pan < m.graph.canvas.limit {
-				hint = "> " + hint
-			}
-		}
-		line("33", hint)
-		footer = "Esc back  j/k scroll  PgUp/PgDn page  q quit"
-		if strings.HasPrefix(m.page, "Logs") {
-			footer = "F live  g filters  x colour  Ctrl+Y copy  L options  / find  End follow  Esc back"
-		}
-		if m.page == "Dependencies" {
-			footer = "Arrows move  Space fold  Enter inspect  h/l pan  t tree/blocks  Esc back"
-		}
-		if m.page == "Details" {
-			footer = "Esc back  arrows tabs  y YAML  l logs  d blocks  q quit"
-		}
+		line("33", m.inspectorInfo())
+		top, bottom := m.inspectorKeys()
+		out = append(out, keyStrip(top, w))
+		footer = bottom
+
 	} else {
 		items := m.menu()
 		sideWidth := m.sideWidth()
@@ -329,32 +300,23 @@ func (m model) View() string {
 
 		line("36", detail)
 		if m.sidebar {
-			footer = "? help  Tab list  Enter open  f star  : jump  n namespace  q quit"
+			footer = "? help  Tab list  Enter open  f star  : jump  n namespace  Ctrl+Q quit"
 		}
 		if m.kind != "Pods" && !m.sidebar {
-			footer = "? help  Tab menu  / filter  Enter open  y YAML  r refresh  q quit"
+			footer = "? help  Tab menu  / filter  Enter open  y YAML  r refresh  Ctrl+Q quit"
 		}
 
 	}
-	if m.width < 81 {
-		switch {
-		case m.blocks():
-			footer = "Arrows move  Space fold  t tree  Esc back"
-		case m.inLogs():
-			footer = "F live  g filter  x plain  Ctrl+Y copy  Esc back"
-		case m.page != "":
-			footer = "Esc back   / find   PgUp/PgDn scroll"
-		default:
-			footer = "? help  Tab menu  / filter  Enter open  q quit"
-		}
-	}
-	if m.writing {
-		footer = "Change in progress   " + footer
+	if m.page == "" && m.width < 88 {
+		footer = "? help  Tab menu  / filter  Enter open  Ctrl+Q quit"
 	}
 	if m.notice != "" {
-		footer = m.notice
+		line("7", "[m] "+m.notice)
+	} else if m.writing {
+		line("7", "[m] Change in progress   "+footer)
+	} else {
+		out = append(out, keyStrip("m menu  "+footer, w))
 	}
-	line("7", "[m] "+footer)
 	if m.inLogs() && len(m.dialogs) == 0 && m.theme != "" {
 		for i := range out {
 			if i < 2 || i >= m.height-3 {
@@ -396,7 +358,7 @@ func (m model) toolbar() []tabButton {
 	add := func(action, label string) {
 		label = " " + printable(label) + " "
 		buttons = append(buttons, tabButton{x, action, label})
-		x += len(label)
+		x += cells(label)
 	}
 	menu := "Menu"
 	if m.allowWrites && m.client != nil {
@@ -413,8 +375,8 @@ func (m model) toolbar() []tabButton {
 	size := min(32, max(6, (m.width-50-x)/2))
 	short := func(s string) string {
 		s = printable(s)
-		if len(s) > size {
-			return s[:(size-3)/2] + "..." + s[len(s)-(size-2)/2:]
+		if n := cells(s); n > size {
+			return cellSlice(s, 0, (size-3)/2) + "..." + cellSlice(s, n-(size-2)/2, n)
 		}
 		return s
 	}

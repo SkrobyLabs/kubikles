@@ -37,7 +37,7 @@ from the list. Live output keeps the latest 3,000 lines up to 4 MiB.
 The viewer renders ANSI colours and highlights common log levels. Press
 `x` for plain text or `g` for include and exclude regexes, JSON formatting
 and UTC or local time. Ctrl+Y sends the filtered buffer without terminal codes
-to macOS pbcopy. This can copy sensitive data beyond the visible lines.
+to the system clipboard. This can copy sensitive data beyond the visible lines.
 
 Use Ctrl+T to duplicate a tab and open the resource picker. Esc closes the
 picker and keeps the duplicate. Press C to choose a context in that tab.
@@ -102,8 +102,12 @@ Live sessions start read-only. **The --allow-writes flag also enables
 shells, port forwarding, Helm changes and resource creation, editing and deletion.**
 Use the menu on supported resources. Shells and port forwards require
 kubectl. Forwards bind to 127.0.0.1. Press P to manage forwards.
-YAML editing uses $EDITOR (an executable path) or vi. Review the diff
-before submitting. Space marks multiple rows for deletion, including
+YAML editing uses `EDITOR`, then `VISUAL`. Arguments and quotes are supported,
+for example `EDITOR="code --wait"`. Shell variables in the value are not expanded.
+The default is Notepad on Windows or vi elsewhere. Choose an editor that
+waits until the file is closed. Review the diff
+before submitting. If an edit is invalid or the API server rejects it, choose
+Edit again to reopen the editor with your text. Esc discards it. Space marks multiple rows for deletion, including
 rows hidden by filters. Review all names, type DELETE and Tab to Delete.
 Deletes check the UID and resource version and stop at the first error.
 Earlier successful deletes are permanent.
@@ -160,7 +164,34 @@ changes this terminal session.
 
 ## Inspection
 
-Select a pod and press Enter. Use the arrow keys or click a tab to inspect
+In YAML or Details, press uppercase C to copy the entire displayed
+snapshot, including off-screen lines. Drag to select text, or press v to
+start at the first visible row or search match and extend with j/k, arrows
+or Page Up/Down. Press c or Ctrl+Y to copy and Esc to clear the range.
+With no selection, c and Ctrl+Y copy the whole view. Visual line wraps
+never insert newlines. Secret YAML is limited to the safe metadata shown.
+
+Pod Details pairs health with placement when space permits. Usage bars
+compare the current sample with the pod limit or, when limits are
+incomplete, the request. Missing samples are labelled. Deployments,
+StatefulSets, ReplicaSets, DaemonSets, Jobs, CronJobs, Services, Ingresses
+and Nodes have dedicated summaries. Follow a StatefulSet’s service or a
+CronJob’s active jobs directly from Details.
+
+Click the `>` beside an underlined reference to jump to its resource list.
+Use `[` and `]` to choose a reference, Enter to follow and Esc to return.
+Double-clicking the value itself keeps it available for copying.
+Environment colours distinguish literal values (green), ConfigMaps
+(cyan) and masked Secret references (yellow).
+
+Select a pod and press Enter. In Details, Containers, Environment and
+Volumes, double-click a value or use Up/Down or j/k to select it. Press
+Ctrl+Y or c, click Copy in the shortcut bar, or right-click a value and
+choose Copy value. Ctrl+C also copies while a value is selected. This copies the whole field, preserving embedded line breaks
+and whitespace without labels or display wrapping. Secret references
+stay masked. Literal environment values may be sensitive.
+
+Use the arrow keys or click a tab to inspect
 containers, environment variables, volumes, events, YAML, logs or dependencies.
 The Containers tab includes init containers, native sidecars, probes, resource
 requests and limits, and the previous termination reason. CPU and memory
@@ -174,7 +205,11 @@ Use Left and Right to move across a row, Up for the parent and Down for its
 first child. Use j/k or the wheel to visit every visible block in sequence.
 Space folds a branch, h/l pan horizontally and t switches to the compact tree.
 Enter follows a linked block or loads the next batch on a summary block.
-Esc returns to the graph. Click once to select a block and again to follow it.
+Esc returns to the graph. Click once to select a block and again to inspect it.
+Press g or right-click a linked block and choose Go to resource to open
+its list with that resource selected. The root block returns to its list.
+If several custom resources share the same kind, the graph cannot infer
+the correct API group and leaves the block unlinked.
 
 The graph uses the desktop resolver for supported resource kinds. It can
 require additional get and list permissions. The compact tree shows each
@@ -226,7 +261,7 @@ It requires Secret list access and supports the default Helm storage driver.
 | c | Cycle through regular and init containers in the log viewer |
 | Page Up / Page Down, Home / End | Scroll by page or jump to either end |
 | ? | Show help from the main screen |
-| q | Quit from the main screen or inspector |
+| Ctrl+Q | Quit. Asks first if a change is in progress or a YAML edit is not applied |
 
 With mouse reporting, click a sidebar item to open it or its left edge to star it.
 Click a row to select it and click the selected row to open it. Use the wheel
@@ -242,3 +277,37 @@ go build -o build/bin/kubikles-tui ./cmd/kubikles-tui
 build/bin/kubikles-tui --demo
 sh cmd/kubikles-tui/package-linux.sh
 ```
+
+## Windows and clipboard support
+
+Run `cmd/kubikles-tui/package-windows.sh` from the repository root with
+a POSIX shell to build both Windows architectures under `build/bin/tui`.
+The portable executables do not require Go on the target machine.
+Choose arm64 on Windows on Arm or amd64 on Intel and AMD machines.
+
+In Windows Terminal, start with `.\kubikles-tui-windows-arm64.exe --demo`.
+Try the menus, resize the window, inspect pod-03, and copy a value to
+Notepad. Add `--keyboard` if the terminal intercepts mouse input.
+Omit `--demo` to use the local kubeconfig. Some terminal profiles intercept
+shortcuts, so the menu also exposes commands.
+
+Clipboard support uses macOS `pbcopy`, Windows PowerShell in STA mode,
+or Linux `wl-copy` (Wayland), `xclip` or `xsel` (X11).
+
+Over SSH, or on Linux without one of these tools, copy uses the OSC 52
+terminal sequence to reach the clipboard of your own machine. The limit is
+1 MiB, and some terminals accept less. The terminal must permit it. In iTerm2,
+enable **Applications in terminal may access clipboard**. Terminals do not
+report the result, so paste once to check. In tmux 3.2 or later, Kubikles
+sends the text through tmux. With SSH X11 forwarding, `xclip` or `xsel`
+still applies.
+
+## Portable releases
+
+Choose `Kubikles-tui-<platform>-<arch>.zip` for macos, linux or windows and
+amd64 (x64) or arm64. Extract the archive and run `./kubikles-tui --demo`
+or `.\kubikles-tui.exe --demo` in PowerShell. Compare the binary's SHA-256
+with SHA256SUMS to check extraction. Run without `--demo` to use kubeconfig.
+
+To build all six archives locally, run `sh cmd/kubikles-tui/package-release.sh`
+from the repository root. Output goes to `build/bin/tui/release/`.

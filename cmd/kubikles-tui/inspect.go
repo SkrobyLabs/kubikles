@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"kubikles/pkg/k8s"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +13,8 @@ import (
 	ext "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
+
+	"kubikles/pkg/k8s"
 )
 
 type location struct{ kind, ns, name string }
@@ -25,16 +26,20 @@ type document struct {
 	links      []location
 }
 
-func (d *document) addLink(kind, ns, name string) {
+func (d *document) addLink(kind, ns, name string) int {
 	l := location{kind, ns, name}
-	if name != "" && !slices.Contains(d.links, l) {
-		d.links = append(d.links, l)
+	if name == "" {
+		return -1
 	}
+	if i := slices.Index(d.links, l); i >= 0 {
+		return i
+	}
+	d.links = append(d.links, l)
+	return len(d.links) - 1
 }
 func (m *model) navigate(l location) tea.Cmd {
-	m.namespace = l.ns
-	if m.namespace == "" {
-		m.namespace = "default"
+	if l.ns != "" {
+		m.namespace = l.ns
 	}
 	m.filter = ""
 	cmd := m.open(l.kind)
@@ -42,6 +47,9 @@ func (m *model) navigate(l location) tea.Cmd {
 	return cmd
 }
 func (m *model) follow() tea.Cmd {
+	if len(m.links) == 0 || len(m.rows) == 0 {
+		return nil
+	}
 	l := m.links[m.link]
 	m.history = append(m.history, location{m.kind, m.namespace, m.rows[m.selected].id()})
 	return m.navigate(l)
@@ -109,6 +117,7 @@ func (m *model) show(page string) tea.Cmd {
 	}
 	r := m.rows[m.selected]
 	m.search = ""
+	m.values = valueSelection{}
 	m.graph = diagram{}
 	m.page = page
 	m.tab = max(0, slices.Index(m.tabs(), page))
@@ -141,21 +150,61 @@ func (m *model) show(page string) tea.Cmd {
 	case "Schema":
 		m.body = schemaText(m.resource().schema)
 	default:
-		if p, ok := r.object.(*v1.Pod); ok {
-			doc.pod(p, r)
-			m.links = doc.links
-			m.body = doc.body
-		} else {
-			m.body = r.name + "\n" + r.ns + "\n" + r.detail
-			if obj, ok := r.object.(map[string]any); ok {
-				m.body += "\n\nMetadata\n" + asYAML(obj["metadata"])
-				if obj["status"] != nil {
-					m.body += "\nStatus\n" + asYAML(obj["status"])
+		m.renderInspector(r)
+	}
+	return nil
+}
+func (m *model) renderInspector(r row) {
+	b := inspectorText{width: max(51, m.width-3)}
+	if p, ok := r.object.(*v1.Pod); ok {
+		b.pod(p, r, m.page)
+	} else {
+		b.line("-- %s", m.title(m.kind))
+		field := func(k, v string) {
+			if v != "" {
+				b.field(fmt.Sprintf("  %-18s ", k), v)
+			}
+		}
+		field("Name", r.name)
+		if r.ns != "" {
+			b.stats(info("Namespace", r.ns).to("Namespaces", "", r.ns))
+		}
+		if !b.resourceOverview(m.kind, r) {
+			for _, f := range r.fields {
+				field(f.title, f.value)
+			}
+			if len(r.fields) == 0 {
+				field("Summary", r.detail)
+			}
+		}
+		if obj, ok := r.object.(map[string]any); ok {
+			for _, section := range []string{"metadata", "status"} {
+				if obj[section] == nil {
+					continue
+				}
+				b.line("\n-- %s", strings.ToUpper(section))
+				for _, line := range strings.Split(strings.TrimSuffix(asYAML(obj[section]), "\n"), "\n") {
+					prefix, value, found := strings.Cut(line, ": ")
+					if found {
+						b.field("  "+prefix+": ", value)
+					} else {
+						b.line("  %s", line)
+					}
 				}
 			}
 		}
 	}
-	return nil
+	m.body = b.String()
+	if m.body == "" {
+		m.body = "None"
+	}
+	m.values = valueSelection{request: m.request, fields: b.fields, decor: b.decor, selected: -1, clicked: -1}
+	var doc document
+	for i := range b.fields {
+		t := b.decor[i].target
+		doc.addLink(t.kind, t.ns, t.name)
+	}
+	m.links = doc.links
 }
 func asYAML(obj any) string {
 	if obj == nil {
@@ -194,41 +243,16 @@ func schemaText(s *ext.JSONSchemaProps) string {
 	walk("$", s, 0)
 	return b.String()
 }
-func (d *document) pod(p *v1.Pod, r row) {
-	var b strings.Builder
-	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
-	switch d.page {
+func (b *inspectorText) pod(p *v1.Pod, r row, page string) {
+	line := b.line
+	switch page {
 	case "Details":
-		line("-- POD   %s / %s", r.ns, r.name)
-		for _, f := range r.fields {
-			line("  %-18s %s", f.title, f.value)
-		}
-		line("  %-18s %s", "Service account", p.Spec.ServiceAccountName)
-		line("  %-18s %s", "QoS", p.Status.QOSClass)
-		d.addLink("ServiceAccounts", r.ns, p.Spec.ServiceAccountName)
-		for _, o := range p.OwnerReferences {
-			line("  %-18s %s/%s", "Owner", o.Kind, o.Name)
-			if _, ok := known[o.Kind+"s"]; ok {
-				d.addLink(o.Kind+"s", r.ns, o.Name)
-			}
-		}
-		line("\n-- CONDITIONS")
-		for _, c := range p.Status.Conditions {
-			line("  %-29s %-6s %s %s", c.Type, c.Status, c.Reason, c.Message)
-		}
-		line("\n-- LABELS\n%s\n\n-- ANNOTATIONS\n%s", alignedMap(p.Labels), alignedMap(p.Annotations))
+		b.podOverview(p, r)
 	case "Volumes":
 		for _, v := range p.Spec.Volumes {
-			line("%s\n%s", v.Name, asYAML(v.VolumeSource))
-			if ref := v.PersistentVolumeClaim; ref != nil {
-				d.addLink("PVCs", r.ns, ref.ClaimName)
-			}
-			if ref := v.ConfigMap; ref != nil {
-				d.addLink("ConfigMaps", r.ns, ref.Name)
-			}
-			if ref := v.Secret; ref != nil {
-				d.addLink("Secrets", r.ns, ref.SecretName)
-			}
+			b.stats(volumeFact(v, r.ns))
+			b.field("", strings.TrimSuffix(asYAML(v.VolumeSource), "\n"))
+			line("")
 		}
 	case "Containers", "Environment":
 		for _, group := range []struct {
@@ -241,52 +265,30 @@ func (d *document) pod(p *v1.Pod, r row) {
 				if c.RestartPolicy != nil && *c.RestartPolicy == v1.ContainerRestartPolicyAlways {
 					label = "Sidecar"
 				}
-				line("-- %s / %s", strings.ToUpper(label), c.Name)
-				if d.page == "Environment" {
-					for _, v := range c.Env {
-						value := v.Value
-						if src := v.ValueFrom; src != nil {
-							value = strings.TrimSpace(asYAML(src))
-							if s := src.SecretKeyRef; s != nil {
-								value = "Secret " + s.Name + "/" + s.Key + " (masked)"
-								d.addLink("Secrets", r.ns, s.Name)
-							}
-							if cm := src.ConfigMapKeyRef; cm != nil {
-								value = "ConfigMap " + cm.Name + "/" + cm.Key
-								d.addLink("ConfigMaps", r.ns, cm.Name)
-							}
-						}
-						line("  %-25s  %s", v.Name, value)
-					}
-					for _, ref := range c.EnvFrom {
-						if s := ref.SecretRef; s != nil {
-							line("  %s* from Secret %s (masked)", ref.Prefix, s.Name)
-							d.addLink("Secrets", r.ns, s.Name)
-						}
-						if cm := ref.ConfigMapRef; cm != nil {
-							line("  %s* from ConfigMap %s", ref.Prefix, cm.Name)
-							d.addLink("ConfigMaps", r.ns, cm.Name)
-						}
-					}
+				title := strings.ToUpper(label) + " / " + c.Name
+				if page == "Environment" {
+					b.environment(c, r.ns, title)
 				} else {
+					line("-- %s %s", title, strings.Repeat("-", max(0, min(86, b.width)-len(title)-4)))
 					for _, s := range group.status {
 						if s.Name != c.Name {
 							continue
 						}
-						line("  %s   ready=%t   restarts=%d", state(s.State), s.Ready, s.RestartCount)
+						b.WriteString("  ")
+						b.paint(state(s.State), health(s.Ready), location{})
+						b.WriteString("   ready=")
+						b.value(fmt.Sprint(s.Ready))
+						b.field("   restarts=", fmt.Sprint(s.RestartCount))
 						if t := s.LastTerminationState.Terminated; t != nil {
-							line("  Previous: %s (exit %d) %s", t.Reason, t.ExitCode, t.Message)
+							b.field("  Previous: ", fmt.Sprintf("%s (exit %d) %s", t.Reason, t.ExitCode, t.Message))
 						}
 					}
-					line("%s", containerTable(c, r))
+					b.containerTable(c, r)
+					line("%s", strings.Repeat("-", min(86, b.width)))
 				}
 				line("")
 			}
 		}
-	}
-	d.body = b.String()
-	if d.body == "" {
-		d.body = "None"
 	}
 }
 

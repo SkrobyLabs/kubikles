@@ -84,6 +84,12 @@ func (d *document) tree(g *k8s.DependencyGraph) {
 		if edge != "" && !n.IsSummary {
 			kind := n.Kind + "s"
 			switch n.Kind {
+			case "HorizontalPodAutoscaler":
+				kind = "HPAs"
+			case "PodDisruptionBudget":
+				kind = "PDBs"
+			case "PriorityClass", "StorageClass", "IngressClass":
+				kind = n.Kind + "es"
 			case "PersistentVolumeClaim":
 				kind = "PVCs"
 			case "PersistentVolume":
@@ -96,13 +102,7 @@ func (d *document) tree(g *k8s.DependencyGraph) {
 				kind = "NetworkPolicies"
 			}
 			if _, ok := known[kind]; ok {
-				d.addLink(kind, n.Namespace, n.Name)
-				for i, l := range d.links {
-					if l == (location{kind, n.Namespace, n.Name}) {
-						link = i
-						break
-					}
-				}
+				link = d.addLink(kind, n.Namespace, n.Name)
 			}
 		}
 		d.nodes = append(d.nodes, block{n, parent, len(prefix) / 2, link})
@@ -119,4 +119,27 @@ func (d *document) tree(g *k8s.DependencyGraph) {
 	}
 	walk(g.Nodes[0].ID, "", "", -1)
 	d.body = b.String()
+}
+
+// Graph nodes carry a kind but no API group. Only link an unambiguous CRD.
+func (d *document) linkCustom(custom map[string]resource) {
+	if len(custom) == 0 {
+		return
+	}
+	kinds := map[string]string{}
+	for key, r := range custom {
+		if _, ok := kinds[r.title]; ok {
+			kinds[r.title] = ""
+		} else {
+			kinds[r.title] = key
+		}
+	}
+	for i, b := range d.nodes {
+		if b.parent < 0 || b.link >= 0 || b.node.IsSummary {
+			continue
+		}
+		if key := kinds[b.node.Kind]; key != "" {
+			d.nodes[i].link = d.addLink(key, b.node.Namespace, b.node.Name)
+		}
+	}
 }

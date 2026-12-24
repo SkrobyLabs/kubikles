@@ -1,0 +1,42 @@
+name: Windows TUI
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'cmd/kubikles-tui/**'
+      - 'pkg/**'
+      - 'go.*'
+      - '.github/workflows/tui-windows.yml'
+  push:
+    branches: [main, experiment/terminal-ui]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Run Windows tests
+        env:
+          KUBIKLES_TEST_CLIPBOARD: "1"
+        run: go test -count=1 ./cmd/kubikles-tui
+      - name: Build portable binaries
+        shell: bash
+        run: sh cmd/kubikles-tui/package-windows.sh
+      - name: Check native executable
+        shell: pwsh
+        run: |
+          ./build/bin/tui/kubikles-tui-windows-amd64.exe -help
+          if ($LASTEXITCODE -ne 0) { throw "TUI failed to start" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kubikles-tui-windows
+          path: |
+            build/bin/tui/kubikles-tui-windows-*.exe
+            build/bin/tui/SHA256SUMS-windows

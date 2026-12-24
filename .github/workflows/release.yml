@@ -20,8 +20,25 @@ jobs:
     with:
       publish: true
 
+  tui:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./cmd/kubikles-tui
+      - run: sh cmd/kubikles-tui/package-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terminal
+          path: build/bin/tui/release/*.zip
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, tui]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +84,8 @@ jobs:
           | Linux | x64 | `Kubikles-linux-amd64.zip` |
 
           > **macOS users:** see `README.txt` inside the zip for instructions on running unsigned builds.
+          Terminal builds are available as `Kubikles-tui-<platform>-<arch>.zip`
+          for macos, linux and windows on amd64 and arm64.
           NOTES
 
       - name: Create GitHub Release

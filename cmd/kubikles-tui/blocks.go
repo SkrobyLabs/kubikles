@@ -97,7 +97,18 @@ func (m *model) moveBlock(key string) tea.Cmd {
 	case "l":
 		g.pan = min(g.canvas.limit, g.pan+6)
 		return nil
-	case "enter":
+	case "g", "enter":
+		if id == 0 {
+			if key == "g" {
+				m.page = ""
+				m.body = ""
+				m.links = nil
+				// The list is the destination. Do not reopen Details on refresh.
+				m.returnGraph = nil
+				return nil
+			}
+			return m.show("Details")
+		}
 		if b.node.IsSummary {
 			return m.expandBlock(b.node)
 		}
@@ -106,6 +117,9 @@ func (m *model) moveBlock(key string) tea.Cmd {
 			return nil
 		}
 		m.link = b.link
+		if key == "g" {
+			return m.follow()
+		}
 		saved := *m
 		saved.returnGraph = nil
 		cmd := m.follow()
@@ -186,6 +200,7 @@ func (m *model) applyExpansion(e expansion) {
 	}
 	var doc document
 	doc.tree(merged)
+	doc.linkCustom(m.custom)
 	g.source, g.nodes, m.links, m.body = merged, doc.nodes, doc.links, doc.body
 	g.offsets[e.id] += k8s.ExpansionLimit
 	g.folded = map[int]bool{}

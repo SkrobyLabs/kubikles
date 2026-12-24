@@ -17,6 +17,8 @@ import (
 )
 
 type model struct {
+	selection                    textSelection
+	values                       valueSelection
 	theme                        string
 	forwards                     []forward
 	forwardError                 string
@@ -158,6 +160,7 @@ func (m *model) star(kind string) {
 
 func (m *model) open(kind string) tea.Cmd {
 	m.returnGraph = nil
+	m.links, m.link = nil, 0
 	if kind != m.kind {
 		m.sortCol = ""
 		m.reverse = false
@@ -185,7 +188,48 @@ func scroll(top, pos, n, size int) int { return max(0, pos-size+1, min(top, pos,
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	oldWidth, oldBody := m.width, m.body
 	oldNS, oldCluster := m.namespace, m.cluster
+	oldPage, oldHeight := m.page, m.height
 	cmd := m.update(msg)
+	if oldWidth != m.width && m.page == "Details" && len(m.rows) > 0 && len(m.values.fields) > 0 {
+		old := m.values
+		ref := location{}
+		if len(m.links) > 0 {
+			ref = m.links[m.link]
+		}
+		m.renderInspector(m.rows[m.selected])
+		m.link = max(0, slices.Index(m.links, ref))
+		if old.selected >= 0 {
+			f := old.fields[old.selected]
+			for i, g := range m.values.fields {
+				if oldBody[f.start:f.end] == m.body[g.start:g.end] && old.decor[old.selected] == m.values.decor[i] {
+					m.values.selected = i
+					if i == old.selected {
+						break
+					}
+				}
+			}
+		}
+	}
+	if !m.selectable() || oldPage != m.page || oldBody != m.body {
+		m.selection = textSelection{}
+	}
+	if m.selectable() && (m.width != oldWidth || m.selection.rows == nil) {
+		m.selection.layout(m.body, max(51, m.width-3))
+		if m.selection.active {
+			m.offset = scroll(m.offset, m.selection.rowAt(m.selection.head.start), len(m.selection.rows), m.capacity())
+		}
+	}
+	if m.page == "" || m.request != m.values.request {
+		m.values = valueSelection{}
+	}
+	if len(m.values.fields) > 0 {
+		if m.width != oldWidth || m.values.parts == nil {
+			m.values.layout(m.body, max(51, m.width-3))
+		}
+		if m.width != oldWidth || m.height != oldHeight {
+			m.revealValue()
+		}
+	}
 	if oldNS != m.namespace && oldCluster == m.cluster && m.returnGraph == nil {
 		m.rememberScope()
 	}
@@ -242,6 +286,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case mutationResult:
 		m.writing = false
 		m.notice = fmt.Sprintf("%d changes accepted", e.count)
+		if e.err != nil && e.op.draft != nil {
+			m.retryEdit(*e.op.draft, e.err)
+			return nil
+		}
 		if e.err != nil {
 			m.push(dialog{kind: "help", title: m.notice, lines: []string{e.err.Error()}, hint: "Stopped at first error. Esc close, r refresh."})
 			return nil
@@ -318,6 +366,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case document:
 		if e.request == m.request && m.page == e.page {
+			if e.nodes != nil {
+				e.linkCustom(m.custom)
+			}
 			m.body = e.body
 			m.links = e.links
 			if e.nodes != nil {
@@ -375,27 +426,66 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case tea.KeyMsg:
+		if e.Type == tea.KeyCtrlQ {
+			return m.quit()
+		}
 		if len(m.dialogs) > 0 {
 			return m.dialogKey(e)
 		}
 		key = e.String()
-		if key == "ctrl+c" {
-			m.stopFeed()
-			return tea.Quit
-		}
 		m.notice = ""
+		if handled, cmd := m.selectionKey(key); handled {
+			return cmd
+		}
+		if len(m.values.fields) > 0 {
+			m.values.clicked = -1
+			switch key {
+			case "down", "j":
+				m.moveValue(1)
+				return nil
+			case "up", "k":
+				m.moveValue(-1)
+				return nil
+			case "pgup", "pgdown", "home", "end", "/":
+				m.values.selected = -1
+			}
+		}
+		if key == "ctrl+c" {
+			return m.quit()
+		}
 
 	case tea.MouseMsg:
-		if m.keyboard || e.Action != tea.MouseActionPress {
+		if m.keyboard {
+			return nil
+		}
+		if len(m.dialogs) == 0 && e.Action == tea.MouseActionPress && e.Button == tea.MouseButtonLeft && e.Y >= 2 && e.Y < 2+m.capacity() && m.referenceAt(e.Y-2+m.offset, e.X-1) {
+			return m.follow()
+		}
+		if len(m.dialogs) == 0 && m.dragText(e) {
+			return nil
+		}
+		if e.Action != tea.MouseActionPress {
 			return nil
 		}
 		m.mouse = true
 		if len(m.dialogs) > 0 {
 			return m.dialogMouse(e)
 		}
-		if m.blocks() && e.Button == tea.MouseButtonLeft && e.Y >= 2 && e.Y < m.height-3 {
+		if !m.selection.active && len(m.values.fields) > 0 && e.Y >= 2 && e.Y < m.height-3 && (e.Button == tea.MouseButtonLeft || e.Button == tea.MouseButtonRight) {
+			m.notice = ""
+			m.clickValue(m.offset+e.Y-2, e.X-1, time.Now(), e.Button == tea.MouseButtonRight)
+			if e.Button == tea.MouseButtonLeft {
+				return nil
+			}
+		}
+		if m.blocks() && (e.Button == tea.MouseButtonLeft || e.Button == tea.MouseButtonRight) && e.Y >= 2 && e.Y < m.height-3 {
 			selected := m.graph.hit(e.X-1+m.graph.pan, m.offset+e.Y-2)
 			if selected >= 0 {
+				if e.Button == tea.MouseButtonRight {
+					m.graph.cursor = selected
+					m.actions(e.X, e.Y)
+					return nil
+				}
 				if m.graph.cursor == selected {
 					return m.moveBlock("enter")
 				}
@@ -413,7 +503,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		if e.Button == tea.MouseButtonLeft {
-			if m.page != "" && e.Y == m.height-2 && len(m.links) > 0 {
+			if m.page != "" && e.Y >= m.height-2 {
+				return m.clickStrip(e.X, e.Y)
+			}
+			if m.page != "" && e.Y == m.height-3 && len(m.links) > 0 {
 				return m.openDialog("references")
 			}
 			if e.Y == m.height-1 {
@@ -422,7 +515,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			if e.Y == 0 && m.page == "" {
 				for _, button := range m.toolbar() {
-					if e.X >= button.x && e.X < button.x+len(button.label) {
+					if e.X >= button.x && e.X < button.x+cells(button.label) {
 						return m.shortcut(button.name)
 					}
 				}
@@ -492,6 +585,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 		}
 	}
+	if m.page == "Dependencies" && !m.blocks() && key == "g" && len(m.links) > 0 {
+		return m.follow()
+	}
 	if m.page == "Dependencies" && key == "t" {
 		m.graph.tree = !m.graph.tree
 		m.graph.reveal = true
@@ -501,7 +597,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	}
 	if m.blocks() {
 		switch key {
-		case "up", "down", "left", "right", "j", "k", "h", "l", "enter", " ", "pgup", "pgdown", "home", "end":
+		case "g", "up", "down", "left", "right", "j", "k", "h", "l", "enter", " ", "pgup", "pgdown", "home", "end":
 			return m.moveBlock(key)
 		}
 	}
@@ -523,8 +619,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	if key == "q" {
-		m.stopFeed()
-		return tea.Quit
+		m.notice = quitHint
+		return nil
 	}
 	delta := map[string]int{"j": 1, "down": 1, "k": -1, "up": -1, "pgdown": m.capacity(), "pgup": -m.capacity(), "home": -1 << 30, "end": 1 << 30}[key]
 	if m.inLogs() {
@@ -566,10 +662,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		case "[":
 			if len(m.links) > 0 {
 				m.link = (m.link + len(m.links) - 1) % len(m.links)
+				m.focusReference()
 			}
 		case "]":
 			if len(m.links) > 0 {
 				m.link = (m.link + 1) % len(m.links)
+				m.focusReference()
 			}
 		case "r", "c":
 			if key == "r" && (m.page == "Cluster capacity" || m.page == "Prometheus history") {
@@ -745,6 +843,32 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+const quitHint = "Press Ctrl+Q to quit"
+
+// Ask before an exit that can interrupt a change or discard an edit.
+func (m *model) quit() tea.Cmd {
+	var lines []string
+	if m.writing {
+		lines = append(lines, "A change is in progress. If you quit now, its result is unknown. A Helm release can stay in a pending state.")
+	}
+	if slices.ContainsFunc(m.dialogs, func(d dialog) bool {
+		return d.draft != nil || len(d.ops) > 0 && d.ops[0].draft != nil
+	}) {
+		lines = append(lines, "Your YAML edit is not applied. If you quit now, you lose it.")
+	}
+	if len(lines) == 0 {
+		return m.exit()
+	}
+	if len(m.dialogs) == 0 || m.topDialog().kind != "quit" {
+		m.push(dialog{kind: "quit", title: "Quit Kubikles?", lines: lines, accept: "Quit", focus: 1, hint: "Tab to Quit   Esc back"})
+	}
+	return nil
+}
+func (m *model) exit() tea.Cmd {
+	m.stopFeed()
+	return tea.Quit
 }
 
 func newModel(ns string) model {

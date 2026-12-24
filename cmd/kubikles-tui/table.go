@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	v1 "k8s.io/api/core/v1"
 	quantity "k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 type column struct {
@@ -33,10 +35,9 @@ func (r row) value(key string) string {
 func compare(a, b row, key string) int {
 	x, y := a.value(key), b.value(key)
 	if key == "Age" {
-		p, ok := a.object.(*v1.Pod)
-		q, valid := b.object.(*v1.Pod)
-		if ok && valid {
-			return q.CreationTimestamp.Time.Compare(p.CreationTimestamp.Time)
+		p, q := a.created(), b.created()
+		if !p.IsZero() && !q.IsZero() {
+			return q.Compare(p)
 		}
 	}
 	if key == "CPU" || key == "Memory" {
@@ -58,8 +59,50 @@ func compare(a, b row, key string) int {
 		if f == nil {
 			return 1
 		}
+		p, ok := humanDuration(x)
+		q, valid := humanDuration(y)
+		if ok && valid {
+			return cmp.Compare(p, q)
+		}
+		if ok {
+			return -1
+		}
+		if valid {
+			return 1
+		}
 	}
 	return strings.Compare(x, y)
+}
+
+func (r row) created() time.Time {
+	switch obj := r.object.(type) {
+	case *v1.Pod:
+		return obj.CreationTimestamp.Time
+	case map[string]any:
+		return (&unstructured.Unstructured{Object: obj}).GetCreationTimestamp().Time
+	}
+	return time.Time{}
+}
+
+var durationUnits = map[byte]time.Duration{'s': time.Second, 'm': time.Minute, 'h': time.Hour, 'd': 24 * time.Hour, 'y': 365 * 24 * time.Hour}
+
+// Parse the short form that the API server prints, such as 10d or 3h20m.
+func humanDuration(s string) (time.Duration, bool) {
+	var total time.Duration
+	for rest := s; rest != ""; {
+		i := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' })
+		if i < 1 {
+			return 0, false
+		}
+		n, err := strconv.Atoi(rest[:i])
+		unit, ok := durationUnits[rest[i]]
+		if err != nil || !ok {
+			return 0, false
+		}
+		total += time.Duration(n) * unit
+		rest = rest[i+1:]
+	}
+	return total, s != ""
 }
 func (m model) columns(w int) []column {
 	cols := []column{{"Name", w}}
@@ -102,10 +145,40 @@ func (m model) columns(w int) []column {
 			size = 17
 		default:
 			for _, r := range m.rows[:min(40, len(m.rows))] {
-				size = max(size, min(22, len(r.value(f.title))+2))
+				size = max(size, min(22, cells(r.value(f.title))+2))
 			}
 		}
 		add(f.title, size)
+	}
+	// Share spare space between columns on wide screens. Sample the current
+	// viewport as well as the first rows so long namespaces remain readable.
+	if len(cols) > 1 && cols[0].width > 48 {
+		rows := m.rows[min(m.top, len(m.rows)):min(len(m.rows), m.top+m.capacity())]
+		nameWidth := 48
+		for _, r := range rows {
+			nameWidth = max(nameWidth, len(r.name)+3)
+		}
+		for i := 1; i < len(cols); i++ {
+			if cols[0].width <= nameWidth {
+				break
+			}
+			c := &cols[i]
+			want := c.width
+			for _, r := range rows {
+				want = max(want, min(66, cells(r.value(c.key))+2))
+			}
+			extra := min(want-c.width, cols[0].width-nameWidth)
+			c.width += extra
+			cols[0].width -= extra
+		}
+		if extra := max(0, cols[0].width-nameWidth); extra > 0 {
+			for i := 1; i < len(cols); i++ {
+				pad := extra / (len(cols) - i)
+				cols[i].width += pad
+				cols[0].width -= pad
+				extra -= pad
+			}
+		}
 	}
 	return cols
 }

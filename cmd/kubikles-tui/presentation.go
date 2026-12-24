@@ -2,12 +2,18 @@ package main
 
 import (
 	"fmt"
-	v1 "k8s.io/api/core/v1"
 	"slices"
 	"strings"
+
+	v1 "k8s.io/api/core/v1"
 )
 
 func alignedMap(values map[string]string) string {
+	var b inspectorText
+	b.writeMap(values)
+	return strings.TrimSuffix(b.String(), "\n")
+}
+func (b *inspectorText) writeMap(values map[string]string) {
 	keys := make([]string, 0, len(values))
 	width := 16
 	for k := range values {
@@ -15,24 +21,28 @@ func alignedMap(values map[string]string) string {
 		width = min(38, max(width, len(k)))
 	}
 	slices.Sort(keys)
-	var b strings.Builder
+
 	for _, k := range keys {
 		if len(k) > width {
-			fmt.Fprintf(&b, "  %s\n  %-*s  %s\n", k, width, "", values[k])
+			b.field(fmt.Sprintf("  %s\n  %-*s  ", k, width, ""), values[k])
 		} else {
-			fmt.Fprintf(&b, "  %-*s  %s\n", width, k, values[k])
+			b.field(fmt.Sprintf("  %-*s  ", width, k), values[k])
 		}
 	}
 	if len(keys) == 0 {
-		return "  None"
+		b.line("  None")
 	}
-	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func containerTable(c v1.Container, r row) string {
-	var b strings.Builder
-	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
-	line("  %-15s  %s", "Image", c.Image)
+func (b *inspectorText) containerTable(c v1.Container, r row) {
+	line := b.line
+	b.field(fmt.Sprintf("  %-15s  ", "Image"), c.Image)
+	for _, arg := range c.Command {
+		b.stats(info("Command", arg))
+	}
+	for _, arg := range c.Args {
+		b.stats(info("Argument", arg))
+	}
 	line("\n-- RESOURCES")
 	line("  %-10s %10s %10s %10s", "Resource", "Usage", "Request", "Limit")
 	for _, name := range []v1.ResourceName{v1.ResourceCPU, v1.ResourceMemory} {
@@ -49,7 +59,15 @@ func containerTable(c v1.Container, r row) string {
 		if q, ok := c.Resources.Limits[name]; ok {
 			limit = q.String()
 		}
-		line("  %-10s %10s %10s %10s", name, current, request, limit)
+		fmt.Fprintf(b, "  %-10s", name)
+		for _, s := range []string{current, request, limit} {
+			if s == "-" {
+				fmt.Fprintf(b, "%11s", s)
+			} else {
+				b.column(s, 11)
+			}
+		}
+		b.WriteByte('\n')
 	}
 	if c.LivenessProbe != nil || c.ReadinessProbe != nil || c.StartupProbe != nil {
 		line("\n-- HEALTH PROBES")
@@ -62,16 +80,21 @@ func containerTable(c v1.Container, r row) string {
 			if p == nil {
 				continue
 			}
-			line("  %-10s %6ds %6ds %7ds %8d", test.name, p.InitialDelaySeconds, p.PeriodSeconds, p.TimeoutSeconds, p.FailureThreshold)
+			fmt.Fprintf(b, "  %-10s", test.name)
+			b.column(fmt.Sprintf("%ds", p.InitialDelaySeconds), 8)
+			b.column(fmt.Sprintf("%ds", p.PeriodSeconds), 8)
+			b.column(fmt.Sprintf("%ds", p.TimeoutSeconds), 9)
+			b.column(fmt.Sprint(p.FailureThreshold), 9)
+			b.WriteByte('\n')
 			switch {
 			case p.HTTPGet != nil:
-				line("    %s :%s%s", p.HTTPGet.Scheme, p.HTTPGet.Port.String(), p.HTTPGet.Path)
+				b.field(fmt.Sprintf("    %s :", p.HTTPGet.Scheme), p.HTTPGet.Port.String()+p.HTTPGet.Path)
 			case p.TCPSocket != nil:
-				line("    TCP :%s", p.TCPSocket.Port.String())
+				b.field("    TCP :", p.TCPSocket.Port.String())
 			case p.GRPC != nil:
-				line("    gRPC :%d", p.GRPC.Port)
+				b.field("    gRPC :", fmt.Sprint(p.GRPC.Port))
 			case p.Exec != nil:
-				line("    Exec %s", strings.Join(p.Exec.Command, " "))
+				b.field("    Exec ", strings.Join(p.Exec.Command, " "))
 			}
 		}
 	}
@@ -79,13 +102,34 @@ func containerTable(c v1.Container, r row) string {
 		line("\n-- PORTS")
 	}
 	for _, port := range c.Ports {
-		line("  %-25s %d/%s", port.Name, port.ContainerPort, port.Protocol)
+		b.field(fmt.Sprintf("  %-25s ", port.Name), fmt.Sprintf("%d/%s", port.ContainerPort, port.Protocol))
 	}
 	if len(c.VolumeMounts) > 0 {
 		line("\n-- VOLUME MOUNTS")
 	}
 	for _, mount := range c.VolumeMounts {
-		line("  %-25s %s", mount.Name, mount.MountPath)
+		mode := "rw"
+		if mount.ReadOnly {
+			mode = "ro"
+		}
+		var target location
+		if p, ok := r.object.(*v1.Pod); ok {
+			for _, v := range p.Spec.Volumes {
+				if v.Name == mount.Name {
+					target = volumeFact(v, r.ns).target
+					break
+				}
+			}
+		}
+		fmt.Fprintf(b, "  %s  ", mode)
+		marker := 0
+		if target.name != "" {
+			marker = 2
+		}
+		b.paint(mount.Name, "", target)
+		b.field(strings.Repeat(" ", max(2, 26-len(mount.Name)-marker)), mount.MountPath)
+		if mount.SubPath != "" {
+			b.stats(info("Subpath", mount.SubPath))
+		}
 	}
-	return strings.TrimSuffix(b.String(), "\n")
 }

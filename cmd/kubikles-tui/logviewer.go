@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"regexp"
 
 	"strings"
@@ -246,6 +245,24 @@ func colouredLog(s string) string {
 	return out.String()
 }
 
+// Cut a coloured line by cells. Keep every colour code, so that a style that
+// starts on an earlier row also applies to this row.
+func cutStyled(s string, lo, hi int) string {
+	var out strings.Builder
+	x, last := 0, 0
+	text := func(part string) {
+		out.WriteString(cellSlice(part, lo-x, hi-x))
+		x += cells(part)
+	}
+	for _, p := range sgr.FindAllStringIndex(s, -1) {
+		text(s[last:p[0]])
+		out.WriteString(s[p[0]:p[1]])
+		last = p[1]
+	}
+	text(s[last:])
+	return out.String()
+}
+
 func (m *model) formatLog() {
 	v := &m.logView
 	var plain []string
@@ -300,13 +317,16 @@ func (m *model) formatLog() {
 					}
 				}
 			}
-			for start := 0; start < max(1, len(display)); start += width {
-				m.wrapped = append(m.wrapped, display[start:min(len(display), start+width)])
+			start, rows := 0, wrapCells(display, width)
+			for _, row := range rows {
+				m.wrapped = append(m.wrapped, row)
 				chunk := styled
 				if len(display) > 8192 {
-					chunk = display[start:min(start+width, len(display))]
-				} else if len(display) > width {
-					chunk = ansi.Cut(styled, start, start+width)
+					chunk = row
+				} else if len(rows) > 1 {
+					end := start + cells(row)
+					chunk = cutStyled(styled, start, end)
+					start = end
 				}
 				v.styled = append(v.styled, " "+chunk+"\x1b[0m")
 			}
@@ -347,15 +367,7 @@ func (m *model) logKey(key string, delta int) (bool, tea.Cmd) {
 		}
 		m.push(dialog{kind: "logFilter", title: "Log display", fields: []control{entry("Include RE", pattern(v.include)), entry("Exclude RE", pattern(v.exclude)), toggle("Plain text", v.plain), toggle("Pretty JSON", v.pretty), {label: "Time zone", text: zone, choices: []option{{"UTC", "UTC"}, {"Local", "Local"}}}}, hint: "Regular expressions   Ctrl+U clears a filter"})
 	case "ctrl+y":
-		text := v.copyText
-		return true, func() tea.Msg {
-			cmd := exec.Command("pbcopy")
-			cmd.Stdin = strings.NewReader(text)
-			if err := cmd.Run(); err != nil {
-				return feedback(err.Error())
-			}
-			return feedback("Copied filtered logs without colour codes")
-		}
+		return true, copyText(v.copyText, "Copied filtered logs without colour codes")
 	case "end":
 		v.hold = false
 		m.formatLog()

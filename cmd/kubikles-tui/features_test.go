@@ -1,12 +1,11 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
+
 	"regexp"
 	"strings"
 	"testing"
@@ -235,15 +234,7 @@ func TestForwardUsesSelectedContextAndLoopback(t *testing.T) {
 	if m.submitTerminal("") != nil || d.problem == "" {
 		t.Fatal("accepted invalid port")
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte("#!/bin/sh\nprintf '%s' \"$*\" > \"$OUT\"\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	t.Setenv("OUT", filepath.Join(dir, "args"))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	m.life = &lifetime{ctx: ctx}
+	out := forwardFixture(t, m, "forward")
 	d.fields[0].text = "9999"
 	wait := m.submitTerminal("")
 	if wait == nil {
@@ -254,7 +245,7 @@ func TestForwardUsesSelectedContextAndLoopback(t *testing.T) {
 		t.Fatal(exit.err)
 	}
 	send(m, exit)
-	got, err := os.ReadFile(os.Getenv("OUT"))
+	got, err := os.ReadFile(out)
 	if err != nil || string(got) != "--context DEMO --namespace default port-forward --address=127.0.0.1 pods/pod-01 9999:80" || len(m.tunnels) != 0 {
 		t.Fatalf("args %q %v, %d active", got, err, len(m.tunnels))
 	}

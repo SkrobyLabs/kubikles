@@ -53,6 +53,33 @@ func (m *model) picker(kind string) tea.Cmd {
 func (m *model) actions(x, y int) {
 	d := dialog{kind: "actions", title: "Actions", list: true, accept: "Open", hint: "Up/down choose   Enter open   Esc back", anchorX: x, anchorY: y}
 	add := func(label, key string) { d.items = append(d.items, option{label, key}) }
+	if m.blocks() {
+		b := m.graph.nodes[m.graph.canvas.boxes[m.graph.cursor].id]
+		d.title = b.node.Kind + " / " + b.node.Name
+		if b.node.IsSummary {
+			add("Load more                    Enter", "blockEnter")
+		} else if b.link >= 0 || b.parent < 0 {
+			add("Go to resource                   g", "goResource")
+			add("Inspect                      Enter", "blockEnter")
+		}
+		if bID := m.graph.canvas.boxes[m.graph.cursor].id; bID+1 < len(m.graph.nodes) && m.graph.nodes[bID+1].parent == bID {
+			add("Fold or expand               Space", "foldBlock")
+		}
+		add("Compact tree                     t", "graphTree")
+		if len(m.links) > 0 {
+			add("Follow reference...", "references")
+		}
+		m.push(d)
+		return
+	}
+	if m.selection.active {
+		add("Copy selection              Ctrl+Y", "copySelection")
+	} else if len(m.values.fields) > 0 && m.values.selected >= 0 {
+		add("Copy value                  Ctrl+Y", "copyValue")
+	}
+	if m.selectable() {
+		add(fmt.Sprintf("Copy all %-23s C", m.page), "copyAll")
+	}
 	if len(m.rows) > 0 {
 		r := m.rows[m.selected]
 		d.title = r.name
@@ -263,6 +290,10 @@ func (m *model) submit() tea.Cmd {
 			m.history = append(m.history, location{m.kind, m.namespace, m.rows[m.selected].id()})
 		}
 		return m.navigate(location{parts[0], parts[1], parts[2]})
+	case "quit":
+		return m.exit()
+	case "editRetry":
+		return m.launchEditor(d.draft.op, d.draft.original, d.draft.updated)
 	case "mutation":
 		return m.submitMutation()
 	case "logFilter":
@@ -302,6 +333,21 @@ func (m *model) submit() tea.Cmd {
 		return m.submitTerminal(value)
 	case "actions":
 		switch value {
+		case "copyAll", "copySelection":
+			m.dialogs = nil
+			return m.copyDocument(value == "copyAll")
+		case "copyValue":
+			m.dialogs = nil
+			return m.copyValue()
+		case "goResource", "blockEnter", "foldBlock", "graphTree":
+			m.dialogs = nil
+			if value == "graphTree" {
+				m.graph.tree = true
+				m.offset = 0
+				m.wrapped = m.content()
+				return nil
+			}
+			return m.moveBlock(map[string]string{"goResource": "g", "blockEnter": "enter", "foldBlock": " "}[value])
 		case "theme":
 			m.themeDialog()
 			return nil

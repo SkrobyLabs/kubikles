@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -29,6 +30,7 @@ type dialog struct {
 	plan                               releasePlan
 	cancel                             func()
 	ops                                []mutation
+	draft                              *edited
 	change                             workloadChange
 	id                                 int
 	kind, title, accept, hint, problem string
@@ -139,8 +141,8 @@ func (d dialog) render(b dialogBox) []string {
 			style = "1;30;43"
 			if len(c.choices) == 0 {
 				value = c.text[:c.pos] + "|" + c.text[c.pos:]
-				start := max(0, c.pos-space+4)
-				value = value[start:min(len(value), start+space-1)]
+				start := c.scroll(space)
+				value = cellSlice(value, start, start+space-1)
 			}
 		}
 		lines = append(lines, surround(cell("1;37", " "+c.label, labelWidth)+cell(style, " "+value, space)))
@@ -196,21 +198,20 @@ func (d dialog) render(b dialogBox) []string {
 	return append(lines, border("+"+strings.Repeat("-", w)+"+"))
 }
 
-// The terminal uses one printable ASCII character per cell. Remove styling
-// before slicing the background so an overlay never splits an escape sequence.
+// Count terminal cells, because some characters use two. Remove styling before slicing the background so an overlay never splits an escape sequence.
 func (m model) overlay(lines []string) string {
 	if len(m.dialogs) == 0 {
 		return strings.Join(lines, "\n")
 	}
 	w := m.width - 1
 	for i, s := range lines {
-		lines[i] = fmt.Sprintf("%-*s", w, ansi.Strip(s))
+		lines[i] = pad(ansi.Strip(s), w)
 	}
 	for _, parent := range m.dialogs[:len(m.dialogs)-1] {
 		box := m.box(parent)
 		for i, row := range parent.render(box) {
 			base := lines[box.y+i]
-			lines[box.y+i] = base[:box.x] + ansi.Strip(row) + base[box.x+box.width:]
+			lines[box.y+i] = cellSlice(base, 0, box.x) + ansi.Strip(row) + cellSlice(base, box.x+box.width, w)
 		}
 	}
 	d := m.dialogs[len(m.dialogs)-1]
@@ -221,17 +222,22 @@ func (m model) overlay(lines []string) string {
 			lines[i] = "\x1b[2m" + s + "\x1b[0m"
 			continue
 		}
-		lines[i] = "\x1b[2m" + s[:b.x] + "\x1b[0m" + popup[i-b.y] + "\x1b[2m" + s[b.x+b.width:] + "\x1b[0m"
+		lines[i] = "\x1b[2m" + cellSlice(s, 0, b.x) + "\x1b[0m" + popup[i-b.y] + "\x1b[2m" + cellSlice(s, b.x+b.width, w) + "\x1b[0m"
 	}
 	return strings.Join(lines, "\n")
 }
 
+// Return the first visible cell of a field that keeps the caret in view.
+func (c control) scroll(space int) int { return max(0, cells(c.text[:c.pos])-space+4) }
+
 func (c *control) edit(k tea.KeyMsg) {
+	_, before := utf8.DecodeLastRuneInString(c.text[:c.pos])
+	_, after := utf8.DecodeRuneInString(c.text[c.pos:])
 	switch k.Type {
 	case tea.KeyLeft:
-		c.pos = max(0, c.pos-1)
+		c.pos -= before
 	case tea.KeyRight:
-		c.pos = min(len(c.text), c.pos+1)
+		c.pos += after
 	case tea.KeyHome, tea.KeyCtrlA:
 		c.pos = 0
 	case tea.KeyEnd, tea.KeyCtrlE:
@@ -240,14 +246,10 @@ func (c *control) edit(k tea.KeyMsg) {
 		c.text = ""
 		c.pos = 0
 	case tea.KeyBackspace, tea.KeyCtrlH:
-		if c.pos > 0 {
-			c.text = c.text[:c.pos-1] + c.text[c.pos:]
-			c.pos--
-		}
+		c.text = c.text[:c.pos-before] + c.text[c.pos:]
+		c.pos -= before
 	case tea.KeyDelete:
-		if c.pos < len(c.text) {
-			c.text = c.text[:c.pos] + c.text[c.pos+1:]
-		}
+		c.text = c.text[:c.pos] + c.text[c.pos+after:]
 	case tea.KeyRunes, tea.KeySpace:
 		text := printable(string(k.Runes))
 		if k.Type == tea.KeySpace {
@@ -479,7 +481,7 @@ func (m *model) dialogMouse(e tea.MouseMsg) tea.Cmd {
 		if len(c.choices) > 0 {
 			m.dropdown()
 		} else {
-			c.pos = max(0, min(len(c.text), x-labelWidth-2+max(0, c.pos-(b.width-2-labelWidth)+4)))
+			c.pos = byteAt(c.text, x-labelWidth-2+c.scroll(b.width-2-labelWidth))
 		}
 	case d.list && y >= 2+len(d.fields) && y < 2+len(d.fields)+b.count:
 		index := b.first + y - 2 - len(d.fields)

@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
-	"os"
+
 	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -23,9 +24,11 @@ type tunnelExit struct {
 }
 type shellExit struct{ err error }
 type lifetime struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	command func(context.Context, string, ...string) *exec.Cmd
+	after   func(time.Duration) <-chan time.Time
+	ctx     context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
 }
 
 func (m *model) terminalDialog(action string) {
@@ -118,11 +121,4 @@ func runTUI(m model, opts []tea.ProgramOption) error {
 		stopped.stopFeed()
 	}
 	return err
-}
-
-func executable(name string) string {
-	if path := os.Getenv(name); path != "" {
-		return path
-	}
-	return "vi"
 }

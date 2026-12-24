@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/pmezard/go-difflib/difflib"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/yaml"
 )
 
@@ -23,6 +26,9 @@ type mutation struct {
 	uid                                  types.UID
 	version                              string
 	body                                 []byte
+	api                                  *rest.RESTClient
+	target                               resource
+	draft                                *edited // unapplied editor text
 }
 type edited struct {
 	op                mutation
@@ -31,6 +37,7 @@ type edited struct {
 }
 type mutationResult struct {
 	count int
+	op    mutation // the operation that failed
 	err   error
 }
 
@@ -120,12 +127,23 @@ func (m *model) beginMutation(verb string) tea.Cmd {
 		}
 		original = asYAML(r.object)
 	}
+	op.api, op.target = m.api, d
+	return m.launchEditor(op, original, original)
+}
+
+// Open text in the editor. Keep the dialog if the editor cannot get a file.
+func (m *model) launchEditor(op mutation, original, text string) tea.Cmd {
+	command, err := editor(runtime.GOOS, os.Getenv, exec.LookPath)
+	if err != nil {
+		m.topDialog().problem = err.Error()
+		return nil
+	}
 	file, err := os.CreateTemp("", "kubikles-*.yaml")
 	if err != nil {
 		m.topDialog().problem = err.Error()
 		return nil
 	}
-	_, err = file.WriteString(original)
+	_, err = file.WriteString(text)
 	closeErr := file.Close()
 	if err != nil || closeErr != nil {
 		os.Remove(file.Name())
@@ -133,17 +151,32 @@ func (m *model) beginMutation(verb string) tea.Cmd {
 		return nil
 	}
 	m.dialogs = nil
-	cmd := exec.Command(executable("EDITOR"), file.Name())
+	cmd := exec.Command(command[0], append(command[1:], file.Name())...)
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		defer os.Remove(file.Name())
-		msg := edited{op: op, original: original, err: err}
-		if err == nil {
-			data, readErr := os.ReadFile(file.Name())
-			msg.updated = string(data)
-			msg.err = readErr
-		}
-		return msg
+		return readEdit(op, original, text, file.Name(), err)
 	})
+}
+
+// Read the text even if the editor failed, so that no typed work is lost.
+func readEdit(op mutation, original, text, path string, err error) edited {
+	msg := edited{op: op, original: original, updated: text, err: err}
+	data, readErr := os.ReadFile(path)
+	if readErr == nil {
+		msg.updated = string(data)
+	} else if err == nil {
+		msg.err = readErr
+	}
+	return msg
+}
+
+// Offer the editor again with the text that was not applied.
+func (m *model) retryEdit(e edited, err error) {
+	lines := []string{e.op.cluster + " / " + e.op.kind + " / " + e.op.namespace + " / " + e.op.name, err.Error()}
+	if apierrors.IsConflict(err) {
+		lines = append(lines, "The resource changed on the server. Copy your changes from the editor, then refresh and edit the new version.")
+	}
+	m.push(dialog{kind: "editRetry", title: "Edit not applied", lines: lines, draft: &e, accept: "Edit again", hint: "Enter edit again   Esc discard"})
 }
 
 func validateEdit(e edited) (mutation, error) {
@@ -177,26 +210,30 @@ func validateEdit(e edited) (mutation, error) {
 }
 
 func (m *model) review(e edited) {
-	if e.err != nil {
-		m.notice = e.err.Error()
-		return
-	}
 	if e.original == e.updated {
 		m.notice = "No changes"
+		if e.err != nil {
+			m.notice = e.err.Error()
+		}
+		return
+	}
+	if e.err != nil {
+		m.retryEdit(e, e.err)
 		return
 	}
 	op, err := validateEdit(e)
 	if err != nil {
-		m.notice = err.Error()
+		m.retryEdit(e, err)
 		return
 	}
+	op.draft = &e
 	before := e.original
 	if op.verb == "create" {
 		before = ""
 	}
 	diff, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: difflib.SplitLines(before), B: difflib.SplitLines(e.updated), FromFile: "current", ToFile: "proposed", Context: 2})
 	if err != nil {
-		m.notice = err.Error()
+		m.retryEdit(e, err)
 		return
 	}
 	m.push(dialog{kind: "mutation", title: op.verb + " / " + op.kind, lines: strings.Split(op.cluster+" / "+op.namespace+" / "+op.name+"\n"+diff, "\n"), ops: []mutation{op}, accept: "Submit", focus: 1, hint: "PgDn review   Tab confirm   Esc discard"})
@@ -204,21 +241,34 @@ func (m *model) review(e edited) {
 
 func (m *model) submitMutation() tea.Cmd {
 	d := m.topDialog()
-	if !m.canMutate() || len(d.ops) == 0 {
+	if len(d.ops) == 0 || !m.allowWrites || m.client == nil {
 		return nil
 	}
-	if d.ops[0].verb == "delete" && (d.fields[0].text != "DELETE" || d.focus != d.buttons()) {
+	if m.writing {
+		d.problem = "Wait for the active request"
+		return nil
+	}
+	// A delete uses the visible list. An edit carries its own target, because
+	// the user can open another view before a failed edit returns.
+	remove := d.ops[0].verb == "delete"
+	if remove && !m.canMutate() {
+		return nil
+	}
+	if remove && (d.fields[0].text != "DELETE" || d.focus != d.buttons()) {
 		d.problem = "Type DELETE, then Tab to Delete"
 		return nil
 	}
 	ops := d.ops
 	for _, op := range ops {
-		if op.cluster != m.cluster || op.kind != m.kind {
+		if remove && (op.cluster != m.cluster || op.kind != m.kind) {
 			d.problem = "Context changed"
 			return nil
 		}
 	}
 	api, res := m.api, m.resource()
+	if !remove {
+		api, res = ops[0].api, ops[0].target
+	}
 	m.dialogs = nil
 	m.writing = true
 	m.notice = "Submitting..."
@@ -234,14 +284,16 @@ func (m *model) submitMutation() tea.Cmd {
 				_, err = api.Post().AbsPath(path).SetHeader("Content-Type", "application/json").Body(op.body).DoRaw(ctx)
 			case "delete":
 				preconditions := meta.Preconditions{UID: &op.uid, ResourceVersion: &op.version}
-				data, _ := json.Marshal(meta.DeleteOptions{Preconditions: &preconditions})
+				// The API server orphans the pods of a batch/v1 Job by default.
+				policy := meta.DeletePropagationBackground
+				data, _ := json.Marshal(meta.DeleteOptions{Preconditions: &preconditions, PropagationPolicy: &policy})
 				_, err = api.Delete().AbsPath(path, op.name).SetHeader("Content-Type", "application/json").Body(data).DoRaw(ctx)
 			}
 			cancel()
 			if err != nil {
-				return mutationResult{i, fmt.Errorf("%s/%s: %w", op.namespace, op.name, err)}
+				return mutationResult{i, op, fmt.Errorf("%s/%s: %w", op.namespace, op.name, err)}
 			}
 		}
-		return mutationResult{len(ops), nil}
+		return mutationResult{count: len(ops)}
 	}
 }

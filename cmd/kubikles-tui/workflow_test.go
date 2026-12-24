@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -88,20 +90,72 @@ func TestAccessUsesSelfReviewAndHandlesEvaluationError(t *testing.T) {
 	}
 }
 
-func fakeTool(t *testing.T, bin, script string) string {
+// Run the actual test binary under the tool's name so subprocess tests
+// exercise PATH lookup, arguments and cancellation without a POSIX shell.
+func TestMain(m *testing.M) {
+	mode := os.Getenv("KUBIKLES_TEST_TOOL")
+	if mode == "" {
+		os.Exit(m.Run())
+	}
+	args := os.Args[1:]
+	f, err := os.OpenFile(os.Getenv("OUT"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		panic(err)
+	}
+	switch mode {
+	case "forward":
+		fmt.Fprint(f, strings.Join(args, " "))
+	case "retry":
+		fmt.Fprintln(f, "try")
+		f.Close()
+		os.Exit(1)
+	case "blocked":
+		fmt.Fprintln(f, "try")
+		f.Close()
+		fmt.Fprintln(os.Stderr, "Unable to listen on port 8080: Only one usage of each socket address is normally permitted.\nerror: unable to listen on any of the requested ports: [{8080 80}]")
+		os.Exit(1)
+	case "helm":
+		fmt.Fprintln(f, strings.Join(args, " "))
+		if len(args) >= 5 && args[4] == "history" {
+			fmt.Printf("[{\"revision\":%s}]\n", os.Getenv("REV"))
+		}
+		if len(args) >= 9 && args[4] == "get" {
+			fmt.Println("image: api-" + args[8])
+		}
+	default:
+		panic("unknown fixture")
+	}
+	f.Close()
+	os.Exit(0)
+}
+func fakeTool(t *testing.T, bin, mode string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, bin), []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	self, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, bin)
+	if err := os.Link(self, dest); err != nil {
+		data, err := os.ReadFile(self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, data, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	output := filepath.Join(dir, "calls")
 	t.Setenv("OUT", output)
+	t.Setenv("KUBIKLES_TEST_TOOL", mode)
 	t.Setenv("PATH", dir)
 	return output
 }
-
 func TestHelmChecksRevisionAndRequiresTypedConfirmation(t *testing.T) {
-	output := fakeTool(t, "helm", "echo \"$*\" >> \"$OUT\"\nif [ \"$5\" = history ]; then echo \"[{\\\"revision\\\":$REV}]\"; fi\nif [ \"$5\" = get ]; then echo \"image: api-$9\"; fi")
+	output := fakeTool(t, "helm", "helm")
 	m := demoModel()
 	m.client = &k8s.Client{}
 	m.kind = "Releases"
@@ -187,41 +241,70 @@ func TestIngressChoiceAndForwardPersistence(t *testing.T) {
 	}
 }
 
-func TestRetryStopsDuringBackoff(t *testing.T) {
-	out := fakeTool(t, "kubectl", "echo try >> \"$OUT\"\nexit 1")
+// Re-execute the test binary in place. Windows can keep translated x64
+// executables locked after exit, preventing removal of temporary copies.
+func forwardFixture(t *testing.T, m *model, mode string) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "calls")
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	life := &lifetime{ctx: ctx}
+	life.command = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		if name != "kubectl" {
+			t.Errorf("unexpected command %s", name)
+		}
+		cmd := exec.CommandContext(ctx, self, args...)
+		cmd.Env = append(os.Environ(), "KUBIKLES_TEST_TOOL="+mode, "OUT="+out)
+		return cmd
+	}
+	t.Cleanup(func() { cancel(); life.wg.Wait() })
+	m.life = life
+	return out
+}
+
+func TestRetryStopsDuringBackoff(t *testing.T) {
 	m := demoModel()
 	m.client = &k8s.Client{}
 	m.allowWrites = true
-	m.life = &lifetime{ctx: ctx}
+	out := forwardFixture(t, m, "retry")
+	delays := make(chan time.Duration, 3)
+	tick := make(chan time.Time, 1)
+	m.life.after = func(d time.Duration) <-chan time.Time { delays <- d; return tick }
 	f := forward{Cluster: m.cluster, Namespace: "team", Target: "services/api", Remote: "80", Local: "8080", Retry: true}
 	cmd, err := m.startForward(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		data, _ := os.ReadFile(out)
-		if strings.Count(string(data), "try") >= 2 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("no retry")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	m.tunnels[0].cancel()
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()
+	for i := 1; i <= 2; i++ {
+		select {
+		case delay := <-delays:
+			if delay != time.Duration(i)*time.Second {
+				t.Fatalf("attempt %d: delay %s", i, delay)
+			}
+		case msg := <-done:
+			t.Fatalf("unexpected exit before retry %d: %v", i, msg)
+		case <-time.After(2 * time.Minute):
+			t.Fatalf("attempt %d never reached backoff", i)
+		}
+		if i == 1 {
+			tick <- time.Now()
+		}
+	}
+	m.tunnels[0].cancel()
 	select {
 	case msg := <-done:
 		send(m, msg)
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("retry ignored cancellation")
 	}
-	if len(m.tunnels) != 0 {
-		t.Fatal("stopped tunnel remains")
+	data, err := os.ReadFile(out)
+	if err != nil || string(data) != "try\ntry\n" || len(m.tunnels) != 0 {
+		t.Fatalf("attempts %q, read error %v, tunnels %d", data, err, len(m.tunnels))
 	}
 }
 

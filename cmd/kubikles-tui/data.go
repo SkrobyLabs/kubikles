@@ -13,6 +13,7 @@ import (
 
 type field struct{ title, value string }
 type row struct {
+	cpuMillis, memoryBytes   int64
 	usage                    map[string]usage
 	name, ns, status, detail string
 	object                   any
@@ -104,7 +105,14 @@ func (m model) list() ([]row, error) {
 			if m.kind == "Deployments" {
 				status = "3/3 ready"
 			}
-			rows = append(rows, row{name: name, ns: ns, status: status, fields: []field{{"Status", status}}, detail: "Sample resource / " + ns, object: map[string]any{"kind": title, "metadata": map[string]string{"name": name, "namespace": ns}}})
+			if m.kind == "Nodes" {
+				ns = ""
+				if i == 1 {
+					name = "node-a"
+				}
+			}
+			obj := sampleResource(m.kind, title, ns, name)
+			rows = append(rows, row{name: name, ns: ns, status: status, fields: []field{{"Status", status}}, detail: "Sample resource / " + ns, object: obj})
 		}
 		return rows, nil
 	}
@@ -274,4 +282,45 @@ func (m *model) applyFilter() {
 			break
 		}
 	}
+}
+
+func sampleResource(kind, title, ns, name string) map[string]any {
+	type object = map[string]any
+	o := object{"kind": title, "metadata": map[string]string{"name": name, "namespace": ns}}
+	labels := object{"app": "worker"}
+	switch kind {
+	case "Deployments", "StatefulSets", "ReplicaSets", "DaemonSets", "Jobs", "CronJobs":
+		template := object{"spec": object{"containers": []object{{"name": "worker", "image": "example/worker:1.0"}}}}
+		spec := object{"template": template, "selector": object{"matchLabels": labels}}
+		o["spec"] = spec
+		switch kind {
+		case "Deployments", "StatefulSets", "ReplicaSets":
+			spec["replicas"] = 3
+			o["status"] = object{"replicas": 3, "availableReplicas": 3, "updatedReplicas": 3, "readyReplicas": 3}
+			if kind == "Deployments" {
+				spec["strategy"] = object{"type": "RollingUpdate"}
+			}
+			if kind == "StatefulSets" {
+				spec["serviceName"] = "service-01"
+				spec["updateStrategy"] = object{"type": "RollingUpdate"}
+			}
+		case "DaemonSets":
+			spec["updateStrategy"] = object{"type": "RollingUpdate"}
+			o["status"] = object{"desiredNumberScheduled": 3, "numberReady": 3, "updatedNumberScheduled": 3}
+		case "Jobs":
+			spec["completions"] = 2
+			o["status"] = object{"active": 1, "succeeded": 1}
+		case "CronJobs":
+			o["spec"] = object{"schedule": "*/15 * * * *", "concurrencyPolicy": "Forbid", "jobTemplate": object{"spec": spec}}
+			o["status"] = object{"active": []object{{"name": "job-01"}}}
+		}
+	case "Services":
+		o["spec"] = object{"type": "ClusterIP", "clusterIP": "10.96.0.12", "selector": labels, "ports": []object{{"name": "http", "port": 80, "protocol": "TCP", "targetPort": 8080}}}
+	case "Ingresses":
+		o["kind"] = "Ingress"
+		o["spec"] = object{"rules": []object{{"host": "worker.example.org", "http": object{"paths": []object{{"path": "/", "pathType": "Prefix", "backend": object{"service": object{"name": "service-01", "port": object{"number": 80}}}}}}}}, "tls": []object{{"secretName": "credentials", "hosts": []string{"worker.example.org"}}}}
+	case "Nodes":
+		o["status"] = object{"conditions": []object{{"type": "Ready", "status": "True"}, {"type": "MemoryPressure", "status": "False"}}, "capacity": object{"cpu": "4", "memory": "16Gi"}, "allocatable": object{"cpu": "3800m", "memory": "15Gi"}, "nodeInfo": object{"architecture": "arm64", "osImage": "Linux"}}
+	}
+	return o
 }

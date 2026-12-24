@@ -209,8 +209,15 @@ func (m *model) startForward(f forward) (tea.Cmd, error) {
 	ctx, cancel := context.WithCancel(life.ctx)
 	t := &tunnel{label: f.label(), cancel: cancel, local: f.Local, retry: f.Retry}
 	var stderr strings.Builder
+	run, after := life.command, life.after
+	if run == nil {
+		run = exec.CommandContext
+	}
+	if after == nil {
+		after = time.After
+	}
 	command := func() *exec.Cmd {
-		cmd := exec.CommandContext(ctx, "kubectl", "--context", f.Cluster, "--namespace", f.Namespace, "port-forward", "--address=127.0.0.1", f.Target, f.Local+":"+f.Remote)
+		cmd := run(ctx, "kubectl", "--context", f.Cluster, "--namespace", f.Namespace, "port-forward", "--address=127.0.0.1", f.Target, f.Local+":"+f.Remote)
 		cmd.Stderr = &stderr
 		return cmd
 	}
@@ -233,7 +240,10 @@ func (m *model) startForward(f forward) (tea.Cmd, error) {
 				done <- tunnelExit{t, nil}
 				return
 			}
-			if !f.Retry || time.Since(started) < time.Second && strings.Contains(stderr.String(), "address already in use") {
+			// Kubectl prints this text on every platform. A retry cannot help,
+			// because another program has the port or the user may not open it.
+			blocked := strings.Contains(stderr.String(), "unable to listen on any of the requested ports")
+			if !f.Retry || blocked {
 				if err != nil {
 					err = fmt.Errorf("%s: %w %s", t.label, err, stderr.String())
 				}
@@ -247,7 +257,7 @@ func (m *model) startForward(f forward) (tea.Cmd, error) {
 			case <-ctx.Done():
 				done <- tunnelExit{t, nil}
 				return
-			case <-time.After(delay):
+			case <-after(delay):
 			}
 			delay = min(30*time.Second, delay*2)
 			stderr.Reset()

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	v1 "k8s.io/api/core/v1"
+	quantity "k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/duration"
 	metrics "k8s.io/metrics/pkg/apis/metrics/v1beta1"
@@ -128,6 +129,7 @@ func podRow(p *v1.Pod, samples map[string]usage, now time.Time) row {
 	r.unhealthy = r.status != "Completed" && (count < total || r.status != "Running")
 	cpu, mem, age := "-", "-", "-"
 	if u, ok := samples[r.id()]; ok {
+		r.cpuMillis, r.memoryBytes = u.cpu, u.mem
 		r.usage = u.containers
 		cpu = fmt.Sprintf("%dm", u.cpu)
 		mem = fmt.Sprintf("%dMi", u.mem>>20)
@@ -145,10 +147,17 @@ func samplePod(i int, ns string) *v1.Pod {
 	p.Status.PodIP = fmt.Sprintf("10.0.0.%d", i)
 	p.Status.Phase = v1.PodRunning
 	for _, name := range []string{"worker", "proxy"} {
-		p.Spec.Containers = append(p.Spec.Containers, v1.Container{Name: name, Image: "example/" + name + ":1.0"})
+		p.Spec.Containers = append(p.Spec.Containers, v1.Container{Name: name, Resources: v1.ResourceRequirements{Limits: v1.ResourceList{v1.ResourceCPU: quantity.MustParse("250m"), v1.ResourceMemory: quantity.MustParse("256Mi")}}, Image: "example/" + name + ":1.0"})
 		p.Status.ContainerStatuses = append(p.Status.ContainerStatuses, v1.ContainerStatus{Name: name, Ready: true, State: v1.ContainerState{Running: &v1.ContainerStateRunning{}}})
 	}
 	p.Spec.Containers[0].Env = []v1.EnvVar{{Name: "REGION", Value: "west"}, {Name: "PASSWORD", ValueFrom: &v1.EnvVarSource{SecretKeyRef: &v1.SecretKeySelector{LocalObjectReference: v1.LocalObjectReference{Name: "credentials"}, Key: "password"}}}}
+	if i == 3 {
+		c := &p.Spec.Containers[0]
+		c.Env = append(c.Env, v1.EnvVar{Name: "MODE", ValueFrom: &v1.EnvVarSource{ConfigMapKeyRef: &v1.ConfigMapKeySelector{LocalObjectReference: v1.LocalObjectReference{Name: "settings"}, Key: "mode"}}})
+		c.VolumeMounts = []v1.VolumeMount{{Name: "config", MountPath: "/etc/worker", ReadOnly: true}}
+		p.Spec.Volumes = []v1.Volume{{Name: "config", VolumeSource: v1.VolumeSource{ConfigMap: &v1.ConfigMapVolumeSource{LocalObjectReference: v1.LocalObjectReference{Name: "settings"}}}}}
+		c.ReadinessProbe = &v1.Probe{ProbeHandler: v1.ProbeHandler{Exec: &v1.ExecAction{Command: []string{"check-ready"}}}, PeriodSeconds: 5, TimeoutSeconds: 1, FailureThreshold: 3}
+	}
 	if i%7 == 0 {
 		p.Status.Phase = v1.PodPending
 		p.Status.ContainerStatuses = nil

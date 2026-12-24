@@ -211,7 +211,7 @@ func (m *model) drawBlocks() {
 		if a.level > b.level {
 			x, row = ax, tail
 		}
-		labels = append(labels, caption{x - g.pan, row, printable(e.relation), style})
+		labels = append(labels, caption{x - g.pan, row, ascii(e.relation), style})
 	}
 	for _, label := range labels {
 		if label.x < 0 || label.x >= view || label.name == "" {
@@ -253,7 +253,7 @@ func (m *model) drawBlocks() {
 		}
 		rule := "+" + strings.Repeat("-", l.width-2) + "+"
 		box := func(s string) string {
-			s = printable(s)
+			s = ascii(s)
 			if len(s) > l.width-4 {
 				s = s[:l.width-7] + "..."
 			}
