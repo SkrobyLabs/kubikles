@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -231,11 +233,45 @@ func (s *TrustStore) Export(format string) ([]byte, error) {
 	case "cer", "der":
 		return append([]byte(nil), root.Raw...), nil
 	case "mobileconfig":
-		id := sha256.Sum256(root.Raw)
-		return []byte(fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadContent</key><array><dict><key>PayloadCertificateFileName</key><string>Kubikles Companion Root.cer</string><key>PayloadContent</key><data>%s</data><key>PayloadDisplayName</key><string>%s</string><key>PayloadIdentifier</key><string>ai.kubikles.companion.%x</string><key>PayloadType</key><string>com.apple.security.root</string><key>PayloadUUID</key><string>%x</string><key>PayloadVersion</key><integer>1</integer></dict></array><key>PayloadDisplayName</key><string>Kubikles Companion Trust</string><key>PayloadIdentifier</key><string>ai.kubikles.companion.profile.%x</string><key>PayloadType</key><string>Configuration</string><key>PayloadUUID</key><string>%x</string><key>PayloadVersion</key><integer>1</integer></dict></plist>`, base64.StdEncoding.EncodeToString(root.Raw), xmlEscape(root.Subject.CommonName), id[:8], id[8:24], id[:8], id[8:24])), nil
+		return mobileConfig(root), nil
 	default:
 		return nil, errors.New("trust export format must be cer or mobileconfig")
 	}
+}
+
+// Apple assigns a UUID to the profile and a separate one to each payload.
+// Keep the reverse-DNS identifiers stable, including when an address changes.
+// UUID v5 gives each role a repeatable identifier for this public root.
+func mobileConfig(root *x509.Certificate) []byte {
+	fingerprint := sha256.Sum256(root.Raw)
+	certID := fmt.Sprintf("ai.kubikles.companion.%x", fingerprint[:8])
+	profileID := fmt.Sprintf("ai.kubikles.companion.profile.%x", fingerprint[:8])
+	return []byte(fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadCertificateFileName</key><string>Kubikles Companion Root.cer</string>
+            <key>PayloadContent</key><data>%s</data>
+            <key>PayloadDisplayName</key><string>%s</string>
+            <key>PayloadIdentifier</key><string>%s</string>
+            <key>PayloadType</key><string>com.apple.security.root</string>
+            <key>PayloadUUID</key><string>%s</string>
+            <key>PayloadVersion</key><integer>1</integer>
+        </dict>
+    </array>
+    <key>PayloadDisplayName</key><string>Kubikles Companion Trust</string>
+    <key>PayloadIdentifier</key><string>%s</string>
+    <key>PayloadType</key><string>Configuration</string>
+    <key>PayloadUUID</key><string>%s</string>
+    <key>PayloadVersion</key><integer>1</integer>
+</dict>
+</plist>
+`, base64.StdEncoding.EncodeToString(root.Raw), xmlEscape(root.Subject.CommonName),
+		certID, uuid.NewSHA1(uuid.NameSpaceDNS, []byte(certID)),
+		profileID, uuid.NewSHA1(uuid.NameSpaceDNS, []byte(profileID))))
 }
 
 func (s *TrustStore) Reset() error {

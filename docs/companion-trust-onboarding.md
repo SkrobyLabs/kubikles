@@ -58,6 +58,9 @@ is still connected. A WSL or Hyper-V address is usually for a virtual network.
 
 Apple documents [email-delivered profile installation](https://support.apple.com/en-ie/102400)
 and the separate [manual TLS root trust step](https://support.apple.com/en-gb/102390).
+The profile and its root certificate have distinct
+[Apple payload identifiers](https://developer.apple.com/documentation/devicemanagement/commonpayloadkeys)
+and UUIDs that stay the same when you change the network address.
 Android menu names vary by device and policy; use the device administrator or
 vendor documentation when the CA option is unavailable.
 

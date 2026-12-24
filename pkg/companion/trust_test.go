@@ -4,12 +4,15 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestTrustStoreReusesRootAndIssuesBoundedLeaf(t *testing.T) {
@@ -86,6 +89,45 @@ func TestTrustStoreExportsOnlyPublicRoot(t *testing.T) {
 	}
 	if _, err := store.Export("key"); err == nil {
 		t.Fatal("invalid export format succeeded")
+	}
+}
+
+func TestMobileConfigHasDistinctStableProfileAndRootUUIDs(t *testing.T) {
+	root := &x509.Certificate{Raw: []byte("first public certificate")}
+	root.Subject.CommonName = "Example <Root> & friends"
+	parse := func() [2]uuid.UUID {
+		t.Helper()
+		var profile struct {
+			Profile []string `xml:"dict>string"`
+			Root    []string `xml:"dict>array>dict>string"`
+		}
+		if err := xml.Unmarshal(mobileConfig(root), &profile); err != nil {
+			t.Fatal(err)
+		}
+		if len(profile.Profile) != 4 || len(profile.Root) != 5 || profile.Root[1] != root.Subject.CommonName {
+			t.Fatalf("unexpected exported payload: %+v", profile)
+		}
+		var ids [2]uuid.UUID
+		for i, values := range [][]string{profile.Profile, profile.Root} {
+			value := values[len(values)-1]
+			id, err := uuid.Parse(value)
+			if err != nil || id.String() != value || id.Version() != 5 {
+				t.Fatalf("invalid payload UUID %q: %v", value, err)
+			}
+			ids[i] = id
+		}
+		if ids[0] == ids[1] {
+			t.Fatal("certificate payload reuses the profile UUID")
+		}
+		return ids
+	}
+	first := parse()
+	if first != parse() {
+		t.Fatal("re-exporting the same certificate changed its identifiers")
+	}
+	root.Raw = []byte("replacement public certificate")
+	if next := parse(); first[0] == next[0] || first[1] == next[1] {
+		t.Fatal("replacing the root reused a previous identifier")
 	}
 }
 
