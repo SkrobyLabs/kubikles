@@ -261,6 +261,10 @@ input[type="number"]::-webkit-inner-spin-button {
 [data-theme-type="light"] .bg-blue-600 { background-color: #2563eb !important; }
 [data-theme-type="light"] .bg-yellow-600 { background-color: #ca8a04 !important; }
 
+/* CSS zoom scales viewport units. Percent heights keep the desktop shell
+   within the window, including the controls at the bottom of the sidebar. */
+html, body, #root { height: 100%; }
+
 body {
   background-color: var(--color-background);
   color: var(--color-text);
@@ -589,4 +593,41 @@ details:not([open]) > :not(summary) {
   .kubikles-link-ready { outline: 2px solid Highlight; }
   .kubikles-link-broken { outline: 2px dashed CanvasText; }
   .kubikles-linked-row > td:first-child { box-shadow: none; border-left: 3px solid Highlight; }
+}
+
+/* Keep actions visible at high zoom and in short windows. */
+.ingress-editor fieldset > * + * { margin-top: 1rem; }
+.ingress-editor section > * + * { margin-top: 0.5rem; }
+.ingress-identity { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.ingress-editor[data-short] :is(header, form > div, footer) { padding-block: 0.5rem; }
+.ingress-editor[data-short] footer p { line-height: 1rem; }
+.ingress-editor[data-short] fieldset > * + * { margin-top: 0.5rem; }
+.ingress-editor[data-short] section { padding-top: 0.5rem; }
+.ingress-editor[data-short] section > * + * { margin-top: 0.25rem; }
+.ingress-editor[data-narrow] footer { padding-inline: 0.75rem; }
+.ingress-editor[data-narrow] footer > div { gap: 0.25rem; font-size: 0.75rem; }
+.ingress-editor[data-narrow] footer button { padding-inline: 0.5rem; }
+
+.ingress-editor[data-inline] :is(.ingress-identity label, .ingress-controller-summary, .ingress-domain-field) {
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: center;
+}
+.ingress-editor[data-inline] .ingress-identity label:first-child {
+  grid-template-columns: 49% minmax(0, 1fr);
+}
+.ingress-editor[data-inline] .ingress-identity label:last-child {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.ingress-editor[data-inline] .ingress-controller-summary > div:first-child {
+  flex-direction: column;
+  align-items: flex-start;
+  row-gap: 0;
+}
+.ingress-editor[data-inline] .ingress-controller-summary select { padding-inline: 0.5rem 1.875rem; }
+.ingress-editor[data-inline] .ingress-controller-summary button { margin-left: 0; padding-inline: 0; }
+.ingress-editor[data-inline] :is(.ingress-identity input, .ingress-controller-summary > :nth-child(2), .ingress-domain-field textarea) {
+  min-width: 0;
+  margin-top: 0;
 }

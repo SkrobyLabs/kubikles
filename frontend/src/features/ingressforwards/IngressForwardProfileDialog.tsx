@@ -28,6 +28,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
     const [controllers, setControllers] = useState<IngressProfileController[]>([]);
     const [discoveredHosts, setDiscoveredHosts] = useState<string[]>([]);
     const [discovering, setDiscovering] = useState(false);
+    const [expandedController, setExpandedController] = useState(!!profile);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [saveError, setSaveError] = useState('');
@@ -55,13 +56,30 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
     const conflict = valid ? domainConflict(draft.id, domains, profiles) : '';
     const matchedController = controllers.findIndex(candidate => controllerFields.every(key => candidate[key] === controller[key]));
 
+    const canSummarize = matchedController >= 0 && !portError && !!controller.namespace.trim() && !!controller.name.trim();
+    const showControllerFields = expandedController || !canSummarize;
+
     useEffect(() => {
         mountedRef.current = true;
         const previousFocus = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
+        // CSS media queries see the unscaled window. The body reports the
+        // space available after both Windows scaling and Kubikles zoom.
+        const resize = dialog && new ResizeObserver(([{ contentRect: { width, height } }]) => {
+            dialog.toggleAttribute('data-short', height <= 480);
+            dialog.toggleAttribute('data-inline', width >= 640 && height < 420);
+            dialog.toggleAttribute('data-narrow', width < 640);
+        });
+        resize?.observe(document.body);
         dialog?.showModal();
         dialog?.querySelector('input')?.focus();
-        return () => { mountedRef.current = false; ++requestRef.current; dialog?.close(); previousFocus?.focus?.(); };
+        return () => {
+            resize?.disconnect();
+            mountedRef.current = false;
+            ++requestRef.current;
+            dialog?.close();
+            previousFocus?.focus?.();
+        };
     }, []);
 
     const updateController = (changes: Partial<IngressProfileController>) => {
@@ -119,6 +137,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
     const changeContext = (context: string) => {
         ++requestRef.current;
         chosenService.current = null;
+        if (!controllerEditedRef.current.size) setExpandedController(false);
         setDiscovering(false); setSuggestions([]); setDiscoveredHosts([]); setControllers([]); setError('');
         if (!domainsEditedRef.current) setDomainsText('');
         setDraft(current => {
@@ -166,6 +185,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
         // edits after this point are protected from later refreshes again.
         controllerEditedRef.current.clear();
         chosenService.current = candidate;
+        setExpandedController(false);
         setSaveError('');
         setDraft(current => ({ ...current, controller: candidate }));
     };
@@ -188,7 +208,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
         {isWindowsPlatform() ? 'Windows may ask for administrator approval.' : 'Administrator approval may be required.'}</>;
 
     return <dialog ref={dialogRef} aria-labelledby="ingress-profile-title" onCancel={event => { event.preventDefault(); close(); }}
-        className="max-h-none w-[42rem] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border bg-surface p-0 text-text shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
+        className="ingress-editor max-h-[calc(100%-1.75rem)] w-[42rem] max-w-[calc(100%-1.5rem)] flex-col open:flex overflow-hidden rounded-xl border border-border bg-surface p-0 text-text shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
         <form {...textInputSettings} onSubmit={save} onChange={() => setSaveError('')}
             onKeyDown={event => {
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -197,7 +217,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                     if (valid && !saving) event.currentTarget.requestSubmit();
                 }
             }}
-            className="flex max-h-[calc(100vh-2.5rem)] flex-col">
+            className="flex min-h-0 flex-col text-sm">
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
                 <h2 id="ingress-profile-title" className="text-lg font-semibold">{profile ? 'Edit ingress forward' : 'Add ingress forward'}</h2>
                 <button type="button" onClick={() => discover(draft.context)} disabled={saving || discovering || !draft.context.trim()}
@@ -205,9 +225,9 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                     {discovering ? 'Discovering…' : 'Discover controller and domains'}
                 </button>
             </header>
-            <div className="min-h-0 overflow-y-auto px-5 py-4">
-                <fieldset disabled={saving} className="min-w-0 space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+                <fieldset disabled={saving} className="min-w-0">
+                    <div className="ingress-identity grid gap-3">
                         <label>Kubernetes context
                             <input {...textInputSettings} className={inputClass} list="ingress-profile-contexts" value={draft.context} required onChange={event => changeContext(event.target.value)} />
                             <datalist id="ingress-profile-contexts">{contexts.map(context => <option key={context} value={context} />)}</datalist>
@@ -220,14 +240,24 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                         </label>
                     </div>
                     {error && <p role="alert" className="border-l-2 border-warning pl-3 text-sm">{error}</p>}
-                    <section className="space-y-2 border-t border-border pt-3" aria-labelledby="ingress-controller-title">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                    <section className={`${showControllerFields ? '' : 'ingress-controller-summary'} border-t border-border pt-3`} aria-labelledby="ingress-controller-title">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h3 id="ingress-controller-title" className="text-sm font-semibold text-gray-100">Ingress controller</h3>
                             <span className="text-xs text-gray-400" role="status">
-                                {discovering ? 'Looking up services and hosts…' : controllers.length > 1 ? `${controllers.length} found · Review the selected service`
-                                    : matchedController >= 0 ? 'Detected in this cluster' : 'Enter service details'}
+                                {discovering ? 'Looking up services and hosts…'
+                                    : controllers.length > 1 ? controllers.length + ' detected'
+                                    : matchedController >= 0 ? 'Detected' : 'Enter service details'}
                             </span>
+                            {canSummarize && <button type="button" aria-expanded={showControllerFields} aria-controls="ingress-controller-fields"
+                                className="ml-auto rounded px-1 py-0.5 text-xs underline underline-offset-2 hover:bg-surface-hover"
+                                onClick={() => setExpandedController(current => !current)}>
+                                {showControllerFields ? 'Hide service details' : 'Edit service and ports'}
+                            </button>}
                         </div>
+                        {controllers.length === 1 && !showControllerFields && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded border border-border bg-background px-3 py-1.5">
+                            <span>{controller.namespace}/{controller.name}</span>
+                            <span className="text-xs text-gray-300">HTTP {controller.httpPort || 'off'} · HTTPS {controller.httpsPort || 'off'}</span>
+                        </div>}
                         {controllers.length > 1 && <select aria-label="Discovered controllers" className="w-full truncate py-1.5 pl-3 pr-9 text-sm"
                             value={matchedController} onChange={event => chooseController(controllers[Number(event.target.value)])}>
                             {matchedController < 0 && <option value={-1} disabled>Choose a detected service to replace the fields below</option>}
@@ -237,20 +267,23 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                         </select>}
                         {controllers.length === 1 && matchedController === -1 && <button type="button" className="rounded border border-border px-2 py-1 text-left text-xs hover:bg-surface-hover"
                             onClick={() => chooseController(controllers[0])}>Use detected service {controllers[0].namespace}/{controllers[0].name} and its ports</button>}
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                            <label className="col-span-2 sm:col-span-1">Controller namespace
-                                <input {...textInputSettings} className={inputClass} value={controller.namespace} required onChange={event => updateController({ namespace: event.target.value })} />
-                            </label>
-                            <label className="col-span-2 sm:col-span-1">Controller service
-                                <input {...textInputSettings} className={inputClass} value={controller.name} required onChange={event => updateController({ name: event.target.value })} />
-                            </label>
-                            <label>HTTP service port{portInput('httpPort')}</label>
-                            <label>HTTPS service port{portInput('httpsPort')}</label>
+                        <div id="ingress-controller-fields" hidden={!showControllerFields} className="space-y-2"
+                            onFocus={() => setExpandedController(true)}>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                                <label className="col-span-2 sm:col-span-1">Controller namespace
+                                    <input {...textInputSettings} className={inputClass} value={controller.namespace} required onChange={event => updateController({ namespace: event.target.value })} />
+                                </label>
+                                <label className="col-span-2 sm:col-span-1">Controller service
+                                    <input {...textInputSettings} className={inputClass} value={controller.name} required onChange={event => updateController({ name: event.target.value })} />
+                                </label>
+                                <label>HTTP service port{portInput('httpPort')}</label>
+                                <label>HTTPS service port{portInput('httpsPort')}</label>
+                            </div>
+                            <p className="text-xs text-gray-400">Use the ports exposed by the Service. Set an unused protocol to 0.</p>
                         </div>
-                        <p className="text-xs text-gray-400">Use the ports exposed by the Service. Set an unused protocol to 0.</p>
                     </section>
-                    <section className="space-y-2 border-t border-border pt-3">
-                        <label className="block text-sm font-semibold text-gray-100">Domain suffixes
+                    <section className="border-t border-border pt-3">
+                        <label className="ingress-domain-field block text-sm font-semibold text-gray-100">Domain suffixes
                             <textarea {...textInputSettings} className={`${inputClass} block resize-y font-mono font-normal`} rows={2}
                                 aria-describedby="ingress-domain-hint" aria-invalid={!!domainError} value={domainsText} required onChange={event => {
                                     domainsEditedRef.current = true;
@@ -282,12 +315,12 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                     <p className="max-h-16 min-w-0 flex-[1_1_12rem] overflow-auto text-xs leading-relaxed text-gray-400" aria-live="polite">
                         {discovering && missing ? 'You can also enter the details manually.' : missing || (onStart ? startHint : 'Saving keeps this forward stopped.')}
                     </p>}
-                <div className="ml-auto flex flex-wrap justify-end gap-1 text-xs sm:gap-2 sm:text-sm max-sm:[&>button]:px-2">
+                <div className="ml-auto flex flex-wrap justify-end gap-2 text-sm">
                     <button type="button" disabled={saving} onClick={close} className="rounded px-3 py-2 hover:bg-surface-hover">Cancel</button>
                     <button type="submit" disabled={!valid || saving} className={`rounded border px-3 py-2 font-medium disabled:opacity-50 ${onStart && !conflict ? 'border-border hover:bg-surface-hover' : 'border-transparent bg-primary text-white'}`}>
                         {saving ? 'Saving…' : 'Save forward'}
                     </button>
-                    {onStart && !conflict && <button type="submit" value="start" disabled={!valid || saving} className="rounded bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50">Save and start</button>}
+                    {onStart && !conflict && <button type="submit" value="start" disabled={!valid || saving} className="rounded border border-transparent bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50">Save and start</button>}
                 </div>
             </footer>
         </form>

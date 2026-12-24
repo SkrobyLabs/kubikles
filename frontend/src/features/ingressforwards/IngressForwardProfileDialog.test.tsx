@@ -98,6 +98,28 @@ describe('ingress forward configuration', () => {
         expect(button(tree, 'Save forward').props.disabled).toBe(false);
         expect(api.DiscoverIngressForwardProfile).toHaveBeenCalledTimes(1);
     });
+    it('summarizes the detected service while keeping manual changes visible through discovery', async () => {
+        render(null); await settle();
+        const fields = () => nodes(render(null)).find(node => node.props?.id === 'ingress-controller-fields').props;
+        expect(fields().hidden).toBe(true);
+        const expand = button(render(null), 'Edit service and ports');
+        expect(expand.props['aria-expanded']).toBe(false);
+        expand.props.onClick();
+        expect(fields().hidden).toBe(false);
+        change(render(null), 'HTTPS service port', '9443');
+        await button(render(null), 'Discover controller and domains').props.onClick();
+        expect(fields().hidden).toBe(false);
+        expect(field(render(null), 'HTTPS service port').props.value).toBe(9443);
+    });
+    it('does not hide focused manual inputs when automatic discovery completes', async () => {
+        let finish!: (value: unknown) => void;
+        api.DiscoverIngressForwardProfile.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        const fields = () => nodes(render(null)).find(node => node.props?.id === 'ingress-controller-fields').props;
+        fields().onFocus();
+        finish(detected); await settle();
+        expect(fields().hidden).toBe(false);
+        expect(button(render(null), 'Hide service details').props['aria-expanded']).toBe(true);
+    });
     it('only starts the saved ID after explicit Save and start', async () => {
         onSave.mockResolvedValue({ ...existing, id: 'new-id' });
         render(null); await settle();

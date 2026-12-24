@@ -27,7 +27,7 @@ const NO_DATA: any[] = [];
 
 export default function IngressList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, contexts, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
-    const { setActiveView } = useUI();
+    const { setActiveView, navigateWithSearch } = useUI();
     const profileForwarding = useIngressForwardProfiles();
     const [showProfileDialog, setShowProfileDialog] = useState(false);
     const { ingresses, loading, loadState, view } = useIngresses(currentContext, selectedNamespaces, isVisible, INGRESS_VIEW_OPTIONS) as any;
@@ -294,7 +294,7 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
             </div>}
             {showProfileDialog && <IngressForwardProfileDialog initialContext={currentContext} contexts={contexts} profiles={profileForwarding.profiles} onSave={async profile => {
                 const saved = await profileForwarding.save(profile);
-                setActiveView('ingressforwards');
+                navigateWithSearch('ingressforwards', saved.id, true);
                 return saved;
             }} onStart={isActive || profileForwarding.capabilities?.reason || !profileForwarding.capabilities?.supported
                 ? undefined : id => { void profileForwarding.start(id).catch(() => { /* The manager shows the profile's startup state. */ }); }}

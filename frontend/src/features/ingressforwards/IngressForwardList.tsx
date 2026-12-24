@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     ArrowsRightLeftIcon, CheckCircleIcon, ExclamationTriangleIcon, MagnifyingGlassIcon,
     PencilSquareIcon, PlusIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
-import { useK8s } from '~/context';
+import { useK8s, useUI } from '~/context';
 import { useIngressForwardProfiles, type IngressForwardProfile } from '~/hooks/useIngressForwardProfiles';
 import { isWindowsPlatform } from '~/utils/platform';
 import { domainConflict, forwardingErrorHelp, isForwardActive } from './forwarding';
@@ -15,7 +15,13 @@ const statusLabels: Record<string, string> = {
     starting: 'Starting…', running: 'Running', stopped: 'Stopped', reconnecting: 'Reconnecting…', stopping: 'Stopping…', error: 'Error',
 };
 
+function matchesSearch(profile: IngressForwardProfile, term: string) {
+    return !term || [profile.label, profile.context, profile.controller.namespace + '/' + profile.controller.name, ...profile.domains]
+        .some(value => value.toLowerCase().includes(term));
+}
+
 export default function IngressForwardList() {
+    const { pendingSearch, consumePendingSearch } = useUI();
     const { currentContext, contexts } = useK8s();
     const { profiles, capabilities, loading, error, pending, pendingStarts, pendingStops, save, start, stop, remove, cleanupDNS, refresh } = useIngressForwardProfiles();
     const [contextFilter, setContextFilter] = useState('');
@@ -24,11 +30,33 @@ export default function IngressForwardList() {
     const [removing, setRemoving] = useState<IngressForwardProfile | null>(null);
     const [removeError, setRemoveError] = useState('');
     const [notice, setNotice] = useState('');
+    const [revealId, setRevealId] = useState('');
+    const savedRow = useRef<HTMLLIElement>(null);
     const contextOptions = [...new Set([...contexts, ...profiles.map(profile => profile.context)])].sort();
     const term = query.trim().toLowerCase();
     const visible = profiles.filter(profile => (!contextFilter || profile.context === contextFilter)
-        && (!term || [profile.label, profile.context, `${profile.controller.namespace}/${profile.controller.name}`, ...profile.domains]
-            .some(value => value.toLowerCase().includes(term))));
+        && matchesSearch(profile, term));
+
+    // Ingresses hands off the saved ID. Reveal that exact row, even when
+    // several clusters have profiles with the same label.
+    useEffect(() => {
+        if (!pendingSearch) return;
+        const { search, autoOpen } = consumePendingSearch();
+        if (autoOpen && search) setRevealId(search);
+        else if (search) setQuery(search);
+    }, [pendingSearch, consumePendingSearch]);
+
+    useEffect(() => {
+        if (!revealId || editing !== undefined || loading) return;
+        const row = savedRow.current;
+        if (!row && !error) return;
+        // Focus the non-actionable row. Pressing Enter again must never start
+        // a profile which was only saved or cancel a start in progress.
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: 'nearest' });
+        setRevealId('');
+    }, [editing, loading, error, profiles, revealId]);
+
     const running = profiles.filter(profile => profile.status === 'running').length;
     const canResetDNS = capabilities?.supported && !loading && pending.size === 0 && !profiles.some(isForwardActive);
     const canStart = capabilities?.supported && !capabilities.reason && !pending.has('cleanup-dns');
@@ -48,8 +76,9 @@ export default function IngressForwardList() {
     const saveProfile = async (draft: IngressForwardProfile) => {
         const saved = await save(draft);
         if (contextFilter && contextFilter !== saved.context) setContextFilter('');
-        setQuery('');
-        setNotice(`Saved “${saved.label}”. Choose Start when you want to forward traffic.`);
+        if (!matchesSearch(saved, term)) setQuery('');
+        setRevealId(saved.id);
+        setNotice(`Saved “${saved.label || saved.context}”.`);
         return saved;
     };
     const errorInRow = visible.some(profile => profile.error && error.endsWith(profile.error));
@@ -62,7 +91,7 @@ export default function IngressForwardList() {
                 <h1 className="text-lg font-semibold">Ingress forwards</h1>
                 <p className="text-sm text-gray-400" aria-live="polite">{loading ? 'Loading ingress forwards…' : `${running} running · ${profiles.length} saved across all clusters`}</p>
             </div>
-            <button className="flex items-center gap-1.5 rounded bg-primary px-3 py-2 text-sm font-medium text-white hover:brightness-110"
+            <button className="flex items-center gap-1.5 rounded border border-transparent bg-primary px-3 py-2 text-sm font-medium text-white hover:brightness-110"
                 aria-haspopup="dialog" onClick={() => setEditing(null)}><PlusIcon className="h-4 w-4" />Add ingress forward</button>
         </header>
         <div className="space-y-4 p-5">
@@ -111,7 +140,8 @@ export default function IngressForwardList() {
                         : status === 'stopped' ? 'text-gray-400' : 'text-warning';
                     const stopAction = stopping ? 'Stopping…' : canCancel ? 'Cancel' : profile.cleanupPending ? 'Retry cleanup' : 'Stop';
                     const help = profile.error && forwardingErrorHelp(profile.error);
-                    return <li key={profile.id} className="space-y-2 px-4 py-3">
+                    return <li key={profile.id} ref={profile.id === revealId ? savedRow : undefined}
+                        tabIndex={-1} className="space-y-2 px-4 py-3 focus:bg-surface-light focus-visible:-outline-offset-2">
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                             <div className="min-w-0 flex-[1_1_14rem]">
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -138,7 +168,7 @@ export default function IngressForwardList() {
                                     <button disabled={stopping || (busy && !canCancel)} aria-label={`${stopAction} ${name}`} className={`${buttonClass} mr-1 min-w-20`}
                                         onClick={() => act(() => stop(profile.id))}>{stopAction}</button> :
                                     <button disabled={busy || !canStart || !!conflict} title={conflict || capabilities?.reason || undefined} aria-label={`Start ${name}`}
-                                        className="mr-1 min-w-20 rounded bg-primary px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="mr-1 min-w-20 rounded border border-transparent bg-primary px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                                         onClick={() => act(() => start(profile.id))}>Start</button>}
                                 <button disabled={busy || needsStop} className={iconClass} aria-label={`Edit ${name}`} title={needsStop ? 'Stop before editing' : 'Edit forward'}
                                     onClick={() => setEditing(profile)}><PencilSquareIcon className="h-4 w-4" /></button>
@@ -177,7 +207,7 @@ export default function IngressForwardList() {
             {removeError && <p role="alert" className="text-sm text-error">{removeError}</p>}
             <div className="flex justify-end gap-3">
                 <button disabled={pending.has(removing.id)} onClick={() => setRemoving(null)} className={buttonClass}>Cancel</button>
-                <button disabled={pending.has(removing.id)} className="rounded bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={confirmRemove}>Remove forward</button>
+                <button disabled={pending.has(removing.id)} className="rounded border border-transparent bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={confirmRemove}>Remove forward</button>
             </div>
         </dialog>}
     </div>;

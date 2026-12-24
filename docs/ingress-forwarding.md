@@ -14,6 +14,8 @@ context repeats discovery without switching the app's selected cluster.
 **Discover controller and domains** refreshes the suggestions. If several
 controllers are available, check the suggested service and choose another
 from the list if needed. This fills the namespace, service and ports together.
+Choose **Edit service and ports** to inspect or override a detected service.
+The fields open automatically when discovery has no matching service.
 Discovery preserves manual edits and saved profiles.
 
 Enter dedicated environment suffixes, for example `dev.example.com`.
@@ -53,6 +55,7 @@ individual requests.
 
 The profile list defaults to all clusters. Search by label, context, service or
 domain. The cluster filter also sets the initial context for a new profile.
+Saving brings the profile into view and preserves filters that match it.
 Overlap checks include running forwards hidden by the filter. Stop cancels that profile's tunnels
 and removes its DNS/routing ownership, preserving other profiles. Remove also
 deletes its saved configuration. DNS cleanup failure remains visible and can be
@@ -209,7 +212,9 @@ DNS changes prompt for administrator approval. Managed PCs can also require
 approval to read the existing policy. An embedded PowerShell
 transaction repeats the checks after approval, [adds rules](https://learn.microsoft.com/en-us/powershell/module/dnsclient/add-dnsclientnrptrule)
 with the initiating account's SID and [removes rules](https://learn.microsoft.com/en-us/powershell/module/dnsclient/remove-dnsclientnrptrule)
-by their returned IDs after rechecking ownership, namespaces and server. A
+by their returned IDs after rechecking ownership, namespaces and server.
+Rules with [DNSSEC, DirectAccess or IPsec settings](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/dnsclientpsprov/dnsclientnrptrule)
+enabled outside Kubikles need administrator review before cleanup. A
 machine-wide lock prevents two app instances from claiming the same DNS
 listener. Kubernetes authentication and traffic stay in the desktop process.
 
