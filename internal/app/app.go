@@ -366,12 +366,11 @@ func (a *App) initializeCompanion(assets fs.FS) {
 	}
 	a.companionMu.Lock()
 	a.companionService = companion.NewService(companionAssets, a.k8sClient)
-	configDir, err := os.UserConfigDir()
+	store, err := companion.UserTrustStore()
 	if err != nil {
 		crashlog.LogError("Companion trust path unavailable: %v", err)
-	} else {
-		a.companionTrust = companion.DefaultTrustStore(configDir)
 	}
+	a.companionTrust = store
 	a.companionClosing = false
 	a.companionMu.Unlock()
 }

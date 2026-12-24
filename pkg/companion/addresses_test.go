@@ -20,7 +20,7 @@ func TestDiscoverAddressesFiltersLoopbackDownAndLinkLocalWithoutChoosingOne(t *t
 	if len(got) != 3 {
 		t.Fatalf("candidates = %#v", got)
 	}
-	if got[0].Interface != "vpn0" || got[0].Address != "10.8.0.2" || got[1].Address != "192.168.1.20" || got[2].Address != "fd12::2" {
+	if got[0].Interface != "lan0" || got[0].Address != "192.168.1.20" || got[1].Address != "fd12::2" || got[2].Address != "10.8.0.2" {
 		t.Fatalf("unexpected candidates: %#v", got)
 	}
 	for _, candidate := range got {
@@ -52,9 +52,26 @@ func TestNormalizeManagedHostProducesMatchingOriginAndSANHost(t *testing.T) {
 			t.Errorf("NormalizeManagedHost(%q) = %+v", test.raw, got)
 		}
 	}
-	for _, raw := range []string{"", "localhost", "127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.1.1", "fe80::1", "https://phone.example", "phone.example:8443", "phone.example/path"} {
+	for _, raw := range []string{"", "localhost", "127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.1.1", "fe80::1", "https://phone.example", "phone.example:8443", "phone.example/path", "127.1", "0.0.0.7", "255.255.255.255", "192.168.1.300", "[phone.example]", "[fd12::2", "::ffff:127.0.0.1", "example.localhost"} {
 		if _, err := NormalizeManagedHost(raw); err == nil {
 			t.Errorf("NormalizeManagedHost(%q) unexpectedly succeeded", raw)
 		}
+	}
+}
+
+func TestDiscoverWindowsAdaptersPrefersLANAndDeduplicates(t *testing.T) {
+	interfaces := []net.Interface{
+		{Index: 1, Name: "vEthernet (WSL)", Flags: net.FlagUp},
+		{Index: 2, Name: "Ethernet", Flags: net.FlagUp},
+		{Index: 3, Name: "Wi-Fi", Flags: net.FlagUp},
+	}
+	addrs := map[int][]net.Addr{
+		1: {cidrAddr("172.28.20.1/24"), cidrAddr("192.168.1.22/24")},
+		2: {cidrAddr("169.254.2.7/16"), cidrAddr("fe80::1/64")},
+		3: {cidrAddr("192.168.1.22/24"), cidrAddr("::ffff:192.168.1.22/120")},
+	}
+	got := discoverAddresses(interfaces, func(iface net.Interface) ([]net.Addr, error) { return addrs[iface.Index], nil })
+	if len(got) != 2 || got[0].Interface != "Wi-Fi" || got[1].Address != "172.28.20.1" {
+		t.Fatalf("unexpected LAN options: %+v", got)
 	}
 }

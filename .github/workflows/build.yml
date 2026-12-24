@@ -127,6 +127,9 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && npm ci
 
+      - name: Test Windows companion trust, TLS, and listener diagnostics
+        run: go test -count=1 -parallel=4 ./pkg/companion -run 'Trust|ManagedTLS|WindowsListener|ExplainListener|Discover|NormalizeManaged'
+
       - name: Build
         shell: bash
         run: |

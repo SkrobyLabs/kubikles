@@ -92,21 +92,7 @@ func (a *App) EnableCompanion(config CompanionConfig) error {
 		if a.companionTrust == nil {
 			return errors.New("companion trust store is unavailable")
 		}
-		host, err := companion.NormalizeManagedHost(config.AdvertisedOrigin)
-		if err != nil {
-			// The UI submits its selected host as the origin field for managed
-			// setup; accepting a normal HTTPS origin keeps native callers clear.
-			return errors.New("managed companion setup requires a valid selected host")
-		}
-		if _, err := a.companionTrust.Prepare(host.Host); err != nil {
-			return err
-		}
-		certificatePath, privateKeyPath, err := a.companionTrust.TLSPaths()
-		if err != nil {
-			return err
-		}
-		config.BindAddress, config.AdvertisedOrigin = host.BindAddress, host.AdvertisedURL
-		config.CertificatePath, config.PrivateKeyPath = certificatePath, privateKeyPath
+		return service.EnableManaged(context.Background(), a.companionTrust, config.AdvertisedOrigin)
 	}
 	if config.BindAddress == "" {
 		config.BindAddress = "0.0.0.0:8443"
@@ -140,12 +126,11 @@ func (a *App) GetCompanionSetupInfo() (CompanionSetupInfo, error) {
 	}
 	metadata, err := a.companionTrust.Metadata()
 	if err != nil {
-		if err.Error() == companion.ManagedTrustUnavailableWindows {
-			info.ManagedAvailable = false
-			info.ManagedError = err.Error()
-			return info, nil
-		}
-		return CompanionSetupInfo{}, err
+		// A locked or unreadable store must not prevent recovery or use of
+		// an independently supplied certificate and key.
+		info.ManagedAvailable = false
+		info.ManagedError = err.Error()
+		return info, nil
 	}
 	info.Trust = metadata
 	return info, nil

@@ -89,36 +89,6 @@ func TestTrustStoreExportsOnlyPublicRoot(t *testing.T) {
 	}
 }
 
-func TestTrustStoreFailsClosedForUnsafeStateAndWindows(t *testing.T) {
-	store := NewTrustStore(filepath.Join(t.TempDir(), "trust"))
-	if _, err := store.Prepare("192.168.50.10"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(filepath.Join(store.dir, rootKeyFile), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Metadata(); err == nil {
-		t.Fatal("insecure root key was accepted")
-	}
-
-	windowsPath := filepath.Join(t.TempDir(), "sentinel")
-	windows := NewTrustStore(windowsPath)
-	windows.platform = "windows"
-	for name, call := range map[string]func() error{
-		"metadata": func() error { _, err := windows.Metadata(); return err },
-		"prepare":  func() error { _, err := windows.Prepare("192.168.50.10"); return err },
-		"export":   func() error { _, err := windows.Export("cer"); return err },
-		"reset":    windows.Reset,
-	} {
-		if err := call(); err == nil || err.Error() != ManagedTrustUnavailableWindows {
-			t.Errorf("%s = %v", name, err)
-		}
-	}
-	if _, err := os.Stat(windowsPath); !os.IsNotExist(err) {
-		t.Fatalf("windows gate touched store: %v", err)
-	}
-}
-
 func TestTrustStoreRejectsPartialCorruptExpiredAndEntropyFailedState(t *testing.T) {
 	store := NewTrustStore(filepath.Join(t.TempDir(), "trust"))
 	if _, err := store.Prepare("192.168.50.10"); err != nil {
@@ -262,7 +232,7 @@ func TestTrustStoreReopenPreservesCertificatesUntilExplicitReset(t *testing.T) {
 	if _, err := reopened.Prepare(metadata.LeafHost); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := reopened.TLSPaths(); err != nil {
+	if _, err := reopened.tlsCertificate(metadata.LeafHost); err != nil {
 		t.Fatal(err)
 	}
 	for name, before := range files {

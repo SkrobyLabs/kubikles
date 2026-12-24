@@ -31,12 +31,14 @@ by default and only desktop-only controls may enable it; it never calls
 `RunServer`, replaces the App emitter, registers the legacy `MethodCaller`, or
 changes server/headless mode.
 
-V1 uses a direct TLS listener only. Link phone supports either advanced supplied
-certificate/key paths or a native-only managed root held under the desktop user
-configuration directory with owner-only POSIX modes. Managed setup derives the
-HTTPS origin and leaf SAN from a selected LAN IP or DNS name, exports public
-`.cer`/`.mobileconfig` artifacts only, and is unavailable on Windows until
-owner-only CA-key storage is verified. The user supplies network reachability.
+V1 uses a direct TLS listener. Link phone accepts supplied certificate/key
+paths or a native-only managed root. On macOS and Linux the existing
+owner-only configuration directory stores PEM files. On Windows the store
+uses Local AppData, verifies protected current-user file and directory ACLs,
+and encrypts both keys using the current user's Windows Data Protection API.
+The TLS service consumes the checked key in memory. Managed setup derives the
+HTTPS origin and leaf SAN from a selected LAN IP or DNS name and exports only
+the public root as a `.cer` or `.mobileconfig` file. The user supplies network reachability.
 Validate HTTPS, host, port agreement, root-only URL, certificate/key parsing,
 certificate validity, and hostname before binding. See
 [Companion phone trust onboarding](companion-trust-onboarding.md) for the

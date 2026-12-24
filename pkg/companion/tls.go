@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func validateTLSConfig(config Config, now time.Time) (*url.URL, *tls.Config, error) {
+func validateTLSConfig(config Config, store *TrustStore, now time.Time) (*url.URL, *tls.Config, error) {
 	bindHost, bindPort, err := net.SplitHostPort(config.BindAddress)
 	if err != nil || bindPort == "" || bindHost == "" {
 		return nil, nil, errors.New("bindAddress must be a host:port")
@@ -31,12 +31,21 @@ func validateTLSConfig(config Config, now time.Time) (*url.URL, *tls.Config, err
 	if effectivePort != bindPort {
 		return nil, nil, errors.New("advertisedOrigin port must match bindAddress")
 	}
-	if config.CertificatePath == "" || config.PrivateKeyPath == "" {
-		return nil, nil, errors.New("certificate and private key paths are required")
-	}
-	pair, err := tls.LoadX509KeyPair(config.CertificatePath, config.PrivateKeyPath)
-	if err != nil {
-		return nil, nil, errors.New("invalid companion TLS certificate or private key")
+	var pair tls.Certificate
+	if store != nil {
+		managed, err := store.tlsCertificate(origin.Hostname())
+		if err != nil {
+			return nil, nil, err
+		}
+		pair = *managed
+	} else {
+		if config.CertificatePath == "" || config.PrivateKeyPath == "" {
+			return nil, nil, errors.New("certificate and private key paths are required")
+		}
+		pair, err = tls.LoadX509KeyPair(config.CertificatePath, config.PrivateKeyPath)
+		if err != nil {
+			return nil, nil, errors.New("invalid companion TLS certificate or private key")
+		}
 	}
 	if len(pair.Certificate) == 0 {
 		return nil, nil, errors.New("TLS certificate chain is empty")

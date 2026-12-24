@@ -94,12 +94,29 @@ func NewService(assets fs.FS, kubeClient *k8s.Client) *Service {
 // Enable validates all TLS and origin inputs before publishing a new active
 // epoch. A service already enabled must be explicitly disabled first.
 func (s *Service) Enable(ctx context.Context, config Config) error {
+	return s.enable(ctx, config, nil)
+}
+
+// EnableManaged reuses a previously prepared root and renews only its server
+// certificate when necessary. No private key material crosses the UI boundary.
+func (s *Service) EnableManaged(ctx context.Context, store *TrustStore, selectedHost string) error {
+	host, err := NormalizeManagedHost(selectedHost)
+	if err != nil {
+		return err
+	}
+	if err := store.unavailable(); err != nil {
+		return err
+	}
+	return s.enable(ctx, Config{BindAddress: host.BindAddress, AdvertisedOrigin: host.AdvertisedURL}, store)
+}
+
+func (s *Service) enable(ctx context.Context, config Config, store *TrustStore) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active != nil {
 		return errors.New("companion service is already enabled")
 	}
-	origin, tlsConfig, err := validateTLSConfig(config, s.now())
+	origin, tlsConfig, err := validateTLSConfig(config, store, s.now())
 	if err != nil {
 		return err
 	}

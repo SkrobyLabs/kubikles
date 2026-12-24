@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -17,12 +18,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
-
-const ManagedTrustUnavailableWindows = "Managed companion trust is unavailable on Windows because Kubikles cannot yet protect the CA private key with verified owner-only storage. Use Advanced certificates."
 
 const (
 	rootCertificateFile = "root-cert.pem"
@@ -44,18 +42,23 @@ type TrustMetadata struct {
 
 // TrustStore owns the private managed CA. Its zero value is not usable.
 type TrustStore struct {
-	dir      string
-	now      func() time.Time
-	entropy  io.Reader
-	platform string
+	dir     string
+	now     func() time.Time
+	entropy io.Reader
 }
 
 func NewTrustStore(dir string) *TrustStore {
-	return &TrustStore{dir: dir, now: time.Now, entropy: rand.Reader, platform: runtime.GOOS}
+	return &TrustStore{dir: dir, now: time.Now, entropy: rand.Reader}
 }
 
-func DefaultTrustStore(configDir string) *TrustStore {
-	return NewTrustStore(filepath.Join(configDir, "kubikles", "companion-trust"))
+// UserTrustStore uses local application data on Windows so managed credentials
+// stay on the PC that created them, even with a roaming user profile.
+func UserTrustStore() (*TrustStore, error) {
+	base, err := trustConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	return NewTrustStore(filepath.Join(base, "kubikles", "companion-trust")), nil
 }
 
 // IsPrivatePath reports whether a user-selected export destination would point
@@ -89,6 +92,27 @@ func (s *TrustStore) PublicExportPath(path string) (string, error) {
 		return "", fmt.Errorf("resolve companion trust storage: %w", err)
 	}
 	resolvedDestination := filepath.Join(parent, filepath.Base(destination))
+	// Windows drive letters can differ for a USB export. Compare directory
+	// identities as well as paths so a short-name alias cannot bypass the check.
+	if info, err := os.Stat(privateDir); err == nil {
+		for dir := parent; ; dir = filepath.Dir(dir) {
+			ancestor, err := os.Stat(dir)
+			if err != nil {
+				return "", fmt.Errorf("inspect trust export directory: %w", err)
+			}
+			if os.SameFile(info, ancestor) {
+				return "", errors.New("trust exports cannot be saved inside Kubikles private trust storage")
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if !strings.EqualFold(filepath.VolumeName(privateDir), filepath.VolumeName(resolvedDestination)) {
+		return resolvedDestination, nil
+	}
 	rel, err := filepath.Rel(privateDir, resolvedDestination)
 	if err != nil {
 		return "", fmt.Errorf("inspect trust export destination: %w", err)
@@ -100,8 +124,8 @@ func (s *TrustStore) PublicExportPath(path string) (string, error) {
 }
 
 func (s *TrustStore) unavailable() error {
-	if s == nil || s.platform == "windows" {
-		return errors.New(ManagedTrustUnavailableWindows)
+	if s == nil || s.dir == "" || s.now == nil || s.entropy == nil {
+		return errors.New("managed companion trust is unavailable. Use your own certificate")
 	}
 	return nil
 }
@@ -145,47 +169,54 @@ func (s *TrustStore) Prepare(host string) (TrustMetadata, error) {
 	if err != nil {
 		return TrustMetadata{}, err
 	}
-	leaf, _, leafErr := s.loadLeaf()
-	oldHost, hostErr := s.readLeafHost()
-	if leafErr == nil && hostErr == nil && oldHost == normalized.Host && leaf.NotAfter.After(s.now().Add(14*24*time.Hour)) {
-		metadata := metadataForRoot(root)
-		metadata.LeafHost = oldHost
-		metadata.LeafExpires = leaf.NotAfter
-		return metadata, nil
-	}
-	leaf, leafKey, err := s.issueLeaf(root, key, normalized.Host)
+	leaf, err := s.ensureLeaf(root, key, normalized.Host)
 	if err != nil {
-		return TrustMetadata{}, err
-	}
-	if err := s.writeLeaf(leaf, leafKey, normalized.Host); err != nil {
 		return TrustMetadata{}, err
 	}
 	metadata := metadataForRoot(root)
 	metadata.LeafHost = normalized.Host
-	metadata.LeafExpires = leaf.NotAfter
+	metadata.LeafExpires = leaf.Leaf.NotAfter
 	return metadata, nil
 }
 
-func (s *TrustStore) TLSPaths() (string, string, error) {
+// Never create a new root or switch addresses while starting a saved setup.
+func (s *TrustStore) tlsCertificate(host string) (*tls.Certificate, error) {
 	if err := s.unavailable(); err != nil {
-		return "", "", err
+		return nil, err
 	}
-	leaf, _, err := s.loadLeaf()
+	root, key, err := s.loadRoot()
 	if err != nil {
-		return "", "", err
+		return nil, fmt.Errorf("open saved companion certificate: %w", err)
 	}
-	root, _, err := s.loadRoot()
-	if err != nil {
-		return "", "", err
+	saved, err := s.readLeafHost()
+	if err != nil || saved != host {
+		return nil, errors.New("the saved address changed. Review it in Manage certificate before starting")
 	}
-	if s.now().Before(leaf.NotBefore) || s.now().After(leaf.NotAfter) || leaf.CheckSignatureFrom(root) != nil {
-		return "", "", errors.New("companion leaf certificate is unusable; disable and prepare trust again")
+	return s.ensureLeaf(root, key, host)
+}
+
+// Return the checked pair directly to TLS, without reopening paths or writing
+// an unencrypted copy of either Windows key.
+func (s *TrustStore) ensureLeaf(root *x509.Certificate, signer crypto.Signer, host string) (*tls.Certificate, error) {
+	leaf, key, err := s.loadLeaf()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read saved companion certificate: %w", err)
 	}
-	host, err := s.readLeafHost()
-	if err != nil || leaf.VerifyHostname(host) != nil {
-		return "", "", errors.New("companion leaf certificate does not match its selected host")
+	if err != nil || leaf.VerifyHostname(host) != nil || leaf.CheckSignatureFrom(root) != nil ||
+		s.now().Before(leaf.NotBefore) || !leaf.NotAfter.After(s.now().Add(14*24*time.Hour)) {
+		leaf, key, err = s.issueLeaf(root, signer, host)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.writeLeaf(leaf, key, host); err != nil {
+			return nil, err
+		}
+	} else if saved, err := s.readLeafHost(); err != nil || saved != host {
+		if err := s.writeAtomic(leafHostFile, []byte(host)); err != nil {
+			return nil, err
+		}
 	}
-	return filepath.Join(s.dir, leafCertificateFile), filepath.Join(s.dir, leafKeyFile), nil
+	return &tls.Certificate{Certificate: [][]byte{leaf.Raw}, PrivateKey: key, Leaf: leaf}, nil
 }
 
 func (s *TrustStore) Export(format string) ([]byte, error) {
@@ -216,10 +247,28 @@ func (s *TrustStore) Reset() error {
 	} else if err != nil {
 		return err
 	}
-	if err := s.ensureDirectory(); err != nil {
+	if err := checkTrustDirectory(s.dir); err != nil {
 		return err
 	}
-	return os.RemoveAll(s.dir)
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case rootCertificateFile, rootKeyFile, leafCertificateFile, leafKeyFile, leafHostFile:
+			if entry.Type().IsRegular() {
+				continue
+			}
+		}
+		return errors.New("the certificate folder contains unexpected items. Review the folder before resetting")
+	}
+	for _, entry := range entries {
+		if err := os.Remove(filepath.Join(s.dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return os.Remove(s.dir)
 }
 
 func (s *TrustStore) loadOrCreateRoot() (*x509.Certificate, crypto.Signer, error) {
@@ -257,18 +306,18 @@ func (s *TrustStore) loadOrCreateRoot() (*x509.Certificate, crypto.Signer, error
 	if err := os.MkdirAll(filepath.Dir(s.dir), 0700); err != nil {
 		return nil, nil, fmt.Errorf("create companion trust parent: %w", err)
 	}
-	staging, err := os.MkdirTemp(filepath.Dir(s.dir), "."+filepath.Base(s.dir)+"-")
-	if err != nil {
-		return nil, nil, fmt.Errorf("stage companion trust store: %w", err)
+	staging := filepath.Join(filepath.Dir(s.dir), "."+filepath.Base(s.dir)+"-"+rand.Text())
+	if err := makeTrustDirectory(staging); err != nil {
+		return nil, nil, fmt.Errorf("create protected companion trust store: %w", err)
 	}
 	defer os.RemoveAll(staging)
-	if err := os.Chmod(staging, 0700); err != nil {
+	if err := checkTrustDirectory(staging); err != nil {
 		return nil, nil, err
 	}
-	if err := writeNew(staging, rootCertificateFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})); err != nil {
+	if err := writeTrustFile(filepath.Join(staging, rootCertificateFile), rootCertificateFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})); err != nil {
 		return nil, nil, err
 	}
-	if err := writeNew(staging, rootKeyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
+	if err := writeTrustFile(filepath.Join(staging, rootKeyFile), rootKeyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
 		return nil, nil, err
 	}
 	if err := os.Rename(staging, s.dir); err != nil {
@@ -281,7 +330,7 @@ func (s *TrustStore) loadOrCreateRoot() (*x509.Certificate, crypto.Signer, error
 }
 
 func (s *TrustStore) loadRoot() (*x509.Certificate, crypto.Signer, error) {
-	if err := s.ensureDirectory(); err != nil {
+	if err := checkTrustDirectory(s.dir); err != nil {
 		return nil, nil, err
 	}
 	certBytes, err := s.readPrivate(rootCertificateFile)
@@ -300,10 +349,12 @@ func (s *TrustStore) loadRoot() (*x509.Certificate, crypto.Signer, error) {
 	if err != nil || !cert.IsCA || !cert.BasicConstraintsValid || s.now().Before(cert.NotBefore) || s.now().After(cert.NotAfter) {
 		return nil, nil, errors.New("companion root certificate is unusable; reset companion trust while disabled")
 	}
+	defer clear(keyBytes)
 	keyBlock, _ := pem.Decode(keyBytes)
 	if keyBlock == nil {
 		return nil, nil, errors.New("companion root key is corrupt; reset companion trust while disabled")
 	}
+	defer clear(keyBlock.Bytes)
 	key, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
 	signer, ok := key.(crypto.Signer)
 	if err != nil || !ok {
@@ -360,10 +411,12 @@ func (s *TrustStore) loadLeaf() (*x509.Certificate, crypto.Signer, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	defer clear(keyBytes)
 	keyBlock, _ := pem.Decode(keyBytes)
 	if keyBlock == nil {
 		return nil, nil, errors.New("companion leaf key is corrupt")
 	}
+	defer clear(keyBlock.Bytes)
 	key, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
 	signer, ok := key.(crypto.Signer)
 	if err != nil || !ok || !publicKeysEqual(cert.PublicKey, signer.Public()) {
@@ -390,29 +443,42 @@ func (s *TrustStore) readLeafHost() (string, error) {
 	b, err := s.readPrivate(leafHostFile)
 	return strings.TrimSpace(string(b)), err
 }
-func (s *TrustStore) ensureDirectory() error {
-	info, err := os.Lstat(s.dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
-		return errors.New("companion trust store has unsafe permissions; reset companion trust while disabled")
-	}
-	return nil
-}
+
+// The managed store contains only our own short PEM records and one hostname.
+// Reject oversized or irregular files before parsing or calling DPAPI.
+const maxTrustFileSize = 64 << 10
+
 func (s *TrustStore) readPrivate(name string) ([]byte, error) {
-	path := filepath.Join(s.dir, name)
-	info, err := os.Lstat(path)
+	if err := checkTrustDirectory(s.dir); err != nil {
+		return nil, err
+	}
+	file, err := openTrustFile(filepath.Join(s.dir, name), false)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("unsafe companion trust material")
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxTrustFileSize+1))
+	if err != nil {
+		return nil, err
 	}
-	return os.ReadFile(path)
+	if len(data) > maxTrustFileSize {
+		return nil, errors.New("companion trust file is too large")
+	}
+	if name == rootKeyFile || name == leafKeyFile {
+		return unprotectTrustKey(name, data)
+	}
+	return data, nil
 }
-func writeNew(directory, name string, data []byte) error {
-	file, err := os.OpenFile(filepath.Join(directory, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+
+func writeTrustFile(path, name string, data []byte) error {
+	if name == rootKeyFile || name == leafKeyFile {
+		protected, err := protectTrustKey(name, data)
+		if err != nil {
+			return err
+		}
+		data = protected
+	}
+	file, err := openTrustFile(path, true)
 	if err != nil {
 		return err
 	}
@@ -451,26 +517,17 @@ func resolvePath(path string) (string, error) {
 	}
 }
 func (s *TrustStore) writeAtomic(name string, data []byte) error {
-	file, err := os.CreateTemp(s.dir, "."+name+"-")
-	if err != nil {
+	if err := checkTrustDirectory(s.dir); err != nil {
 		return err
 	}
-	tmp := file.Name()
+	tmp := filepath.Join(s.dir, "."+name+"-"+rand.Text())
 	defer os.Remove(tmp)
-	if err = file.Chmod(0600); err == nil {
-		_, err = file.Write(data)
-	}
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
+	if err := writeTrustFile(tmp, name, data); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(s.dir, name))
 }
+
 func randomSerial(r io.Reader) (*big.Int, error) {
 	b := make([]byte, 16)
 	if _, err := io.ReadFull(r, b); err != nil {

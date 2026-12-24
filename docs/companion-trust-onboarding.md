@@ -34,8 +34,20 @@ Disable Link phone before changing its address or root. Disabling, restarting,
 revoking, or logging out invalidates application pairing but does not remove the
 root from the phone OS. Resetting a root requires Link phone to be disabled,
 changes its identity, and requires removing the old phone root before installing
-the new one. Windows deliberately supports only Advanced supplied certificates
-until Kubikles has verified owner-only CA-key storage.
+the new one. On Windows, the managed store lives in
+`%LOCALAPPDATA%\kubikles\companion-trust`. Kubikles checks the owner and
+[protected access list](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-string-format)
+of the directory and each file. Both private keys use
+[Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+in current-user scope. If the account cannot unlock them or the filesystem
+cannot enforce the permissions, use the original account or choose **Set
+existing certificate**. Kubikles never falls back to an unprotected key.
+
+Windows may ask whether Kubikles can accept incoming connections. Only allow
+access on a trusted private network where you intend to pair. Kubikles does
+not change firewall rules. If the phone cannot reach the page, check that
+the phone and PC can communicate on that network and the selected adapter
+is still connected. A WSL or Hyper-V address is usually for a virtual network.
 
 Apple documents [email-delivered profile installation](https://support.apple.com/en-ie/102400)
 and the separate [manual TLS root trust step](https://support.apple.com/en-gb/102390).
