@@ -317,10 +317,10 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                     </p>}
                 <div className="ml-auto flex flex-wrap justify-end gap-2 text-sm">
                     <button type="button" disabled={saving} onClick={close} className="rounded px-3 py-2 hover:bg-surface-hover">Cancel</button>
-                    <button type="submit" disabled={!valid || saving} className={`rounded border px-3 py-2 font-medium disabled:opacity-50 ${onStart && !conflict ? 'border-border hover:bg-surface-hover' : 'border-transparent bg-primary text-white'}`}>
+                    <button type="submit" disabled={!valid || saving} className={`rounded border px-3 py-2 font-medium disabled:opacity-50 ${onStart && !conflict ? 'border-border hover:bg-surface-hover' : 'border-transparent ingress-primary'}`}>
                         {saving ? 'Saving…' : 'Save forward'}
                     </button>
-                    {onStart && !conflict && <button type="submit" value="start" disabled={!valid || saving} className="rounded border border-transparent bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50">Save and start</button>}
+                    {onStart && !conflict && <button type="submit" value="start" disabled={!valid || saving} className="rounded border border-transparent ingress-primary px-3 py-2 font-medium disabled:opacity-50">Save and start</button>}
                 </div>
             </footer>
         </form>

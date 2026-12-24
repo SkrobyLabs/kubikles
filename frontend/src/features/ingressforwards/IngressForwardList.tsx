@@ -81,7 +81,7 @@ export default function IngressForwardList() {
         setNotice(`Saved “${saved.label || saved.context}”.`);
         return saved;
     };
-    const errorInRow = visible.some(profile => profile.error && error.endsWith(profile.error));
+    const errorInRow = !!error && visible.some(profile => profile.error && (error.endsWith(profile.error) || profile.error.endsWith(error)));
     const clearFilters = () => { setQuery(''); setContextFilter(''); };
     const windows = isWindowsPlatform();
 
@@ -91,7 +91,7 @@ export default function IngressForwardList() {
                 <h1 className="text-lg font-semibold">Ingress forwards</h1>
                 <p className="text-sm text-gray-400" aria-live="polite">{loading ? 'Loading ingress forwards…' : `${running} running · ${profiles.length} saved across all clusters`}</p>
             </div>
-            <button className="flex items-center gap-1.5 rounded border border-transparent bg-primary px-3 py-2 text-sm font-medium text-white hover:brightness-110"
+            <button className="flex items-center gap-1.5 rounded border border-transparent ingress-primary px-3 py-2 text-sm font-medium"
                 aria-haspopup="dialog" onClick={() => setEditing(null)}><PlusIcon className="h-4 w-4" />Add ingress forward</button>
         </header>
         <div className="space-y-4 p-5">
@@ -146,8 +146,8 @@ export default function IngressForwardList() {
                             <div className="min-w-0 flex-[1_1_14rem]">
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                     <h2 className="text-sm font-semibold text-gray-100">{name}</h2>
-                                    <span role="status" className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusColor}`}>
-                                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                    <span role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-300">
+                                        <span className={`h-2 w-2 rounded-full bg-current ${statusColor}`} />
                                         {profile.cleanupPending && !stopping ? 'Cleanup required' : statusLabels[status] || status}
                                     </span>
                                 </div>
@@ -168,7 +168,7 @@ export default function IngressForwardList() {
                                     <button disabled={stopping || (busy && !canCancel)} aria-label={`${stopAction} ${name}`} className={`${buttonClass} mr-1 min-w-20`}
                                         onClick={() => act(() => stop(profile.id))}>{stopAction}</button> :
                                     <button disabled={busy || !canStart || !!conflict} title={conflict || capabilities?.reason || undefined} aria-label={`Start ${name}`}
-                                        className="mr-1 min-w-20 rounded border border-transparent bg-primary px-3 py-1.5 text-sm font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="mr-1 min-w-20 rounded border border-transparent ingress-primary px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
                                         onClick={() => act(() => start(profile.id))}>Start</button>}
                                 <button disabled={busy || needsStop} className={iconClass} aria-label={`Edit ${name}`} title={needsStop ? 'Stop before editing' : 'Edit forward'}
                                     onClick={() => setEditing(profile)}><PencilSquareIcon className="h-4 w-4" /></button>
@@ -204,7 +204,7 @@ export default function IngressForwardList() {
             onCancel={event => { event.preventDefault(); if (!pending.has(removing.id)) setRemoving(null); }}>
             <h2 id="remove-ingress-profile-title" className="text-lg font-semibold">Remove ingress forward</h2>
             <p className="text-sm text-gray-300">Delete the saved forward “{removing.label || removing.context}”? {isForwardActive(removing) && 'This also stops its traffic. '}Other forwards will keep running.</p>
-            {removeError && <p role="alert" className="text-sm text-error">{removeError}</p>}
+            {removeError && <p role="alert" className="border-l-2 border-error pl-3 text-sm">{removeError}</p>}
             <div className="flex justify-end gap-3">
                 <button disabled={pending.has(removing.id)} onClick={() => setRemoving(null)} className={buttonClass}>Cancel</button>
                 <button disabled={pending.has(removing.id)} className="rounded border border-transparent bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={confirmRemove}>Remove forward</button>

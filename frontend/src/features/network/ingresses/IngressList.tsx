@@ -212,7 +212,7 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
             </div> : profileForwarding.capabilities.supported ? <div className="flex flex-wrap items-center gap-3 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
                 <SignalIcon className="h-4 w-4 text-gray-400" />
                 <span className="text-sm text-gray-400">Wildcard forwarding</span>
-                <button onClick={() => setShowProfileDialog(true)} className="rounded bg-blue-600 px-2.5 py-1 text-xs text-white">Add ingress forward</button>
+                <button onClick={() => setShowProfileDialog(true)} className="ingress-primary rounded border border-transparent px-2.5 py-1 text-xs font-medium">Add ingress forward</button>
                 <button onClick={() => setActiveView('ingressforwards')} className="text-xs text-blue-400">Manage ingress forwards</button>
                 <span className="text-xs text-gray-400">{profileForwarding.profiles.filter(profile => profile.status === 'running').length} running across all clusters</span>
                 {isActive && <button onClick={handleStopForward} disabled={forwardLoading} className="text-xs text-red-400">Stop legacy forward ({forwardState.context})</button>}

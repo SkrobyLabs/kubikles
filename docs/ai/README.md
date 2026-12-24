@@ -382,6 +382,7 @@ kubikles/
 │       ├── checkedDelete.ts     # resource type to Kind table and deleteChecked: uid-carrying deletes use DeleteObjectWithUID, replaced-object error detection
 │       ├── frame.ts             # Animation frame raced against a timer, for work that must not stall in an inactive window
 │       ├── columnSemantics.ts   # Shape of the pure per-column sort/filter semantics modules (features/<area>/<type>/semantics.ts)
+│       ├── themeColors.ts       # Theme RGB channels and readable primary button colors
 │       ├── fontLoader.ts        # Lazy loading of optional UI fonts
 │       ├── terminalResize.ts    # Leading + trailing throttled terminal fit
 │       ├── k8s-helpers.ts       # Status helpers
