@@ -85,7 +85,7 @@ func (c *Client) DeleteJob(contextName, namespace, name string) error {
 	}
 	ctx, cancel := c.contextWithTimeout()
 	defer cancel()
-	return cs.BatchV1().Jobs(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+	return deleteJob(ctx, cs, namespace, name, metav1.DeleteOptions{})
 }
 
 // CronJob operations

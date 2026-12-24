@@ -81,6 +81,16 @@ func isObjectReplaced(err error) bool {
 	return errors.As(err, &r)
 }
 
+// deleteJob deletes a Job and its pods. For batch/v1 Jobs the API server
+// orphans the pods unless the caller sets a propagation policy.
+func deleteJob(ctx context.Context, cs kubernetes.Interface, namespace, name string, opts metav1.DeleteOptions) error {
+	if opts.PropagationPolicy == nil {
+		policy := metav1.DeletePropagationBackground
+		opts.PropagationPolicy = &policy
+	}
+	return cs.BatchV1().Jobs(namespace).Delete(ctx, name, opts)
+}
+
 type deleteFunc func(ctx context.Context, cs kubernetes.Interface, namespace, name string, opts metav1.DeleteOptions) error
 
 // deleters maps a Kind to its typed delete call. Typed calls (not the dynamic
@@ -101,9 +111,7 @@ var deleters = map[string]deleteFunc{
 	"DaemonSet": func(ctx context.Context, cs kubernetes.Interface, ns, n string, o metav1.DeleteOptions) error {
 		return cs.AppsV1().DaemonSets(ns).Delete(ctx, n, o)
 	},
-	"Job": func(ctx context.Context, cs kubernetes.Interface, ns, n string, o metav1.DeleteOptions) error {
-		return cs.BatchV1().Jobs(ns).Delete(ctx, n, o)
-	},
+	"Job": deleteJob,
 	"CronJob": func(ctx context.Context, cs kubernetes.Interface, ns, n string, o metav1.DeleteOptions) error {
 		return cs.BatchV1().CronJobs(ns).Delete(ctx, n, o)
 	},

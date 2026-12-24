@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -308,5 +309,25 @@ func TestIsPreconditionConflict_RealServerMessages(t *testing.T) {
 	}}
 	if isPreconditionConflict(other) {
 		t.Error("an optimistic-locking conflict was classified as a precondition failure")
+	}
+}
+
+func TestDeleteJobDeletesItsPods(t *testing.T) {
+	for name, remove := range map[string]func(*Client) error{
+		"by name":     func(c *Client) error { return c.DeleteJob("ctx", "ns", "job") },
+		"checked":     func(c *Client) error { return c.DeleteObjectChecked("ctx", "Job", "ns", "job", "uid-1") },
+		"without uid": func(c *Client) error { return c.DeleteObjectChecked("ctx", "Job", "ns", "job", "") },
+	} {
+		cs := fake.NewSimpleClientset(&batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "job", Namespace: "ns", UID: "uid-1"}})
+		if err := remove(&Client{clientset: cs, currentContext: "ctx"}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		opts := lastDeleteOptions(t, cs.Actions())
+		if opts.PropagationPolicy == nil || *opts.PropagationPolicy != metav1.DeletePropagationBackground {
+			t.Errorf("%s: pods are orphaned: %+v", name, opts)
+		}
+		if name == "checked" && (opts.Preconditions == nil || *opts.Preconditions.UID != "uid-1") {
+			t.Errorf("UID precondition lost: %+v", opts)
+		}
 	}
 }
