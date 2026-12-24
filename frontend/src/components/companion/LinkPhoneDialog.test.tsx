@@ -82,8 +82,8 @@ const savedTrust = { label: 'Saved root', fingerprint: 'AA', expiresAt: '2030-01
 it.each([
     { wizard: 'certificate' as const, wizardComplete: false, expected: 'Phone HTTPS name or LAN IP', absent: 'Paired phones' },
     { wizard: 'certificate' as const, wizardComplete: true, expected: 'Certificate generated', absent: 'Phone HTTPS name or LAN IP' },
-    { wizard: 'pairing' as const, wizardComplete: false, expected: 'Phone trust installation help', absent: 'Paired phones' },
-    { wizard: 'pairing' as const, wizardComplete: true, expected: 'Phone paired successfully', absent: 'Phone trust installation help' },
+    { wizard: 'pairing' as const, wizardComplete: false, expected: 'Install the certificate', absent: 'Paired phones' },
+    { wizard: 'pairing' as const, wizardComplete: true, expected: 'Phone paired successfully', absent: 'Install the certificate' },
 ])('renders a dedicated $wizard flow (complete: $wizardComplete)', ({ wizard, wizardComplete, expected, absent }) => {
     const snapshot = vi.spyOn(LinkPhoneController.prototype, 'snapshot').mockReturnValue({
         open: true, status: { enabled: wizard === 'pairing', bindAddress: '', advertisedOrigin: 'https://kubikles.local:8443' }, sessions: [],

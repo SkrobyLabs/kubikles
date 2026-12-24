@@ -129,6 +129,7 @@
 .phone-file-row { display: flex; gap: 6px; align-items: end; }
 .phone-file-row button { min-height: 38px; padding-inline: 9px; }
 .link-phone [role="radiogroup"] label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.link-phone label { color: var(--phone-text); }
 .link-phone input[type="radio"] { vertical-align: text-bottom; }
 .phone-addresses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px; }
 .phone-addresses button { justify-content: start; text-align: left; gap: 10px; }
@@ -173,5 +174,6 @@
 .link-phone[data-narrow] .phone-shell > header { gap: 6px; }
 @media (forced-colors: active) {
     .link-phone button, .link-phone input { border: 1px solid ButtonText; }
+    .link-phone input[type="radio"] { appearance: auto; background-image: none; }
     .phone-addresses button[aria-pressed="true"] { outline: 2px solid Highlight; }
 }

@@ -130,12 +130,12 @@ export function LinkPhoneControl() {
     }, []);
     const status = running === null ? 'Companion status unavailable' : running ? 'Companion is running' : 'Companion is stopped';
     return <>
-        <button type="button" className="inline-flex h-7 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-text hover:bg-surface-hover focus-visible:outline-primary"
+        <button type="button" className="inline-flex h-7 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-gray-200 hover:bg-surface-hover focus-visible:outline-primary"
             aria-haspopup="dialog" aria-label="Link phone" aria-describedby="phone-listener-status"
             title={status} onClick={() => setOpen(true)}>
             {!running && <DevicePhoneMobileIcon className="h-4 w-4" />}
             Link phone
-            {running && <span className="rounded border border-success px-1 text-[10px] font-semibold uppercase text-text">On</span>}
+            {running && <span className="rounded border border-success px-1 text-[10px] font-semibold uppercase" aria-hidden="true">On</span>}
         </button>
         <span className="sr-only" id="phone-listener-status" role="status">{status}</span>
         <LinkPhoneDialog open={open} onClose={() => setOpen(false)} />

@@ -89,7 +89,7 @@ export function CertificateFields({ state, host, onHost, config, onConfig, onBro
                 <p className="phone-muted">Use the network your phone is on. Choose a VPN address only if your phone uses that VPN.</p>
             </div>
             {!!addresses.length && <div className="phone-addresses" role="group" aria-label="Detected addresses">
-                {addresses.map(item => <button type="button" key={item.address} aria-label={item.label}
+                {addresses.map(item => <button type="button" key={item.address}
                     aria-pressed={item.address === trimmed} onClick={() => onHost(item.address)}>
                     {item.address === trimmed ? <CheckIcon /> : <SignalIcon />}
                     <span className="min-w-0"><strong>{item.interface}</strong><code className="block text-xs">{item.address}</code></span>
@@ -168,7 +168,7 @@ export function VerifyAddress({ origin, setup, onInstall }: { origin: string; se
             <p>Scan this code or enter the address. This only checks the connection.</p>
             <code className="block select-text text-sm">{base}<wbr />{path}</code>
             <p className="phone-warning">If you see a certificate warning, stop here.</p>
-            {setup && <button type="button" className="phone-link" aria-label="Phone trust installation help" onClick={onInstall}>Install the certificate</button>}
+            {setup && <button type="button" className="phone-link" onClick={onInstall}>Install the certificate</button>}
         </div>
     </section>;
 }
