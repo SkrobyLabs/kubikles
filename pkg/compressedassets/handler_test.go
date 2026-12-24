@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -226,12 +227,39 @@ func TestWailsMiddlewareCorruptGzipFallsThrough(t *testing.T) {
 	}
 }
 
+func TestBrowserTypesOverrideLocalFileAssociations(t *testing.T) {
+	// Simulate a PC where an editor registered its own MIME types. Only the
+	// test process's MIME table is changed, never the operating system.
+	for ext, want := range map[string]string{
+		".html": "text/html; charset=utf-8",
+		".css":  "text/css; charset=utf-8",
+		".js":   "text/javascript; charset=utf-8",
+		".mjs":  "text/javascript; charset=utf-8",
+	} {
+		previous := mime.TypeByExtension(ext)
+		if err := mime.AddExtensionType(ext, "application/x-local-editor"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = mime.AddExtensionType(ext, previous) })
+		file := "assets/app" + ext
+		packed := &fstest.MapFile{Data: gz(t, "asset")}
+		desktop := WailsMiddleware(fstest.MapFS{"dist/" + file + ".gz": packed}, "dist")(http.NotFoundHandler())
+		headless := GzipAwareFileServer(fstest.MapFS{file + ".gz": packed})
+		for _, handler := range []http.Handler{desktop, headless} {
+			res := do(handler, http.MethodGet, "/"+file, nil)
+			if res.Code != http.StatusOK || res.Header().Get("Content-Type") != want {
+				t.Errorf("serving %s: status=%d, type=%q, want %q", file, res.Code, res.Header().Get("Content-Type"), want)
+			}
+		}
+	}
+}
+
 func TestContentTypeByExtFallbacks(t *testing.T) {
 	for name, want := range map[string]string{
 		"a.js": "javascript", "a.css": "css", "a.html": "text/html", "a.svg": "svg", "a.json": "json",
 		"a.unknownext": "application/octet-stream",
 	} {
-		if got := contentTypeByExt(name); !strings.Contains(got, want) {
+		if got := ContentType(name); !strings.Contains(got, want) {
 			t.Fatalf("%s: %q does not contain %q", name, got, want)
 		}
 	}

@@ -3,11 +3,12 @@ package companion
 import (
 	"bytes"
 	"io/fs"
-	"mime"
 	"net/http"
 	"path"
 	"strings"
 	"time"
+
+	"kubikles/pkg/compressedassets"
 )
 
 func (e *serviceEpoch) handleShell(w http.ResponseWriter, r *http.Request) {
@@ -101,19 +102,7 @@ func (e *serviceEpoch) serveAsset(w http.ResponseWriter, r *http.Request, name, 
 		return
 	}
 	if contentType == "" {
-		// Windows can supply per-machine file associations. With nosniff
-		// enabled, a text/plain association prevents the app from booting.
-		switch ext := path.Ext(name); ext {
-		case ".js", ".mjs":
-			contentType = "text/javascript; charset=utf-8"
-		case ".css":
-			contentType = "text/css; charset=utf-8"
-		default:
-			contentType = mime.TypeByExtension(ext)
-			if contentType == "" {
-				contentType = "application/octet-stream"
-			}
-		}
+		contentType = compressedassets.ContentType(name)
 	}
 	w.Header().Set("Content-Type", contentType)
 	if encoded {
