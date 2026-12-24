@@ -743,7 +743,7 @@ function MainLayout() {
 
     return (
         <>
-            <div className="flex h-screen bg-background text-text font-sans">
+            <div className="flex h-full bg-background text-text font-sans">
                 <Sidebar
                     activeView={activeView}
                     onViewChange={setActiveView}

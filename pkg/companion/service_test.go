@@ -96,6 +96,8 @@ func TestCompanionPairingAndRevocation(t *testing.T) {
 
 func TestTLSLifecycleIsExplicit(t *testing.T) {
 	svc := NewService(fstest.MapFS{"companion/index.html": &fstest.MapFile{Data: []byte("shell")}}, nil)
+	changes := make(chan bool, 4)
+	svc.OnStatusChanged(func() { changes <- svc.Status().Enabled })
 	if status := svc.Status(); status.Enabled || status.BindAddress != "" {
 		t.Fatalf("new service is active: %+v", status)
 	}
@@ -133,6 +135,32 @@ func TestTLSLifecycleIsExplicit(t *testing.T) {
 	}
 	if svc.Status().Enabled {
 		t.Fatal("disable retained active service")
+	}
+	if len(changes) != 2 || !<-changes || <-changes {
+		t.Fatal("only successful transitions should notify the desktop, once each")
+	}
+}
+
+func TestCompanionStatusTracksUnexpectedListenerExit(t *testing.T) {
+	svc, _ := acceptanceService(t, nil)
+	changed := make(chan bool, 1)
+	svc.OnStatusChanged(func() { changed <- svc.Status().Enabled })
+	svc.mu.Lock()
+	e := svc.active
+	svc.mu.Unlock()
+	if err := e.listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case enabled := <-changed:
+		if enabled {
+			t.Fatal("unexpected listener exit left companion enabled")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("desktop did not learn of the listener exit")
+	}
+	if svc.detach(e) || len(changed) != 0 {
+		t.Fatal("an old listener emitted a duplicate change")
 	}
 }
 

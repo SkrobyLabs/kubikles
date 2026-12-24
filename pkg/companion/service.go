@@ -61,12 +61,13 @@ type SessionSummary struct {
 // Service owns a separately enabled companion HTTPS listener. NewService is
 // deliberately inert; only Enable can bind a socket.
 type Service struct {
-	mu         sync.Mutex
-	assets     fs.FS
-	kubeClient *k8s.Client
-	now        func() time.Time
-	entropy    io.Reader
-	active     *serviceEpoch
+	mu            sync.Mutex
+	assets        fs.FS
+	kubeClient    *k8s.Client
+	now           func() time.Time
+	entropy       io.Reader
+	active        *serviceEpoch
+	statusChanged func()
 }
 
 type serviceEpoch struct {
@@ -92,6 +93,15 @@ func NewService(assets fs.FS, kubeClient *k8s.Client) *Service {
 	return &Service{assets: assets, kubeClient: kubeClient, now: time.Now, entropy: rand.Reader}
 }
 
+// OnStatusChanged registers a desktop notification for listener changes.
+// The notification carries no addresses, secrets or session information.
+// Callers can re-read Status without racing delivery of older events.
+func (s *Service) OnStatusChanged(notify func()) {
+	s.mu.Lock()
+	s.statusChanged = notify
+	s.mu.Unlock()
+}
+
 // Enable validates all TLS and origin inputs before publishing a new active
 // epoch. A service already enabled must be explicitly disabled first.
 func (s *Service) Enable(ctx context.Context, config Config) error {
@@ -113,7 +123,13 @@ func (s *Service) EnableManaged(ctx context.Context, store *TrustStore, selected
 
 func (s *Service) enable(ctx context.Context, config Config, store *TrustStore) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var notify func()
+	defer func() {
+		s.mu.Unlock()
+		if notify != nil {
+			notify()
+		}
+	}()
 	if s.active != nil {
 		return errors.New("companion service is already enabled")
 	}
@@ -143,6 +159,7 @@ func (s *Service) enable(ctx context.Context, config Config, store *TrustStore) 
 		ConnState: e.connectionState,
 	}
 	s.active = e
+	notify = s.statusChanged
 	go e.serve(tlsConfig)
 	go func() {
 		select {
@@ -169,14 +186,27 @@ func (s *Service) disableEpoch(e *serviceEpoch, ctx context.Context) error {
 	if e == nil {
 		return nil
 	}
+	if !s.detach(e) {
+		return nil
+	}
+	return e.stop(ctx)
+}
+
+// Both normal shutdown and a failed listener clear the same indicator. An
+// older listener completing after a restart cannot clear the new status.
+func (s *Service) detach(e *serviceEpoch) bool {
 	s.mu.Lock()
 	if s.active != e {
 		s.mu.Unlock()
-		return nil
+		return false
 	}
 	s.active = nil
+	notify := s.statusChanged
 	s.mu.Unlock()
-	return e.stop(ctx)
+	if notify != nil {
+		notify()
+	}
+	return true
 }
 
 // Status returns only safe desktop administration state.
@@ -245,11 +275,7 @@ func (e *serviceEpoch) serve(tlsConfig *tls.Config) {
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		e.registry.invalidateAll()
 		e.cancel()
-		e.service.mu.Lock()
-		if e.service.active == e {
-			e.service.active = nil
-		}
-		e.service.mu.Unlock()
+		e.service.detach(e)
 	}
 	close(e.done)
 }

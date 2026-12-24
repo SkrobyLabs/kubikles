@@ -5,9 +5,9 @@
     --phone-highlight: color-mix(in srgb, var(--color-primary) 55%, var(--color-text));
     --phone-red: color-mix(in srgb, var(--color-error) 65%, var(--color-text));
     --phone-gutter: clamp(14px, 3vw, 22px);
-    width: min(42rem, 100vw - 24px);
+    width: min(42rem, 100% - 24px);
     max-width: none;
-    max-height: none;
+    max-height: calc(100% - 24px);
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: 12px;
@@ -20,12 +20,12 @@
     overflow-wrap: anywhere;
     box-shadow: 0 18px 80px rgb(0 0 0 / 35%);
 }
+.link-phone[open] { display: flex; flex-direction: column; }
 .link-phone::backdrop { background: rgb(0 0 0 / 55%); }
 .phone-shell {
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
+    min-height: 0;
 }
 .phone-shell > header, .phone-actions {
     display: flex;
@@ -142,7 +142,7 @@
 .phone-qr {
     /* QRCode.toCanvas sets an inline size. Keep its high resolution but fit
        the complete code, including the white margin, above the footer. */
-    width: clamp(156px, 100vh - 188px, 244px) !important;
+    width: clamp(156px, var(--phone-window-height, 100vh) - 188px, 244px) !important;
     height: auto !important;
     max-width: 100%;
     aspect-ratio: 1;
@@ -151,20 +151,16 @@
     border-radius: 6px;
     forced-color-adjust: none;
 }
-@media (max-height: 480px) {
-    .phone-shell > header, .phone-actions { min-height: 0; padding-block: 6px; }
-    .phone-body { padding-block: 12px; }
-    .phone-scan { align-items: start; }
-    .phone-scan > div > * + * { margin-top: 5px; }
-    .phone-qr { width: clamp(156px, 100vh - 156px, 224px) !important; }
-}
-@media (max-width: 560px) {
-    .phone-summary > div { min-width: calc(100% - 36px); }
-    .phone-scan { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-    .phone-actions { gap: 6px; }
-    .phone-actions button { flex: 1 1 7rem; padding-inline: 5px; }
-    .phone-shell > header { gap: 6px; }
-}
+.link-phone[data-short] .phone-shell > header, .link-phone[data-short] .phone-actions { min-height: 0; padding-block: 6px; }
+.link-phone[data-short] .phone-body { padding-block: 12px; }
+.link-phone[data-short] .phone-scan { align-items: start; }
+.link-phone[data-short] .phone-scan > div > * + * { margin-top: 5px; }
+.link-phone[data-short] .phone-qr { width: clamp(156px, var(--phone-window-height, 100vh) - 156px, 224px) !important; }
+.link-phone[data-narrow] .phone-summary > div { min-width: calc(100% - 36px); }
+.link-phone[data-narrow] .phone-scan { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.link-phone[data-narrow] .phone-actions { gap: 6px; }
+.link-phone[data-narrow] .phone-actions button { flex: 1 1 7rem; padding-inline: 5px; }
+.link-phone[data-narrow] .phone-shell > header { gap: 6px; }
 @media (forced-colors: active) {
     .link-phone button, .link-phone input { border: 1px solid ButtonText; }
     .phone-addresses button[aria-pressed="true"] { outline: 2px solid Highlight; }

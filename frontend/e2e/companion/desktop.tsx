@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import LinkPhoneDialog from '../../src/components/companion/LinkPhoneDialog'
+import { LinkPhoneControl } from '../../src/components/companion/LinkPhoneDialog'
 import type { CompanionConfig, CompanionSession, CompanionTrustMetadata } from '../../src/components/companion/linkPhoneController'
 import '../../src/index.css'
 
@@ -23,6 +22,8 @@ const pair = () => {
   sessions = [...sessions, { id: String(sessions.length), label: 'Test phone', browser: 'Safari', pairedAt: now, lastSeen: now }]
 }
 
+const statusListeners = new Set<() => void>()
+const notifyStatus = () => statusListeners.forEach(notify => notify())
 const app = {
   GetCompanionStatus: async () => ({
     enabled: running, bindAddress: running ? address + ':8443' : '',
@@ -54,8 +55,9 @@ const app = {
     calls.push('start-' + config.certificateMode)
     if (query.has('portBusy')) throw new Error('Port 8443 is already in use.\n\nStop the other listener, then retry.\n\nDetails: bind failed')
     running = true
+    notifyStatus()
   },
-  DisableCompanion: async () => { calls.push('stop'); running = false; sessions = [] },
+  DisableCompanion: async () => { calls.push('stop'); running = false; sessions = []; notifyStatus() },
   CreateCompanionInvitation: async () => {
     calls.push('invite')
     return { id: 'displayed-invitation', url: 'https://' + address + ':8443/companion/#pair=' + 'a'.repeat(43), expiresAt: new Date(Date.now() + (query.has('short') ? 1800 : 300_000)) }
@@ -66,17 +68,15 @@ const app = {
 Object.assign(window, {
   go: { app: { App: app } },
   runtime: {
+    EventsOnMultiple: (name: string, notify: () => void) => {
+      if (name !== 'companion:status-changed') throw new Error('Unexpected listener')
+      statusListeners.add(notify)
+      return () => statusListeners.delete(notify)
+    },
     ClipboardSetText: async () => { calls.push('copy'); return !query.has('clipboardError') },
     BrowserOpenURL: () => { calls.push('preview') },
   },
   companionFixture: { calls, pair },
 })
 
-function Desktop() {
-  const [open, setOpen] = useState(false)
-  return <>
-    <button onClick={() => setOpen(true)}>Link phone</button>
-    <LinkPhoneDialog open={open} onClose={() => setOpen(false)} />
-  </>
-}
-createRoot(document.getElementById('root')!).render(<Desktop />)
+createRoot(document.getElementById('root')!).render(<LinkPhoneControl />)

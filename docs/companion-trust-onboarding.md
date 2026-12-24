@@ -6,7 +6,7 @@ on phones you control and remove it when the desktop or root is no longer
 trusted. The displayed SHA-256 fingerprint, label, and expiry help identify the
 root; they do not authenticate an untrusted transfer channel.
 
-1. Open **Link phone → Pair phone**. Choose the Wi-Fi or Ethernet address
+1. At the bottom of the desktop sidebar, choose **Link phone → Pair phone**. Choose the Wi-Fi or Ethernet address
    that your phone can reach. Use a VPN address only if the phone uses that
    VPN. A DNS name listens on all interfaces. **Generate certificate** saves
    the certificate without opening a port. Choose **Start companion** when
@@ -36,6 +36,11 @@ root; they do not authenticate an untrusted transfer channel.
    grants access to your clusters. Keep it private. The invitation is single-use
    and expires after five minutes. **Back to HTTPS check** and Cancel invalidate
    a displayed, unused invitation. **New invitation** replaces it.
+
+Closing the dialog leaves a running companion available. The **On** badge
+beside **Link phone** means the HTTPS listener is running, even if there are
+no paired phones. Choose **Link phone → Stop companion → Stop and sign out**
+to turn it off.
 
 Disable Link phone before changing its address or root. Disabling, restarting,
 revoking, or logging out invalidates application pairing but does not remove the

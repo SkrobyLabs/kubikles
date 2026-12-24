@@ -14,7 +14,6 @@ import {
     WrenchScrewdriverIcon,
     MagnifyingGlassIcon,
     XMarkIcon,
-    DevicePhoneMobileIcon,
     InformationCircleIcon,
 } from '@heroicons/react/24/outline';
 import ContextManager from './ContextManager';
@@ -36,7 +35,7 @@ import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
 import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
-import LinkPhoneDialog from '../companion/LinkPhoneDialog';
+import { LinkPhoneControl } from '../companion/LinkPhoneDialog';
 
 interface VersionInfo {
     version?: string;
@@ -91,7 +90,6 @@ export default function Sidebar({
     };
     const [debugClusterEnabled, setDebugClusterEnabled] = useState(false);
     const [showContextManager, setShowContextManager] = useState(false);
-    const [showLinkPhone, setShowLinkPhone] = useState(false);
     const [menuSearch, setMenuSearch] = useState('');
 
     useEffect(() => {
@@ -521,8 +519,8 @@ export default function Sidebar({
             </nav>
 
             {/* Footer */}
-            <div className="py-2 px-4 border-t border-border shrink-0">
-                <div className="flex flex-wrap items-center gap-2 [&>button]:shrink-0">
+            <div className="py-1.5 px-2 border-t border-border shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-1 [&>button]:shrink-0">
                     <button
                         onClick={() => void copyVersion()}
                         className="p-1 rounded transition-colors text-gray-500 hover:text-white hover:bg-white/10"
@@ -545,17 +543,7 @@ export default function Sidebar({
                     >
                         <ChartBarIcon className="w-4 h-4" />
                     </button>
-                    {!isServerMode && (
-                        <button
-                            onClick={() => setShowLinkPhone(true)}
-                            className="p-1 rounded transition-colors text-text hover:bg-surface-hover focus-visible:outline-primary"
-                            aria-haspopup="dialog"
-                            aria-label="Link phone"
-                            title="Link phone"
-                        >
-                            <DevicePhoneMobileIcon className="w-4 h-4" />
-                        </button>
-                    )}
+                    {!isServerMode && <LinkPhoneControl />}
                     {config?.debug?.showDebugIcon && (
                         <button
                             onClick={toggleDebug}
@@ -568,7 +556,7 @@ export default function Sidebar({
                     {providerAvailable && (
                         <button
                             onClick={toggleAI}
-                            className={`ml-auto p-1 rounded transition-colors ${
+                            className={`p-1 rounded transition-colors ${
                                 aiOpen
                                     ? 'text-purple-400 bg-purple-500/15'
                                     : 'text-gray-500 hover:text-purple-400 hover:bg-white/10'
@@ -587,7 +575,6 @@ export default function Sidebar({
                     onContextsChanged={() => onContextSelectorOpen?.()}
                 />
             )}
-            {!isServerMode && <LinkPhoneDialog open={showLinkPhone} onClose={() => setShowLinkPhone(false)} />}
         </div>
     );
 }

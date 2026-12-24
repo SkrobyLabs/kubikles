@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     ArrowTopRightOnSquareIcon, CheckCircleIcon, DevicePhoneMobileIcon, ShieldCheckIcon, XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { BrowserOpenURL, ClipboardSetText } from 'wailsjs/runtime/runtime';
+import { BrowserOpenURL, ClipboardSetText, EventsOn } from 'wailsjs/runtime/runtime';
 import {
     CancelCompanionInvitation, CreateCompanionInvitation, DisableCompanion, EnableCompanion, GetCompanionStatus,
     ListCompanionSessions, RevokeCompanionSession, GetCompanionSetupInfo,
@@ -108,6 +108,40 @@ function Overview({ state, onManage, onPreview, onRevoke }: {
     </div>;
 }
 
+// Read once and on native listener transitions. Closing the dialog stops
+// session polling, but the sidebar still tells the user when access is on.
+export function LinkPhoneControl() {
+    const [open, setOpen] = useState(false);
+    const [running, setRunning] = useState<boolean | null>(null);
+    useEffect(() => {
+        let latest = 0;
+        const refresh = async () => {
+            const request = ++latest;
+            try {
+                const status = await desktopAPI.getStatus();
+                if (request === latest) setRunning(status.enabled);
+            } catch {
+                if (request === latest) setRunning(null);
+            }
+        };
+        const unsubscribe = EventsOn('companion:status-changed', refresh);
+        void refresh();
+        return () => { ++latest; unsubscribe?.(); };
+    }, []);
+    const status = running === null ? 'Companion status unavailable' : running ? 'Companion is running' : 'Companion is stopped';
+    return <>
+        <button type="button" className="inline-flex h-7 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-text hover:bg-surface-hover focus-visible:outline-primary"
+            aria-haspopup="dialog" aria-label="Link phone" aria-describedby="phone-listener-status"
+            title={status} onClick={() => setOpen(true)}>
+            {!running && <DevicePhoneMobileIcon className="h-4 w-4" />}
+            Link phone
+            {running && <span className="rounded border border-success px-1 text-[10px] font-semibold uppercase text-success">On</span>}
+        </button>
+        <span className="sr-only" id="phone-listener-status" role="status">{status}</span>
+        <LinkPhoneDialog open={open} onClose={() => setOpen(false)} />
+    </>;
+}
+
 type Confirmation = 'stop' | 'remove' | CompanionSession;
 
 export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -134,9 +168,18 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         const element = dialog.current;
         if (!open || !element) return;
         const opener = document.activeElement;
+        // Windows display scaling changes the viewport. Kubikles zoom changes
+        // the body's layout size without changing CSS media queries.
+        const resize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+            element.toggleAttribute('data-short', height <= 480);
+            element.toggleAttribute('data-narrow', width <= 560);
+            element.style.setProperty('--phone-window-height', height + 'px');
+        });
+        resize.observe(document.body);
         element.showModal();
         controller.open();
         return () => {
+            resize.disconnect();
             controller.close();
             element.close();
             // React may detach the dialog before the browser restores focus.

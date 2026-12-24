@@ -33,7 +33,7 @@ This previews layout and live interactions using your PC browser. It does not em
 | Headless Go regression suite | WQ-6 integration log | Automated |
 | Companion dependency boundary | `dependencyGraph.test.ts` | Automated |
 | Touch targets, rotation, long lists, history and live logs | `mobile-layout.spec.ts` and `journey.spec.ts` | Browser simulation |
-| Scaled Windows layout, QR codes, cancellation and revocation | `desktop.spec.ts` | Browser simulation |
+| Windows display scaling, desktop zoom, listener indicator, QR codes, cancellation and revocation | `desktop.spec.ts` | Browser simulation |
 | iPhone Safari portrait and trusted HTTPS/network | User-run physical acceptance | Deferred by delivery instructions |
 | Android Chrome portrait and trusted HTTPS/network | User-run physical acceptance | Deferred by delivery instructions |
 | Disposable Kubernetes cluster list/detail/Back interaction | User-run physical acceptance | Deferred by delivery instructions |

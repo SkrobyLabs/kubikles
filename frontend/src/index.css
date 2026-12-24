@@ -261,6 +261,10 @@ input[type="number"]::-webkit-inner-spin-button {
 [data-theme-type="light"] .bg-blue-600 { background-color: #2563eb !important; }
 [data-theme-type="light"] .bg-yellow-600 { background-color: #ca8a04 !important; }
 
+/* CSS zoom scales viewport units. Percent heights keep the desktop shell
+   within the window, including the controls at the bottom of the sidebar. */
+html, body, #root { height: 100%; }
+
 body {
   background-color: var(--color-background);
   color: var(--color-text);

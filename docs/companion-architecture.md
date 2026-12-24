@@ -125,6 +125,10 @@ that session's work. Already-sent bytes and accepted Kubernetes actions cannot b
 recalled. Disconnection leaves a session revocable. On resume, the browser probes
 the session before refresh and discards stale work through generation guards.
 
+The desktop sidebar reads listener status on mount and on the native
+`companion:status-changed` event. The event has no payload. It also fires when
+the listener exits unexpectedly. Session polling stops when the dialog closes.
+
 LINK owns native-only administration of status, enable/disable, invitation,
 session list, and revocation. Leaving the pairing step invalidates the displayed
 unused invitation by its independent ID. A late cancellation cannot revoke

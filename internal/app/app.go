@@ -366,6 +366,7 @@ func (a *App) initializeCompanion(assets fs.FS) {
 	}
 	a.companionMu.Lock()
 	a.companionService = companion.NewService(companionAssets, a.k8sClient)
+	a.companionService.OnStatusChanged(func() { a.emitEvent("companion:status-changed") })
 	store, err := companion.UserTrustStore()
 	if err != nil {
 		crashlog.LogError("Companion trust path unavailable: %v", err)

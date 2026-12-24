@@ -29,6 +29,7 @@ async function expectFullCode(page: Page, name: string) {
     const body = canvas.closest('.phone-body')!.getBoundingClientRect()
     const pixel = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data
     return box.width >= 156 && box.top >= body.top && box.bottom <= body.bottom &&
+      box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
       box.left >= body.left && box.right <= body.right && canvas.height === canvas.width &&
       pixel[0] === 255 && pixel[1] === 255 && pixel[2] === 255 && pixel[3] === 255
   })).toBe(true)
@@ -90,6 +91,44 @@ test('shows both whole codes on a small scaled screen and cancels the current in
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(button(page, 'Link phone')).toBeFocused()
+})
+
+test('fits the code and actions while desktop zoom and window size change', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 670 })
+  await openDialog(page, 'saved&running')
+  await button(page, 'Pair phone').click()
+  await button(page, 'It opened without a warning').click()
+  await button(page, 'Create invitation').click()
+  for (const [width, height, zoom] of [[1366, 670, 2], [1024, 768, 2], [1024, 768, 1.5], [911, 460, 1]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(value => { document.body.style.zoom = String(value) }, zoom)
+    await expectFullCode(page, 'Pairing QR code')
+    await expect(button(page, 'New invitation')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Cancel')).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.getByRole('dialog').evaluate(element =>
+      element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight,
+    )).toBe(true)
+  }
+  expect(await calls(page)).toEqual(['invite'])
+})
+
+test('keeps the listener indicator accurate after closing the dialog', async ({ page }) => {
+  await openDialog(page, 'saved')
+  await button(page, 'Pair phone').click()
+  await button(page, 'Start companion').click()
+  await expectFullCode(page, 'QR code to open companion HTTPS page')
+  await page.keyboard.press('Escape')
+  await button(page, 'Close').click()
+  const launch = button(page, 'Link phone')
+  await expect(launch).toHaveText('Link phoneOn')
+  await expect(launch).toHaveAccessibleDescription('Companion is running')
+  await launch.click()
+  await button(page, 'Stop companion').click()
+  await button(page, 'Stop and sign out').click()
+  await button(page, 'Close').click()
+  await expect(launch).toHaveText('Link phone')
+  await expect(launch).toHaveAccessibleDescription('Companion is stopped')
+  expect(await calls(page)).toEqual(['start-managed', 'stop'])
 })
 
 test('updates a saved address without removing its trusted root and confirms removal separately', async ({ page }) => {
