@@ -46,6 +46,10 @@ export function CheckRBACAccess(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) 
   return window['go']['app']['App']['CheckRBACAccess'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
 
+export function CleanupIngressForwardDNS() {
+  return window['go']['app']['App']['CleanupIngressForwardDNS']();
+}
+
 export function ClearAISession(arg1) {
   return window['go']['app']['App']['ClearAISession'](arg1);
 }
@@ -272,6 +276,10 @@ export function DetectPrometheus() {
 
 export function DiffResources(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
   return window['go']['app']['App']['DiffResources'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+}
+
+export function DiscoverIngressForwardProfile(arg1) {
+  return window['go']['app']['App']['DiscoverIngressForwardProfile'](arg1);
 }
 
 export function DownloadPodFile(arg1, arg2, arg3, arg4) {
@@ -536,6 +544,10 @@ export function GetHelmReleaseValues(arg1, arg2) {
 
 export function GetIngressClassYaml(arg1) {
   return window['go']['app']['App']['GetIngressClassYaml'](arg1);
+}
+
+export function GetIngressForwardCapabilities() {
+  return window['go']['app']['App']['GetIngressForwardCapabilities']();
 }
 
 export function GetIngressForwardState() {
@@ -926,6 +938,10 @@ export function ListIngressClasses(arg1) {
   return window['go']['app']['App']['ListIngressClasses'](arg1);
 }
 
+export function ListIngressForwardProfiles() {
+  return window['go']['app']['App']['ListIngressForwardProfiles']();
+}
+
 export function ListIngresses(arg1, arg2) {
   return window['go']['app']['App']['ListIngresses'](arg1, arg2);
 }
@@ -1114,6 +1130,10 @@ export function RemoveHelmRepository(arg1) {
   return window['go']['app']['App']['RemoveHelmRepository'](arg1);
 }
 
+export function RemoveIngressForwardProfile(arg1) {
+  return window['go']['app']['App']['RemoveIngressForwardProfile'](arg1);
+}
+
 export function RemoveOCIRegistry(arg1) {
   return window['go']['app']['App']['RemoveOCIRegistry'](arg1);
 }
@@ -1172,6 +1192,10 @@ export function SaveDataEntryValue(arg1, arg2) {
 
 export function SaveDebugLogs(arg1, arg2) {
   return window['go']['app']['App']['SaveDebugLogs'](arg1, arg2);
+}
+
+export function SaveIngressForwardProfile(arg1) {
+  return window['go']['app']['App']['SaveIngressForwardProfile'](arg1);
 }
 
 export function SaveLogFile(arg1) {
@@ -1342,6 +1366,10 @@ export function StartIngressForward(arg1, arg2) {
   return window['go']['app']['App']['StartIngressForward'](arg1, arg2);
 }
 
+export function StartIngressForwardProfile(arg1) {
+  return window['go']['app']['App']['StartIngressForwardProfile'](arg1);
+}
+
 export function StartLogStream(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['StartLogStream'](arg1, arg2, arg3, arg4);
 }
@@ -1368,6 +1396,10 @@ export function StopEmbeddedBrowser() {
 
 export function StopIngressForward() {
   return window['go']['app']['App']['StopIngressForward']();
+}
+
+export function StopIngressForwardProfile(arg1) {
+  return window['go']['app']['App']['StopIngressForwardProfile'](arg1);
 }
 
 export function StopLogStream(arg1) {

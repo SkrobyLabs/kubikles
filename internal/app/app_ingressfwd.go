@@ -39,9 +39,14 @@ func (a *App) CollectIngressHostnames(namespaces []string) ([]string, error) {
 
 // StartIngressForward starts ingress forwarding with the given controller
 func (a *App) StartIngressForward(controller IngressController, namespaces []string) error {
+	a.ingressStartMu.Lock()
+	defer a.ingressStartMu.Unlock()
 	debug.LogPortforward("StartIngressForward called", map[string]interface{}{"controllerNamespace": controller.Namespace, "controllerName": controller.Name, "namespaces": namespaces})
 	if a.ingressForwardManager == nil {
 		return fmt.Errorf("ingress forward manager not initialized")
+	}
+	if a.ingressProfiles != nil && a.ingressProfiles.HasActive() {
+		return fmt.Errorf("stop wildcard ingress profiles and finish DNS cleanup before starting legacy ingress forwarding")
 	}
 	return a.ingressForwardManager.Start(&controller, namespaces)
 }

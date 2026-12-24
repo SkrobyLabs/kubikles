@@ -32,6 +32,10 @@ kubikles/
 │
 ├── internal/
 │   ├── app/                # Package app: the App struct that Wails binds (frontend: wailsjs/go/app/App)
+│   │   ├── app_ingressprofiles.go # Global wildcard ingress profile API
+│   │   ├── ingressprofiles.go     # Persistent wildcard profiles and independent sessions
+│   │   ├── ingressprofiles_test.go # Lifecycle and cleanup tests
+│   │   ├── portforward_ingress_test.go # Internal tunnel ownership
 │   │   ├── app.go                  # App struct & lifecycle
 │   │   ├── desktop.go              # RunDesktop: Wails window, menus, asset and bulk middleware (//go:build !headless)
 │   │   ├── server.go               # RunServer: HTTP/WebSocket server mode
@@ -126,6 +130,7 @@ kubikles/
 │   │   ├── scheduling.go       # PriorityClasses & Leases
 │   │   ├── serviceaccounts.go  # ServiceAccount operations
 │   │   ├── services.go         # Service operations + backing pods
+│   │   ├── service_forward.go  # Ready-pod selection and numeric/named targetPort resolution
 │   │   ├── statefulsets.go     # StatefulSet operations
 │   │   ├── storage.go          # PVC, PV, StorageClass operations
 │   │   └── webhooks.go         # Validating & Mutating webhook configs
@@ -250,6 +255,8 @@ kubikles/
 │   ├── events/             # Event system
 │   │   └── emitter.go      # Event emitter
 │   ├── hosts/              # Platform-specific hosts file
+│   ├── ingressproxy/       # Portable suffix DNS, HTTP Host routing and TLS SNI passthrough
+│   ├── ingressnet/         # Shared listeners, macOS resolver files, Windows NRPT transactions (nrpt.ps1)
 │   ├── certviewer/         # Certificate inspection
 │   └── crashlog/           # Crash logging
 │
@@ -279,6 +286,7 @@ kubikles/
 │   │   ├── TabIdContext.ts     # The id of the bottom tab a component renders in (tab link state)
 │   │   └── AIChatContext.tsx   # AI chat integration
 │   ├── features/
+│   │   ├── ingressforwards/ # Cross-cluster manager and controller editor, suffix validation and coverage in forwarding.ts
 │   │   ├── workloads/      # pods/, deployments/, statefulsets/, daemonsets/,
 │   │   │                   # replicasets/, jobs/, cronjobs/; workloadSemantics.ts (controller
 │   │   │                   # owner reference and pod template reads shared by the migrated lists),
@@ -370,10 +378,11 @@ kubikles/
 │       ├── windowVisibility.ts  # Shared visibility source (useSyncExternalStore compatible)
 │       ├── valueStore.ts        # External value store with selector subscriptions (cells read, columns stay stable)
 │       ├── metricsTransform.ts  # Pure pod, node and namespace metrics transforms (legacy hooks, golden generator) and the record encoding of view cells
-│       ├── platform.ts          # Platform detection (macOS) for keyboard shortcuts and their labels
+│       ├── platform.ts          # macOS keyboard shortcuts and Windows-specific desktop guidance
 │       ├── checkedDelete.ts     # resource type to Kind table and deleteChecked: uid-carrying deletes use DeleteObjectWithUID, replaced-object error detection
 │       ├── frame.ts             # Animation frame raced against a timer, for work that must not stall in an inactive window
 │       ├── columnSemantics.ts   # Shape of the pure per-column sort/filter semantics modules (features/<area>/<type>/semantics.ts)
+│       ├── themeColors.ts       # Theme RGB channels and readable primary button colors
 │       ├── fontLoader.ts        # Lazy loading of optional UI fonts
 │       ├── terminalResize.ts    # Leading + trailing throttled terminal fit
 │       ├── k8s-helpers.ts       # Status helpers

@@ -64,6 +64,7 @@ const CustomResourceList = lazy(() => import('~/features/customresources/instanc
 const HelmReleaseList = lazy(() => import('~/features/helm/releases/HelmReleaseList'));
 const HelmRepoList = lazy(() => import('~/features/helm/repos/HelmRepoList'));
 const PortForwardList = lazy(() => import('~/features/portforwards/PortForwardList'));
+const IngressForwardList = lazy(() => import('~/features/ingressforwards/IngressForwardList'));
 const FlowTimeline = lazy(() => import('~/features/diagnostics/FlowTimeline'));
 const MultiLogViewer = lazy(() => import('~/features/diagnostics/MultiLogViewer'));
 const ResourceDiff = lazy(() => import('~/features/diagnostics/ResourceDiff'));
@@ -716,6 +717,7 @@ function MainLayout() {
             case 'storageclasses': return <StorageClassList isVisible={true} />;
             case 'crds': return <CRDList isVisible={true} />;
             case 'portforwards': return <PortForwardList isVisible={true} />;
+            case 'ingressforwards': return <IngressForwardList />;
             case 'helmreleases': return <HelmReleaseList isVisible={true} />;
             case 'helmrepos': return <HelmRepoList isVisible={true} />;
             case 'serviceaccounts': return <ServiceAccountList isVisible={true} />;
@@ -743,7 +745,7 @@ function MainLayout() {
 
     return (
         <>
-            <div className="flex h-screen bg-background text-text font-sans">
+            <div className="flex h-full bg-background text-text font-sans">
                 <Sidebar
                     activeView={activeView}
                     onViewChange={setActiveView}
@@ -756,7 +758,7 @@ function MainLayout() {
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
                     <ContextTabStrip />
-                    {isConnecting && !connectionError ? (
+                    {activeView !== 'ingressforwards' && isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">
                                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
@@ -765,7 +767,7 @@ function MainLayout() {
                                 </p>
                             </div>
                         </div>
-                    ) : connectionError ? (
+                    ) : activeView !== 'ingressforwards' && connectionError ? (
                         <ConnectionError
                             error={connectionError}
                             onRetry={retryConnection}

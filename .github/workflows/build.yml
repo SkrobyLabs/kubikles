@@ -127,6 +127,9 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && npm ci
 
+      - name: Test ingress routing and Windows resolver transactions
+        run: go test -count=1 -parallel=4 ./pkg/ingressnet ./pkg/ingressproxy ./pkg/compressedassets
+
       - name: Build
         shell: bash
         run: |

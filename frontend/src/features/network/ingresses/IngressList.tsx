@@ -8,7 +8,9 @@ import IngressActionsMenu from './IngressActionsMenu';
 import { useIngresses } from '~/hooks/resources';
 import { useIngressActions } from './useIngressActions';
 import { useIngressForward } from '~/hooks/useIngressForward';
-import { useK8s } from '~/context';
+import { useIngressForwardProfiles } from '~/hooks/useIngressForwardProfiles';
+import IngressForwardProfileDialog from '~/features/ingressforwards/IngressForwardProfileDialog';
+import { useK8s, useUI } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
 import { DeleteIngress, GetIngressYaml } from 'wailsjs/go/app/App';
@@ -24,7 +26,10 @@ const INGRESS_VIEW_OPTIONS = { sort: INGRESS_INITIAL_SORT, columns: defaultViewC
 const NO_DATA: any[] = [];
 
 export default function IngressList({ isVisible }: { isVisible: boolean }) {
-    const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
+    const { currentContext, contexts, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
+    const { setActiveView, navigateWithSearch } = useUI();
+    const profileForwarding = useIngressForwardProfiles();
+    const [showProfileDialog, setShowProfileDialog] = useState(false);
     const { ingresses, loading, loadState, view } = useIngresses(currentContext, selectedNamespaces, isVisible, INGRESS_VIEW_OPTIONS) as any;
     const { handleShowDetails, handleEditYaml, handleShowDependencies } = useStableCallbacks(useIngressActions());
     const selection = useSelection();
@@ -201,7 +206,17 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
     return (
         <div className="flex flex-col h-full">
             {/* Ingress Forward Controls */}
-            <div className="flex items-center gap-2 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
+            {!profileForwarding.capabilities ? <div className="flex items-center gap-3 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
+                <span className="text-xs text-gray-400">{profileForwarding.error || 'Checking ingress forwarding support…'}</span>
+                <button onClick={() => setActiveView('ingressforwards')} className="text-xs text-blue-400">Manage ingress forwards</button>
+            </div> : profileForwarding.capabilities.supported ? <div className="flex flex-wrap items-center gap-3 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
+                <SignalIcon className="h-4 w-4 text-gray-400" />
+                <span className="text-sm text-gray-400">Wildcard forwarding</span>
+                <button onClick={() => setShowProfileDialog(true)} className="ingress-primary rounded border border-transparent px-2.5 py-1 text-xs font-medium">Add ingress forward</button>
+                <button onClick={() => setActiveView('ingressforwards')} className="text-xs text-blue-400">Manage ingress forwards</button>
+                <span className="text-xs text-gray-400">{profileForwarding.profiles.filter(profile => profile.status === 'running').length} running across all clusters</span>
+                {isActive && <button onClick={handleStopForward} disabled={forwardLoading} className="text-xs text-red-400">Stop legacy forward ({forwardState.context})</button>}
+            </div> : <div className="flex items-center gap-2 px-4 py-2 bg-gray-800/50 border-b border-gray-700">
                 <SignalIcon className="h-4 w-4 text-gray-400" />
                 <span className="text-sm text-gray-400">Local Forward:</span>
 
@@ -275,7 +290,15 @@ export default function IngressList({ isVisible }: { isVisible: boolean }) {
                 {!isOtherContext && forwardState.hostsFileUpdated && (
                     <span className="text-xs text-gray-500">(hosts file updated)</span>
                 )}
-            </div>
+                <button onClick={() => setActiveView('ingressforwards')} className="ml-auto text-xs text-blue-400">Manage ingress forwards</button>
+            </div>}
+            {showProfileDialog && <IngressForwardProfileDialog initialContext={currentContext} contexts={contexts} profiles={profileForwarding.profiles} onSave={async profile => {
+                const saved = await profileForwarding.save(profile);
+                navigateWithSearch('ingressforwards', saved.id, true);
+                return saved;
+            }} onStart={isActive || profileForwarding.capabilities?.reason || !profileForwarding.capabilities?.supported
+                ? undefined : id => { void profileForwarding.start(id).catch(() => { /* The manager shows the profile's startup state. */ }); }}
+            onClose={() => setShowProfileDialog(false)} />}
 
             {/* Forward Dialog */}
             {showForwardDialog && (

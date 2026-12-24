@@ -23,30 +23,31 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
-	"path/filepath"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
 )
 
-// contentTypeByExt returns the MIME type for the original (pre-gzip) extension.
-func contentTypeByExt(name string) string {
-	ext := filepath.Ext(name)
-	if ct := mime.TypeByExtension(ext); ct != "" {
-		return ct
-	}
-	// Fallback for common types that may not be in the OS mime database.
+// ContentType returns the browser type of the original, uncompressed asset.
+// Prefer the types we package over local file associations. Windows registry
+// entries can otherwise make WebView2 reject a JavaScript module or stylesheet.
+func ContentType(name string) string {
+	ext := strings.ToLower(path.Ext(name))
 	switch ext {
-	case ".js":
-		return "application/javascript"
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
 	case ".css":
-		return "text/css"
+		return "text/css; charset=utf-8"
 	case ".html":
 		return "text/html; charset=utf-8"
 	case ".svg":
 		return "image/svg+xml"
 	case ".json":
 		return "application/json"
+	}
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
 	}
 	return "application/octet-stream"
 }
@@ -210,7 +211,7 @@ func WailsMiddleware(assets fs.FS, prefix string) func(next http.Handler) http.H
 				return
 			}
 
-			w.Header().Set("Content-Type", contentTypeByExt(reqPath))
+			w.Header().Set("Content-Type", ContentType(reqPath))
 			setStaticHeaders(w, reqPath, entry, true)
 			if notModified(w, r) {
 				return
@@ -246,7 +247,7 @@ func GzipAwareFileServer(subFS fs.FS) http.Handler {
 			return
 		}
 
-		w.Header().Set("Content-Type", contentTypeByExt(reqPath))
+		w.Header().Set("Content-Type", ContentType(reqPath))
 		w.Header().Set("Vary", "Accept-Encoding")
 
 		// If the client accepts gzip, serve the compressed bytes directly.
