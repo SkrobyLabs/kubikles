@@ -69,6 +69,9 @@ const handler = {
                 if (bulk.used) return bulk.value;
             }
             if (isServerMode()) {
+                if (typeof prop === 'string' && prop.includes('Companion')) {
+                    throw new Error(`${String(prop)} is available only in the desktop application`);
+                }
                 return callAPI(prop, ...args);
             } else {
                 // Use Wails bindings
@@ -105,6 +108,7 @@ export function CleanupIngressForwardDNS(...args) { return AppProxy.CleanupIngre
 export function AddHelmRepository(...args) { return AppProxy.AddHelmRepository(...args); }
 export function AddPortForwardConfig(...args) { return AppProxy.AddPortForwardConfig(...args); }
 export function ApplyYAML(...args) { return AppProxy.ApplyYAML(...args); }
+export function CancelCompanionInvitation(...args) { return AppProxy.CancelCompanionInvitation(...args); }
 export function CancelConnectionTest(...args) { return AppProxy.CancelConnectionTest(...args); }
 export function CancelAIRequest(...args) { return AppProxy.CancelAIRequest(...args); }
 export function CancelLinkProbes(...args) { return AppProxy.CancelLinkProbes(...args); }
@@ -121,6 +125,8 @@ export function CloseAISession(...args) { return AppProxy.CloseAISession(...args
 export function CloseTerminalSession(...args) { return AppProxy.CloseTerminalSession(...args); }
 export function CollectIngressHostnames(...args) { return AppProxy.CollectIngressHostnames(...args); }
 export function ConfirmDialog(...args) { return AppProxy.ConfirmDialog(...args); }
+export function CreateCompanionInvitation(...args) { return AppProxy.CreateCompanionInvitation(...args); }
+export function ExportCompanionTrust(...args) { return AppProxy.ExportCompanionTrust(...args); }
 export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod(...args); }
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
@@ -169,12 +175,14 @@ export function DeleteStorageClass(...args) { return AppProxy.DeleteStorageClass
 export function DeleteValidatingWebhookConfiguration(...args) { return AppProxy.DeleteValidatingWebhookConfiguration(...args); }
 export function DetectIngressController(...args) { return AppProxy.DetectIngressController(...args); }
 export function DetectPrometheus(...args) { return AppProxy.DetectPrometheus(...args); }
+export function DisableCompanion(...args) { return AppProxy.DisableCompanion(...args); }
 export function DiffResources(...args) { return AppProxy.DiffResources(...args); }
 export function DownloadPodFile(...args) { return AppProxy.DownloadPodFile(...args); }
 export function DownloadPodFiles(...args) { return AppProxy.DownloadPodFiles(...args); }
 export function DownloadPodFolder(...args) { return AppProxy.DownloadPodFolder(...args); }
 export function EvictPod(...args) { return AppProxy.EvictPod(...args); }
 export function EvictPodWithUID(...args) { return AppProxy.EvictPodWithUID(...args); }
+export function EnableCompanion(...args) { return AppProxy.EnableCompanion(...args); }
 export function ExpandDependencyNode(...args) { return AppProxy.ExpandDependencyNode(...args); }
 export function FindContextByClusterUID(...args) { return AppProxy.FindContextByClusterUID(...args); }
 export function ForceDeletePod(...args) { return AppProxy.ForceDeletePod(...args); }
@@ -216,6 +224,8 @@ export function GetControllerMetricsHistoryRange(...args) { return AppProxy.GetC
 export function GetCrashLogPath(...args) { return AppProxy.GetCrashLogPath(...args); }
 export function GetCronJobYaml(...args) { return AppProxy.GetCronJobYaml(...args); }
 export function GetCurrentContext(...args) { return AppProxy.GetCurrentContext(...args); }
+export function GetCompanionStatus(...args) { return AppProxy.GetCompanionStatus(...args); }
+export function GetCompanionSetupInfo(...args) { return AppProxy.GetCompanionSetupInfo(...args); }
 export function GetCurrentTheme(...args) { return AppProxy.GetCurrentTheme(...args); }
 export function GetCustomResourceEvents(...args) { return AppProxy.GetCustomResourceEvents(...args); }
 export function GetCustomResourceYaml(...args) { return AppProxy.GetCustomResourceYaml(...args); }
@@ -328,6 +338,7 @@ export function ListIngresses(...args) { return AppProxy.ListIngresses(...args);
 export function ListIssueRules(...args) { return AppProxy.ListIssueRules(...args); }
 export function ListJobs(...args) { return AppProxy.ListJobs(...args); }
 export function ListLeases(...args) { return AppProxy.ListLeases(...args); }
+export function ListCompanionSessions(...args) { return AppProxy.ListCompanionSessions(...args); }
 export function ListLimitRanges(...args) { return AppProxy.ListLimitRanges(...args); }
 export function ListMutatingWebhookConfigurations(...args) { return AppProxy.ListMutatingWebhookConfigurations(...args); }
 export function ListNamespaces(...args) { return AppProxy.ListNamespaces(...args); }
@@ -379,6 +390,9 @@ export function ResizeTerminal(...args) { return AppProxy.ResizeTerminal(...args
 export function RestartDaemonSet(...args) { return AppProxy.RestartDaemonSet(...args); }
 export function RestartDeployment(...args) { return AppProxy.RestartDeployment(...args); }
 export function RestartStatefulSet(...args) { return AppProxy.RestartStatefulSet(...args); }
+export function RevokeCompanionSession(...args) { return AppProxy.RevokeCompanionSession(...args); }
+export function PrepareCompanionTrust(...args) { return AppProxy.PrepareCompanionTrust(...args); }
+export function ResetCompanionTrust(...args) { return AppProxy.ResetCompanionTrust(...args); }
 export function RollbackHelmRelease(...args) { return AppProxy.RollbackHelmRelease(...args); }
 export function RunIssueScan(...args) { return AppProxy.RunIssueScan(...args); }
 export function SaveDebugLogs(...args) { return AppProxy.SaveDebugLogs(...args); }
@@ -393,6 +407,7 @@ export function ScaleReplicaSet(...args) { return AppProxy.ScaleReplicaSet(...ar
 export function ScaleStatefulSet(...args) { return AppProxy.ScaleStatefulSet(...args); }
 export function SearchChartInSource(...args) { return AppProxy.SearchChartInSource(...args); }
 export function SearchHelmChart(...args) { return AppProxy.SearchHelmChart(...args); }
+export function SelectCompanionTLSFile(...args) { return AppProxy.SelectCompanionTLSFile(...args); }
 export function SelectKubeconfigFile(...args) { return AppProxy.SelectKubeconfigFile(...args); }
 export function SendAIMessage(...args) { return AppProxy.SendAIMessage(...args); }
 export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(...args); }

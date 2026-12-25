@@ -22,7 +22,7 @@ help:
 	@echo "Development:"
 	@echo "  dev                Start development server with hot-reload"
 	@echo ""
-	@echo "  run                Stop any running instance, build and launch the application"
+	@echo "  run                Build and relaunch (Windows stops the running instance first)"
 	@echo ""
 	@echo "Build:"
 	@echo "  build              Build for current platform (includes Helm)"
@@ -126,7 +126,16 @@ build/appicon.png: build/appicon.svg
 frontend/src/assets/images/appicon.svg: build/appicon.svg
 	cp $< $@
 
-appicon: build/appicon.png frontend/src/assets/images/appicon.svg
+# Opaque home-screen icons use the Companion background. Leave more room for Android masks.
+COMPANION_ICONS := frontend/public/assets/companion
+$(COMPANION_ICONS)/icon-%.png: build/appicon.png
+	"$(MAGICK)" $< -resize 88% -gravity center -background '#0c1421' -extent 1024x1024 -alpha remove -alpha off -resize $*x$* -depth 8 -strip $@
+
+$(COMPANION_ICONS)/icon-maskable.png: build/appicon.png
+	"$(MAGICK)" $< -resize 75% -gravity center -background '#0c1421' -extent 1024x1024 -alpha remove -alpha off -resize 512x512 -depth 8 -strip $@
+
+appicon: build/appicon.png frontend/src/assets/images/appicon.svg \
+	$(addprefix $(COMPANION_ICONS)/icon-,180.png 192.png 512.png maskable.png)
 
 # Detect and auto-fix broken rollup optional deps (npm bug with optional dependencies)
 check-rollup:
@@ -141,14 +150,17 @@ dev: .require-wails check-rollup
 build: .require-wails check-rollup appicon
 	$(WAILS) build -tags "$(BUILD_TAGS)" -ldflags "$(VERSION_LDFLAGS)"
 
-# Keep shutdown and build sequential, including under make -j.
+# Keep build, shutdown and launch sequential, including under make -j.
+# Windows must release the executable before building; Unix can keep running it.
 run:
 ifeq ($(DETECTED_OS),Windows)
 	@instances=$$(MSYS_NO_PATHCONV=1 tasklist /FI "IMAGENAME eq kubikles.exe" /NH) || exit $$?; \
 	if echo "$$instances" | grep -qi '^kubikles\.exe '; then \
 		MSYS_NO_PATHCONV=1 taskkill /IM kubikles.exe /F; \
 	fi
+	$(MAKE) build
 else
+	$(MAKE) build
 	@pids=$$(pgrep -u "$$(id -u)" -x kubikles); status=$$?; \
 	if [ "$$status" -gt 1 ]; then exit "$$status"; fi; \
 	if [ -n "$$pids" ]; then \
@@ -165,7 +177,6 @@ else
 		done; \
 	fi
 endif
-	$(MAKE) build
 ifeq ($(DETECTED_OS),Windows)
 	./build/bin/kubikles.exe
 else ifeq ($(DETECTED_OS),Darwin)

@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-// Node built-ins: this project ships no Node typings, so the imports are untyped here.
-// @ts-expect-error untyped Node built-in
-import { readFileSync } from 'fs';
-// @ts-expect-error untyped Node built-in
-import { join, dirname } from 'path';
-// @ts-expect-error untyped Node built-in
-import { fileURLToPath } from 'url';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const app = vi.hoisted(() => ({ DeleteObjectWithUID: vi.fn(async () => undefined) }));
 vi.mock('wailsjs/go/app/App', () => app);

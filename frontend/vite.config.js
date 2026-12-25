@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 import {defineConfig} from 'vite'
+import {configDefaults} from 'vitest/config'
 import react from '@vitejs/plugin-react-swc'
 import {viteStaticCopy} from 'vite-plugin-static-copy'
 import {visualizer} from 'rollup-plugin-visualizer'
@@ -30,6 +31,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
   // The view worker is built as an inline Blob (?worker&inline) so loading it never depends on
   // the asset scheme handler. Classic (iife) format works on older WKWebView.
@@ -38,6 +40,11 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        companion: path.resolve(__dirname, 'companion/index.html'),
+        companionPreview: path.resolve(__dirname, 'companion/preview/index.html'),
+      },
       output: {
         // Function form so shared deps are assigned deliberately. With the
         // object form React ended up inside the flow chunk, which made the

@@ -344,6 +344,158 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class CompanionConfig {
+	    bindAddress: string;
+	    advertisedOrigin: string;
+	    certificatePath: string;
+	    privateKeyPath: string;
+	    certificateMode: string;
+
+	    static createFrom(source: any = {}) {
+	        return new CompanionConfig(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bindAddress = source["bindAddress"];
+	        this.advertisedOrigin = source["advertisedOrigin"];
+	        this.certificatePath = source["certificatePath"];
+	        this.privateKeyPath = source["privateKeyPath"];
+	        this.certificateMode = source["certificateMode"];
+	    }
+	}
+	export class CompanionInvitation {
+	    id: string;
+	    url: string;
+	    // Go type: time
+	    expiresAt: any;
+
+	    static createFrom(source: any = {}) {
+	        return new CompanionInvitation(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.url = source["url"];
+	        this.expiresAt = this.convertValues(source["expiresAt"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CompanionSession {
+	    id: string;
+	    label: string;
+	    browser: string;
+	    // Go type: time
+	    pairedAt: any;
+	    // Go type: time
+	    lastSeen: any;
+	    // Go type: time
+	    cookieExpiresAt: any;
+
+	    static createFrom(source: any = {}) {
+	        return new CompanionSession(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.browser = source["browser"];
+	        this.pairedAt = this.convertValues(source["pairedAt"], null);
+	        this.lastSeen = this.convertValues(source["lastSeen"], null);
+	        this.cookieExpiresAt = this.convertValues(source["cookieExpiresAt"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CompanionSetupInfo {
+	    managedAvailable: boolean;
+	    managedError?: string;
+	    addresses: companion.AddressCandidate[];
+	    trust: companion.TrustMetadata;
+
+	    static createFrom(source: any = {}) {
+	        return new CompanionSetupInfo(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.managedAvailable = source["managedAvailable"];
+	        this.managedError = source["managedError"];
+	        this.addresses = this.convertValues(source["addresses"], companion.AddressCandidate);
+	        this.trust = this.convertValues(source["trust"], companion.TrustMetadata);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CompanionStatus {
+	    enabled: boolean;
+	    connected: boolean;
+	    bindAddress: string;
+	    advertisedOrigin: string;
+
+	    static createFrom(source: any = {}) {
+	        return new CompanionStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.connected = source["connected"];
+	        this.bindAddress = source["bindAddress"];
+	        this.advertisedOrigin = source["advertisedOrigin"];
+	    }
+	}
 	export class EmbeddedBrowserSession {
 	    podName: string;
 	    namespace: string;
@@ -965,6 +1117,67 @@ export namespace app {
 	        this.kind = source["kind"];
 	        this.yaml = source["yaml"];
 	    }
+	}
+
+}
+
+export namespace companion {
+
+	export class AddressCandidate {
+	    interface: string;
+	    address: string;
+	    label: string;
+
+	    static createFrom(source: any = {}) {
+	        return new AddressCandidate(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.interface = source["interface"];
+	        this.address = source["address"];
+	        this.label = source["label"];
+	    }
+	}
+	export class TrustMetadata {
+	    label: string;
+	    fingerprint: string;
+	    // Go type: time
+	    expiresAt: any;
+	    leafHost?: string;
+	    // Go type: time
+	    leafExpires?: any;
+
+	    static createFrom(source: any = {}) {
+	        return new TrustMetadata(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.fingerprint = source["fingerprint"];
+	        this.expiresAt = this.convertValues(source["expiresAt"], null);
+	        this.leafHost = source["leafHost"];
+	        this.leafExpires = this.convertValues(source["leafExpires"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

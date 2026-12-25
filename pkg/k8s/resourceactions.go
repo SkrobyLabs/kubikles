@@ -1,6 +1,7 @@
 package k8s
 
 import (
+	"context"
 	"fmt"
 
 	"kubikles/pkg/resourceactions"
@@ -35,6 +36,18 @@ var operatorActions = resourceactions.New(
 
 func ResourceActions(group, resource string) []resourceactions.Action {
 	return operatorActions.Actions(group, resource)
+}
+
+// PrepareCompanionResourceAction uses the request-owned dynamic client instead
+// of the desktop client's mutable context and timeout wrappers.
+func PrepareCompanionResourceAction(ctx context.Context, clients *CompanionClients, ref resourceactions.ResourceRef, id, mode string) (resourceactions.Plan, error) {
+	return operatorActions.Prepare(ctx, clients.Dynamic, ref, id, mode)
+}
+
+// ExecuteCompanionResourceAction keeps provider execution within the caller's
+// cancellation scope.
+func ExecuteCompanionResourceAction(ctx context.Context, clients *CompanionClients, plan resourceactions.Plan, sourceResourceVersion string) ([]resourceactions.ExecutionResult, error) {
+	return operatorActions.ExecuteGuarded(ctx, clients.Dynamic, plan, sourceResourceVersion)
 }
 func (c *Client) PrepareResourceAction(ref resourceactions.ResourceRef, id, mode string) (resourceactions.Plan, error) {
 	if ref.Context == "" {

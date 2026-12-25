@@ -1,5 +1,5 @@
 // Which App methods may travel over the bulk GET route. This mirrors
-// pkg/bulk/allowlist.go; bulkMethods.parity.test.ts parses that file and fails
+// pkg/bulk/allowlist.go; bulkMethods.parity.test.js parses that file and fails
 // when the two drift.
 
 export const LIST_PREFIX = 'List';
@@ -24,7 +24,7 @@ export const FORBIDDEN_PREFIXES = [
 ];
 
 export function isBulkMethod(name: string): boolean {
-    if (!name) return false;
+    if (!name || name.includes('Companion')) return false;
     if (DENIED_METHODS.includes(name)) return false;
     for (const p of FORBIDDEN_PREFIXES) if (name.startsWith(p)) return false;
     if (name.startsWith(LIST_PREFIX)) return true;

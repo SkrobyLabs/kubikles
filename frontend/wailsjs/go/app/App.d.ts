@@ -9,6 +9,7 @@ import {v1} from '../models';
 import {tools} from '../models';
 import {v2} from '../models';
 import {issuedetector} from '../models';
+import {companion} from '../models';
 import {events} from '../models';
 import {terminal} from '../models';
 
@@ -21,6 +22,8 @@ export function ApplyYAML(arg1:string):Promise<void>;
 export function BulkBenchIPC(arg1:number):Promise<Array<Record<string, any>>>;
 
 export function CancelAIRequest(arg1:string):Promise<void>;
+
+export function CancelCompanionInvitation(arg1:string):Promise<void>;
 
 export function CancelConnectionTest():Promise<void>;
 
@@ -51,6 +54,8 @@ export function CloseView(arg1:string):Promise<void>;
 export function CollectIngressHostnames(arg1:Array<string>):Promise<Array<string>>;
 
 export function ConfirmDialog(arg1:string,arg2:string):Promise<boolean>;
+
+export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
 
 export function CreateNodeDebugPod(arg1:string,arg2:string):Promise<app.NodeDebugPodResult>;
 
@@ -150,6 +155,8 @@ export function DetectPrometheus():Promise<k8s.PrometheusInfo>;
 
 export function DiffResources(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:Array<string>):Promise<k8s.DiffResult>;
 
+export function DisableCompanion():Promise<void>;
+
 export function DiscoverIngressForwardProfile(arg1:string):Promise<app.IngressForwardDiscovery>;
 
 export function DownloadPodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
@@ -158,6 +165,8 @@ export function DownloadPodFiles(arg1:string,arg2:string,arg3:string,arg4:string
 
 export function DownloadPodFolder(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function EnableCompanion(arg1:app.CompanionConfig):Promise<void>;
+
 export function EvictPod(arg1:string,arg2:string):Promise<void>;
 
 export function EvictPodWithUID(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -165,6 +174,8 @@ export function EvictPodWithUID(arg1:string,arg2:string,arg3:string):Promise<voi
 export function ExecuteResourceAction(arg1:resourceactions.Plan):Promise<Array<resourceactions.Result>>;
 
 export function ExpandDependencyNode(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<k8s.DependencyGraph>;
+
+export function ExportCompanionTrust(arg1:string):Promise<void>;
 
 export function FindContextByClusterUID(arg1:string,arg2:Array<string>):Promise<k8s.ClusterSearchResult>;
 
@@ -227,6 +238,10 @@ export function GetCertificateInfo(arg1:string):Promise<app.CertificateInfo>;
 export function GetClusterRoleBindingYaml(arg1:string):Promise<string>;
 
 export function GetClusterRoleYaml(arg1:string):Promise<string>;
+
+export function GetCompanionSetupInfo():Promise<app.CompanionSetupInfo>;
+
+export function GetCompanionStatus():Promise<app.CompanionStatus>;
 
 export function GetConfigMapData(arg1:string,arg2:string):Promise<Array<k8s.DataEntry>>;
 
@@ -452,6 +467,8 @@ export function ListClusterRoleBindings(arg1:string):Promise<Array<v1.ClusterRol
 
 export function ListClusterRoles(arg1:string):Promise<Array<v1.ClusterRole>>;
 
+export function ListCompanionSessions():Promise<Array<app.CompanionSession>>;
+
 export function ListConfigMaps(arg1:string,arg2:string):Promise<Array<v1.ConfigMap>>;
 
 export function ListContexts():Promise<Array<string>>;
@@ -564,6 +581,8 @@ export function OpenThemesDir():Promise<void>;
 
 export function OpenView(arg1:rows.ViewSpec):Promise<rows.ViewOpenResult>;
 
+export function PrepareCompanionTrust(arg1:string):Promise<companion.TrustMetadata>;
+
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
@@ -584,6 +603,8 @@ export function RenameContext(arg1:string,arg2:string):Promise<void>;
 
 export function ReportBulkProbe(arg1:Record<string, any>):Promise<void>;
 
+export function ResetCompanionTrust():Promise<void>;
+
 export function ResetDebugCluster():Promise<void>;
 
 export function ResizePVC(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -599,6 +620,8 @@ export function RestartDeployment(arg1:string,arg2:string):Promise<void>;
 export function RestartStatefulSet(arg1:string,arg2:string):Promise<void>;
 
 export function RestoreAISession(arg1:string,arg2:Array<Record<string, string>>):Promise<string>;
+
+export function RevokeCompanionSession(arg1:string):Promise<void>;
 
 export function RollbackHelmRelease(arg1:string,arg2:string,arg3:number):Promise<void>;
 
@@ -629,6 +652,8 @@ export function ScaleStatefulSet(arg1:string,arg2:string,arg3:number):Promise<vo
 export function SearchChartInSource(arg1:string,arg2:string):Promise<helm.ChartSearchResult>;
 
 export function SearchHelmChart(arg1:string):Promise<Array<helm.ChartSource>>;
+
+export function SelectCompanionTLSFile(arg1:string):Promise<string>;
 
 export function SelectKubeconfigFile():Promise<string>;
 

@@ -40,6 +40,7 @@ kubikles/
 │   │   ├── desktop.go              # RunDesktop: Wails window, menus, asset and bulk middleware (//go:build !headless)
 │   │   ├── server.go               # RunServer: HTTP/WebSocket server mode
 │   │   ├── app_*.go                # Domain-specific Wails bindings, one file per domain:
+│   │   ├── app_companion.go       # Native phone listener lifecycle, trust setup and session controls
 │   │   ├── app_watchermgr.go       # ResourceWatcherManager
 │   │   ├── app_watchers.go         # Watch loops, event types
 │   │   ├── app_perfmetrics.go      # Performance metrics (includes shared-store stats)
@@ -145,6 +146,7 @@ kubikles/
 │   │   ├── types.go        # Pure data types (no build tag)
 │   │   ├── oci.go          # OCI registry (//go:build helm)
 │   │   └── repo.go         # Repository management (//go:build helm)
+│   ├── companion/          # Isolated HTTPS service for paired phones, managed certificates and Kubernetes actions
 │   ├── bulk/               # Same-origin GET bulk transport under /_kubikles/v1/ (no Wails imports)
 │   │   ├── handler.go      # NewHandler, call route (allowlisted reads, NDJSON for slices), Chain for the Wails asset middleware
 │   │   ├── allowlist.go    # Read-method allowlist (mirrored by frontend/src/lib/bulk/bulkMethods.ts)
@@ -328,6 +330,10 @@ kubikles/
 │   │           ├── streamLedger.ts     # Ids of the streams this page opened, kept across a reload so the next page stops leftovers (desktop)
 │   │           ├── listReady.ts        # Cover state while a remounted log list measures its first rows
 │   │           └── TabActiveContext.ts # Whether the hosting bottom-panel tab is shown
+│   ├── components/companion/ # Desktop Link phone dialog and controller
+│   ├── companion/          # Standalone mobile browser UI and its session-scoped API client
+│   │   └── useActionFocus.ts # Focus for action previews, cancellations and results
+│   ├── companionPreview/   # Desktop browser preview of the mobile UI
 │   ├── features/cluster/nodes/NodeMetricCells.tsx    # Node metric bars and their store-backed (legacy) and view-row cells
 │   ├── features/cluster/nodes/NodeCells.tsx, bulkCordon.ts, useSelectedNodeCordonState.ts, semantics.ts, viewColumns.tsx    # Conditions and taints cells; sort/filter semantics (createNodeSemantics, metrics read through a lookup); windowed columns
 │   ├── features/cluster/namespaces/NamespaceMetricCells.tsx    # Namespace metric bars and their store-backed and view-row cells

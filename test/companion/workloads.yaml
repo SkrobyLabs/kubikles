@@ -1,0 +1,113 @@
+# Apply only after completing test/companion/README.md preflight. This file
+# intentionally excludes Namespace so it cannot adopt or delete an existing one.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: companion-acceptance-config
+  labels: &labels
+    app.kubernetes.io/part-of: kubikles-companion-acceptance
+data:
+  marker: companion-acceptance
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: companion-acceptance-metadata-only
+  labels: *labels
+type: Opaque
+stringData:
+  sentinel: companion-acceptance-not-a-credential
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: companion-acceptance-logs
+  labels: *labels
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: companion-acceptance-logs
+  template:
+    metadata:
+      labels:
+        app: companion-acceptance-logs
+        app.kubernetes.io/part-of: kubikles-companion-acceptance
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: init-marker
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo init-companion-acceptance; sleep 1"]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 50m, memory: 32Mi } }
+      containers:
+        - name: app-a
+          image: busybox:1.37.0
+          command: ["sh", "-c", "i=0; while true; do echo app-a-companion-acceptance-$i; i=$((i+1)); sleep 2; done"]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 50m, memory: 32Mi } }
+        - name: app-b
+          image: busybox:1.37.0
+          command: ["sh", "-c", "i=0; while true; do echo app-b-companion-acceptance-$i; i=$((i+1)); sleep 3; done"]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 50m, memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: companion-acceptance-kill
+  labels: *labels
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command: ["sh", "-c", "echo kill-companion-acceptance; sleep 3600"]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 50m, memory: 32Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: companion-acceptance-pdb
+  labels: *labels
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: companion-acceptance-pdb
+  template:
+    metadata:
+      labels:
+        app: companion-acceptance-pdb
+        app.kubernetes.io/part-of: kubikles-companion-acceptance
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo pdb-companion-acceptance; sleep 3600"]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 50m, memory: 32Mi } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: companion-acceptance-pdb
+  labels: *labels
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: companion-acceptance-pdb

@@ -128,7 +128,10 @@ jobs:
         run: cd frontend && npm ci
 
       - name: Test ingress routing and Windows resolver transactions
-        run: go test -count=1 -parallel=4 ./pkg/ingressnet ./pkg/ingressproxy ./pkg/compressedassets
+        run: go test -count=1 -parallel=4 ./pkg/ingressnet ./pkg/ingressproxy
+
+      - name: Test Windows companion trust, TLS, and listener diagnostics
+        run: go test -count=1 -parallel=4 ./pkg/companion ./pkg/compressedassets
 
       - name: Build
         shell: bash

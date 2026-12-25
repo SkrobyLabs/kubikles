@@ -257,6 +257,7 @@ func TestBrowserTypesOverrideLocalFileAssociations(t *testing.T) {
 func TestContentTypeByExtFallbacks(t *testing.T) {
 	for name, want := range map[string]string{
 		"a.js": "javascript", "a.css": "css", "a.html": "text/html", "a.svg": "svg", "a.json": "json",
+		"a.png": "image/png", "manifest.webmanifest": "application/manifest+json",
 		"a.unknownext": "application/octet-stream",
 	} {
 		if got := ContentType(name); !strings.Contains(got, want) {

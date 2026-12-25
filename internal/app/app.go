@@ -7,12 +7,14 @@ package app
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"kubikles/pkg/ai"
+	"kubikles/pkg/companion"
 	"kubikles/pkg/crashlog"
 	"kubikles/pkg/debug"
 	"kubikles/pkg/events"
@@ -81,6 +83,12 @@ type App struct {
 	embeddedBrowser embeddedBrowserState
 	// Bulk read transport (token, setting, probe report)
 	bulk bulkState
+	// Companion is initialized only by native startup. Server mode deliberately
+	// leaves it nil so remote callers cannot administer the phone listener.
+	companionMu      sync.Mutex
+	companionService *companion.Service
+	companionTrust   *companion.TrustStore
+	companionClosing bool
 }
 
 // Watcher event types: see app_watchers.go (ResourceEvent, WatcherErrorEvent, WatcherStatusEvent)
@@ -312,6 +320,7 @@ func (a *App) openBrowserURL(url string) {
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
 	debug.LogWails("App shutdown initiated", nil)
+	a.shutdownCompanion(ctx)
 
 	// Stop Kubikles link probes (the Wails context is never canceled)
 	a.CancelLinkProbes()
@@ -356,6 +365,39 @@ func (a *App) shutdown(ctx context.Context) {
 	_ = a.StopEmbeddedBrowser()
 
 	debug.LogWails("App shutdown complete", nil)
+}
+
+func (a *App) initializeCompanion(assets fs.FS) {
+	companionAssets, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
+		crashlog.LogError("Companion assets unavailable: %v", err)
+		return
+	}
+	a.companionMu.Lock()
+	store, err := companion.UserTrustStore()
+	if err != nil {
+		crashlog.LogError("Companion trust path unavailable: %v", err)
+	}
+	a.companionTrust = store
+	a.companionService = companion.NewDesktopService(companionAssets, a.k8sClient, store)
+	a.companionService.OnStatusChanged(func() { a.emitEvent("companion:status-changed") })
+	a.companionClosing = false
+	a.companionMu.Unlock()
+}
+
+func (a *App) shutdownCompanion(ctx context.Context) {
+	a.companionMu.Lock()
+	a.companionClosing = true
+	service := a.companionService
+	a.companionMu.Unlock()
+	if service == nil {
+		return
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := service.Shutdown(shutdownCtx); err != nil {
+		crashlog.LogError("Companion shutdown failed: %v", err)
+	}
 }
 
 // AI: see app_ai.go
