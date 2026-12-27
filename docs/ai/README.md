@@ -101,7 +101,7 @@ kubikles/
 │   │   ├── deps_controllers.go # Workload resolvers (deployment, statefulset, daemonset, replicaset, job, cronjob)
 │   │   ├── deps_resources.go   # Remaining resource resolvers + selector/find helpers
 │   │   ├── deployments.go      # Deployment operations
-│   │   ├── diff.go             # Resource diff/comparison
+│   │   ├── diff.go, diff_test.go # Line-aligned comparisons and masked Secret changes
 │   │   ├── events.go           # Event operations
 │   │   ├── fileops.go          # File operations for K8s resources
 │   │   ├── flowtimeline.go     # Timestamped events, restarts and optional error logs

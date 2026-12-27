@@ -39,3 +39,28 @@ test('merged logs follow together and keep coverage separate from log messages',
     await expect(page.locator('.log-line')).toHaveCount(1);
     await expect(page.locator('.diagnostic-notices')).toContainText('other');
 });
+
+test('comparison keeps each identity, aligns additions and navigates change blocks', async ({ page }) => {
+    const diff = { sourceExists: true, targetExists: true, hasChanges: true, changeCount: 2,
+        changes: [{ type: 'added', path: 'kind', new: 'Pod' }, { type: 'changed', path: 'replicas', old: '1', new: '2' }],
+        unifiedDiff: '--- first\n+++ second\n apiVersion: v1\n+kind: Pod\n spec:\n-  replicas: 1\n+  replicas: 2\n' };
+    await launch(page, 'pods', 'desktop', { DiffResources: { __responses: [diff, diff, diff] } });
+    await page.getByRole('button', { name: 'Actions for example-pod' }).click();
+    await page.getByRole('button', { name: 'Set as comparison source' }).click();
+    await page.getByRole('button', { name: 'Actions for second-pod' }).click();
+    await page.getByRole('button', { name: /Compare with.*example-pod/ }).click();
+    const review = page.locator('.manifest-review');
+    await expect(review.locator('.manifest-labels b').first()).toContainText('example / default / pod / example-pod');
+    await expect(review.getByText('spec:', { exact: true })).toHaveCount(2);
+    await review.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(review.locator('[aria-current=true]')).toContainText('replicas');
+    await review.getByLabel('Changes only').check();
+    await expect(review.getByText('spec:', { exact: true })).toHaveCount(0);
+    await review.getByRole('button', { name: 'Changes', exact: true }).click();
+    await expect(review.getByText('added · kind')).toBeVisible();
+    await page.getByRole('button', { name: 'Swap', exact: true }).click();
+    await expect(review.locator('.manifest-labels b').first()).toContainText('second-pod');
+    await page.getByLabel('Include server-managed fields and status').check();
+    await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.DiffResources.at(-1)[8])).toEqual(['metadata.annotations.kubectl.kubernetes.io/last-applied-configuration']);
+});
