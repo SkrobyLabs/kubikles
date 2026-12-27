@@ -1,3 +1,4 @@
+import { DriverRegistration } from './inspection/DriverPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, CheckCircleIcon, XCircleIcon, CpuChipIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -114,6 +115,7 @@ export default function CSIDriverDetails({ csiDriver, tabContext = '' }: any) {
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <DriverRegistration driver={csiDriver} />}
                 {/* Capabilities */}
                 <DetailSection title="Capabilities">
                     <div className="grid grid-cols-2 gap-4">

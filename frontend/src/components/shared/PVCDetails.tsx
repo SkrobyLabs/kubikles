@@ -1,3 +1,4 @@
+import { Provisioning } from './inspection/StoragePanels';
 import React, { useState, useEffect } from 'react';
 import { PencilSquareIcon, ShareIcon, ArrowsPointingOutIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -5,6 +6,7 @@ import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
 import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
+import { useRelated } from './inspection/related';
 import { GetStorageClass, ResizePVC } from 'wailsjs/go/app/App';
 
 export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabContext?: string }) {
@@ -31,7 +33,8 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
     const conditions = status.conditions || [];
 
     // Resize functionality state
-    const [allowVolumeExpansion, setAllowVolumeExpansion] = useState<boolean | null>(null); // null = loading, true/false = result
+    const storage = useRelated<any>('storageClass/' + storageClassName, !!storageClassName && !isStale, () => GetStorageClass(storageClassName));
+    const allowVolumeExpansion = storage.value ? !!storage.value.allowVolumeExpansion : null;
     const [showResizeDialog, setShowResizeDialog] = useState(false);
     const [newSize, setNewSize] = useState('');
     const [resizeError, setResizeError] = useState<string | null>(null);
@@ -43,22 +46,6 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
     useEffect(() => {
         setDisplayedRequestedStorage(requestedStorageFromSpec);
     }, [requestedStorageFromSpec]);
-
-    // Fetch storage class to check if expansion is allowed
-    useEffect(() => {
-        if (storageClassName && !isStale) {
-            GetStorageClass(storageClassName)
-                .then((sc: any) => {
-                    setAllowVolumeExpansion(sc?.allowVolumeExpansion || false);
-                })
-                .catch((err: any) => {
-                    console.error('Failed to fetch storage class:', err);
-                    setAllowVolumeExpansion(false);
-                });
-        } else {
-            setAllowVolumeExpansion(false);
-        }
-    }, [storageClassName, isStale]);
 
     const canResize = allowVolumeExpansion && phase === 'Bound' && !isStale;
 
@@ -249,6 +236,7 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <Provisioning claim={pvc} storage={storage} />}
                 {/* Capacity */}
                 <DetailSection title="Capacity">
                     <div className="grid grid-cols-2 gap-4">

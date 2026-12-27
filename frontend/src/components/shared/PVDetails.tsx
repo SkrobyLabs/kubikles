@@ -1,3 +1,4 @@
+import { RecordedClaim } from './inspection/StoragePanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -147,6 +148,7 @@ export default function PVDetails({ pv, tabContext = '' }: { pv: any; tabContext
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <RecordedClaim volume={pv} />}
                 {/* Capacity */}
                 <DetailSection title="Capacity">
                     <div className="text-center p-4 bg-background-dark rounded border border-border">
@@ -175,9 +177,9 @@ export default function PVDetails({ pv, tabContext = '' }: { pv: any; tabContext
 
                 {/* Claim Reference */}
                 {claimRef && (
-                    <DetailSection title="Claim">
+                    <DetailSection title="Search claims by name">
                         <button
-                            onClick={handleViewClaim}
+                            onClick={handleViewClaim} disabled={!!isStale}
                             className="text-primary hover:text-primary/80 hover:underline"
                         >
                             {claimRef.namespace}/{claimRef.name}

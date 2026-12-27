@@ -1,4 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { ClaimUsage } from '~/components/shared/inspection/StoragePanels';
+import { ListPVCs } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -77,7 +81,6 @@ export default function PVCList({ isVisible }: { isVisible: boolean }) {
         {
             key: 'requested',
             label: 'Requested',
-            defaultHidden: true,
             render: (item: any) => item.spec?.resources?.requests?.storage || '-',
             getValue: pvcSemantics.requested.getValue,
         },
@@ -121,9 +124,14 @@ export default function PVCList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, pvcs, selectedNamespaces, ListPVCs);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Claim usage" label="Mounts" scope={selectedNamespaces.join(', ')}>
+                    <ClaimUsage read={grouped.read} namespaces={selectedNamespaces} />
+                </InspectionAction>}
                 title="Persistent Volume Claims"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

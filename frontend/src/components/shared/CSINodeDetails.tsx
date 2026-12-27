@@ -1,3 +1,4 @@
+import { RegisteredDrivers } from './inspection/DriverPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, ServerIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -89,6 +90,7 @@ export default function CSINodeDetails({ csiNode, tabContext = '' }: any) {
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <RegisteredDrivers item={csiNode} />}
                 {/* CSI Drivers */}
                 <DetailSection title={`CSI Drivers (${drivers.length})`}>
                     {drivers.length === 0 ? (
