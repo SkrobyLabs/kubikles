@@ -1,5 +1,8 @@
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { EventTrail } from '~/components/shared/inspection/EventTrail';
+import { ListEvents } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -50,6 +53,26 @@ export default function EventList({ isVisible }: { isVisible: boolean }) {
 
     });
     const { events, loading, loadState, view } = useEventsList(currentContext, selectedNamespaces, isVisible, EVENT_VIEW_OPTIONS) as any;
+    const filtered = React.useRef<Set<string> | null>(null);
+    const trackFiltered = useCallback((uids: Set<string>) => { filtered.current = uids; }, []);
+    const currentEvents = React.useRef<any[]>([]);
+    currentEvents.current = events || [];
+    const readMatches = async () => {
+        if (!view) return currentEvents.current.filter(event => !filtered.current || filtered.current.has(event.metadata?.uid));
+        const refs: { uid: string }[] = await view.selectAllRefs();
+        if (!refs.length) return [];
+        const wanted = new Set(refs.map(r => r.uid));
+        const matches: any[] = [];
+        // One LIST per selected namespace instead of a GET per event. Never
+        // widen a restricted selection to the cluster.
+        const scope = selectedNamespaces.includes('*') ? [''] : selectedNamespaces;
+        for (const ns of scope) {
+            for (const e of await ListEvents('', ns) || []) {
+                if (wanted.has(e.metadata?.uid)) matches.push(e);
+            }
+        }
+        return matches;
+    };
     const { handleShowDetails, handleEditYaml } = useStableCallbacks(useEventActions());
     const withObject = useWithFullObject(view ?? null);
     // Details tabs read the whole event; rows of a windowed list fetch it at click time.
@@ -190,6 +213,10 @@ export default function EventList({ isVisible }: { isVisible: boolean }) {
         <>
             <ResourceList loadState={loadState}
                 title="Events"
+                onFilteredUidsChange={view ? undefined : trackFiltered}
+                customHeaderActions={<InspectionAction title="Events by object" label="Group by object" scope={selectedNamespaces.join(', ')}>
+                    <EventTrail namespaces={selectedNamespaces} read={readMatches} />
+                </InspectionAction>}
                 columns={view ? viewColumns : columns}
                 source={view ?? null}
                 data={view ? NO_DATA : events}

@@ -31,7 +31,8 @@ export interface PodActionsReturn {
         siblingPods?: string[],
         podContainerMap?: Record<string, string[]>,
         ownerName?: string,
-        podCreationTime?: string
+        podCreationTime?: string,
+        podUID?: string
     ) => void;
     handleShell: (pod: K8sPod) => void;
     handleFiles: (pod: K8sPod) => void;
@@ -56,7 +57,8 @@ export const usePodActions = (): any => {
         siblingPods: string[] = [],
         podContainerMap: Record<string, string[]> = {},
         ownerName: string = '',
-        podCreationTime: string = ''
+        podCreationTime: string = '',
+        podUID?: string
     ): void => {
         Logger.info("Opening logs", { namespace, pod: podName }, 'k8s');
         const isAllPods = podName === ALL_PODS;
@@ -69,7 +71,7 @@ export const usePodActions = (): any => {
             icon: CubeIcon,
             actionLabel: 'Logs',
             keepAlive: true,
-            content: <LogViewer namespace={namespace} pod={podName} containers={containers} siblingPods={siblingPods} podContainerMap={podContainerMap} ownerName={ownerName} podCreationTime={podCreationTime} tabContext={currentContext} />,
+            content: <LogViewer namespace={namespace} pod={podName} containers={containers} siblingPods={siblingPods} podContainerMap={podContainerMap} ownerName={ownerName} podCreationTime={podCreationTime} podUID={podUID} tabContext={currentContext} />,
             resourceMeta: { kind: 'Pod', name: podName, namespace },
         });
     };

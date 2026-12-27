@@ -259,3 +259,65 @@ test('signed priority order leads to explicit pod assignments in the same inspec
     await matches.getByRole('button', { name: /batch-work/ }).click();
     await expect(page.getByText('Scheduled by the test scheduler')).toBeVisible();
 });
+
+const logTarget = pod('checkout');
+const issue = {
+    metadata: { namespace: 'default', name: 'checkout.problem', uid: 'event-456', creationTimestamp: '2026-05-15T12:00:00Z' },
+    type: 'Warning', reason: 'BackOff', message: 'Retrying checkout', count: 4,
+    involvedObject: { kind: 'Pod', namespace: 'default', name: 'checkout', uid: 'uid-checkout', fieldPath: 'spec.containers{app}' },
+    firstTimestamp: '2026-05-15T12:00:00Z', lastTimestamp: '2026-05-15T12:01:00Z',
+};
+const logFixtures = {
+    ListPods: [logTarget], GetPodYaml: JSON.stringify(logTarget), ListEvents: [issue],
+    GetPodLogs: {
+        __current: '2026-05-15T12:00:58.141111111Z Before retry\n2026-05-15T12:01:01.120000002Z After retry\n',
+        __previous: '2026-05-15T11:59:00.123456789Z Failed retry on previous container\n',
+    },
+    GetPodLogsBefore: { logs: '', hasMore: false }, GetPodLogsAfter: { logs: '', hasMore: false },
+};
+
+test('event groups retain counts and jump to output near the last occurrence', async ({ page }) => {
+    await launch(page, 'events', 'desktop', logFixtures);
+    await expect(page.locator('.resource-body')).toContainText('Retrying checkout');
+    await page.getByRole('button', { name: 'Group by object' }).click();
+    const group = page.locator('.event-group').first();
+    await expect(group).toContainText('4 occurrences');
+    await group.locator('summary').click();
+    await group.getByText('Mark last').click();
+    await group.getByText('Logs at this time').last().click();
+    await expect(page.locator('[data-marker=true]')).toContainText('After retry');
+    expect(await page.evaluate(() => (window as any).logReads[0])).toEqual(['default', 'checkout', 'app', true, false, '2026-05-15T12:00:30.000Z']);
+});
+
+test('previous logs preserve search and pin exact line and source identity', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', logFixtures);
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    await page.getByRole('button', { name: 'Open logs' }).click();
+    const logs = page.locator('.log-viewer');
+    await expect(logs).toContainText('After retry');
+    await logs.getByRole('button', { name: 'Search output' }).click();
+    const input = logs.locator('.log-search input').first();
+    await input.fill('retry');
+    await input.press('Enter');
+    await logs.getByRole('button', { name: 'Previous container logs' }).click();
+    await expect(logs).toContainText('previous container');
+    await expect(input).toHaveValue('retry');
+    await logs.getByRole('button', { name: 'Show timestamps' }).click();
+    await logs.getByRole('button', { name: /Inspect log line at/ }).first().click();
+    await logs.getByText('Pin previous line').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText('uid-checkout');
+    await expect(evidence).toContainText('11:59:00.123456789Z');
+    await expect(evidence).toContainText('Previous container logs');
+});
+
+test('event log jump refuses to follow a replacement pod with an identical name', async ({ page }) => {
+    await launch(page, 'events', 'desktop', { ...logFixtures, GetPodYaml: JSON.stringify({
+        ...logTarget, metadata: { ...logTarget.metadata, uid: 'replacement' },
+    }) });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    await page.getByText('Logs at this time').first().click();
+    await expect(page.getByText('This name now belongs to another object.')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).logReads)).toBeUndefined();
+});

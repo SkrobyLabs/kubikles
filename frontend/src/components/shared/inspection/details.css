@@ -102,3 +102,13 @@
 @container object (min-width: 900px) {
     .object-details > .overflow-auto.p-4, .object-details > .flex-1 > .overflow-auto.p-4 { padding-inline: max(16px, (100cqw - 1160px) / 2); }
 }
+
+.event-group { border-top: 1px solid var(--workspace-rule); }
+.event-group > summary { padding: 10px 6px; }
+.event-group > summary:hover { background: var(--workspace-hover); }
+.event-group > summary span { margin-right: 12px; }
+.event-group > summary span:first-child { font-size: 13px; }
+.event-entry { border-top: 1px solid var(--workspace-rule); padding: 10px 6px; font-size: 12px; }
+.event-bounds > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.event-bounds time { color: var(--workspace-muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: auto; }
+.event-bounds button { font-size: 12px; min-height: 26px; padding: 3px 6px; }

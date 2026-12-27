@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import './logViewer.css';
+import { PinObservation, useEvidence, utcTime, type Observation } from '~/components/layout/Evidence';
 import { intentKey, useLinkIntent, useTabLink } from '~/lib/links/openers';
 import { Virtuoso } from 'react-virtuoso';
 import { GetAllPodLogs, SavePodLogs, SaveLogsBundle } from 'wailsjs/go/app/App';
@@ -95,9 +97,10 @@ export default function LogViewer({
     ownerName: initialOwnerName = '',
     podCreationTime: initialPodCreationTime = '',
     resolveFreshPods,
+    previous = false, initialReference, podUID,
     tabContext = '',
     isActive: isActiveProp
-}: { namespace: any; pod: any; containers?: any; siblingPods?: any; podContainerMap?: any; ownerName?: any; podCreationTime?: any; resolveFreshPods?: any; tabContext?: any; isActive?: boolean }) {
+}: { namespace: any; pod: any; containers?: any; siblingPods?: any; podContainerMap?: any; ownerName?: any; podCreationTime?: any; resolveFreshPods?: any; previous?: boolean; initialReference?: number; podUID?: string; tabContext?: any; isActive?: boolean }) {
     const tabActive = useTabActive();
     const isActive = isActiveProp ?? tabActive;
     const { currentContext, connectionMode, lastRefresh } = useK8s();
@@ -186,11 +189,16 @@ export default function LogViewer({
         pod: selectedPod && selectedPod !== ALL_PODS ? selectedPod : undefined,
     });
     const [wrapLines, setWrapLines] = useState(() => getSafeConfig('logs.lineWrap', true, (v: any) => typeof v === 'boolean'));
-    const [showTimestamps, setShowTimestamps] = useState(() => getSafeConfig('logs.showTimestamps', false, (v: any) => typeof v === 'boolean'));
-    const [showPrevious, setShowPrevious] = useState(false);
+    const [showTimestamps, setShowTimestamps] = useState(() => !!initialReference || getSafeConfig('logs.showTimestamps', false, (v: any) => typeof v === 'boolean'));
+    const [showPrevious, setShowPrevious] = useState(previous);
+    const { reference, mark } = useEvidence();
+    const timeReference = reference?.context === currentContext ? reference : null;
+    const [focused, setFocused] = useState<{ observation: Observation; entry: any } | null>(null);
+    const [marker, setMarker] = useState<number | undefined>(initialReference);
+    useEffect(() => setFocused(null), [selectedPod, selectedContainer, showPrevious]);
     const [showTimeModal, setShowTimeModal] = useState(false);
-    const [sinceTime, setSinceTime] = useState('');
-    const initialPosition = getSafeConfig('logs.position', 'end', (v: any) => ['start', 'end', 'all'].includes(v));
+    const [sinceTime, setSinceTime] = useState(() => initialReference ? new Date(initialReference - 30000).toISOString() : '');
+    const initialPosition = initialReference ? 'end' : getSafeConfig('logs.position', 'end', (v: any) => ['start', 'end', 'all'].includes(v));
     const [viewMode, setViewMode] = useState(initialPosition === 'all' ? 'start' : initialPosition);
     const [autoFollow, setAutoFollow] = useState(true);
     const [downloading, setDownloading] = useState(false);
@@ -643,6 +651,8 @@ export default function LogViewer({
 
     // Navigation
     const jumpToStart = () => {
+        setMarker(undefined);
+        setFocused(null);
         stream.resetChunkState();
         stream.setLogs([]);
         stream.setHasMoreBefore(false);
@@ -653,6 +663,9 @@ export default function LogViewer({
     };
 
     const jumpToEnd = () => {
+        setMarker(undefined);
+        setFocused(null);
+        if (showPrevious && !sinceTime && viewMode === 'end') { scrollToBottom(); return; }
         if (viewMode === 'end' && !sinceTime && !showPrevious && !stream.isAllLoaded) {
             const newAutoFollow = !autoFollow;
             setAutoFollow(newAutoFollow);
@@ -677,6 +690,9 @@ export default function LogViewer({
     };
 
     const handleTimeApply = (time: any) => {
+        setFocused(null);
+        setMarker(undefined);
+        stream.setIsAllLoaded(false);
         setSinceTime(time);
         setViewMode('end');
         setShowTimeModal(false);
@@ -775,6 +791,26 @@ export default function LogViewer({
     // Render log item
     const parsePrefixes = selectedPod === ALL_PODS || selectedContainer === ALL_CONTAINERS;
 
+    const inspect = useCallback((entry: any) => {
+        followPinRef.current.unpin();
+        setAutoFollow(false);
+        const timestamp = entry.timestamp;
+        const prefix = parsePrefixes && entry.content.match(/^\[([a-z0-9.-]+)(?:\/([a-z0-9.-]+))?\]/);
+        const name = selectedPod === ALL_PODS && prefix ? prefix[1] : selectedPod;
+        const container = selectedContainer === ALL_CONTAINERS && prefix
+            ? prefix[2] || (selectedPod === ALL_PODS ? '' : prefix[1]) : selectedContainer;
+        setFocused({ entry, observation: {
+            context: tabContext || currentContext, namespace, kind: 'Pod', name, container,
+            uid: name === initialPod ? podUID : undefined, at: Date.parse(timestamp),
+            source: showPrevious ? 'Previous container logs' : 'Container logs',
+            text: timestamp + ' ' + stripAnsiCodes(entry.content),
+        } });
+    }, [namespace, selectedPod, selectedContainer, parsePrefixes, initialPod, podUID, showPrevious, tabContext, currentContext]);
+    const markerIndex = useMemo(() => {
+        if (marker == null || stream.loading) return -1;
+        return stream.logs.findIndex((entry: any) => Date.parse(entry.timestamp) >= marker);
+    }, [marker, stream.loading, stream.logs, stream.logCount, stream.firstItemIndex]);
+    const nearMarker = markerIndex >= 0 ? stream.logs[markerIndex] : null;
     const getDisplayRow = search.getRow;
     const renderLogItem = useCallback((index: number) => {
         const row = getDisplayRow(index);
@@ -786,6 +822,9 @@ export default function LogViewer({
             <LogLine
                 entry={row.isSkipIndicator ? row : row.entry}
                 lineId={row.originalIndex}
+                onInspect={inspect}
+                selected={focused?.entry === row.entry}
+                anchor={nearMarker === row.entry}
                 isMatch={row.isMatch}
                 showTimestamps={showTimestamps}
                 searchTerm={search.searchTerm}
@@ -794,7 +833,7 @@ export default function LogViewer({
                 parsePrefixes={parsePrefixes}
             />
         );
-    }, [getDisplayRow, showTimestamps, search.searchTerm, search.searchRegex, wrapLines, parsePrefixes]);
+    }, [getDisplayRow, showTimestamps, search.searchTerm, search.searchRegex, wrapLines, parsePrefixes, inspect, focused, nearMarker]);
 
     const listContext = useMemo<LogListContext>(() => ({
         loadingBefore: stream.loadingBefore,
@@ -900,7 +939,7 @@ export default function LogViewer({
     }, [isActive, isFollowing]);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="log-viewer flex min-h-0 flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -940,7 +979,16 @@ export default function LogViewer({
             )}
 
             {/* Header Bar */}
-            <div className="flex flex-wrap items-center gap-y-2 justify-between px-4 py-2 border-b border-border bg-surface shrink-0">
+            <div className="log-toolbar">
+                <div className="log-target">
+                    <span>{namespace}</span>
+                    <button type="button" className="workspace-control" aria-label={isFollowing ? 'Pause live logs' : 'Resume live logs'}
+                        disabled={!!isStale} onClick={() => {
+                            if (showPrevious) setShowPrevious(false);
+                            jumpToEnd();
+                            if (showPrevious) setAutoFollow(true);
+                        }}>{showPrevious ? 'Previous · Live ↗' : isFollowing ? 'Live · Pause' : 'Paused · Live ↗'}</button>
+                </div>
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
                         <span className="text-xs text-gray-500">Pod:</span>
@@ -981,7 +1029,7 @@ export default function LogViewer({
                     {/* Search Toggle */}
                     <Tooltip content={search.showSearch ? 'Close search' : 'Search (⌘F)'}>
                         <button
-                            onClick={() => search.showSearch ? search.closeSearch() : search.openSearch()}
+                            aria-label="Search output" aria-pressed={search.showSearch} onClick={() => search.showSearch ? search.closeSearch() : search.openSearch()}
                             className={`p-1.5 rounded transition-colors ${search.showSearch ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <MagnifyingGlassIcon className="w-4 h-4" />
@@ -993,7 +1041,7 @@ export default function LogViewer({
                     {/* Wrap Lines Toggle */}
                     <Tooltip content={wrapLines ? 'Disable line wrap' : 'Enable line wrap'}>
                         <button
-                            onClick={() => setWrapLines(!wrapLines)}
+                            aria-label="Wrap lines" aria-pressed={wrapLines} onClick={() => setWrapLines(!wrapLines)}
                             className={`p-1.5 rounded transition-colors ${wrapLines ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <Bars3BottomLeftIcon className="w-4 h-4" />
@@ -1003,7 +1051,7 @@ export default function LogViewer({
                     {/* Timestamps Toggle */}
                     <Tooltip content={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}>
                         <button
-                            onClick={() => setShowTimestamps(!showTimestamps)}
+                            aria-label="Show timestamps" aria-pressed={showTimestamps} onClick={() => setShowTimestamps(!showTimestamps)}
                             className={`p-1.5 rounded transition-colors ${showTimestamps ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <ClockIcon className="w-4 h-4" />
@@ -1013,8 +1061,9 @@ export default function LogViewer({
                     {/* Previous Container Logs Toggle */}
                     <Tooltip content={showPrevious ? 'Showing previous container logs' : 'Show previous container logs'}>
                         <button
+                            aria-label="Previous container logs" aria-pressed={showPrevious}
                             onClick={() => setShowPrevious(!showPrevious)}
-                            disabled={!!stream.fetchError}
+                            disabled={!!isStale}
                             className={`p-1.5 rounded transition-colors disabled:opacity-50 ${showPrevious ? 'bg-amber-500/20 text-amber-400' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <BackwardIcon className="w-4 h-4" />
@@ -1026,7 +1075,7 @@ export default function LogViewer({
                     {/* Jump to Start */}
                     <Tooltip content="Jump to start">
                         <button
-                            onClick={jumpToStart}
+                            aria-label="Jump to start" onClick={jumpToStart}
                             disabled={stream.loading || stream.loadingAll || !!stream.fetchError || stream.streamDisconnected}
                             className={`p-1.5 rounded transition-colors disabled:opacity-50 ${viewMode === 'start' && !stream.isAllLoaded ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
@@ -1037,7 +1086,7 @@ export default function LogViewer({
                     {/* Jump to End / Follow */}
                     <Tooltip content={isFollowing ? "Following logs (click to pause)" : viewMode === 'end' && !sinceTime && !showPrevious ? "Click to resume following" : "Jump to end & follow"}>
                         <button
-                            onClick={jumpToEnd}
+                            aria-label="Jump to end or toggle follow" onClick={jumpToEnd}
                             disabled={stream.loading || stream.loadingAll || !!stream.fetchError || stream.streamDisconnected}
                             className={`p-1.5 rounded transition-colors disabled:opacity-50 ${isFollowing ? 'bg-green-500/20 text-green-400' : viewMode === 'end' && !sinceTime && !stream.isAllLoaded ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
@@ -1048,7 +1097,7 @@ export default function LogViewer({
                     {/* Jump to Time */}
                     <Tooltip content={sinceTime ? `Filtering from: ${sinceTime}` : 'Jump to time'}>
                         <button
-                            onClick={() => setShowTimeModal(true)}
+                            aria-label="Jump to time" onClick={() => setShowTimeModal(true)}
                             disabled={stream.loadingAll || !!stream.fetchError || stream.streamDisconnected}
                             className={`p-1.5 rounded transition-colors disabled:opacity-50 ${sinceTime ? 'bg-green-500/20 text-green-400' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
@@ -1076,7 +1125,7 @@ export default function LogViewer({
                             : (selectedContainer === ALL_CONTAINERS ? "Download merged logs (all containers)" : "Download container logs")
                     }>
                         <button
-                            onClick={downloadLogs}
+                            aria-label="Download all logs" onClick={downloadLogs}
                             disabled={stream.logCount === 0 || stream.loading || downloading || !!stream.fetchError}
                             className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -1088,7 +1137,7 @@ export default function LogViewer({
                     {siblingPods.length > 1 && (
                         <Tooltip content="Download all pod logs (zip)">
                             <button
-                                onClick={downloadBundle}
+                                aria-label="Download all pod logs as ZIP" onClick={downloadBundle}
                                 disabled={stream.loading || downloadingBundle || !!stream.fetchError}
                                 className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -1100,7 +1149,7 @@ export default function LogViewer({
                     {/* Download visible logs */}
                     <Tooltip content="Download visible logs">
                         <button
-                            onClick={downloadVisibleLogs}
+                            aria-label="Download visible logs" onClick={downloadVisibleLogs}
                             disabled={stream.logCount === 0}
                             className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -1112,7 +1161,7 @@ export default function LogViewer({
                     {showDebugDownload && (
                         <Tooltip content="Download with source markers (debug)">
                             <button
-                                onClick={downloadDebugLogs}
+                                aria-label="Download debug logs" onClick={downloadDebugLogs}
                                 disabled={stream.logCount === 0}
                                 className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -1124,9 +1173,24 @@ export default function LogViewer({
                 <LogClock />
             </div>
 
+            {(timeReference || marker || focused) && <div className="log-evidence">
+                {marker && <span>Marker · {utcTime(marker)} · {stream.loading ? 'Loading…' : nearMarker
+                    ? 'First loaded line at or after marker' : 'No later line loaded'}</span>}
+                {timeReference && !isStale && timeReference.at !== marker && <button className="workspace-control" onClick={() => {
+                    handleTimeApply(new Date(timeReference.at - 30000).toISOString());
+                    setShowTimestamps(true);
+                    setMarker(timeReference.at);
+                }}>Align to {utcTime(timeReference.at)}</button>}
+                {focused && <>
+                    <span className="log-excerpt" title={focused.observation.text}>{focused.observation.text}</span>
+                    <PinObservation value={focused.observation} label={showPrevious ? 'Pin previous line' : 'Pin line'} />
+                    {!isStale && <button className="inspection-link" onClick={() => mark(focused.observation)}>Mark time</button>}
+                    <button className="inspection-link" onClick={() => setFocused(null)}>Dismiss</button>
+                </>}
+            </div>}
             {/* Search Bar */}
             {search.showSearch && (
-                <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-surface shrink-0">
+                <div className="log-search flex items-center gap-2 px-4 py-2 border-b border-border bg-surface shrink-0">
                     <div className="relative flex-1 max-w-md">
                         <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
                         <input
@@ -1144,7 +1208,7 @@ export default function LogViewer({
                         />
                         {search.searchInput && (
                             <button
-                                onClick={search.clearSearchInput}
+                                aria-label="Clear log search" onClick={search.clearSearchInput}
                                 className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white"
                             >
                                 <XMarkIcon className="h-4 w-4" />
@@ -1179,7 +1243,7 @@ export default function LogViewer({
                     {/* Regex Toggle */}
                     <Tooltip content={search.isRegex ? 'Using regex' : 'Use regex'}>
                         <button
-                            onClick={() => search.setIsRegex(!search.isRegex)}
+                            aria-label="Use regex" onClick={() => search.setIsRegex(!search.isRegex)}
                             className={`px-2 py-1 text-xs rounded transition-colors ${search.isRegex ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             .*
@@ -1189,7 +1253,7 @@ export default function LogViewer({
                     {/* Filter Only Toggle */}
                     <Tooltip content={search.filterOnly ? 'Showing only matching lines' : 'Show only matching lines'}>
                         <button
-                            onClick={() => search.setFilterOnly(!search.filterOnly)}
+                            aria-label="Filter matches only" onClick={() => search.setFilterOnly(!search.filterOnly)}
                             className={`p-1.5 rounded transition-colors ${search.filterOnly ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <FunnelIcon className="w-4 h-4" />
@@ -1248,7 +1312,7 @@ export default function LogViewer({
                     {/* Close Search */}
                     <Tooltip content="Close search (Esc)">
                         <button
-                            onClick={search.closeSearch}
+                            aria-label="Close log search" onClick={search.closeSearch}
                             className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
                         >
                             <XMarkIcon className="w-4 h-4" />
@@ -1292,7 +1356,7 @@ export default function LogViewer({
                         className="px-4"
                         totalCount={search.displayCount}
                         firstItemIndex={listFirstIndex}
-                        initialTopMostItemIndex={viewMode === 'start' ? 0 : Math.max(0, search.displayCount - 1)}
+                        initialTopMostItemIndex={markerIndex >= 0 && !filteredView ? { index: markerIndex, align: 'center' } : viewMode === 'start' ? 0 : Math.max(0, search.displayCount - 1)}
                         itemContent={(index) => renderLogItem(index - listFirstIndex)}
                         followOutput={followOutput}
                         atBottomStateChange={handleAtBottomStateChange}

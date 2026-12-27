@@ -256,7 +256,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
         }
         podContainerMap[pod.metadata.name] = containers;
 
-        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp);
+        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp, pod.metadata.uid);
     }, [openLogs]);
 
     // The Logs action of a windowed row and of a Kubikles link: siblings are listed at open time.

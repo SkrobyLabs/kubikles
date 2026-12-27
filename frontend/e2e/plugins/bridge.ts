@@ -368,7 +368,13 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             ListHelmReleases: () => [{ name: 'test-release', namespace: 'default', revision: 2, status: 'deployed', chart: 'test' }],
         };
         for (const [method, value] of Object.entries(fixtures)) {
-            app[method] = () => {
+            app[method] = (...args: any[]) => {
+                if (method === 'GetPodLogs') {
+                    const target = window as any;
+                    (target.logReads ??= []).push(args);
+                    if (value && typeof value === 'object' && '__previous' in value)
+                        return args[4] ? value.__previous : (value as any).__current;
+                }
                 if (value && typeof value === 'object' && '__fail' in value) throw new Error(String(value.__fail));
                 return structuredClone(value);
             };

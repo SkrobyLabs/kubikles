@@ -10,6 +10,9 @@ export interface ResolvedLogViewerProps {
     podContainerMap?: any;
     ownerName?: any;
     podCreationTime?: any;
+    uid?: string;
+    at?: number;
+    previous?: boolean;
 }
 
 interface DeferredLogViewerProps {
@@ -89,6 +92,9 @@ export default function DeferredLogViewer({ resolve, tabContext, refreshToken = 
             podContainerMap={props!.podContainerMap}
             ownerName={props!.ownerName}
             podCreationTime={props!.podCreationTime}
+            podUID={props!.uid}
+            initialReference={props!.at}
+            previous={props!.previous}
             resolveFreshPods={resolve}
             tabContext={tabContext}
         />

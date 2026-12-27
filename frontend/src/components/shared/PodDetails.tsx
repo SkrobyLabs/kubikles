@@ -97,6 +97,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                             podContainerMap,
                             ownerName,
                             podCreationTime: pod.metadata?.creationTimestamp,
+                            uid: pod.metadata?.uid,
                         };
                     }}
                     tabContext={currentContext}

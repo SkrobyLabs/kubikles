@@ -100,6 +100,9 @@ interface LogLineProps {
     lineId?: number;
     /** Whether the line matches the search. Falls back to entry.isMatch. */
     isMatch?: boolean;
+    onInspect?: (entry: any) => void;
+    selected?: boolean;
+    anchor?: boolean;
 }
 
 // Search props only matter to matching lines, so a term change must not re-render the rest.
@@ -109,6 +112,9 @@ const logLinePropsEqual = (prev: LogLineProps, next: LogLineProps) => {
         || prev.wrapLines !== next.wrapLines
         || prev.parsePrefixes !== next.parsePrefixes
         || prev.lineId !== next.lineId
+        || prev.selected !== next.selected
+        || prev.anchor !== next.anchor
+        || prev.onInspect !== next.onInspect
         || prev.isMatch !== next.isMatch) return false;
     const matched = next.isMatch ?? next.entry.isMatch;
     if (matched && (prev.searchTerm !== next.searchTerm || prev.searchRegex !== next.searchRegex)) return false;
@@ -127,7 +133,7 @@ export const LogLine = React.memo(function LogLine({
     wrapLines,
     parsePrefixes,
     lineId,
-    isMatch
+    isMatch, onInspect, selected, anchor
 }: LogLineProps) {
     // Skip indicator (for filtered view)
     if (entry.isSkipIndicator) return <SkipIndicator count={entry.skippedCount} />;
@@ -171,9 +177,16 @@ export const LogLine = React.memo(function LogLine({
     return (
         <div
             data-log-idx={lineId ?? entry.originalIndex}
+            data-match={matched || undefined} data-focused={selected || undefined} data-marker={anchor || undefined}
             className={`flex ${matched ? 'bg-yellow-500/10' : ''} ${wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}
         >
-            {showTimestamps && entry.timestamp && (
+            {onInspect && entry.timestamp && Number.isFinite(Date.parse(entry.timestamp)) ? (
+                <button type="button" className="log-time select-none" onClick={() => onInspect(entry)}
+                    aria-label={`Inspect log line at ${entry.timestamp}`} aria-pressed={!!selected}
+                    title={showTimestamps ? entry.timestamp + ' · Pause and inspect' : 'Pause and inspect line'}>
+                    {showTimestamps ? entry.timestamp.slice(11, 23).replace(/Z$/, '') : '·'}
+                </button>
+            ) : showTimestamps && entry.timestamp && (
                 <span className="text-gray-500 select-none mr-2 shrink-0">
                     {entry.timestamp}
                 </span>

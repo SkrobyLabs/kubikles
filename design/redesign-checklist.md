@@ -27,9 +27,9 @@ A checked item means its production surface has been implemented and checked. Th
 
 - [x] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics. · Verified a side inspector with CPU and memory rankings, requests and usage. The same inspector can expand or dock below.
 - [x] **4. [Namespaces](kubikles-review.html#namespaces/F)** · Align failing workloads, quota headroom and termination age by namespace. Label denied listings and scope only the active tab. · On-demand cross-namespace health, termination age, per-kind listing errors and quota headroom. Chromium confirmed partial results and switching only the current context scope. Go tested denied secrets with readable counts.
-- [ ] **5. [Events](kubikles-review.html#events/F)** · Fold repeated events under each affected object. Mark first or last occurrence to align related logs in the inspector.
+- [x] **5. [Events](kubikles-review.html#events/F)** · Fold repeated events under each affected object. Mark first or last occurrence to align related logs in the inspector. · Folded the filtered list by object identity. Chromium verified aggregated event counts, the last-occurrence log jump and refusal to follow a replacement UID.
 - [x] **6. [Priority Classes](kubikles-review.html#priorityclasses/F)** · Rank numeric priorities around zero. Show the global default and preemption policy, then expand a class for referencing pods. · Signed, zero-centered priority scale with exact values, default and preemption. Chromium followed an explicit assignment to the matching pod.
-- [ ] **7. [Pods](kubikles-review.html#pods/F)** · Compare pod CPU and memory, open Details for placement and conditions, or pin previous logs. Return to the filtered list with Esc.
+- [x] **7. [Pods](kubikles-review.html#pods/F)** · Compare pod CPU and memory, open Details for placement and conditions, or pin previous logs. Return to the filtered list with Esc. · Side-by-side readings, placement, conditions, previous log line pins with UID and an explicit return to list. Tested search retention, Esc and dock resizing.
 - [ ] **8. [Deployments](kubikles-review.html#deployments/F)** · Align desired, updated and available replicas. Expand revision branches to compare pod readiness and retained templates.
 - [ ] **9. [StatefulSets](kubikles-review.html#statefulsets/F)** · Pair numbered ordinals with claims and readiness. Select a stalled slot to inspect its revision and binding events.
 - [ ] **10. [DaemonSets](kubikles-review.html#daemonsets/F)** · Expand the coverage shortfall into a node grid separating unavailable, unscheduled, ineligible and unknown placements. Inspect scheduling evidence per node.
@@ -77,7 +77,7 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Logs, consoles, files and diagnostics
 
-- [ ] **67. [Container logs](kubikles-review.html#logs/F)** · Freeze timestamps beside output. Pause on a line, pin it beside events and retain search when switching to previous output.
+- [x] **67. [Container logs](kubikles-review.html#logs/F)** · Freeze timestamps beside output. Pause on a line, pin it beside events and retain search when switching to previous output. · Sticky timestamps, pause and inspect, session pins, reference time jumps and search across previous output. Verified in Chromium and tested the streaming and log selection helpers.
 - [ ] **68. [Pod shell](kubikles-review.html#shell/F)** · Lock cluster, namespace, pod and container above the prompt. Suspend input on context changes or replacement until identity is reviewed.
 - [ ] **69. [Node shell](kubikles-review.html#node-shell/F)** · Review node, privileges and helper image before connecting. Keep a prominent host header and track temporary pod creation and cleanup.
 - [ ] **70. [Pod files](kubikles-review.html#pod-files/F)** · Keep container and mount breadcrumbs above a file preview. Mark read-only paths and queue transfers for destination and conflict review.

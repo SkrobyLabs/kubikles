@@ -1,4 +1,6 @@
 import React from 'react';
+import { EventBounds } from './inspection/EventTrail';
+import { eventBounds, eventCount } from './inspection/events';
 import { PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
@@ -36,7 +38,8 @@ export default function EventDetails({ event, tabContext = '' }: { event: any; t
     const type = event.type || 'Unknown';
     const reason = event.reason || 'Unknown';
     const message = event.message || '';
-    const count = event.count || 1;
+    const count = eventCount(event);
+    const { first, last } = eventBounds(event);
     const involvedObject = event.involvedObject || {};
     const source = event.source || {};
 
@@ -129,6 +132,7 @@ export default function EventDetails({ event, tabContext = '' }: { event: any; t
                 {/* Message - Prominent display */}
                 <DetailSection title="Message">
                     <CopyableTextBlock value={message} maxLines={15} />
+                    {!isStale && <EventBounds event={event} />}
                 </DetailSection>
 
                 {/* Event Details */}
@@ -140,12 +144,12 @@ export default function EventDetails({ event, tabContext = '' }: { event: any; t
                     <DetailRow label="Count" value={count.toString()} />
                     <DetailRow label="First Seen">
                         <span title={event.firstTimestamp}>
-                            {formatAge(event.firstTimestamp || event.metadata?.creationTimestamp)} ago
+                            {first ? formatAge(new Date(first).toISOString()) + ' ago' : 'Unknown'}
                         </span>
                     </DetailRow>
                     <DetailRow label="Last Seen">
                         <span title={event.lastTimestamp}>
-                            {formatAge(event.lastTimestamp || event.metadata?.creationTimestamp)} ago
+                            {last ? formatAge(new Date(last).toISOString()) + ' ago' : 'Unknown'}
                         </span>
                     </DetailRow>
                 </DetailSection>
