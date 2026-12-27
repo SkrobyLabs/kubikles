@@ -18,9 +18,11 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 // Helper to create a fake client with objects
@@ -246,6 +248,20 @@ func TestListNamespaces(t *testing.T) {
 	}
 	if len(result) != 3 {
 		t.Errorf("ListNamespaces() returned %d namespaces, want 3", len(result))
+	}
+}
+
+func TestInspectNamespaceCountsRetainsPartialInventory(t *testing.T) {
+	client := newTestClient(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "busy", Namespace: "test-ns"}})
+	client.clientset.(*fake.Clientset).PrependReactor("list", "secrets", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(corev1.Resource("secrets"), "", nil)
+	})
+	counts, err := client.InspectNamespaceCounts("test-ns")
+	if err != nil || counts.Pods != 1 || counts.Services != 0 || counts.Unavailable["secrets"] != "Access denied" || len(counts.Unavailable) != 1 {
+		t.Fatalf("partial count %+v error %v", counts, err)
+	}
+	if _, err = client.GetNamespaceResourceCounts("test-ns"); !apierrors.IsForbidden(err) {
+		t.Fatalf("strict counts lost error %v", err)
 	}
 }
 

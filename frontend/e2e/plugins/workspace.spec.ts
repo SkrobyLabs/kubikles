@@ -213,3 +213,49 @@ test('provider coverage is opt-in and distinguishes daily samples from retention
     await page.getByText('Rescan', { exact: true }).click();
     await expect(report).toHaveCount(0);
 });
+
+const namespaceData = {
+    kind: 'Namespace', metadata: { name: 'default', uid: 'ns-1' }, status: { phase: 'Active' },
+};
+const quota = {
+    metadata: { name: 'budget', uid: 'quota-1', namespace: 'default' },
+    spec: { hard: { 'requests.cpu': '2', pods: '40' } },
+    status: { hard: { 'requests.cpu': '2', pods: '40' }, used: { 'requests.cpu': '1500m', pods: '12' } },
+};
+
+test('namespace inspection retains visible counts and flags incomplete health and headroom', async ({ page }) => {
+    await launch(page, 'namespaces', 'desktop', {
+        ListNamespaces: [namespaceData], GetNamespaceResourceCounts: { pods: 2, services: 0, unavailable: { secrets: 'Access denied' } },
+        ListPods: [pod('checkout')], ListDeployments: { __fail: 'Forbidden to list deployments' }, ListResourceQuotas: [quota],
+    });
+    const row = page.locator('.resource-body tbody tr').first();
+    await row.press('Enter');
+    const detail = page.locator('.object-details:visible').last();
+    await expect(detail).toContainText('Access denied');
+    await expect(detail.getByRole('button', { name: '0 Services' })).toBeVisible();
+    await detail.getByRole('button', { name: 'Health' }).click();
+    await expect(detail).toContainText('Unknown · partial');
+    await expect(detail).toContainText('requests.cpu · 25%');
+    await expect(detail).toContainText('Access denied · Deployment');
+    await page.getByRole('button', { name: 'Namespace health', exact: true }).click();
+    await expect(detail).toContainText('requests.cpu · 25%');
+    await detail.getByText('Scope this tab', { exact: true }).click();
+    await expect(page.locator('.resource-body')).toContainText('checkout');
+});
+
+test('signed priority order leads to explicit pod assignments in the same inspector', async ({ page }) => {
+    const makeClass = (name: string, value: number) => ({ kind: 'PriorityClass', metadata: { name, uid: name }, value, globalDefault: value === 0, preemptionPolicy: 'Never' });
+    await launch(page, 'priorityclasses', 'desktop', {
+        ListPriorityClasses: [makeClass('batch', -100), makeClass('web', 0), makeClass('live', 800)],
+        ListPods: [{ ...pod('batch-work'), spec: { ...pod('batch-work').spec, priorityClassName: 'batch', priority: -100 } }, pod('not-assigned')],
+    });
+    const values = page.locator('.priority-value');
+    await expect(values).toHaveText(['800', '0', '-100']);
+    await page.locator('.resource-body tbody tr').last().press('Enter');
+    await page.getByRole('button', { name: 'Find pods' }).click();
+    const matches = page.getByRole('table', { name: 'Related pods' });
+    await expect(matches).toContainText('batch-work');
+    await expect(matches).not.toContainText('not-assigned');
+    await matches.getByRole('button', { name: /batch-work/ }).click();
+    await expect(page.getByText('Scheduled by the test scheduler')).toBeVisible();
+});

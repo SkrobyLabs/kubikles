@@ -147,3 +147,9 @@
     .resource-views > button[aria-label="Saved views"] .truncate { display: none; }
     .resource-filters { padding-right: 96px; }
 }
+
+.priority-value { display: inline-flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; }
+.priority-value > span { position: relative; width: 58px; height: 6px; border-radius: 3px; background: var(--color-background); }
+.priority-value > span::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: var(--workspace-muted); }
+.priority-value i { position: absolute; height: 100%; border-radius: 3px; background: var(--color-primary); }
+.priority-value i[data-negative=true] { background: var(--color-warning); }

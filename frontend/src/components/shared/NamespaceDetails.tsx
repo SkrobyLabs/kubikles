@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
+import { ReadNotice, useRelated } from './inspection/related';
+import { NamespaceHealth, ScopeNamespace } from './inspection/NamespaceHealth';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
@@ -12,10 +14,8 @@ const TAB_BASIC = 'basic';
 const TAB_METRICS = 'metrics';
 
 export default function NamespaceDetails({ namespace, tabContext = '' }: { namespace: any; tabContext?: string }) {
-    const { currentContext } = useK8s();
+    const { currentContext, setSelectedNamespaces } = useK8s();
     const { openTab, closeTab, navigateWithSearch, getDetailTab, setDetailTab } = useUI();
-    const [resourceCounts, setResourceCounts] = useState<any>(null);
-    const [loadingCounts, setLoadingCounts] = useState(true);
     const activeTab = getDetailTab('namespace', TAB_BASIC);
     const setActiveTab = (tab: string) => setDetailTab('namespace', tab);
 
@@ -27,30 +27,15 @@ export default function NamespaceDetails({ namespace, tabContext = '' }: { names
 
     const tabs = useMemo(() => [
         { id: TAB_BASIC, label: 'Overview' },
+        { id: 'health', label: 'Health' },
         { id: TAB_METRICS, label: 'Metrics' },
     ], []);
     const labels = namespace.metadata?.labels || {};
     const annotations = namespace.metadata?.annotations || {};
     const status = namespace.status?.phase || 'Unknown';
 
-    // Fetch resource counts
-    useEffect(() => {
-        if (isStale || !name) return;
-
-        const fetchCounts = async () => {
-            setLoadingCounts(true);
-            try {
-                const counts = await GetNamespaceResourceCounts(name);
-                setResourceCounts(counts);
-            } catch (err: any) {
-                console.error('Failed to fetch resource counts:', err);
-            } finally {
-                setLoadingCounts(false);
-            }
-        };
-
-        fetchCounts();
-    }, [name, isStale]);
+    const counts = useRelated<any>(`counts/${name}`, !isStale && !!name && activeTab === TAB_BASIC, () => GetNamespaceResourceCounts(name));
+    const resourceCounts = counts.value;
 
     const handleEditYaml = () => {
         const tabId = `${resourceContext}-yaml-namespace-${name}`;
@@ -73,6 +58,8 @@ export default function NamespaceDetails({ namespace, tabContext = '' }: { names
     };
 
     const handleNavigateToResource = (viewName: string) => {
+        if (isStale) return;
+        setSelectedNamespaces([name]);
         navigateWithSearch(viewName, '');
     };
 
@@ -104,23 +91,27 @@ export default function NamespaceDetails({ namespace, tabContext = '' }: { names
             case TAB_BASIC:
                 return (
                     <div className="h-full overflow-auto p-4">
-                        {/* Resource Counts */}
+                        <div className="inspection-line">
+                            {!isStale && <ScopeNamespace name={name} label="Scope this tab and open Pods" />}
+                            {namespace.metadata?.deletionTimestamp && <strong className="inspection-warning">Terminating for {formatAge(namespace.metadata.deletionTimestamp)}</strong>}
+                        </div>
                         <DetailSection title="Resources">
-                            {loadingCounts ? (
+                            {counts.loading ? (
                                 <div className="text-gray-500 text-sm">Loading resource counts...</div>
                             ) : resourceCounts ? (
-                                <div className="grid grid-cols-4 gap-3">
+                                <div className="inspection-grid">
                                     {resourceTypes.map(({ key, label, view }) => (
+                                        resourceCounts.unavailable?.[key] ? <div key={key} className="inspection-stat">{label}<b>{resourceCounts.unavailable[key]}</b></div> :
                                         <ResourceCountBadge
                                             key={key}
-                                            count={resourceCounts[key] || 0}
+                                            count={resourceCounts[key] ?? '—'}
                                             label={label}
                                             onClick={() => handleNavigateToResource(view)}
                                         />
                                     ))}
                                 </div>
                             ) : (
-                                <div className="text-gray-500 text-sm">Failed to load resource counts</div>
+                                isStale ? <p>Return to {resourceContext} for counts.</p> : <ReadNotice resource="resource counts" state={counts} />
                             )}
                         </DetailSection>
 
@@ -149,6 +140,9 @@ export default function NamespaceDetails({ namespace, tabContext = '' }: { names
                         </DetailSection>
                     </div>
                 );
+            case 'health':
+                return isStale ? <p className="inspection-message p-4">Return to {resourceContext} to inspect workload health.</p> :
+                    <div className="h-full overflow-auto p-4"><NamespaceHealth namespace={namespace} /></div>;
             case TAB_METRICS:
                 return (
                     <NamespaceMetricsTab

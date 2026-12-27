@@ -1,4 +1,5 @@
 import React from 'react';
+import { PriorityReferences } from './inspection/PodReferences';
 import { PencilSquareIcon, ShareIcon, BoltIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
@@ -94,6 +95,12 @@ export default function PriorityClassDetails({ priorityClass, tabContext = '' }:
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                <div className="inspection-grid mb-3">
+                    <div className="inspection-stat">Priority<b>{priorityClass.value?.toLocaleString() ?? '—'}</b></div>
+                    <div className="inspection-stat">Default<b>{priorityClass.globalDefault ? 'Global' : 'Explicit'}</b></div>
+                    <div className="inspection-stat">Preemption<b>{priorityClass.preemptionPolicy === 'Never' ? 'Never' : 'Lower priority'}</b></div>
+                </div>
+                {!isStale && <PriorityReferences name={name} />}
                 {/* Description */}
                 {priorityClass.description && (
                     <DetailSection title="Description">

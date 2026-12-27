@@ -345,7 +345,7 @@ func (a *App) GetNamespaceResourceCounts(namespace string) (*k8s.NamespaceResour
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")
 	}
-	return a.k8sClient.GetNamespaceResourceCounts(namespace)
+	return a.k8sClient.InspectNamespaceCounts(namespace)
 }
 
 func (a *App) DeleteNamespace(name string) error {

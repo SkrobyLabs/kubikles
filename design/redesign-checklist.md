@@ -26,9 +26,9 @@ A checked item means its production surface has been implemented and checked. Th
 ## Inventory and resource lists
 
 - [x] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics. · Verified a side inspector with CPU and memory rankings, requests and usage. The same inspector can expand or dock below.
-- [ ] **4. [Namespaces](kubikles-review.html#namespaces/F)** · Align failing workloads, quota headroom and termination age by namespace. Label denied listings and scope only the active tab.
+- [x] **4. [Namespaces](kubikles-review.html#namespaces/F)** · Align failing workloads, quota headroom and termination age by namespace. Label denied listings and scope only the active tab. · On-demand cross-namespace health, termination age, per-kind listing errors and quota headroom. Chromium confirmed partial results and switching only the current context scope. Go tested denied secrets with readable counts.
 - [ ] **5. [Events](kubikles-review.html#events/F)** · Fold repeated events under each affected object. Mark first or last occurrence to align related logs in the inspector.
-- [ ] **6. [Priority Classes](kubikles-review.html#priorityclasses/F)** · Rank numeric priorities around zero. Show the global default and preemption policy, then expand a class for referencing pods.
+- [x] **6. [Priority Classes](kubikles-review.html#priorityclasses/F)** · Rank numeric priorities around zero. Show the global default and preemption policy, then expand a class for referencing pods. · Signed, zero-centered priority scale with exact values, default and preemption. Chromium followed an explicit assignment to the matching pod.
 - [ ] **7. [Pods](kubikles-review.html#pods/F)** · Compare pod CPU and memory, open Details for placement and conditions, or pin previous logs. Return to the filtered list with Esc.
 - [ ] **8. [Deployments](kubikles-review.html#deployments/F)** · Align desired, updated and available replicas. Expand revision branches to compare pod readiness and retained templates.
 - [ ] **9. [StatefulSets](kubikles-review.html#statefulsets/F)** · Pair numbered ordinals with claims and readiness. Select a stalled slot to inspect its revision and binding events.

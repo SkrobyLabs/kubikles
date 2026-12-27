@@ -3142,6 +3142,7 @@ export namespace k8s {
 		}
 	}
 	export class NamespaceResourceCounts {
+	    unavailable?: Record<string, string>;
 	    pods: number;
 	    deployments: number;
 	    statefulsets: number;
@@ -3161,6 +3162,7 @@ export namespace k8s {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.unavailable = source["unavailable"];
 	        this.pods = source["pods"];
 	        this.deployments = source["deployments"];
 	        this.statefulsets = source["statefulsets"];

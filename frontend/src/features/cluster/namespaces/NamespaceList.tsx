@@ -1,6 +1,8 @@
 import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { NamespaceHealth } from '~/components/shared/inspection/NamespaceHealth';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import { useValueStore, useSyncValueStore } from '~/utils/valueStore';
@@ -127,7 +129,8 @@ export default function NamespaceList({ isVisible }: { isVisible: boolean }) {
 
     return (
         <MetricSourceContext.Provider value={view ? viewSnapshot?.state?.overlays?.[OVERLAY_NAMESPACE_METRICS]?.sourceLabel : sourceLabel}>
-            <ResourceList loadState={loadState}
+            <ResourceList customHeaderActions={<InspectionAction title="Namespace health"><NamespaceHealth /></InspectionAction>}
+                loadState={loadState}
                 title="Namespaces"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 )
@@ -68,18 +69,19 @@ func (c *Client) ListNamespacesForContext(contextName string) ([]v1.Namespace, e
 
 // NamespaceResourceCounts holds the count of various resource types in a namespace
 type NamespaceResourceCounts struct {
-	Pods         int `json:"pods"`
-	Deployments  int `json:"deployments"`
-	StatefulSets int `json:"statefulsets"`
-	DaemonSets   int `json:"daemonsets"`
-	ReplicaSets  int `json:"replicasets"`
-	Jobs         int `json:"jobs"`
-	CronJobs     int `json:"cronjobs"`
-	Services     int `json:"services"`
-	Ingresses    int `json:"ingresses"`
-	ConfigMaps   int `json:"configmaps"`
-	Secrets      int `json:"secrets"`
-	PVCs         int `json:"pvcs"`
+	Unavailable  map[string]string `json:"unavailable,omitempty"`
+	Pods         int               `json:"pods"`
+	Deployments  int               `json:"deployments"`
+	StatefulSets int               `json:"statefulsets"`
+	DaemonSets   int               `json:"daemonsets"`
+	ReplicaSets  int               `json:"replicasets"`
+	Jobs         int               `json:"jobs"`
+	CronJobs     int               `json:"cronjobs"`
+	Services     int               `json:"services"`
+	Ingresses    int               `json:"ingresses"`
+	ConfigMaps   int               `json:"configmaps"`
+	Secrets      int               `json:"secrets"`
+	PVCs         int               `json:"pvcs"`
 }
 
 // warmCount returns the size of a warm store shard for the current context without a LIST. A
@@ -120,6 +122,25 @@ func (c *Client) warmPodCount(namespace string) (int, bool) {
 
 // GetNamespaceResourceCounts returns counts of various resource types in a namespace
 func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourceCounts, error) {
+	counts, err := c.namespaceCounts(namespace)
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+// InspectNamespaceCounts keeps successful kinds visible when a user lacks
+// access to others. Callers of GetNamespaceResourceCounts still require a
+// complete inventory.
+func (c *Client) InspectNamespaceCounts(namespace string) (*NamespaceResourceCounts, error) {
+	counts, err := c.namespaceCounts(namespace)
+	if counts == nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+func (c *Client) namespaceCounts(namespace string) (*NamespaceResourceCounts, error) {
 	cs, err := c.getClientset()
 	if err != nil {
 		return nil, err
@@ -132,7 +153,22 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 	// Use goroutines for parallel counting
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	errChan := make(chan error, 12)
+	var firstErr error
+	recordError := func(kind string, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if counts.Unavailable == nil {
+			counts.Unavailable = make(map[string]string)
+		}
+		message := "Unavailable"
+		if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+			message = "Access denied"
+		}
+		counts.Unavailable[kind] = message
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
 
 	// Pods (exclude terminal phases to match node metrics behavior)
 	wg.Add(1)
@@ -148,7 +184,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 			FieldSelector: "status.phase!=Succeeded,status.phase!=Failed",
 		})
 		if err != nil {
-			errChan <- err
+			recordError("pods", err)
 			return
 		}
 		mu.Lock()
@@ -168,7 +204,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("deployments", err)
 			return
 		}
 		mu.Lock()
@@ -188,7 +224,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.AppsV1().StatefulSets(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("statefulsets", err)
 			return
 		}
 		mu.Lock()
@@ -208,7 +244,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.AppsV1().DaemonSets(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("daemonsets", err)
 			return
 		}
 		mu.Lock()
@@ -228,7 +264,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.AppsV1().ReplicaSets(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("replicasets", err)
 			return
 		}
 		mu.Lock()
@@ -248,7 +284,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.BatchV1().Jobs(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("jobs", err)
 			return
 		}
 		mu.Lock()
@@ -268,7 +304,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.BatchV1().CronJobs(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("cronjobs", err)
 			return
 		}
 		mu.Lock()
@@ -288,7 +324,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("services", err)
 			return
 		}
 		mu.Lock()
@@ -308,7 +344,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.NetworkingV1().Ingresses(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("ingresses", err)
 			return
 		}
 		mu.Lock()
@@ -328,7 +364,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.CoreV1().ConfigMaps(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("configmaps", err)
 			return
 		}
 		mu.Lock()
@@ -348,7 +384,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.CoreV1().Secrets(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("secrets", err)
 			return
 		}
 		mu.Lock()
@@ -368,7 +404,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 		}
 		list, err := cs.CoreV1().PersistentVolumeClaims(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errChan <- err
+			recordError("pvcs", err)
 			return
 		}
 		mu.Lock()
@@ -377,16 +413,7 @@ func (c *Client) GetNamespaceResourceCounts(namespace string) (*NamespaceResourc
 	}()
 
 	wg.Wait()
-	close(errChan)
-
-	// Check for errors (return first error if any)
-	for err := range errChan {
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return counts, nil
+	return counts, firstErr
 }
 
 func (c *Client) DeleteNamespace(contextName, name string) error {
