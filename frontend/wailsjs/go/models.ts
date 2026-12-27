@@ -2905,6 +2905,8 @@ export namespace k8s {
 	    namespace: string;
 	    message: string;
 	    details?: string;
+	    container?: string;
+	    source?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new FlowTimelineEntry(source);
@@ -2913,6 +2915,8 @@ export namespace k8s {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.container = source["container"];
+	        this.source = source["source"];
 	        this.entryType = source["entryType"];
 	        this.severity = source["severity"];
 	        this.resourceRef = source["resourceRef"];
@@ -3109,6 +3113,8 @@ export namespace k8s {
 	}
 	
 	export class MultiLogEntry {
+	    namespace?: string;
+	    sourceState?: string;
 	    // Go type: time
 	    timestamp: any;
 	    podName: string;
@@ -3123,6 +3129,8 @@ export namespace k8s {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.namespace = source["namespace"];
+	        this.sourceState = source["sourceState"];
 	        this.podName = source["podName"];
 	        this.container = source["container"];
 	        this.message = source["message"];

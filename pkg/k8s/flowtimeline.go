@@ -1,6 +1,7 @@
 package k8s
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -17,7 +19,7 @@ import (
 // FlowTimelineEntry represents a single entry in the flow timeline
 type FlowTimelineEntry struct {
 	Timestamp   time.Time `json:"timestamp"`
-	EntryType   string    `json:"entryType"`   // "event", "log", "change"
+	EntryType   string    `json:"entryType"`   // "event", "log", "restart", "change", "gap"
 	Severity    string    `json:"severity"`    // "info", "warning", "error"
 	ResourceRef string    `json:"resourceRef"` // "Pod/api-abc"
 	Kind        string    `json:"kind"`        // "Pod", "Service", etc.
@@ -25,6 +27,8 @@ type FlowTimelineEntry struct {
 	Namespace   string    `json:"namespace"`
 	Message     string    `json:"message"`
 	Details     string    `json:"details,omitempty"`
+	Container   string    `json:"container,omitempty"`
+	Source      string    `json:"source,omitempty"`
 }
 
 // FlowTimelineRequest specifies what timeline to fetch
@@ -66,7 +70,7 @@ func (c *Client) GetFlowTimeline(req FlowTimelineRequest) ([]FlowTimelineEntry, 
 	}
 
 	// Set defaults
-	if req.MaxEntries == 0 {
+	if req.MaxEntries <= 0 {
 		req.MaxEntries = 200
 	}
 	if req.DurationMinutes == 0 {
@@ -96,51 +100,41 @@ func (c *Client) GetFlowTimeline(req FlowTimelineRequest) ([]FlowTimelineEntry, 
 	// Deduplicate refs
 	refs = deduplicateRefs(refs)
 
-	// 3. Fetch events and logs in parallel
+	// Limit concurrent reads, especially for large dependency graphs.
 	var entries []FlowTimelineEntry
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-
-	// Fetch events for all resources
+	limit := make(chan struct{}, 8)
 	for _, ref := range refs {
+		limit <- struct{}{}
 		wg.Add(1)
-		go func(r resourceRef) {
+		go func() {
 			defer wg.Done()
-			events := c.getEventsForResource(ctx, cs, r, cutoff)
-			mu.Lock()
-			entries = append(entries, events...)
-			mu.Unlock()
-		}(ref)
-	}
-
-	// Fetch error logs for pods if requested
-	if req.IncludeLogs {
-		for _, ref := range refs {
+			defer func() { <-limit }()
+			rows := c.getEventsForResource(ctx, cs, ref, cutoff)
 			if ref.Kind == "Pod" {
-				wg.Add(1)
-				go func(r resourceRef) {
-					defer wg.Done()
-					logs := c.getRecentErrorLogs(ctx, cs, r, cutoff)
-					mu.Lock()
-					entries = append(entries, logs...)
-					mu.Unlock()
-				}(ref)
+				rows = append(rows, recentPodActivity(ctx, cs, ref, cutoff, req.IncludeLogs)...)
 			}
-		}
+			mu.Lock()
+			entries = append(entries, rows...)
+			mu.Unlock()
+		}()
 	}
-
 	wg.Wait()
-
-	// 4. Sort by timestamp descending (most recent first)
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].Timestamp.After(entries[j].Timestamp)
 	})
-
-	// 5. Limit entries
-	if len(entries) > req.MaxEntries {
-		entries = entries[:req.MaxEntries]
+	// Coverage notices never displace observations from the time window.
+	var kept []FlowTimelineEntry
+	for _, row := range entries {
+		if row.EntryType == "gap" {
+			kept = append(kept, row)
+		} else if req.MaxEntries > 0 {
+			kept = append(kept, row)
+			req.MaxEntries--
+		}
 	}
-
+	entries = kept
 	return entries, nil
 }
 
@@ -223,13 +217,14 @@ func (c *Client) getEventsForResource(ctx context.Context, cs kubernetes.Interfa
 		FieldSelector: fieldSelector,
 	})
 	if err != nil {
-		// Silently skip - resource might not have events
-		return entries
+		return []FlowTimelineEntry{timelineGap(ref, "Events", "", readState(err))}
 	}
 
 	for _, e := range events.Items {
-		// Use LastTimestamp, fall back to EventTime, then FirstTimestamp
 		eventTime := e.LastTimestamp.Time
+		if e.Series != nil && e.Series.LastObservedTime.Time.After(eventTime) {
+			eventTime = e.Series.LastObservedTime.Time
+		}
 		if eventTime.IsZero() {
 			eventTime = e.EventTime.Time
 		}
@@ -272,99 +267,116 @@ func (c *Client) getEventsForResource(ctx context.Context, cs kubernetes.Interfa
 
 // formatEventDetails creates a detailed string for an event
 func formatEventDetails(e corev1.Event) string {
+	count := e.Count
+	if e.Series != nil {
+		count = e.Series.Count
+	}
 	details := []string{
 		fmt.Sprintf("Reason: %s", e.Reason),
 		fmt.Sprintf("Message: %s", e.Message),
-		fmt.Sprintf("Count: %d", e.Count),
+		fmt.Sprintf("Count: %d", count),
 		fmt.Sprintf("Source: %s/%s", e.Source.Component, e.Source.Host),
 	}
 	return strings.Join(details, "\n")
 }
 
-// getRecentErrorLogs fetches recent log lines that contain error patterns
-func (c *Client) getRecentErrorLogs(ctx context.Context, cs kubernetes.Interface, ref resourceRef, cutoff time.Time) []FlowTimelineEntry {
-	var entries []FlowTimelineEntry
+func readState(err error) string {
+	switch {
+	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
+		return "denied"
+	case apierrors.IsNotFound(err):
+		return "missing"
+	default:
+		return "unavailable"
+	}
+}
 
-	// Get pod to find containers
+func timelineGap(ref resourceRef, source, container, state string) FlowTimelineEntry {
+	return FlowTimelineEntry{EntryType: "gap", Source: source, Message: source + " " + state,
+		Severity: "warning", Kind: ref.Kind, ResourceRef: ref.Kind + "/" + ref.Name,
+		Name: ref.Name, Namespace: ref.Namespace, Container: container}
+}
+
+// A last termination is the only recorded boundary we have for a restart.
+// Do not synthesize one time per restart from the cumulative count.
+func recentPodActivity(ctx context.Context, cs kubernetes.Interface, ref resourceRef, cutoff time.Time, logs bool) []FlowTimelineEntry {
 	pod, err := cs.CoreV1().Pods(ref.Namespace).Get(ctx, ref.Name, metav1.GetOptions{})
 	if err != nil {
-		return entries
-	}
-
-	// Calculate since duration
-	sinceSeconds := int64(time.Since(cutoff).Seconds())
-	if sinceSeconds <= 0 {
-		sinceSeconds = 600 // Default 10 minutes
-	}
-
-	// Get logs from each container
-	for _, container := range pod.Spec.Containers {
-		opts := &corev1.PodLogOptions{
-			Container:    container.Name,
-			Timestamps:   true,
-			SinceSeconds: &sinceSeconds,
-			TailLines:    int64Ptr(500), // Limit to last 500 lines per container
+		rows := []FlowTimelineEntry{timelineGap(ref, "Pod status", "", readState(err))}
+		if logs {
+			rows = append(rows, timelineGap(ref, "Logs", "", "unavailable"))
 		}
-
-		req := cs.CoreV1().Pods(ref.Namespace).GetLogs(ref.Name, opts)
-		stream, err := req.Stream(ctx)
+		return rows
+	}
+	var rows []FlowTimelineEntry
+	for _, group := range [][]corev1.ContainerStatus{pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses, pod.Status.EphemeralContainerStatuses} {
+		for _, status := range group {
+			if status.RestartCount == 0 {
+				continue
+			}
+			last := status.LastTerminationState.Terminated
+			if last == nil || last.FinishedAt.IsZero() {
+				rows = append(rows, timelineGap(ref, "Restart time", status.Name, "unavailable"))
+				continue
+			}
+			if last.FinishedAt.Time.Before(cutoff) {
+				continue
+			}
+			rows = append(rows, FlowTimelineEntry{
+				Timestamp: last.FinishedAt.Time, EntryType: "restart", Severity: "warning",
+				Kind: ref.Kind, ResourceRef: ref.Kind + "/" + ref.Name, Name: ref.Name, Namespace: ref.Namespace, Container: status.Name,
+				Message: fmt.Sprintf("Last termination · %s (exit %d) · restarts %d", last.Reason, last.ExitCode, status.RestartCount),
+			})
+		}
+	}
+	if !logs {
+		return rows
+	}
+	for _, container := range pod.Spec.Containers {
+		opts := &corev1.PodLogOptions{Container: container.Name, Timestamps: true,
+			SinceTime: &metav1.Time{Time: cutoff}, TailLines: int64Ptr(500)}
+		stream, err := cs.CoreV1().Pods(ref.Namespace).GetLogs(ref.Name, opts).Stream(ctx)
 		if err != nil {
+			rows = append(rows, timelineGap(ref, "Logs", container.Name, readState(err)))
 			continue
 		}
-
-		// Read logs and filter for errors
-		buf := make([]byte, 1024*1024) // 1MB buffer
-		n, _ := stream.Read(buf)
-		stream.Close()
-
-		if n > 0 {
-			lines := strings.Split(string(buf[:n]), "\n")
-			for _, line := range lines {
-				if line == "" {
+		scanner := bufio.NewScanner(stream)
+		scanner.Buffer(nil, 1024*1024)
+		var missingTime bool
+		for scanner.Scan() {
+			timestamp, content := parseLogTimestamp(scanner.Text())
+			if timestamp.IsZero() {
+				missingTime = true
+				continue
+			}
+			if timestamp.Before(cutoff) {
+				continue
+			}
+			for _, pattern := range errorPatterns {
+				if !pattern.MatchString(content) {
 					continue
 				}
-
-				// Check if line matches error patterns
-				isError := false
-				for _, pattern := range errorPatterns {
-					if pattern.MatchString(line) {
-						isError = true
-						break
-					}
-				}
-
-				if !isError {
-					continue
-				}
-
-				// Parse timestamp from log line (format: 2006-01-02T15:04:05.999999999Z ...)
-				timestamp, content := parseLogTimestamp(line)
-				if timestamp.IsZero() || timestamp.Before(cutoff) {
-					continue
-				}
-
-				entries = append(entries, FlowTimelineEntry{
-					Timestamp:   timestamp,
-					EntryType:   "log",
-					Severity:    "error",
-					ResourceRef: fmt.Sprintf("%s/%s", ref.Kind, ref.Name),
-					Kind:        ref.Kind,
-					Name:        ref.Name,
-					Namespace:   ref.Namespace,
-					Message:     truncateString(content, 200),
-					Details:     content,
-				})
+				rows = append(rows, FlowTimelineEntry{Timestamp: timestamp, EntryType: "log", Severity: "error",
+					Kind: ref.Kind, ResourceRef: ref.Kind + "/" + ref.Name, Name: ref.Name, Namespace: ref.Namespace, Container: container.Name,
+					Message: truncateString(content, 200), Details: content})
+				break
 			}
 		}
+		stream.Close()
+		if scanner.Err() != nil {
+			rows = append(rows, timelineGap(ref, "Logs", container.Name, "interrupted"))
+		}
+		if missingTime {
+			rows = append(rows, timelineGap(ref, "Logs", container.Name, "missing timestamps"))
+		}
 	}
-
-	return entries
+	return rows
 }
 
 // parseLogTimestamp extracts timestamp from a log line with Kubernetes timestamp prefix
 func parseLogTimestamp(line string) (time.Time, string) {
 	// Kubernetes log format: 2006-01-02T15:04:05.999999999Z <content>
-	if len(line) < 30 {
+	if len(line) < 21 {
 		return time.Time{}, line
 	}
 
@@ -454,8 +466,10 @@ func (c *Client) GetLifecycleMarkers(namespace, name, kind string, since time.Du
 			continue
 		}
 
-		// Use LastTimestamp, fall back to EventTime, then FirstTimestamp
 		eventTime := e.LastTimestamp.Time
+		if e.Series != nil && e.Series.LastObservedTime.Time.After(eventTime) {
+			eventTime = e.Series.LastObservedTime.Time
+		}
 		if eventTime.IsZero() {
 			eventTime = e.EventTime.Time
 		}

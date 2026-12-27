@@ -79,7 +79,7 @@ test('cluster binding keeps account namespace distinct and the checker clears st
     await page.getByLabel('Target namespace').fill('default');
     await expect(page.getByText('Indeterminate')).toHaveCount(0);
     await page.getByRole('button', { name: 'Check permission' }).click();
-    await expect(page.getByText('Allowed', { exact: true })).toBeVisible();
+    await expect(page.getByText('Access Allowed', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as any).fixtureCalls.CheckRBACAccess[0])).toEqual(['ServiceAccount', 'robot', 'other', 'get', 'pods', '', '', '']);
 });
 

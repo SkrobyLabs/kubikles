@@ -153,7 +153,7 @@ export default function RBACChecker({ initialSubject = {}, initialAction = {}, o
                 {result && <>
                     <div className="inspection-line">
                         <strong className={unknown ? 'inspection-warning' : result.allowed ? 'inspection-good' : 'inspection-danger'}>
-                            {unknown ? 'Indeterminate' : result.allowed ? 'Allowed' : 'Denied'}
+                            {unknown ? 'Indeterminate' : result.allowed ? 'Access Allowed' : 'Access Denied'}
                         </strong>
                         <time>{response?.at.toLocaleTimeString()}</time>
                     </div>

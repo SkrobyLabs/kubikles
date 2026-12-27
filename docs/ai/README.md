@@ -104,7 +104,8 @@ kubikles/
 │   │   ├── diff.go             # Resource diff/comparison
 │   │   ├── events.go           # Event operations
 │   │   ├── fileops.go          # File operations for K8s resources
-│   │   ├── flowtimeline.go     # Flow timeline for resource events
+│   │   ├── flowtimeline.go     # Timestamped events, restarts and optional error logs
+│   │   ├── diagnostic_sources_test.go # Partial reads and timestamps in multi-pod logs and flow timelines
 │   │   ├── ingresses.go        # Ingress & IngressClass operations
 │   │   ├── jobs.go             # Job & CronJob operations
 │   │   ├── metrics.go          # Metrics-server node/pod metrics
@@ -327,6 +328,7 @@ kubikles/
 │   │   │   ├── repos/      # HelmRepoList, HelmRepoAddDialog, sources.css and registry sign-in via oci/
 │   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, manifestReview and its tests, helm.css
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
+│   │   │   ├── diagnostics.css # Shared diagnostic controls, timeline lanes and source labels
 │   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards
 │   ├── components/
 │   │   ├── layout/         # Sidebar.tsx, BottomPanel.tsx, AIPanel.tsx,

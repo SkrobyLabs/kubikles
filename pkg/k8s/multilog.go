@@ -30,11 +30,13 @@ type MultiLogRequest struct {
 
 // MultiLogEntry represents a single log line with metadata
 type MultiLogEntry struct {
-	Timestamp time.Time `json:"timestamp"`
-	PodName   string    `json:"podName"`
-	Container string    `json:"container"`
-	Message   string    `json:"message"`
-	Color     string    `json:"color"` // Hex color for UI differentiation
+	Namespace   string    `json:"namespace,omitempty"`
+	SourceState string    `json:"sourceState,omitempty"`
+	Timestamp   time.Time `json:"timestamp"`
+	PodName     string    `json:"podName"`
+	Container   string    `json:"container"`
+	Message     string    `json:"message"`
+	Color       string    `json:"color"` // Hex color for UI differentiation
 }
 
 // MultiLogSession manages an active multi-pod log streaming session
@@ -293,38 +295,37 @@ func (c *Client) GetMultiPodLogsBatch(req MultiLogRequest) ([]MultiLogEntry, err
 
 	// Find pods
 	var pods []corev1.Pod
+	var allEntries []MultiLogEntry
 
 	if len(req.PodNames) > 0 {
-		fmt.Printf("[GetMultiPodLogsBatch] Looking up %d pods by name in ns=%s\n", len(req.PodNames), req.Namespace)
 		for _, name := range req.PodNames {
 			pod, err := cs.CoreV1().Pods(req.Namespace).Get(ctx, name, metav1.GetOptions{})
 			if err != nil {
-				fmt.Printf("[GetMultiPodLogsBatch] Pod not found: %s - %v\n", name, err)
+				allEntries = append(allEntries, MultiLogEntry{Namespace: req.Namespace, PodName: name, SourceState: readState(err), Message: "Could not read pod"})
 				continue
 			}
 			pods = append(pods, *pod)
 		}
 	} else if len(req.LabelSelector) > 0 {
 		selector := labels.SelectorFromSet(req.LabelSelector)
-		fmt.Printf("[GetMultiPodLogsBatch] Listing pods with selector=%s in ns=%s\n", selector.String(), req.Namespace)
+
 		podList, err := cs.CoreV1().Pods(req.Namespace).List(ctx, metav1.ListOptions{
 			LabelSelector: selector.String(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list pods: %w", err)
 		}
-		fmt.Printf("[GetMultiPodLogsBatch] Found %d pods matching selector\n", len(podList.Items))
+
 		pods = podList.Items
 	} else {
 		return nil, fmt.Errorf("either podNames or labelSelector must be specified")
 	}
 
-	if len(pods) == 0 {
+	if len(pods) == 0 && len(allEntries) == 0 {
 		return nil, fmt.Errorf("no pods found matching the criteria")
 	}
 
-	// Collect logs from all pods in parallel
-	var allEntries []MultiLogEntry
+	limit := make(chan struct{}, 8)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
@@ -339,12 +340,13 @@ func (c *Client) GetMultiPodLogsBatch(req MultiLogRequest) ([]MultiLogEntry, err
 				containers = append(containers, c.Name)
 			}
 		}
-		fmt.Printf("[GetMultiPodLogsBatch] Pod %s has %d containers: %v\n", pod.Name, len(containers), containers)
 
 		for _, containerName := range containers {
+			limit <- struct{}{}
 			wg.Add(1)
 			go func(p corev1.Pod, cont string, col string) {
 				defer wg.Done()
+				defer func() { <-limit }()
 
 				opts := &corev1.PodLogOptions{
 					Container:  cont,
@@ -356,48 +358,45 @@ func (c *Client) GetMultiPodLogsBatch(req MultiLogRequest) ([]MultiLogEntry, err
 				if req.SinceSeconds > 0 {
 					opts.SinceSeconds = &req.SinceSeconds
 				}
-				fmt.Printf("[GetMultiPodLogsBatch] Fetching logs for %s/%s (tail=%d, since=%d)\n", p.Name, cont, req.TailLines, req.SinceSeconds)
 
 				logReq := cs.CoreV1().Pods(p.Namespace).GetLogs(p.Name, opts)
 				stream, err := logReq.Stream(ctx)
 				if err != nil {
-					fmt.Printf("[GetMultiPodLogsBatch] ERROR streaming logs for %s/%s: %v\n", p.Name, cont, err)
+
 					mu.Lock()
 					allEntries = append(allEntries, MultiLogEntry{
 						Timestamp: time.Now(),
 						PodName:   p.Name,
 						Container: cont,
-						Message:   fmt.Sprintf("[ERROR] Failed to get logs: %v", err),
-						Color:     col,
+						Namespace: p.Namespace, SourceState: readState(err), Message: "Could not open log stream",
+						Color: col,
 					})
 					mu.Unlock()
 					return
 				}
 				defer stream.Close()
-				fmt.Printf("[GetMultiPodLogsBatch] Stream opened successfully for %s/%s\n", p.Name, cont)
 
 				scanner := bufio.NewScanner(stream)
 				buf := make([]byte, 0, 64*1024)
 				scanner.Buffer(buf, 1024*1024)
 
 				var entries []MultiLogEntry
-				lineCount := 0
 				for scanner.Scan() {
-					lineCount++
 					line := scanner.Text()
 					timestamp, message := parseLogLine(line, true)
 					entries = append(entries, MultiLogEntry{
 						Timestamp: timestamp,
 						PodName:   p.Name,
 						Container: cont,
-						Message:   message,
-						Color:     col,
+						Namespace: p.Namespace, Message: message,
+						Color: col,
 					})
 				}
-				if scanErr := scanner.Err(); scanErr != nil {
-					fmt.Printf("[GetMultiPodLogsBatch] Scanner error for %s/%s: %v\n", p.Name, cont, scanErr)
+				if scanner.Err() != nil {
+					entries = append(entries, MultiLogEntry{Namespace: p.Namespace, PodName: p.Name, Container: cont, SourceState: "disconnected", Message: "Log stream interrupted"})
+				} else if len(entries) == 0 {
+					entries = append(entries, MultiLogEntry{Namespace: p.Namespace, PodName: p.Name, Container: cont, SourceState: "empty", Message: "No logs in this window"})
 				}
-				fmt.Printf("[GetMultiPodLogsBatch] Read %d lines from %s/%s\n", lineCount, p.Name, cont)
 
 				mu.Lock()
 				allEntries = append(allEntries, entries...)
