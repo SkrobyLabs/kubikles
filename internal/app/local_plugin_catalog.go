@@ -214,11 +214,31 @@ func (r *localRegistry) loadInstalledReleases(installs map[string]catalogInstall
 			continue
 		}
 		p.status.Local.Pinned = install.Pinned
-		if install.Previous != nil && install.Previous.valid() && install.Current.sameOrigin(*install.Previous) {
-			p.status.Local.PreviousVersion = install.Previous.Version
+		if previous := install.Previous; previous != nil {
+			if r.canRestoreRelease(id, install.Current, *previous, p.status.Local.Kind) {
+				p.status.Local.PreviousVersion = previous.Version
+			} else {
+				r.manager.Problems = append(r.manager.Problems, fmt.Sprintf(
+					"%s has no usable rollback copy. The current installation is intact.", p.status.Name))
+			}
 		}
 		r.plugins[id] = p
 	}
+}
+
+// A receipt alone cannot restore a plugin. A published catalog release can
+// recover a damaged cache, but downloads and retired versions need local bytes.
+func (r *localRegistry) canRestoreRelease(id string, current, previous LocalPluginRelease, kind string) bool {
+	if !previous.valid() || !current.sameOrigin(previous) || previous.Version == current.Version || previous.Revision == current.Revision {
+		return false
+	}
+	if previous.Download == nil {
+		if published, found := r.listing(id).release(previous.Version); found {
+			return published.Revision == previous.Revision
+		}
+	}
+	p, _, err := r.cachedRelease(id, previous)
+	return err == nil && p.status.Local.Kind == kind
 }
 
 // Keep locally retained versions discoverable even if a later app release
@@ -264,6 +284,9 @@ func (h *pluginHost) catalogListings() []LocalPluginListing {
 		}
 		for _, release := range []*LocalPluginRelease{&installed.Current, installed.Previous} {
 			if release == nil || release.Download != nil || !release.valid() {
+				continue
+			}
+			if release == installed.Previous && (!ok || current.status.Local.PreviousVersion != release.Version) {
 				continue
 			}
 			if _, found := item.release(release.Version); !found {

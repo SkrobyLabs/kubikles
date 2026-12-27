@@ -3,6 +3,7 @@ import {
     PreviewLocalPlugin, PreviewLocalPluginFromGit, PreviewLocalPluginRelease,
 } from 'wailsjs/go/app/App';
 import type { app } from 'wailsjs/go/models';
+import { downloadAction } from './pluginSettingsModel';
 import type { PluginStatus } from './runtime';
 
 // Each source binds installation to the selection the host validated. Review
@@ -11,7 +12,7 @@ export interface PluginReview {
     plugin: PluginStatus;
     fileName?: string;
     current?: PluginStatus;
-    action?: 'Update plugin' | 'Roll back' | 'Change version';
+    action?: 'Update plugin' | 'Roll back' | 'Change version' | 'Restore saved copy';
     install: () => Promise<PluginStatus[]>;
 }
 
@@ -25,7 +26,7 @@ export function reviewDownload(result: app.LocalPluginURLReview, plugins: Plugin
         throw new Error('The installed version changed. Check the plugin again.');
     }
     return {
-        plugin, current, action: current ? (checking ? 'Update plugin' : 'Change version') : undefined,
+        plugin, current, action: current?.local?.version ? downloadAction(plugin.local.version, current.local.version) : undefined,
         install: () => InstallLocalPluginFromURL(token),
     };
 }

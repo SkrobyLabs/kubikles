@@ -415,3 +415,28 @@
     .plugin-grants { grid-row: 4; }
     .plugin-notes, .plugin-details { padding-inline: 30px 10px; }
 }
+
+.plugin-install .plugin-route { color: var(--plugin-accent); font-size: 13px; }
+.plugin-source-help, .plugin-identities {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+    margin-top: 14px;
+    gap: 8px;
+}
+.plugin-source-help > div, .plugin-identity {
+    background: var(--color-background);
+    padding: 10px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border);
+    min-width: 0;
+}
+.plugin-source-help > div { display: flex; align-items: flex-start; gap: 9px; }
+.plugin-source-help svg { width: 17px; flex: none; color: var(--plugin-accent); margin-top: 2px; }
+.plugin-source-help strong, .plugin-identity strong { display: block; font-weight: 600; margin-bottom: 3px; color: var(--plugin-text); }
+.plugin-identity { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.plugin-identity:last-child { border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border)); }
+.plugin-identity > div { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; justify-content: space-between; color: var(--plugin-accent); }
+.plugin-identity code, .plugin-identity bdi { color: var(--plugin-text); font-size: 12px; max-width: 100%; }
+.plugin-identity code { margin-top: 3px; }
+.plugin-access small { font-size: 12px; color: var(--plugin-muted); }
+.plugin-compatible { color: color-mix(in srgb, var(--color-success) 62%, var(--plugin-ink)); }

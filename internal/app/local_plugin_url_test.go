@@ -359,3 +359,44 @@ func TestLocalPluginURLDoesNotLockHostDuringDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLocalPluginURLMissingRollbackIsNotOffered(t *testing.T) {
+	a := localTestHost(t, filepath.Join(t.TempDir(), "plugins.json"), "")
+	const id = "local:incident-notes"
+	var data string
+	a.plugins.local.links.Transport = pluginTransport(func(_ *http.Request) string { return data })
+	install := func(path string) *LocalPluginInfo {
+		data = pluginExample(t, path)
+		preview, err := a.PreviewLocalPluginFromURL(notesLink)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.InstallLocalPluginFromURL(preview.Token); err != nil {
+			t.Fatal(err)
+		}
+		return pluginByID(t, a, id).Local
+	}
+	first := install("incident-notes.json")
+	latest := install("releases/incident-notes-1.1.0.json")
+	if latest.PreviousVersion != first.Version {
+		t.Fatalf("expected the previous copy to be available: %+v", latest)
+	}
+	backup := filepath.Join(a.plugins.local.dir, first.File)
+	if err := os.WriteFile(backup, []byte("not the original file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.RescanLocalPlugins(); err != nil {
+		t.Fatal(err)
+	}
+	current := pluginByID(t, a, id)
+	if current.Local.PreviousVersion != "" || current.Local.Revision != latest.Revision {
+		t.Fatalf("offered an invalid rollback copy: %+v", current.Local)
+	}
+	manager, err := a.GetLocalPluginManager()
+	if err != nil || !strings.Contains(strings.Join(manager.Problems, " "), "no usable rollback") {
+		t.Fatal(manager, err)
+	}
+	if _, err := a.PreviewLocalPluginRelease(id, first.Version, latest.Revision); err == nil {
+		t.Fatal("accepted an altered rollback file")
+	}
+}

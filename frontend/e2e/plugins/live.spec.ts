@@ -99,6 +99,7 @@ test('selects a release asset, shows provenance, reviews grants and restores the
     const row = panel.getByRole('listitem', { name: 'Incident Notes' });
     const repo = 'https://github.com/example/tools';
     await input.fill(repo);
+    await expect(panel.getByText('Latest GitHub release · example/tools')).toBeVisible();
     await input.press('Enter');
     await expect(file).toBeFocused();
     await expect(wasm).toContainText('Executable');
@@ -112,6 +113,7 @@ test('selects a release asset, shows provenance, reviews grants and restores the
     await expect(wasm).toBeFocused();
     await file.click();
     await expect(review).toContainText('SHA-256 matches the GitHub release asset');
+    await expect(review.getByText('Publisher unverified')).toBeVisible();
     await review.getByText('Technical details').click();
     await expect(review).toContainText(repo + '/releases/tag/v1.0.0');
     await expect(review).toContainText('assets.example');
@@ -128,6 +130,8 @@ test('selects a release asset, shows provenance, reviews grants and restores the
     await row.getByRole('button', { name: 'Unpin' }).click();
     await update.click();
     await expect(review).toContainText('Installed v1.0.0 → v1.1.0');
+    await expect(review.locator('.plugin-identity')).toHaveCount(2);
+    await expect(review.getByText('Allowed → Off after install')).toBeVisible();
     await expect(review).toContainText('Currently allowed');
     await expect(review.getByText('New', { exact: true })).toBeVisible();
     await review.getByRole('button', { name: 'Update plugin' }).click();

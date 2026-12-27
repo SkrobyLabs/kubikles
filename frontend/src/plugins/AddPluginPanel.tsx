@@ -4,6 +4,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { PreviewLocalPluginFromURL, PreviewLocalPluginURLAsset } from 'wailsjs/go/app/App';
 import type { app } from 'wailsjs/go/models';
+import { linkHint } from './pluginReviewModel';
 import { reviewDownload, type PluginReview } from './localPluginSources';
 import PluginCatalog from './PluginCatalog';
 import { usePluginPreferences } from './PluginHost';
@@ -27,6 +28,7 @@ export default function AddPluginPanel({ items, manage, onCancel, onInstalled }:
     const last = useRef<HTMLButtonElement | null>(null);
     const help = useId();
     const busy = checking || !!saving;
+    const hint = linkHint(address);
 
     useLayoutEffect(() => {
         if (review) return;
@@ -46,6 +48,7 @@ export default function AddPluginPanel({ items, manage, onCancel, onInstalled }:
                 ? await PreviewLocalPluginURLAsset(menu.token, asset)
                 : await PreviewLocalPluginFromURL(address.trim());
             if (result?.assets?.length && !asset) {
+                if (!result.token || !result.repository || !result.tag) throw new Error('The release identity is incomplete. Check the link again.');
                 last.current = null;
                 setMenu(result);
             } else {
@@ -75,7 +78,8 @@ export default function AddPluginPanel({ items, manage, onCancel, onInstalled }:
                 </button>
             </div>
             {menu ? <>
-                <p className="mb-3">GitHub · <strong className="text-text">{menu.repository}</strong> · {menu.tag}</p>
+                <p className="mt-2 plugin-route">GitHub · <strong className="text-text">{menu.repository}</strong> · {menu.tag}</p>
+                <p className="my-3">Select a published file to check its contents, compatibility and requested access.</p>
                 <div className="grid gap-2">
                     {menu.assets?.map(asset => {
                         const wasm = asset.name.toLowerCase().endsWith('.wasm');
@@ -99,7 +103,7 @@ export default function AddPluginPanel({ items, manage, onCancel, onInstalled }:
                     setError('');
                 }}><ArrowLeftIcon className="size-4" aria-hidden />Change URL</button>
             </> : <>
-                <p id={help}>Paste a public HTTPS file, GitHub repository or release link.</p>
+                <p id={help} className="mt-2">Paste a public HTTPS file, GitHub repository or release link.</p>
                 <form className="plugin-link-form" noValidate onSubmit={event => {
                     event.preventDefault();
                     void check();
@@ -115,7 +119,14 @@ export default function AddPluginPanel({ items, manage, onCancel, onInstalled }:
                         Continue<ChevronRightIcon className="size-4" aria-hidden />
                     </button>
                 </form>
-                <p>Repository links open the latest release. Use JSON, YAML or a compiled .wasm file up to 64 KiB.</p>
+                {hint && !error && <p className="plugin-route" role="status">{hint}</p>}
+                <div className="plugin-source-help">
+                    <div><LinkIcon aria-hidden /><span><strong>GitHub releases</strong>
+                        Repository links open the latest release. A release link selects its tag.</span></div>
+                    <div><DocumentTextIcon aria-hidden /><span><strong>Plugin files</strong>
+                        JSON, YAML or compiled WebAssembly (.wasm) up to 64 KiB. No source build is needed.</span></div>
+                </div>
+                <p className="mt-3">Continue checks the file. You’ll review its source and permissions before installation.</p>
             </>}
             {checking && <p className="flex items-center gap-2 mt-2" role="status">
                 <ArrowPathIcon aria-hidden className="size-4 motion-safe:animate-spin" />{menu ? 'Checking file…' : 'Checking link…'}

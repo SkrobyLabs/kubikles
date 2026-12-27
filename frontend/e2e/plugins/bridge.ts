@@ -58,12 +58,12 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             live: true, apiVersion: 1, active: false, enabled: false, readOnlyReason: '',
             permissions: { 'storage.draft': false },
             local: { id: 'incident-notes', kind: 'text-editor', file: 'local-incident-notes.json',
-                revision: 'one', languages: ['yaml', 'plaintext'] },
+                revision: 'a'.repeat(64), languages: ['yaml', 'plaintext'] },
         };
         const ownership = {
             ...notes, id: 'local:usr-team-001', name: 'Deployment without an owning team', description: 'Find missing teams.',
             permissions: { 'workload.labels': false },
-            local: { id: 'USR-TEAM-001', kind: 'issue-rule', file: 'local-usr-team-001.yaml', revision: 'two',
+            local: { id: 'USR-TEAM-001', kind: 'issue-rule', file: 'local-usr-team-001.yaml', revision: 'b'.repeat(64),
                 resource: 'deployments', field: '.metadata.labels.team', severity: 'warning', message: 'Missing team' },
         };
         const executable = {

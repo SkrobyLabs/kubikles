@@ -142,6 +142,17 @@ export function releaseAction(version: string, installed?: string) {
     return version.localeCompare(installed, 'en', { numeric: true }) > 0 ? 'Update plugin' : 'Roll back';
 }
 
+// GitHub tags and content hashes needn't be ordered versions. Use a
+// direction only for two distinct, stable dotted version numbers.
+export function downloadAction(next: string, installed: string, saved = false) {
+    if (/^v?\d+\.\d+\.\d+$/.test(next) && /^v?\d+\.\d+\.\d+$/.test(installed)) {
+        const comparison = next.replace(/^v/, '').localeCompare(installed.replace(/^v/, ''), 'en', { numeric: true });
+        if (comparison < 0) return 'Roll back';
+        if (comparison > 0 && !saved) return 'Update plugin';
+    }
+    return saved ? 'Restore saved copy' : 'Change version';
+}
+
 export function versionLabel(local: PluginStatus['local']) {
     if (!local?.version) return '';
     return local.download ? local.version : 'v' + local.version;

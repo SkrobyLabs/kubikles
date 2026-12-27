@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { CheckLocalPluginURLUpdate } from 'wailsjs/go/app/App';
 import { reviewDownload, reviewRelease, type PluginReview } from './localPluginSources';
+import { downloadAction } from './pluginSettingsModel';
 import { PinButton } from './PluginCatalog';
 import { usePluginPreferences } from './PluginHost';
 import type { PluginStatus } from './runtime';
@@ -18,9 +19,11 @@ export default function DownloadActions({ plugin, review }: {
     const { local, id } = plugin;
     if (!local?.download || plugin.readOnlyReason) return null;
     const busy = !!saving || checking;
+    const previousAction = local.previousVersion && local.previousVersion !== local.version
+        ? downloadAction(local.previousVersion, local.version ?? '', true) : undefined;
 
     async function check(previous?: string) {
-        if (!local || busy || local.pinned) return;
+        if (!local?.version || busy || local.pinned) return;
         setCurrent(false);
         setChecking(true);
         setError('');
@@ -28,7 +31,7 @@ export default function DownloadActions({ plugin, review }: {
             let selection: PluginReview;
             if (previous) {
                 const saved = await reviewRelease(id, previous, local.revision);
-                selection = { ...saved, current: plugin, action: 'Roll back' };
+                selection = { ...saved, current: plugin, action: previousAction || 'Restore saved copy' };
             } else {
                 const result = await CheckLocalPluginURLUpdate(id, local.revision);
                 if (!result) {
@@ -53,8 +56,10 @@ export default function DownloadActions({ plugin, review }: {
                     <ArrowPathIcon aria-hidden className={'size-4' + (checking ? ' motion-safe:animate-spin' : '')} />
                     Check for update
                 </button>
-                {local.previousVersion && <button type="button" className="plugin-action" disabled={busy}
-                    onClick={() => check(local.previousVersion)}>Roll back to {local.previousVersion}…</button>}
+                {previousAction && <button type="button" className="plugin-action" disabled={busy}
+                    onClick={() => check(local.previousVersion)}>
+                    {previousAction === 'Roll back' ? 'Roll back to ' : 'Restore saved copy · '}{local.previousVersion}…
+                </button>}
             </>}
             <PinButton plugin={plugin} disabled={checking} />
             <span role="status" className="self-center">{local.pinned

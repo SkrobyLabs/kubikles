@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftIcon, ArrowPathIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { LocalDetails, TechnicalDetails } from './LocalPluginDetails';
+import { reviewBlocker } from './pluginReviewModel';
+import { LocalDetails, ReviewIdentity, TechnicalDetails } from './LocalPluginDetails';
 import { reviewRelease, type PluginReview } from './localPluginSources';
 import { usePluginPreferences } from './PluginHost';
 import { accessChanges, disableEffect, releaseAction, versionLabel } from './pluginSettingsModel';
@@ -18,7 +19,7 @@ type Selection = { release: ReleaseSelection; manual?: never } | { manual: Plugi
 export default function PluginReviewPanel({ release, manual, onBack, onCancel, onInstalled }: Selection & ReviewActions & {
     onBack: () => void;
 }) {
-    const { saving, update } = usePluginPreferences();
+    const { saving, update, plugins } = usePluginPreferences();
     const panel = useRef<HTMLElement>(null);
     const [version, setVersion] = useState(release?.version ?? '');
     const item = release?.item;
@@ -55,10 +56,11 @@ export default function PluginReviewPanel({ release, manual, onBack, onCancel, o
 
     // A newly selected version must never submit the preceding preview.
     const review = !item || preview?.plugin.local?.version === version ? preview : undefined;
+    const blocked = item?.readOnlyReason || (review && reviewBlocker(review.plugin, current, plugins));
     const grants = review ? accessChanges(Object.keys(review.plugin.permissions ?? {}), current) : [];
 
     async function install() {
-        if (busy || !review) return;
+        if (busy || !review || blocked) return;
         setError('');
         try {
             await update('@install', review.install);
@@ -101,10 +103,16 @@ export default function PluginReviewPanel({ release, manual, onBack, onCancel, o
             {!review && !error && <p role="status">Checking compatibility and release contents…</p>}
             {review && <>
                 <p className="mt-1">{review.plugin.description}</p>
+                {current && <ReviewIdentity current={current} review={review} />}
                 <dl className="mt-3">
                     {selected && <div><dt>Release notes</dt><dd>{selected.notes}</dd></div>}
                     <LocalDetails plugin={review.plugin} review={review} />
-                    <div><dt>Compatibility</dt><dd>Compatible with this desktop · Plugin API {review.plugin.apiVersion}</dd></div>
+                    {!current && review.plugin.local && <div><dt>SHA-256</dt>
+                        <dd><code>{review.plugin.local.revision.slice(0, 12)}…{review.plugin.local.revision.slice(-6)}</code></dd>
+                    </div>}
+                    {!blocked && <div><dt>Compatibility</dt>
+                        <dd className="plugin-compatible">Compatible with this desktop · Plugin API {review.plugin.apiVersion}</dd>
+                    </div>}
                 </dl>
                 <div className="plugin-access">
                     <h5 className="flex items-center gap-2 text-text text-sm font-semibold">
@@ -112,7 +120,11 @@ export default function PluginReviewPanel({ release, manual, onBack, onCancel, o
                     </h5>
                     {grants.length ? <dl>{grants.map(({ key, label, detail, change }) =>
                         <div key={key}>
-                            <dt>{label}</dt>
+                            <dt><span>{label}</span><small className="block font-normal mt-0.5">
+                                {current && (Object.prototype.hasOwnProperty.call(current.permissions ?? {}, key)
+                                    ? (current.permissions?.[key] ? 'Allowed' : 'Off') : 'Not requested')}
+                                {current && ' → '}{change === 'Removed' ? 'Not requested' : 'Off after install'}
+                            </small></dt>
                             <dd>{change && <span className={change === 'New' ? 'plugin-change is-new' : 'plugin-change'}>{change}</span>}
                                 {change === 'Removed' ? 'This release no longer requests this permission.' : <>
                                     <strong>{review.plugin.local?.kind === 'text-editor' ? 'Optional.' : 'Required to run.'}</strong> {detail}
@@ -128,7 +140,9 @@ export default function PluginReviewPanel({ release, manual, onBack, onCancel, o
                     </dl>
                 </details>
             </>}
-            {error && <p className="plugin-error mt-2" role="alert">{error}</p>}
+            {(error || blocked) && <p className="plugin-error mt-2" role="alert">{error || blocked}</p>}
+            {current?.local?.previousVersion && current.local.previousVersion !== review?.plugin.local?.version && review &&
+                <p className="my-2">The saved copy of {current.local.previousVersion} will be replaced by the currently installed version.</p>}
             {current?.active && <p className="plugin-warning my-2">{disableEffect(current.id, current.local)}</p>}
             <div className="plugin-install-footer">
                 <p className="flex-1 min-w-48">{current
@@ -136,7 +150,8 @@ export default function PluginReviewPanel({ release, manual, onBack, onCancel, o
                     : 'Installs disabled with all permissions off.'}</p>
                 <button type="button" className="plugin-action" disabled={installing} onClick={onCancel}>Cancel</button>
                 {!review && error ? <button type="button" className="plugin-action" onClick={() => setRetry(n => n + 1)}>Retry</button>
-                    : <button type="button" className="plugin-action plugin-primary" aria-disabled={busy || !review}
+                    : <button type="button" className="plugin-action plugin-primary" disabled={!!blocked || !review}
+                        aria-disabled={!!blocked || busy || !review}
                         onClick={install}>
                         {installing && <ArrowPathIcon className="size-4 motion-safe:animate-spin" aria-hidden />}
                         {installing ? 'Applying…' : action}
