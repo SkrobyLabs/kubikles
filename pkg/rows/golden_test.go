@@ -191,12 +191,11 @@ func variantsFor(t testing.TB, g *golden) []variant {
 			}
 			fullEntries = append(fullEntries, entryOf(sec, sec))
 		}
-		skip := map[string]string{"keys": "intentional: count instead of key names (spec_secrets.go)"}
 		// A Table shard holds no data, so the size is 0 there (the view asks for full objects when it reads it).
-		tableSkip := map[string]string{"keys": skip["keys"], "size": "Table shards hold no data (spec_secrets.go NeedsFor)"}
+		tableSkip := map[string]string{"size": "Table shards hold no data (spec_secrets.go NeedsFor)"}
 		return []variant{
 			{name: "table", entries: tableEntries, tcols: map[string]int{"Name": 0, "Type": 1, "Data": 2, "Age": 3}, skip: tableSkip},
-			{name: "full-degraded", entries: fullEntries, skip: skip},
+			{name: "full-degraded", entries: fullEntries},
 		}
 	}
 	t.Fatalf("no fixtures for %s", g.Type)
@@ -265,9 +264,6 @@ func TestGoldenSchemaMatchesLegacyColumns(t *testing.T) {
 		spec, _ := Lookup(typ)
 		for _, key := range g.Columns {
 			col := spec.Column(key)
-			if col == nil && droppedColumns[typ+"/"+key] {
-				continue
-			}
 			if col == nil {
 				t.Errorf("%s: legacy column %s has no spec column", typ, key)
 				continue
@@ -275,9 +271,6 @@ func TestGoldenSchemaMatchesLegacyColumns(t *testing.T) {
 			want := fmt.Sprint(g.FilterTypes[key])
 			if want == "false" {
 				want = "none"
-			}
-			if droppedColumns[typ+"/"+key] {
-				continue
 			}
 			if string(col.FilterType) != want {
 				t.Errorf("%s.%s filter type %s, legacy %s", typ, key, col.FilterType, want)
@@ -295,9 +288,6 @@ func TestGoldenSchemaMatchesLegacyColumns(t *testing.T) {
 		}
 	}
 }
-
-// droppedColumns and changedColumns document the intentional differences from the legacy list.
-var droppedColumns = map[string]bool{"secrets/keys": true}
 
 func testCfg(t testing.TB, spec *Spec, vs ViewSpec) *compiled {
 	t.Helper()

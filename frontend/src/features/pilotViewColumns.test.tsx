@@ -106,7 +106,7 @@ describe('secrets', () => {
         expect(text(byKey(cols, 'size').render(item({ size: 1000 })))).toBe('~750 B');
         expect(text(byKey(cols, 'size').render(item({ size: 4 * 1024 })))).toBe('~3.0 KB');
         expect(text(byKey(cols, 'size').render(item({ size: 1366 })))).toBe('~1.0 KB');
-        expect(text(byKey(cols, 'keys').render(item({ keys: 0 })))).toBe('-');
+        expect(text(byKey(cols, 'keys').render(item({ keys: 0 })))).toBe('0 keys');
         expect(text(byKey(cols, 'keys').render(item({ keys: 1 })))).toBe('1 key');
         expect(text(byKey(cols, 'keys').render(item({ keys: 3 })))).toBe('3 keys');
         expect(byKey(cols, 'type').render(item({ type: 'Opaque' }))).toBe('Opaque');

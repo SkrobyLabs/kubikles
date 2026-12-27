@@ -1384,14 +1384,14 @@ export const rowSchemas = {
     secrets: {
         type: 'secrets',
         namespaced: true,
-        schemaVersion: 'ac96758a',
+        schemaVersion: '1acbac9d',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'type', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
-            { key: 'keys', kind: 'number', filterType: 'none', predefined: [], volatile: false },
+            { key: 'keys', kind: 'number', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'size', kind: 'number', filterType: 'select', predefined: [], volatile: false },
         ],
         search: [

@@ -24,7 +24,7 @@ describe('schema accessors', () => {
     it('maps filter types, predefined values and presets', () => {
         expect(schemaFilterType('events', 'type')).toBe('select');
         expect(schemaFilterType('events', 'age')).toBe('numeric');
-        expect(schemaFilterType('secrets', 'keys')).toBe(false);
+        expect(schemaFilterType('secrets', 'keys')).toBe('numeric');
         expect(schemaFilterType('secrets', 'nope')).toBe(false);
         expect(schemaPredefined('events')).toEqual({ type: ['Normal', 'Warning'] });
         expect(schemaPresets('secrets')).toEqual(['helm']);

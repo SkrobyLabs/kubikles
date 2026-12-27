@@ -26,11 +26,10 @@ export function buildSecretViewColumns(deps: SecretViewColumnDeps): ViewColumn[]
         {
             key: 'keys',
             label: 'Keys',
-            defaultHidden: true,
             render: item => {
                 const n = item.cells.keys;
-                if (!n) return <span className="text-gray-500">-</span>;
-                return <span>{n} key{n > 1 ? 's' : ''}</span>;
+                if (n == null) return <span className="text-gray-500">-</span>;
+                return <span>{n} key{n !== 1 ? 's' : ''}</span>;
             },
         },
         // No value (a dash) until the backend holds the data to sum.

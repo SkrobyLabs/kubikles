@@ -328,7 +328,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             },
             GetViewsInfo: () => ({ enabled: false, types: [] }),
             ListConfigMaps: () => [{ metadata: { name: 'test-map', namespace: 'default', uid: '1' }, data: {} }],
-            GetConfigMapYaml: () => '',
+            GetConfigMapYaml: () => JSON.stringify({ metadata: { name: 'test-map', namespace: 'default', uid: '1', resourceVersion: '40' }, data: { chain: '' } }),
             GetConfigMapData: () => [{ key: 'chain', value: '' }],
             GetAllCertificateInfo: text => {
                 if (!/^-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----$/.test(text)) {
@@ -369,6 +369,12 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
         };
         for (const [method, value] of Object.entries(fixtures)) {
             app[method] = (...args: any[]) => {
+                if (value && typeof value === 'object' && '__responses' in value && Array.isArray(value.__responses)) {
+                    const target = window as any;
+                    const calls = (target.fixtureCalls ??= {});
+                    (calls[method] ??= []).push(args);
+                    return structuredClone(value.__responses[Math.min(value.__responses.length, calls[method].length) - 1]);
+                }
                 if (method === 'GetPodLogs') {
                     const target = window as any;
                     (target.logReads ??= []).push(args);

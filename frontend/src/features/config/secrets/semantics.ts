@@ -15,10 +15,8 @@ export const secretSemantics = {
     namespace: { getValue: (item: any) => item.metadata?.namespace },
     type: { getValue: (item: any) => item.type },
     age: { getValue: (item: any) => item.metadata?.creationTimestamp },
-    // List items carry no data (metadata-only Table list), so these two only have values on
-    // objects that arrived through a full-object watch event. The view path replaces keys by the
-    // key count and computes size in Go from the data.
-    keys: { getValue: (item: any) => Object.keys(item.data || {}).join(',') },
+    // The server table includes a count without requiring the data itself.
+    keys: { filterType: 'numeric', getValue: (item: any) => item.dataKeys ?? Object.keys(item.data || {}).length },
     size: {
         getValue: (item: any) => Object.values(item.data || {}).reduce((sum: any, v: any) => sum + (v?.length || 0), 0),
     },

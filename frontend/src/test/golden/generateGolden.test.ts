@@ -363,6 +363,7 @@ function filterCases(type: string, columns: string[]): FilterCase[] {
         cases.push({ name: 'claim regex', filters: { claim: { type: 'regex', conditions: ['^prod/'] } } });
     }
     if (type === 'secrets') {
+        cases.push({ name: 'key count', filters: { keys: { type: 'numeric', conditions: [{ operator: '>=', value: 2 }] } } });
         cases.push({ name: 'type regex', filters: { type: { type: 'regex', conditions: ['^kubernetes'] } } });
     }
     if (NAMESPACE_REGEX_TYPES.has(type)) {

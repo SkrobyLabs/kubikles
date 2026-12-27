@@ -454,3 +454,102 @@ test('suspended CronJob separates zoned projections and retained Jobs from actua
     await schedule.getByText('nightly-1').click();
     await expect(page.getByRole('region', { name: 'Job attempts' })).toContainText('Exit 137');
 });
+
+const certText = '-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----';
+const tlsSecret = { metadata: { ...meta('web-tls'), resourceVersion: '42', annotations: { copy: 'PRIVATE-ANNOTATION' } },
+    type: 'kubernetes.io/tls', data: { 'tls.crt': btoa(certText), 'tls.key': btoa('SYNTHETIC-ONLY') } };
+const secretRefs = {
+    ListSecretsMetadata: [{ metadata: tlsSecret.metadata, dataKeys: 2, type: tlsSecret.type }], GetSecretYaml: JSON.stringify(tlsSecret),
+    ListIngresses: [{ metadata: meta('gateway'), spec: { tls: [{ secretName: 'web-tls', hosts: ['api.example.org', 'old.other.org'] }] } }],
+    ListPods: [{ metadata: meta('sidecar'), spec: { containers: [{ name: 'app', env: [
+        { name: 'TLS_KEY', valueFrom: { secretKeyRef: { name: 'web-tls', key: 'tls.key' } } },
+    ] }] } }],
+    ListDaemonSets: { __fail: 'forbidden' },
+};
+test('Secret keys show visible consumers, mask by default and never echo change values', async ({ page }) => {
+    await launch(page, 'secrets', 'desktop', secretRefs);
+    const row = page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' });
+    await expect(row).toContainText('2 keys');
+    await row.click();
+    const editor = page.locator('.data-editor');
+    await editor.getByRole('button', { name: 'tls.key' }).click();
+    await expect(editor.getByLabel('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Find consumers' }).click();
+    await expect(editor).toContainText('could not list DaemonSet');
+    await editor.getByRole('button', { name: /TLS_KEY/ }).click();
+    await expect(editor).toContainText('spec.containers[0].env[0].valueFrom.secretKeyRef.key');
+    await editor.getByRole('button', { name: 'Reveal for 30s' }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('SYNTHETIC-ONLY');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Replace value' }).click();
+    await editor.getByPlaceholder('Value', { exact: true }).fill('NEW-SYNTHETIC');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    const review = editor.getByRole('table', { name: 'Masked Secret changes' });
+    await expect(review).toContainText('tls.key');
+    await expect(review).toContainText('Masked');
+    for (const text of ['SYNTHETIC', btoa('NEW-SYNTHETIC'), btoa('SYNTHETIC-ONLY'), 'PRIVATE-ANNOTATION'])
+        await expect(editor).not.toContainText(text);
+});
+
+test('ConfigMap draft keeps binary bytes, detects a newer revision and blocks a stale save', async ({ page }) => {
+    const original = { metadata: { name: 'test-map', namespace: 'default', uid: '1', resourceVersion: '40' },
+        data: { chain: 'before' }, binaryData: { image: '/w==' } };
+    const changed = { ...original, metadata: { ...original.metadata, resourceVersion: '41' }, data: { chain: 'another' } };
+    await launch(page, 'configmaps', 'desktop', { GetConfigMapYaml: { __responses: [JSON.stringify(original), JSON.stringify(changed)] } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'test-map' }).click();
+    const editor = page.locator('.data-editor');
+    await editor.getByPlaceholder('Value', { exact: true }).fill('new draft');
+    await expect(editor).toContainText('Edited');
+    await editor.getByRole('button', { name: /image/ }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('/w==');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    await expect(editor).toContainText('revision changed to 41');
+    await expect(editor).toContainText('new draft');
+    await expect(editor).toContainText('another');
+    await expect(editor.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+});
+
+test('TLS viewer steps through possible issuers and checks only explicitly linked TLS hosts', async ({ page }) => {
+    const cert = (name: string, issuer: string) => ({
+        isCertificate: true, daysUntilExpiry: 35, validityPercentage: 60, notBefore: '2025-01-01', notAfter: '2027-01-01',
+        subjectRaw: 'CN=' + name, issuerRaw: 'CN=' + issuer, subject: { commonName: name }, issuer: { commonName: issuer },
+    });
+    await launch(page, 'secrets', 'desktop', { ...secretRefs, GetAllCertificateInfo: [
+        { ...cert('example.org', 'intermediate'), dnsNames: ['*.example.org'] }, cert('intermediate', 'root'),
+    ] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' }).click();
+    await page.getByRole('button', { name: 'Find consumers' }).click();
+    await expect(page.locator('.data-editor')).toContainText('gateway');
+    await page.getByRole('button', { name: 'View certificate details' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Certificate details' });
+    await expect(viewer).toContainText('SAN matches *.example.org');
+    await expect(viewer).toContainText('No matching DNS SAN');
+    await viewer.getByRole('button', { name: 'Inspect possible issuer · 2' }).click();
+    await expect(viewer).toContainText('Issuer absent from the bundle');
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(page.locator('.data-editor')).toBeVisible();
+});
+
+test('a timed reveal expires and saving only the reviewed key retains its sibling and original revision', async ({ page }) => {
+    const next = { ...tlsSecret, data: { ...tlsSecret.data, 'tls.key': btoa('REPLACED') } };
+    await launch(page, 'secrets', 'desktop', { ...secretRefs, UpdateSecretYaml: { __responses: [null] },
+        GetSecretYaml: { __responses: [tlsSecret, tlsSecret, tlsSecret, { ...next, metadata: { ...next.metadata, resourceVersion: '43' } }].map(d => JSON.stringify(d)) } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' }).click();
+    const editor = page.locator('.data-editor');
+    await editor.getByRole('button', { name: 'tls.key' }).click();
+    await page.clock.install();
+    await editor.getByRole('button', { name: 'Reveal for 30s' }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('SYNTHETIC-ONLY');
+    await page.clock.fastForward(31000);
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Replace value' }).click();
+    await editor.getByPlaceholder('Value', { exact: true }).fill('REPLACED');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor).toContainText('rev 43');
+    const writes = await page.evaluate(() => (window as any).fixtureCalls.UpdateSecretYaml);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0][2])).toEqual(next);
+});
