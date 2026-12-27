@@ -88,3 +88,31 @@ test('palette previews selected object commands without moving keyboard focus', 
     await input.press('Enter');
     await expect(page.getByRole('button', { name: 'Analyze', exact: true })).toBeEnabled();
 });
+
+test('pod inbox groups repeats, retains readiness and marks the observation on Enter', async ({ page }) => {
+    const row = (n: number, ready = false) => ({
+        metadata: { ...meta('api'), resourceVersion: String(20 + n + Number(ready)) },
+        spec: { containers: [{ name: 'server' }] },
+        status: { phase: 'Running', conditions: [{ type: 'Ready', status: ready ? 'True' : 'False' }],
+            containerStatuses: [{ name: 'server', ready, restartCount: n }] },
+    });
+    await launch(page, 'pods', 'desktop', { ListPods: [row(0)], GetPodYaml: JSON.stringify(row(2, true)),
+        GetLinkContexts: [{ name: 'example', current: true }], GetResourceObject: row(2, true) });
+    await expect(page.locator('.inspection-list tbody')).toContainText('api');
+    await page.getByTitle(/Enable pod notifications/).click();
+    for (const next of [row(1), row(2), row(2, true)]) {
+        await page.evaluate(pod => { (window as any).go.app.App.ListPods = () => [pod]; }, next);
+        await page.keyboard.press('Control+r');
+        if (!next.status.containerStatuses[0].ready) {
+            await expect(page.getByText('api in default restarted — server (' + next.status.containerStatuses[0].restartCount + ')', { exact: true })).toBeVisible();
+        }
+    }
+    await page.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+    const inbox = page.getByRole('dialog', { name: 'Pod notifications' });
+    await expect(inbox).toContainText('Restart × 2');
+    await expect(inbox).toContainText('Ready observed');
+    await inbox.getByLabel('Search alerts').fill('default');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.evidence-time')).toBeVisible();
+    await expect(page.locator('.object-heading')).toContainText('api');
+});

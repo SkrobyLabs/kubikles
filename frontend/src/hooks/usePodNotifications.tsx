@@ -3,6 +3,7 @@ import { useNotification } from '../context';
 import { NOTIFICATION_SOUNDS } from '../components/shared/NotificationSettingsMenu';
 import { K8sPod, K8sContainerStatus } from '../types/k8s';
 import type { PodTransition } from '../lib/views/protocol';
+import type { PodAlert } from '../lib/podAlerts';
 import type { ViewHandle } from '../lib/views/viewClient';
 
 /**
@@ -93,6 +94,7 @@ export function getTotalRestarts(pod: K8sPod): number {
 const REDEPLOY_WINDOW_MS = 30000;
 
 interface PodSnapshot {
+    ready?: string;
     total: number;
     containerStatuses: K8sContainerStatus[];
     name: string;
@@ -107,11 +109,14 @@ interface DeletionEntry {
 }
 
 interface NotificationSettings {
+    context?: string;
+    recordAlerts?: (items: PodAlert[]) => void;
     soundKey?: string;
     throttleSeconds?: number;
 }
 
 interface PendingNotification {
+    event: PodEvent;
     notification: {
         type: 'info' | 'success' | 'warning' | 'error';
         title: string;
@@ -121,10 +126,11 @@ interface PendingNotification {
 }
 
 /** A pod event the notification messages are built from, whichever way it was found. */
-export type PodEvent =
-    | { kind: 'restart'; name: string; namespace: string; total: number; containers: Array<{ name: string; count: number }> }
-    | { kind: 'deleted'; name: string; namespace: string; ownerKey: string | null }
-    | { kind: 'added'; name: string; ownerKey: string | null };
+export type PodEvent = Pick<PodTransition, 'name' | 'namespace' | 'uid'> & (
+    | { kind: 'ready' }
+    | { kind: 'restart'; total: number; containers: Array<{ name: string; count: number }> }
+    | { kind: 'deleted'; ownerKey: string | null }
+    | { kind: 'added'; ownerKey: string | null });
 
 /**
  * Turns pod events into notifications. Restarts come first, then deletions are remembered per
@@ -146,6 +152,7 @@ export function eventsToNotifications(
             ? ev.containers.map((c: any) => `${c.name} (${c.count})`).join(', ')
             : `total: ${ev.total}`;
         pending.push({
+            event: ev,
             notification: {
                 type: 'warning',
                 title: 'Pod Restart',
@@ -157,17 +164,18 @@ export function eventsToNotifications(
 
     for (const ev of events) {
         if (ev.kind !== 'deleted' || !ev.ownerKey) continue;
-        recentDeletions.set(ev.ownerKey, { podName: ev.name, namespace: ev.namespace, timestamp: nowFn() });
+        recentDeletions.set(`${ev.namespace}/${ev.ownerKey}`, { podName: ev.name, namespace: ev.namespace, timestamp: nowFn() });
     }
 
     for (const ev of events) {
         if (ev.kind !== 'added' || !ev.ownerKey) continue;
-        const deletion = recentDeletions.get(ev.ownerKey);
+        const deletion = recentDeletions.get(`${ev.namespace}/${ev.ownerKey}`);
         if (deletion && (nowFn() - deletion.timestamp) < REDEPLOY_WINDOW_MS) {
             const ownerParts = ev.ownerKey.split('/');
             const ownerKind = ownerParts[0];
             const ownerName = ownerParts.slice(1).join('/');
             pending.push({
+                event: ev,
                 notification: {
                     type: 'info',
                     title: 'Pod Redeployed',
@@ -175,7 +183,7 @@ export function eventsToNotifications(
                 },
                 sound: 'info',
             });
-            recentDeletions.delete(ev.ownerKey);
+            recentDeletions.delete(`${ev.namespace}/${ev.ownerKey}`);
         }
     }
 
@@ -194,11 +202,25 @@ export function eventsToNotifications(
  * the messages are still listed but the sound is skipped.
  */
 function dispatchNotifications(
-    pending: PendingNotification[],
+    events: PodEvent[],
+    deletions: Map<string, DeletionEntry>,
     settings: NotificationSettings,
     lastNotificationTimeRef: { current: number },
     addNotificationRef: { current: (n: PendingNotification['notification']) => void },
 ): void {
+    const pending = eventsToNotifications(events, deletions);
+    const { context, recordAlerts } = settings;
+    if (context && recordAlerts) {
+        const at = Date.now();
+        const readings: PodAlert[] = pending.map(({ event, notification }) => ({
+            context, at, namespace: event.namespace, name: event.name, uid: event.uid,
+            reason: event.kind === 'restart' ? 'restart' : 'replacement', message: notification.message,
+        }));
+        for (const { kind, namespace, uid, name } of events) {
+            if (kind === 'ready') readings.push({ context, namespace, uid, name, at, reason: 'ready', message: 'Ready observed' });
+        }
+        if (readings.length) recordAlerts(readings);
+    }
     if (pending.length === 0) return;
     const { soundKey = 'alert', throttleSeconds = 0 } = settings;
     const now = Date.now();
@@ -241,6 +263,7 @@ export function usePodNotifications(
     const { addNotification } = useNotification();
     const { soundKey = 'alert', throttleSeconds = 0 } = settings;
 
+    const { context, recordAlerts } = settings;
     // Previous snapshot: Map<uid, PodSnapshot>
     const prevPodsRef = useRef<Map<string, PodSnapshot> | null>(null);
     // Track recently deleted pods for redeploy detection: Map<ownerKey, DeletionEntry>
@@ -252,6 +275,11 @@ export function usePodNotifications(
     // (avoids re-running the diff when the context value changes).
     const addNotificationRef = useRef(addNotification);
     useEffect(() => { addNotificationRef.current = addNotification; }, [addNotification]);
+
+    useEffect(() => {
+        prevPodsRef.current = null;
+        recentDeletionsRef.current.clear();
+    }, [context]);
 
     useEffect(() => {
         // While disabled, do no per-batch work at all (no O(n) snapshot). Dropping the snapshot
@@ -277,6 +305,7 @@ export function usePodNotifications(
             const uid = pod?.metadata?.uid;
             if (!uid) continue;
             current.set(uid, {
+                ready: pod.status?.conditions?.find(c => c.type === 'Ready')?.status,
                 total: getTotalRestarts(pod),
                 containerStatuses: pod?.status?.containerStatuses || [],
                 name: pod.metadata?.name || 'unknown',
@@ -302,6 +331,9 @@ export function usePodNotifications(
         for (const [uid, curr] of current) {
             const old = prev.get(uid);
             if (!old) continue; // new pod — handled below
+            if (old.ready === 'False' && curr.ready === 'True' && isVisible(uid)) {
+                events.push({ kind: 'ready', uid, namespace: curr.namespace, name: curr.name });
+            }
             if (curr.total > old.total && isVisible(uid)) {
                 // Find which containers restarted
                 const oldMap: Record<string, number> = {};
@@ -315,29 +347,27 @@ export function usePodNotifications(
                         restarted.push({ name: cs.name, count: cs.restartCount });
                     }
                 }
-                events.push({ kind: 'restart', name: curr.name, namespace: curr.namespace, total: curr.total, containers: restarted });
+                events.push({ kind: 'restart', uid, name: curr.name, namespace: curr.namespace, total: curr.total, containers: restarted });
             }
         }
 
         // --- Detect deletions (pods in prev but not in current) ---
         for (const [uid, old] of prev) {
             if (!current.has(uid) && isVisible(uid)) {
-                events.push({ kind: 'deleted', name: old.name, namespace: old.namespace, ownerKey: old.ownerKey });
+                events.push({ kind: 'deleted', uid, name: old.name, namespace: old.namespace, ownerKey: old.ownerKey });
             }
         }
 
         // --- Detect redeploys (new pods whose owner had a recent deletion) ---
         for (const [uid, curr] of current) {
             if (prev.has(uid)) continue; // not new
-            events.push({ kind: 'added', name: curr.name, ownerKey: curr.ownerKey });
+            events.push({ kind: 'added', uid, namespace: curr.namespace, name: curr.name, ownerKey: curr.ownerKey });
         }
-
-        const pending = eventsToNotifications(events, recentDeletionsRef.current);
 
         prevPodsRef.current = current;
 
-        dispatchNotifications(pending, { soundKey, throttleSeconds }, lastNotificationTimeRef, addNotificationRef);
-    }, [pods, enabled, filteredUids, soundKey, throttleSeconds]);
+        dispatchNotifications(events, recentDeletionsRef.current, { soundKey, throttleSeconds, context, recordAlerts }, lastNotificationTimeRef, addNotificationRef);
+    }, [pods, enabled, filteredUids, soundKey, throttleSeconds, context, recordAlerts]);
 }
 
 /** The pod events of the transitions a pod view reports (notifyOn "pods") in the shape the messages are built from. */
@@ -345,11 +375,13 @@ export function eventsFromTransitions(transitions: PodTransition[]): PodEvent[] 
     const out: PodEvent[] = [];
     for (const t of transitions) {
         if (t.kind === 'restart') {
-            out.push({ kind: 'restart', name: t.name, namespace: t.namespace, total: t.total ?? 0, containers: t.containers ?? [] });
+            out.push({ kind: 'restart', uid: t.uid, name: t.name, namespace: t.namespace, total: t.total ?? 0, containers: t.containers ?? [] });
         } else if (t.kind === 'deleted') {
-            out.push({ kind: 'deleted', name: t.name, namespace: t.namespace, ownerKey: t.owner || null });
+            out.push({ kind: 'deleted', uid: t.uid, name: t.name, namespace: t.namespace, ownerKey: t.owner || null });
         } else if (t.kind === 'added') {
-            out.push({ kind: 'added', name: t.name, ownerKey: t.owner || null });
+            out.push({ kind: 'added', uid: t.uid, namespace: t.namespace, name: t.name, ownerKey: t.owner || null });
+        } else if (t.kind === 'ready') {
+            out.push({ kind: 'ready', uid: t.uid, namespace: t.namespace, name: t.name });
         }
     }
     return out;
@@ -382,9 +414,8 @@ export function usePodViewNotifications(
             return;
         }
         const off = view.onTransitions(transitions => {
-            const pending = eventsToNotifications(eventsFromTransitions(transitions), deletions);
-            dispatchNotifications(pending, settingsRef.current, lastNotificationTimeRef, addNotificationRef);
+            dispatchNotifications(eventsFromTransitions(transitions), deletions, settingsRef.current, lastNotificationTimeRef, addNotificationRef);
         });
         return () => { off(); deletions.clear(); };
-    }, [view, enabled]);
+    }, [view, enabled, settings.context]);
 }

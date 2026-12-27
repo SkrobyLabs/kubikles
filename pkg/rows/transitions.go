@@ -12,6 +12,7 @@ const NotifyPods = "pods"
 // Transition kinds.
 const (
 	TransitionRestart = "restart"
+	TransitionReady   = "ready"
 	TransitionDeleted = "deleted"
 	TransitionAdded   = "added"
 )
@@ -48,13 +49,14 @@ type Transition struct {
 // first pod state since the last notice and the latest pod, so several restarts between two
 // notices become one event.
 type pendingTransition struct {
-	kind      string
-	uid       string
-	ns, name  string
-	owner     string
-	oldTotal  int
-	oldCounts map[string]int32
-	cur       *corev1.Pod
+	kind        string
+	uid         string
+	ns, name    string
+	owner       string
+	becameReady bool
+	oldTotal    int
+	oldCounts   map[string]int32
+	cur         *corev1.Pod
 }
 
 // transitionLog collects transitions between two notices, merged per pod.
@@ -116,8 +118,9 @@ func (l *transitionLog) drop(uid string) {
 // restart records that a pod visible in the filtered list gained restarts.
 func (l *transitionLog) restart(old, cur *corev1.Pod) {
 	uid := string(cur.UID)
-	if t := l.m[uid]; t != nil {
+	if t := l.m[uid]; t != nil && t.kind != TransitionReady {
 		if t.kind == TransitionRestart {
+			t.becameReady = false
 			t.cur = cur
 		}
 		return // a pod that appeared since the last notice is just new
@@ -128,6 +131,28 @@ func (l *transitionLog) restart(old, cur *corev1.Pod) {
 	}
 	l.put(&pendingTransition{kind: TransitionRestart, uid: uid, ns: cur.Namespace, name: cur.Name, owner: podOwnerKey(cur),
 		oldTotal: podRestartTotal(old), oldCounts: counts, cur: cur})
+}
+
+// A recovery is an observed condition change, never inferred from a replacement or phase.
+func podBecameReady(prev, cur *corev1.Pod) bool {
+	ready := func(p *corev1.Pod) corev1.ConditionStatus {
+		for _, c := range p.Status.Conditions {
+			if c.Type == corev1.PodReady {
+				return c.Status
+			}
+		}
+		return corev1.ConditionUnknown
+	}
+	return ready(prev) == corev1.ConditionFalse && ready(cur) == corev1.ConditionTrue
+}
+
+func (l *transitionLog) ready(p *corev1.Pod) {
+	uid := string(p.UID)
+	if t := l.m[uid]; t != nil {
+		t.becameReady = true
+		return
+	}
+	l.put(&pendingTransition{kind: TransitionReady, uid: uid, ns: p.Namespace, name: p.Name})
 }
 
 // added records a pod that entered the scope.
@@ -173,6 +198,9 @@ func (l *transitionLog) drain() []Transition {
 			}
 		}
 		out = append(out, tr)
+		if t.becameReady && t.kind != TransitionReady {
+			out = append(out, Transition{Kind: TransitionReady, UID: t.uid, Name: t.name, Namespace: t.ns})
+		}
 	}
 	l.order, l.m = nil, nil
 	return out
@@ -195,8 +223,13 @@ func (v *View) noteTransitionLocked(c store.Change) {
 		case old == nil:
 			v.trans.added(cur)
 		case old.inIndex:
-			if prev := podOf(old.e); prev != nil && podRestartTotal(cur) > podRestartTotal(prev) {
-				v.trans.restart(prev, cur)
+			if prev := podOf(old.e); prev != nil {
+				if podRestartTotal(cur) > podRestartTotal(prev) {
+					v.trans.restart(prev, cur)
+				}
+				if podBecameReady(prev, cur) {
+					v.trans.ready(cur)
+				}
 			}
 		}
 	case store.ChangeDeleted:

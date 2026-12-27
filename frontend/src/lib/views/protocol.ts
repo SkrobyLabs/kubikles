@@ -157,7 +157,7 @@ export interface SelectionAck {
 
 /** A pod event reported by a view opened with notifyOn "pods" (the Go Transition). */
 export interface PodTransition {
-    kind: 'restart' | 'deleted' | 'added';
+    kind: 'restart' | 'deleted' | 'added' | 'ready';
     uid: string;
     namespace: string;
     name: string;

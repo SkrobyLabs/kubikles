@@ -5,7 +5,7 @@ import type { app } from 'wailsjs/go/models';
 import { usePluginPermission } from '~/plugins/PluginHost';
 import { useK8s, useUI } from '~/context';
 import { ObjectLink } from '~/components/shared/inspection/ObjectLink';
-import { requestFollowLink } from '~/lib/links/bus';
+import { requestOpenLocal } from '~/lib/links/bus';
 
 export default function EmbeddedBrowser() {
     const { namespaces, currentNamespace, currentContext } = useK8s();
@@ -119,7 +119,7 @@ export default function EmbeddedBrowser() {
     }
 
     function forwards() {
-        if (stale) requestFollowLink({ target: 'view', cluster: { context: owner }, view: 'portforwards' });
+        if (stale) requestOpenLocal({ target: 'view', cluster: { context: owner }, view: 'portforwards' });
         else setActiveView('portforwards');
     }
 

@@ -432,3 +432,13 @@ describe('followLink', () => {
     });
 });
 
+
+it('uses the exact local destination without accepting name-only external links', async () => {
+    const link: LinkSpec = { target: 'view', view: 'pods', cluster: { context: 'work-prod' } };
+    const w = world();
+    expect((await followLink(link, ports(w), never)).status).toBe('failed');
+    expect(w.current).toBe('home');
+    expect((await followLink(link, ports(w), never, 'local')).status).toBe('opened');
+    expect(w.current).toBe('work-prod');
+    expect((await followLink({ ...link, cluster: { context: 'missing', uid: UID } }, ports(w), never, 'local')).status).toBe('failed');
+});

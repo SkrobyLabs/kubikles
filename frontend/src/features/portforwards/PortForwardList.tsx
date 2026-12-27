@@ -17,7 +17,7 @@ import { usePortForwards } from '~/hooks/usePortForwards';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { forwardURL, localEndpoint, hasListener } from '~/utils/forwardAddress';
-import { requestFollowLink } from '~/lib/links/bus';
+import { requestOpenLocal } from '~/lib/links/bus';
 import PortForwardDialog from './PortForwardDialog';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
 
@@ -123,7 +123,7 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
 
     const handleViewResource = useCallback((config: any) => {
         const service = config.resourceType === 'service';
-        requestFollowLink({
+        requestOpenLocal({
             target: 'view', cluster: { context: config.context }, view: service ? 'services' : 'pods',
             namespaces: [config.namespace],
             resource: { kind: service ? 'Service' : 'Pod', name: config.resourceName, namespace: config.namespace },

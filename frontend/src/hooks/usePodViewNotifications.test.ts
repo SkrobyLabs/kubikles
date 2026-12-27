@@ -220,3 +220,11 @@ describe('view and legacy paths give the same notifications', () => {
         }
     });
 });
+
+it('does not pair owners with the same name across namespaces', () => {
+    const events = eventsFromTransitions([
+        { kind: 'deleted', uid: 'a', namespace: 'old', name: 'api-a', owner: 'ReplicaSet/api' },
+        { kind: 'added', uid: 'b', namespace: 'other', name: 'api-b', owner: 'ReplicaSet/api' },
+    ]);
+    expect(eventsToNotifications(events, new Map())).toEqual([]);
+});

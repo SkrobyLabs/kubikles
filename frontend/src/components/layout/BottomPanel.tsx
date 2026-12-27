@@ -4,7 +4,7 @@ import { BookmarkIcon } from '@heroicons/react/24/solid';
 import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
 import { PluginBoundary } from '~/plugins/PluginBoundary';
 import { TabIdContext } from '~/context/TabIdContext';
-import { requestFollowLink, requestTabCopy } from '~/lib/links/bus';
+import { requestOpenLocal, requestTabCopy } from '~/lib/links/bus';
 import { LINK_SHORTCUT_LABEL } from '~/lib/links/shortcut';
 import { tabLinkAttrs } from '~/lib/links/capture';
 import { useConfig } from '~/context';
@@ -438,7 +438,7 @@ function ReopenRequired({ tab }: { tab: import('~/context/UIContext').BottomTab 
     return <div className="p-4">
         <h3 className="text-sm font-semibold">Reopen {tab.title}</h3>
         <p className="inspection-message">The connection was lost. Select this resource in the refreshed list to check its current identity.</p>
-        {target && tab.context && <button type="button" className="workspace-control" onClick={() => requestFollowLink({
+        {target && tab.context && <button type="button" className="workspace-control" onClick={() => requestOpenLocal({
             target: 'tab', cluster: { context: tab.context! }, view: target.view,
             namespaces: target.namespace ? [target.namespace] : undefined,
             resource: { kind: target.kind, namespace: target.namespace, name: target.name }, action: 'details',

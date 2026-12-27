@@ -164,7 +164,7 @@ export default function LinkController() {
         const offCopy = EventsOn('kubikles-link:copy', () => copy(captureAt(pointedElement())));
         const offOpen = EventsOn('kubikles-link:open', () => openFromClipboard());
         const offHandlers = setLinkHandlers({
-            follow: link => { void follow(link); },
+            openLocal: link => { void follow(link, undefined, 'local'); },
             openFromClipboard: () => openFromClipboard(),
             copyCurrent: () => copy({ kind: 'main', el: document.querySelector(scopeSelector('main')) ?? document.body }),
             copyTab: (tabId, anchor) => copy({ kind: 'tab', el: anchor ?? document.body, tabId }),
@@ -378,7 +378,7 @@ export default function LinkController() {
     }
 
     /** Opens a link. from is the place before an earlier link of the same chain ("Open the current one"). */
-    async function follow(link: LinkSpec, from?: Place): Promise<void> {
+    async function follow(link: LinkSpec, from?: Place, source: 'local' | 'shared' = 'shared'): Promise<void> {
         const { k8s: k, ui: u, addNotification: notify, updateNotification: update, removeNotification: remove } = live.current;
         // A new link replaces the one that is opening.
         if (run.current) {
@@ -410,7 +410,7 @@ export default function LinkController() {
         let result: FollowResult;
         try {
             // A follow from "Open the current one" records its sub-tab changes in the first place.
-            result = await followLink(link, followPorts(progress, from ?? before), () => mine.reason);
+            result = await followLink(link, followPorts(progress, from ?? before), () => mine.reason, source);
         } catch (err) {
             Logger.warn('Kubikles link failed', { error: errorText(err) }, 'ui');
             result = { status: 'failed', type: 'error', title: 'Kubikles link not opened', message: errorText(err), changed: true };
@@ -431,7 +431,7 @@ export default function LinkController() {
         const actions: NotificationAction[] = [];
         if (result.openCurrent) {
             const current = result.openCurrent;
-            actions.push({ label: 'Open the current one', onClick: () => { void follow(current, origin); } });
+            actions.push({ label: 'Open the current one', onClick: () => { void follow(current, origin, source); } });
         }
         if ((result.changed || from) && origin.context) {
             actions.push({ label: 'Go back', onClick: () => { void goBack(origin); } });

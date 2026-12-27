@@ -3,7 +3,7 @@ import { useK8s, useUI } from '~/context';
 import { usePluginPages } from '~/plugins/pages';
 import { ObjectLink } from '~/components/shared/inspection/ObjectLink';
 import { PinObservation, utcTime } from '~/components/layout/Evidence';
-import { requestFollowLink } from '~/lib/links/bus';
+import { requestOpenLocal } from '~/lib/links/bus';
 import './diagnostics.css';
 import { useIssueDetector } from '~/context/IssueDetectorContext';
 import { FindingActions } from '~/plugins/PluginHost';
@@ -266,7 +266,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                             <div className="px-4 pb-2 pt-1 ml-4 space-y-1.5">
                                 <div className="inspection-line">
                                     {f.resource.kind === 'Secret' ? <button className="inspection-link" onClick={() =>
-                                        requestFollowLink({ target: 'tab', cluster: { context: currentContext }, view: 'secrets',
+                                        requestOpenLocal({ target: 'tab', cluster: { context: currentContext }, view: 'secrets',
                                             namespaces: f.resource.namespace ? [f.resource.namespace] : [], resource: f.resource, action: 'details' })}>
                                         Inspect {f.resource.name}</button> :
                                         <ObjectLink {...f.resource}>Inspect {f.resource.name}</ObjectLink>}

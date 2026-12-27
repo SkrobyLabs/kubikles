@@ -7,7 +7,7 @@ import { useCommandPaletteItems } from '~/hooks/useCommandPaletteItems';
 import { useUI, useConfig, useK8s } from '~/context';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
-import { requestCopyCurrent, requestOpenFromClipboard, requestTabCopy, requestFollowLink } from '~/lib/links/bus';
+import { requestCopyCurrent, requestOpenFromClipboard, requestTabCopy, requestOpenLocal } from '~/lib/links/bus';
 import { actionsForKind, isNamespacedView, viewLabel, type LinkAction } from '~/lib/links/kinds';
 import { usePluginPages } from '~/plugins/pages';
 
@@ -72,7 +72,7 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource }: {
             for (const action of actionsForKind(kind, view)) {
                 const label = actionNames[action];
                 if (!label || (action === 'files' && !active.some(plugin => plugin.PodFiles))) continue;
-                add(action, label, () => requestFollowLink({ target: 'tab', cluster: { context }, view, action,
+                add(action, label, () => requestOpenLocal({ target: 'tab', cluster: { context }, view, action,
                     resource: { name, kind, namespace, uid: tab.resourceMeta?.uid }, namespaces: namespace ? [namespace] : undefined }));
             }
             if (kind === 'Pod' && view === 'pods' && available('flow-timeline')) {

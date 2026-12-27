@@ -4,6 +4,7 @@ import { useContextTabs, useK8s, useUI } from '~/context';
 import { isNamespacedView, viewLabel } from '~/lib/links/kinds';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { isMacPlatform } from '~/utils/platform';
+import { NotificationInbox } from './NotificationInbox';
 import { EvidenceButton } from './Evidence';
 import { contextColor } from '~/utils/contextTabs';
 
@@ -77,6 +78,7 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
             {(connectionError || isConnecting) && <span className="text-xs px-2" role="status">
                 {isConnecting ? 'Connecting…' : 'Disconnected'}
             </span>}
+            <NotificationInbox />
             <EvidenceButton />
             <button className="strip-button strip-commands no-drag" type="button" aria-label="Open command palette"
                 onClick={onCommands} title={`Command palette (${shortcut})`}>

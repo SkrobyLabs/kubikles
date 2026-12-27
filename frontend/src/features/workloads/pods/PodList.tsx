@@ -50,7 +50,7 @@ const NO_DATA: any[] = [];
 export default function PodList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces, crds, ensureCRDsLoaded } = useK8s();
     const { navigateWithSearch } = useUI();
-    const { addNotification } = useNotification();
+    const { addNotification, recordAlerts } = useNotification();
 
     // Load CRDs for owner reference resolution (lazy load)
     useEffect(() => {
@@ -140,10 +140,12 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     // not hold it: the Go view finds the restarts, deletions and new pods itself (notifyOn "pods",
     // restarts and deletions of pods the search and filters show) and reports them as transitions.
     usePodNotifications(pods as any, notificationsEnabled && !view, filteredUids, {
+        context: currentContext, recordAlerts,
         soundKey: notificationSound,
         throttleSeconds: notificationThrottle,
     });
     usePodViewNotifications(view ?? null, notificationsEnabled, {
+        context: currentContext, recordAlerts,
         soundKey: notificationSound,
         throttleSeconds: notificationThrottle,
     });
