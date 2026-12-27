@@ -261,3 +261,47 @@ test('selecting container logs makes one request and a trimmed burst preserves t
   await jump.click()
   await expect(output.getByText('Reading line 2100', { exact: true })).toBeInViewport()
 })
+
+test('thumb filters and clearing search restore the same visible resource or a bounded fallback', async ({ page }) => {
+  await installCompanionSimulation(page)
+  let items = Array.from({ length: 480 }, (_, i) => pod(i))
+  await page.route('**/companion/api/v1/resources?*', route => route.fulfill({ json: { data: { items } } }))
+  await page.goto('/companion/')
+  const all = page.getByRole('button', { name: /^All \d+$/ })
+  const issues = page.getByRole('button', { name: /^Problems 1$/ })
+  await expect(all).toHaveText('All 480')
+  await expect(page.locator('.phone-freshness')).toContainText('Updated')
+  await page.evaluate(() => window.scrollTo(0, 8250))
+  const anchor = () => page.evaluate(() => {
+    const top = document.querySelector('.companion-toolbar')!.getBoundingClientRect().bottom
+    const el = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).find(row => row.getBoundingClientRect().top >= top)
+    return el && { uid: el.dataset.rowKey!, top: Math.round(el.getBoundingClientRect().top) }
+  })
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(7000)
+  await expect.poll(() => page.locator('[data-row-key]').first().getAttribute('aria-posinset')).not.toBe('1')
+  // Allow initial ResizeObserver corrections for wrapped names to settle
+  // before recording the first fully visible row.
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const before = (await anchor())!
+  const position = (await issues.boundingBox())!
+  expect(position.y).toBeGreaterThan(500)
+  await issues.tap()
+  await expect(page.locator('.companion-resource-row')).toHaveCount(1)
+  await all.tap()
+  await expect.poll(async () => (await anchor())?.uid).toBe(before.uid)
+  expect(Math.abs((await anchor())!.top - before.top)).toBeLessThan(3)
+  const search = page.getByLabel('Search resources by name')
+  await search.fill('worker-0007')
+  await expect(page.locator('.companion-resource-row')).toHaveCount(1)
+  await search.fill('')
+  await expect.poll(async () => (await anchor())?.uid).toBe(before.uid)
+  expect(Math.abs((await anchor())!.top - before.top)).toBeLessThan(3)
+  await page.screenshot({ path: test.info().outputPath('phone-list.png') })
+  await issues.tap()
+  items = items.filter(item => item.identity.uid !== before.uid)
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(all).toHaveText('All 479')
+  await all.tap()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(7000)
+  await expect.poll(async () => (await anchor())?.uid).not.toBe(before.uid)
+})

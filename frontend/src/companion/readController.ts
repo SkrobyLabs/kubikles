@@ -21,6 +21,7 @@ export type ReadState = {
   search: string
   complete: boolean
   stale?: boolean
+  listUpdatedAt?: number
   error?: CompanionAPIError
   detail?: ResourceDetail
   events?: ResourceEvents
@@ -199,6 +200,7 @@ export class ReadController {
     this.listScope = { context: this.state.context, kind, namespace }
     this.publish({
       phase: refreshing ? 'refreshing' : 'loading',
+      listUpdatedAt: refreshing ? this.state.listUpdatedAt : undefined,
       items: refreshing ? this.state.items : [], complete: refreshing, stale: refreshing && this.state.stale,
       error: undefined, detail: undefined, events: undefined, updates: poll ? this.state.updates : undefined,
     })
@@ -237,7 +239,8 @@ export class ReadController {
             items = retained
           }
           const unchanged = items.length === this.state.items.length && items.every((item, i) => item === this.state.items[i])
-          this.publish({ items: unchanged ? this.state.items : items, updates, stale: false, complete: !continuation, phase: continuation ? 'loading' : 'complete' })
+          this.publish({ listUpdatedAt: continuation ? this.state.listUpdatedAt : Date.now(),
+            items: unchanged ? this.state.items : items, updates, stale: false, complete: !continuation, phase: continuation ? 'loading' : 'complete' })
         }
       } while (continuation)
     } catch (error) {
@@ -249,7 +252,7 @@ export class ReadController {
       const stale = refreshing && failure.retryable && (failure.status === 0 || failure.status === 429 || failure.status >= 500)
       const denied = failure.status === 401 || failure.status === 403
       const items = denied ? [] : stale ? this.state.items : [...values.values()]
-      this.publish({ items, updates: undefined, stale, complete: stale,
+      this.publish({ items, updates: undefined, stale, complete: stale, listUpdatedAt: stale ? this.state.listUpdatedAt : undefined,
         phase: stale || !items.length ? 'error' : 'incomplete', error: failure })
     } finally {
       if (generation === this.generation && this.work === abort) this.work = undefined
