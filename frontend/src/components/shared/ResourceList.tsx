@@ -1,4 +1,6 @@
 import ResourceLoadingStatus from './ResourceLoadingStatus';
+import { defaultListOrder, isShortcutFilter, listShortcut } from './resourceAttention';
+import './resourceTable.css';
 import type { ResourceLoadState } from '~/hooks/useResource';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
@@ -821,7 +823,7 @@ export default function ResourceList({
 
     // Apply column order — reorder data columns while keeping column-selector at end
     const orderedVisibleColumns = useMemo(() => {
-        if (columnOrder.length === 0) return baseVisibleColumns;
+        if (columnOrder.length === 0) return defaultListOrder(baseVisibleColumns);
 
         // Separate column-selector (always last) from data columns
         const colSelectorIdx = baseVisibleColumns.findIndex((c: any) => c.isColumnSelector);
@@ -1277,11 +1279,15 @@ export default function ResourceList({
 
     // Rows read the live click handler through a ref so a parent that recreates its callback
     // each render does not invalidate the table context (and with it every visible row).
+    const [openedUid, setOpenedUid] = useState<string | null>(null);
     const onRowClickRef = useRef(onRowClick);
     onRowClickRef.current = onRowClick;
     const hasRowClick = !!onRowClick;
     const rowClick = useMemo(
-        () => (hasRowClick ? (item: any) => onRowClickRef.current?.(item) : null),
+        () => (hasRowClick ? (item: any) => {
+            setOpenedUid(item?.metadata?.uid ?? null);
+            onRowClickRef.current?.(item);
+        } : null),
         [hasRowClick],
     );
     const rowAt = useMemo(() => (source ? (index: number) => source.rowAt(index) : null), [source]);
@@ -1299,12 +1305,28 @@ export default function ResourceList({
     }, []);
     const shimmerNonce = shimmer?.nonce ?? 0;
     const tableContext = useMemo(() => ({
-        highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
-    }), [highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
+        highlightedUid: highlightedUid || openedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
+    }), [highlightedUid, openedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
 
     // Age cells format "now - creationTimestamp", so memoised rows need a heartbeat to keep
     // them current. It only runs while this list is actually on screen.
     const rootRef = useRef<HTMLDivElement>(null);
+    const searchField = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!mainList) return;
+        const shortcut = (e: KeyboardEvent) => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+            const field = searchField.current;
+            if (!field || getComputedStyle(field).visibility === 'hidden') return;
+            if ((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable="true"],.xterm,.monaco-editor,.inspection-detail')) return;
+            if (document.querySelector('[aria-modal="true"],[role="dialog"],[role="listbox"]')) return;
+            e.preventDefault();
+            field.focus();
+            field.select();
+        };
+        document.addEventListener('keydown', shortcut);
+        return () => document.removeEventListener('keydown', shortcut);
+    }, [mainList]);
     const [clock, setClock] = useState(0);
     useEffect(() => {
         const id = setInterval(() => {
@@ -1491,40 +1513,75 @@ export default function ResourceList({
         sourceRef.current?.setRange(range.startIndex, range.endIndex + 1);
     }, []);
 
+    const quick = listShortcut(resourceType, columns);
+    const quickActive = quick && isShortcutFilter(quick, quick.key, columnFilters[quick.key]);
+    const quickConflict = quick && !!columnFilters[quick.key] && !quickActive;
+
     return (
         // Lists inside this one (custom bodies) are not the main list.
         <MainListContext.Provider value={null}>
             <div
                 ref={rootRef}
-                className="flex flex-col h-full bg-background relative"
+                className="resource-list flex flex-col h-full bg-background relative"
                 {...listLinkAttrs(sortConfig)}
                 onPointerDownCapture={linkedUid ? clearLinked : undefined}
                 onKeyDownCapture={linkedUid ? clearLinked : undefined}
             >
-                {/* Header - split into draggable and non-draggable regions as siblings */}
-                <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">
-                    {/* Left side - draggable titlebar region */}
-                    <div className="flex items-center gap-4 flex-1 px-4 titlebar-drag h-full">
-                        <h1 className="text-lg font-semibold text-text shrink-0">{title}</h1>
+                <div className="resource-heading">
+                    <div className="resource-title">
+                        <h1>{title}</h1>
+                        {!customBody && <span className="resource-count" title={`${formatCount(shownCount)} displayed of ${formatCount(knownCount)}`}>
+                            {(isLoading || viewPending) && !knownCount ? '…' : shownCount === knownCount ? formatCount(shownCount)
+                                : `${formatCount(shownCount)} / ${formatCount(knownCount)}`}
+                        </span>}
+                    </div>
+                    <div className="resource-scope">
+                        {customHeaderActions}
+                        {showNamespaceSelector && <div className="resource-namespace">
+                            <SearchSelect options={namespaces} value={currentNamespace} onChange={onNamespaceChange}
+                                placeholder="Select Namespace..." multiSelect={multiSelectNamespaces} onOpen={refreshNamespaces} />
+                        </div>}
+                        <RefreshControls />
+                    </div>
+                    <div className="resource-filters">
 
                         {/* Search Bar */}
-                        <div className="relative max-w-md w-full flex items-center gap-1 no-drag">
-                            <div className="relative flex-1 rounded-md bg-background">
+                        <div className="resource-query relative flex items-center gap-1 no-drag">
+                            <div className="relative min-w-0 flex-1 rounded-md bg-background">
                                 <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
                                 <SearchHighlightOverlay query={searchInput} />
                                 <input
                                     autoCapitalize="off"
                                     type="text"
-                                    placeholder={resourceType ? `Search... (name:"x" status:Running)` : `Search ${title}...`}
+                                    ref={searchField}
+                                    aria-label={`Filter ${title}`}
+                                    placeholder={`Filter ${title.toLowerCase()}…`}
+                                    onKeyDown={event => {
+                                        if (event.key === 'Escape' && searchInput) {
+                                            event.preventDefault();
+                                            setSearchInput('');
+                                        } else if (event.key === 'ArrowDown') {
+                                            const first = rootRef.current?.querySelector<HTMLElement>('tbody tr[tabindex="0"]');
+                                            if (first) { event.preventDefault(); first.focus(); }
+                                        }
+                                    }}
+                                    onScroll={event => {
+                                        const highlight = event.currentTarget.previousElementSibling;
+                                        if (highlight instanceof HTMLElement) highlight.scrollLeft = event.currentTarget.scrollLeft;
+                                    }}
                                     className={`relative z-10 w-full bg-transparent border border-border rounded-md pl-9 pr-4 py-1.5 text-sm caret-text focus:outline-none focus:border-primary transition-colors ${
                                         searchInput ? 'text-transparent' : 'text-text'
                                     }`}
                                     value={searchInput}
-                                    onChange={(e: any) => setSearchInput(e.target.value)}
+                                    onChange={e => setSearchInput(e.target.value)}
                                     autoComplete="off"
                                     autoCorrect="off"
                                     spellCheck="false"
                                 />
+                                {searchInput ? <button type="button" className="resource-clear" aria-label="Clear filter"
+                                    onClick={() => { setSearchInput(''); searchField.current?.focus(); }}>
+                                    <XMarkIcon className="w-4 h-4" />
+                                </button> : mainList && <kbd aria-hidden="true" className="resource-slash">/</kbd>}
                             </div>
                             {resourceType && (
                                 <div className="relative" ref={searchHelpRef}>
@@ -1536,7 +1593,7 @@ export default function ResourceList({
                                         <InformationCircleIcon className="h-5 w-5" />
                                     </button>
                                     {showSearchHelp && (
-                                        <div className="absolute left-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
+                                        <div className="resource-search-help absolute right-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
                                             <div className="font-medium text-text mb-2">Search Syntax</div>
                                             <div className="space-y-2 text-gray-400">
                                                 <div>
@@ -1571,12 +1628,14 @@ export default function ResourceList({
                                 </div>
                             )}
                         </div>
+                        {quick && !customBody && <button type="button" className="resource-quick" aria-pressed={!!quickActive}
+                            disabled={!!quickConflict} title={quickConflict ? `Clear the ${quick.key} filter first` : quick.description}
+                            onClick={() => quickActive ? clearColumnFilter(quick.key)
+                                : setColumnFilters(prev => ({ ...prev, [quick.key]: { type: 'regex', pattern: quick.pattern } }))}>
+                            <ExclamationTriangleIcon className="h-4 w-4" /> {quick.label}
+                        </button>}
                     </div>
-
-                    {/* Right side controls - NOT a child of titlebar-drag, so right-click works */}
-                    <div className="flex items-center gap-3 shrink-0 px-4">
-                        {/* Custom Header Actions */}
-                        {customHeaderActions}
+                    <div className="resource-views">
 
                         {/* Saved Views */}
                         {resourceType && (
@@ -1595,20 +1654,6 @@ export default function ResourceList({
                             />
                         )}
 
-                        {/* Namespace Selector */}
-                        {showNamespaceSelector && (
-                            <div className="w-64 no-drag">
-                                <SearchSelect
-                                    options={namespaces}
-                                    value={currentNamespace}
-                                    onChange={onNamespaceChange}
-                                    placeholder="Select Namespace..."
-                                    multiSelect={multiSelectNamespaces}
-                                    onOpen={refreshNamespaces}
-                                />
-                            </div>
-                        )}
-                        <RefreshControls />
                     </div>
                 </div>
 
@@ -1622,7 +1667,7 @@ export default function ResourceList({
                                 <span key={colKey} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-primary/10 text-primary border border-primary/15 rounded">
                                     <span className="text-gray-400">{col?.label || colKey}:</span>
                                     <span>
-                                        {filter.type === 'regex'
+                                        {isShortcutFilter(quick, colKey, filter) ? quick?.label : filter.type === 'regex'
                                             ? <span className="font-mono">{(filter.conditions || [filter.pattern]).map((p: any, i: number) => (
                                                 <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}/{p}/</span>
                                             ))}</span>
@@ -1660,7 +1705,7 @@ export default function ResourceList({
                 />
 
                 {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
-                <div className="relative min-h-0 flex-1 overflow-hidden">
+                <div className="resource-body relative min-h-0 flex-1 overflow-hidden">
                     {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-500">
                             {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}

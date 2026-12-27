@@ -235,7 +235,7 @@ function mount(props: Record<string, any> = {}) {
         },
         hasFilterButton: (key: string) => Boolean(header(key)) && findAll(header(key), el => el.type === 'button').length > 0,
         headerCheckbox: () => renderHeader(table()!.props.fixedHeaderContent()),
-        searchInput: () => findAll(tree, el => el.type === 'input' && String(el.props.placeholder).startsWith('Search'))[0],
+        searchInput: () => findAll(tree, el => el.type === 'input' && String(el.props['aria-label']).startsWith('Filter '))[0],
         dropdown: () => findAll(tree, el => el.type === 'label').map(label => {
             const spans = findAll(label, el => el.type === 'span');
             return { value: String(spans[0].props.children), count: Number(spans[1].props.children) };
@@ -401,6 +401,20 @@ describe('ResourceList view mode queries', () => {
         vi.advanceTimersByTime(10);
         view.render();
         expect(source.update).toHaveBeenCalledWith({ search: 'ngi' });
+    });
+
+    it('sends the attention shortcut through the windowed query and removes it without changing the search', () => {
+        const source = fakeSource();
+        const view = mount({ source, resourceType: 'nodes', columns: [columns[0], { key: 'conditions', label: 'Conditions' }] });
+        const shortcut = () => findAll(view.tree(), el => el.props?.className === 'resource-quick')[0];
+        shortcut().props.onClick();
+        view.render();
+        const filters = source.update.mock.calls.map(c => c[0].columnFilters).find(f => f?.length);
+        expect(filters).toEqual([{ col: 'conditions', type: 'regex', pattern: 'NotReady|Pressure|Unavailable|SchedulingDisabled' }]);
+        expect(shortcut().props['aria-pressed']).toBe(true);
+        shortcut().props.onClick();
+        view.render();
+        expect(source.update.mock.calls.map(c => c[0].columnFilters).filter(Boolean).at(-1)).toEqual([]);
     });
 
     it('sends column filters with Sets as arrays', () => {

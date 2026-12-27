@@ -78,7 +78,8 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
     }, [sortableColumnIds, onColumnOrderChange]);
 
     return (
-        <DndContext sensors={dndSensors} onDragEnd={handleColumnDragEnd}>
+        <DndContext sensors={dndSensors} onDragEnd={handleColumnDragEnd}
+            accessibility={{ container: typeof document !== 'undefined' ? document.body : undefined }}>
             <SortableContext items={sortableColumnIds} strategy={horizontalListSortingStrategy}>
                 <tr>
                     {visibleColumns.map((col: any) => {
