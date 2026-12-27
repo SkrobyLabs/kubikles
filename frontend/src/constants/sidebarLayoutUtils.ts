@@ -142,3 +142,29 @@ export function getAvailableGroups(
         .filter(s => bySection.has(s.id))
         .map(s => ({ sectionId: s.id, title: s.title, items: bySection.get(s.id)! }));
 }
+
+// Hidden pages keep their position and any alias. Only the sidebar and the
+// command palette consume this projection. The editor needs the entire layout.
+export function visibleLayout(layout: SidebarLayoutSection[], excluded?: string[]) {
+    if (!excluded?.length) return layout;
+    const hidden = new Set(excluded);
+    return layout.map(section => FIXED_SECTION_IDS.has(section.id) ? section : {
+        ...section, items: section.items.filter(id => !hidden.has(id)),
+    });
+}
+
+// The target position is the final index, after removing the page. Pages
+// removed by earlier versions of the editor may have no source section.
+export function moveSidebarItem(layout: SidebarLayoutSection[], id: string, target: string, at?: number) {
+    const from = layout.findIndex(section => section.items.includes(id));
+    const to = layout.findIndex(section => section.id === target);
+    if (to === -1 || FIXED_SECTION_IDS.has(target) || id === 'crds' || (from >= 0 && FIXED_SECTION_IDS.has(layout[from].id))) return layout;
+    const alias = layout[from]?.itemLabels?.[id];
+    return removeItemFromLayout(layout, from, id).map((section, index) => {
+        if (to !== index) return section;
+        const items = [...section.items];
+        items.splice(at ?? items.length, 0, id);
+        const itemLabels = alias ? { ...section.itemLabels, [id]: alias } : section.itemLabels;
+        return { ...section, items, itemLabels };
+    });
+}

@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function ConfigSidebar({ schema, activeSection, onSectionChange, searchResults, changes }: Props) {
-    const keys = ['app', 'kubernetes', 'logs', 'ui', 'performance', 'debug', 'plugins', 'ai'];
+    const keys = ['app', 'kubernetes', 'logs', 'ui', 'sidebar', 'performance', 'debug', 'plugins', 'ai'];
     const sections = [...new Set([...keys, ...Object.keys(schema)])].filter(key => schema[key] && (!searchResults || searchResults[key]));
     const active = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -22,7 +22,7 @@ export default function ConfigSidebar({ schema, activeSection, onSectionChange, 
             const selected = section === activeSection;
             const matches = searchResults?.[section];
             const count = matches && !matches.includes('*') ? matches.length : 0;
-            const changed = changes.filter(row => row.section === section).length;
+            const changed = changes.filter(row => (row.path.startsWith('ui.sidebar.') ? 'sidebar' : row.section) === section).length;
             return <button key={section} aria-current={selected ? 'page' : undefined}
                 ref={selected ? active : null} onClick={() => onSectionChange(section)}>
                 <span>{schema[section]._meta?.label || section}</span>

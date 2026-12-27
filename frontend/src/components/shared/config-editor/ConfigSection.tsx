@@ -44,6 +44,7 @@ export default function ConfigSection({ section, config, onFieldChange, searchRe
             {children}
             {Object.entries(fields).map(([key, schema]) => {
                 const path = `${section}.${key}`;
+                if (path === 'ui.sidebar') return null;
                 if (schema._meta?.isNested) {
                     const nested = Object.fromEntries(Object.entries(schema)
                         .filter(([name]) => name !== '_meta' && visible(`${key}.${name}`)));

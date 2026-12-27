@@ -427,12 +427,14 @@ export default function Sidebar({
                         );
                     }
 
-                    const isCollapsed = !isMenuSearching && collapsedGroups[group.title];
+                    // Persist under stable IDs. Older clients used titles, which can be edited or duplicated.
+                    const key = 'section:' + group.id;
+                    const isCollapsed = !isMenuSearching && (collapsedGroups[key] ?? collapsedGroups[group.title] === true);
                     return (
-                        <div key={group.title} className="mb-2">
+                        <div key={group.id} className="mb-2">
                             <button
                                 aria-expanded={!isCollapsed}
-                                onClick={() => toggleGroup(group.title)}
+                                onClick={() => setCollapsedGroups(prev => ({ ...prev, [key]: !isCollapsed }))}
                                 className="w-full px-4 py-1.5 flex items-center justify-between hover:bg-white/5 transition-colors"
                             >
                                 <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">

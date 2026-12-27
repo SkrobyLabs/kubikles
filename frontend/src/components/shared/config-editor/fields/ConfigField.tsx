@@ -5,7 +5,6 @@ import EnumField from './EnumField';
 import TextField from './TextField';
 import ReadonlyField from './ReadonlyField';
 import CheckboxGroupField from './CheckboxGroupField';
-import SidebarLayoutEditor from './SidebarLayoutEditor';
 
 interface Props {
     path?: string;
@@ -24,9 +23,6 @@ export default function ConfigField({ path, schema, value, onChange, isModified,
     const reset = isModified && schema.default !== undefined && <button type="button" className="preference-reset"
         aria-label={`Reset ${label}`} title={`Restore ${label}`} onClick={() => onChange(schema.default)}><ArrowUturnLeftIcon/>Reset</button>;
 
-    if (type === 'sidebarLayout') return <div data-setting={path}>
-        <SidebarLayoutEditor value={value} onChange={onChange} isModified={isModified}/>
-    </div>;
     if (type === 'checkboxGroup') return <div className="preference-choice" data-setting={path}>
         {reset}
         <CheckboxGroupField {...props} description={description} isModified={isModified} options={schema.options}/>

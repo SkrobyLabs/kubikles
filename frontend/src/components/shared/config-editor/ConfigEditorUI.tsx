@@ -2,6 +2,7 @@ import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'rea
 import { useConfig } from '~/context';
 import { XMarkIcon, ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import ConfigSidebar from './ConfigSidebar';
+import SidebarLayoutEditor from './fields/SidebarLayoutEditor';
 import ConfigSection from './ConfigSection';
 import { PluginBoundary } from '~/plugins/PluginBoundary';
 import PluginSettings from '~/plugins/PluginSettings';
@@ -22,10 +23,11 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
     const { closeConfigEditor, configEditorTarget } = useConfig();
     const source = usePreferences();
     const { schema, values, change, changes } = source;
+    const navigation = { ...schema, sidebar: { _meta: { label: 'Sidebar' } } };
     const active = useSettingsPlugins();
     const [activeSection, setActiveSection] = useState(() => {
         const target = configEditorTarget?.section;
-        return target && Object.prototype.hasOwnProperty.call(schema, target) ? target : 'app';
+        return target && Object.prototype.hasOwnProperty.call(navigation, target) ? target : 'app';
     });
     const [modified, setModified] = useState(0);
     const [reset, setReset] = useState(false);
@@ -35,7 +37,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
 
     useEffect(() => {
         const target = configEditorTarget?.section;
-        if (target && Object.prototype.hasOwnProperty.call(schema, target)) {
+        if (target && Object.prototype.hasOwnProperty.call(navigation, target)) {
             setActiveSection(target);
             setSearchTerm('');
         }
@@ -48,6 +50,11 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
         const term = searchTerm.trim();
         if (!term) return null;
         const found = searchFields(term, schema) ?? {};
+        if (found.ui?.includes('sidebar.layout')) {
+            found.ui = found.ui.filter(name => name !== 'sidebar.layout');
+            if (!found.ui.length) delete found.ui;
+            found.sidebar = ['*'];
+        }
         if (!found.plugins) {
             const matches = matchingPlugins(statuses, term, catalog);
             if (matches.length) found.plugins = matches;
@@ -74,7 +81,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
                 searchInputRef.current?.select();
             }
             if (event.key === 'Escape' && searchTerm) {
-                if (event.target instanceof Element && event.target.closest('[data-escape-scope]')) return;
+                if ((event.target instanceof Element && event.target.closest('[data-escape-scope]')) || document.querySelector('.arrange[data-dragging]')) return;
                 event.preventDefault();
                 event.stopPropagation();
                 clearSearch();
@@ -100,7 +107,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
         activeSection === 'performance' ? <PerformancePreview/> :
         activeSection === 'ui' ? <AppearancePreview zoom={values.ui.zoomLevel} editMenu={() => {
             clearSearch();
-            requestAnimationFrame(() => document.querySelector('[data-setting="ui.sidebar.layout"]')?.scrollIntoView({ block: 'start' }));
+            setActiveSection('sidebar');
         }}/> : null;
 
     return <div className="settings-workspace">
@@ -122,14 +129,16 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
             <button className="workspace-control" aria-label="Close Settings" onClick={closeConfigEditor}><XMarkIcon/></button>
         </div>
         <div className="settings-main">
-            <ConfigSidebar schema={schema} activeSection={activeSection} onSectionChange={setActiveSection}
+            <ConfigSidebar schema={navigation} activeSection={activeSection} onSectionChange={setActiveSection}
                 changes={changes} searchResults={searchResults}/>
             {noMatches && <div className="flex-1 text-sm text-text py-8 text-center">
                 <p role="status">No matching settings.</p>
                 <button className="inspection-link mt-2" onClick={clearSearch}>Show all settings</button>
             </div>}
             <div hidden={noMatches} className="preference-content" key={activeSection}>
-                {activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
+                {activeSection === 'sidebar' ? <SidebarLayoutEditor value={values.ui.sidebar}
+                    onChange={next => onFieldChange('ui.sidebar', next)}/> :
+                activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
                     <Suspense fallback={<span>Opening settings…</span>}>
                         <PluginBoundary key={activeSection} name={plugin?.name ?? activeSection}>
                             <Section {...sectionProps} />
