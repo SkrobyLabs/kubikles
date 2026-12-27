@@ -86,7 +86,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [x] **46. [Resource Diff](kubikles-review.html#resource-diff/F)** · Pin each context and namespace above aligned manifests. Fold server-managed fields and step through remaining changes with arrow keys. · Split, unified and structured changes with fixed identities, server field toggle, swap, arrow navigation and masked Secret differences. Go and both browser tests passed.
 - [x] **47. [RBAC Checker](kubikles-review.html#rbac-checker/F)** · Autocomplete identity, verb, resource and scope. Display allowed, denied or indeterminate beside the authorization response. · Autocomplete identities, scope and resources. Authorization results distinguish indeterminate reviews, handle subresources and clear on input changes.
 - [x] **48. [Issue Detector](kubikles-review.html#issue-detector/F)** · Rank findings by severity and affected count. Expand the rule into dated evidence, linked resources and checks skipped for permissions. · Severity and distinct object counts, dated scope, pin and inspect actions and expandable coverage. Tests show failed reads skip dependent rules while empty successful lists still count.
-- [ ] **49. [Scratch Pad](kubikles-review.html#scratchpad/F)** · Keep notes in a pinned tab. Insert context, timestamp and resource link at the caret, excluding secret values.
+- [x] **49. [Scratch Pad](kubikles-review.html#scratchpad/F)** · Keep notes in a pinned tab. Insert context, timestamp and resource link at the caret, excluding secret values. · Pinned Scratch Pad keeps a session open beside resources and inserts context, marked time or metadata-only links. Verified in the app with Monaco.
 - [ ] **50. [Embedded Browser](kubikles-review.html#embedded-browser/F)** · Keep context, temporary browser pod and local forward above the page. Link listener failures to details and track cleanup on stop.
 
 ## Editors, changes and forwarding
@@ -135,7 +135,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [ ] **101. [Review installation](kubikles-review.html#plugin-install-review/F)** · Fix origin, reported publisher and digest above feature-linked permissions. Mark unverified packages and leave optional grants off by default.
 - [ ] **102. [Versions & rollback](kubikles-review.html#plugin-updates/F)** · Compare pinned and candidate source, checksum and grant changes. Show available rollback copies and preview an earlier revision.
 - [ ] **103. [Developer sources](kubikles-review.html#plugin-advanced/F)** · Keep developer sources collapsed. Separate Git revisions, local files and folders, previewing resolved paths and changes before import.
-- [ ] **104. [Plugin text editor](kubikles-review.html#text-editor/F)** · Label temporary and saved drafts in the status strip. Preview formatting changes, jump to errors and explain unavailable clipboard access.
+- [x] **104. [Plugin text editor](kubikles-review.html#text-editor/F)** · Label temporary and saved drafts in the status strip. Preview formatting changes, jump to errors and explain unavailable clipboard access. · Separate saved and temporary models, storage failure state, clipboard guidance and an editable format review with line jumps. Three browser scenarios passed.
 - [ ] **105. [WebAssembly tool](kubikles-review.html#wasm-tool/F)** · Pair submitted input with output. Show the pinned module revision, input limit and granted capabilities above the Run control.
 
 ## Desktop and phone companion

@@ -84,3 +84,34 @@ test('scan ranks affected objects and distinguishes skipped rules from clean fin
     await page.getByRole('button', { name: 'Inspect example-pod' }).click();
     await expect(page.locator('.object-heading')).toContainText('example-pod');
 });
+
+test('notes preview formatting and carry only resource metadata into a pinned editor', async ({ page }) => {
+    await launch(page, 'pods');
+    await page.getByText('example-pod', { exact: true }).first().click();
+    await page.getByText('Diagnostics', { exact: true }).click();
+    await page.getByText('Scratch Pad', { exact: true }).click();
+    const read = () => page.evaluate(() => localStorage.getItem('kubikles.scratchpad.content'));
+    const editor = page.locator('.monaco-editor .view-lines').first();
+    await expect(editor).toContainText('saved-draft');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await page.getByLabel('Syntax highlighting').selectOption('json');
+    await editor.click();
+    await page.keyboard.insertText('{"ok":true}');
+    await page.getByRole('button', { name: 'Format', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Apply formatting' })).toBeVisible();
+    expect(await read()).toBe('{"ok":true}');
+    await page.getByRole('button', { name: 'Apply formatting' }).click();
+    await expect.poll(read).toContain('\n  "ok": true');
+    await page.getByRole('button', { name: 'Insert context' }).click();
+    await expect.poll(read).toContain('example /');
+    await page.getByRole('button', { name: 'Format', exact: true }).click();
+    await page.getByRole('button', { name: /Go to line/ }).click();
+    await page.getByRole('button', { name: 'Insert link' }).click();
+    const inserted = await read();
+    expect(inserted).toContain('KUBIKLES_LINK_PodDetails_');
+    expect(inserted).not.toContain('containers');
+    await page.getByRole('button', { name: 'Pin notes' }).click();
+    await expect(page.getByRole('tab', { name: /Scratch Pad/ })).toBeVisible();
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('KUBIKLES_LINK_PodDetails_');
+    expect(await read()).toBe(inserted);
+});
