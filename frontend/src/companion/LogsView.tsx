@@ -12,6 +12,8 @@ type Props = {
   api: CompanionAPI
   initialContainer?: string
   initialPrevious?: boolean
+  initialWrap?: boolean
+  onSelection?: (selection: { container?: string; previous: boolean; wrap: boolean }) => void
   pairingNotice?: React.ReactNode
   validateSession: () => Promise<boolean>
   onBack: () => void
@@ -49,18 +51,18 @@ function firstVisible(container: Element, top: number) {
   return elements.item(lo)
 }
 
-export function LogsView({ detail, scope, api, initialContainer, initialPrevious, pairingNotice, validateSession, onBack }: Props) {
+export function LogsView({ detail, scope, api, initialContainer, initialPrevious, initialWrap, onSelection, pairingNotice, validateSession, onBack }: Props) {
   const controller = useMemo(() => new LogController(api, { validateSession }), [api, validateSession])
   const [state, setState] = useState<LogState>(controller.snapshot())
   const viewer = useRef<HTMLPreElement>(null)
   const pinnedTop = useRef<number>()
   const anchor = useRef<{ id: string; offset: number }>()
   const [pausedAt, setPausedAt] = useState<number>()
-  const [wrap, setWrap] = useState(true)
+  const [wrap, setWrap] = useState(initialWrap ?? true)
   const [options, setOptions] = useState(false)
   const tail = pausedAt === undefined
   const lastId = state.lines[state.lines.length - 1]?.id || 0
-  const newCount = pausedAt ? Math.max(0, lastId - pausedAt) : 0
+  const newCount = pausedAt !== undefined ? Math.max(0, lastId - pausedAt) : 0
   const latest = () => { anchor.current = undefined; pinnedTop.current = undefined; setPausedAt(undefined) }
 
   useEffect(() => controller.subscribe(setState), [controller])
@@ -68,6 +70,24 @@ export function LogsView({ detail, scope, api, initialContainer, initialPrevious
     controller.open(detail, scope, initialContainer, initialPrevious)
     return () => controller.stop()
   }, [controller, detail, initialContainer, initialPrevious, scope])
+
+  useEffect(() => {
+    if (state.container && scope.isCurrent()) onSelection?.({ container: state.container, previous: state.previous, wrap })
+  }, [state.container, state.previous, wrap, scope, onSelection])
+
+  // An orientation change, keyboard or options panel can resize the output
+  // without any new lines arriving. Keep the tail pinned only while following it.
+  useLogLayoutEffect(() => {
+    const element = viewer.current
+    if (!element || !tail || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (pinnedTop.current !== undefined && element.scrollTop < pinnedTop.current - 4) return
+      element.scrollTop = element.scrollHeight
+      pinnedTop.current = element.scrollTop
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [tail])
 
   const rememberLine = (element: HTMLPreElement) => {
     const top = element.getBoundingClientRect().top
@@ -104,11 +124,13 @@ export function LogsView({ detail, scope, api, initialContainer, initialPrevious
   const containers = detail.pod?.containers || []
   const canRetry = state.container && (state.phase === 'ended' || state.phase === 'error')
   const identity = [detail.identity.name, detail.identity.namespace, detail.identity.context].filter(Boolean).join(' · ')
+  const source = state.following ? 'Live' : state.previous ? 'Previous' : state.phase === 'ended' ? 'Ended' : 'History'
   return <main className="companion-logs" aria-label="Pod logs">
     {pairingNotice}
     <header>
       <button type="button" className="companion-back" aria-label="Back to pod details" onClick={onBack}><Icon name="back" /></button>
       <div><h1>Logs</h1><p title={identity}>{identity}</p></div>
+      <span className="phone-log-source" data-live={state.following}>{source}</span>
     </header>
     <div className="companion-log-controls">
       <select aria-label="Log container" value={state.container || ''} disabled={!containers.length}
@@ -128,6 +150,19 @@ export function LogsView({ detail, scope, api, initialContainer, initialPrevious
       <label><input type="checkbox" checked={wrap} onChange={event => setWrap(event.target.checked)} /> Wrap lines</label>
     </div>
     <pre ref={viewer} className="companion-log-output" data-wrap={wrap} tabIndex={0} aria-label="Log output"
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.key === 'End') {
+          event.preventDefault()
+          latest()
+          event.currentTarget.scrollTop = event.currentTarget.scrollHeight
+          pinnedTop.current = event.currentTarget.scrollTop
+        } else if (event.key === 'Home') {
+          event.preventDefault()
+          event.currentTarget.scrollTop = 0
+          if (event.currentTarget.scrollHeight > event.currentTarget.clientHeight + 4) rememberLine(event.currentTarget)
+        }
+      }}
       onClickCapture={event => {
         // Hold the reader's place instead of jumping past the newly revealed text.
         if (event.target instanceof HTMLButtonElement && event.target.getAttribute('aria-expanded') === 'false') {
@@ -136,8 +171,14 @@ export function LogsView({ detail, scope, api, initialContainer, initialPrevious
       }}
       onScroll={event => {
         const element = event.currentTarget
-        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 4) latest()
-        else rememberLine(element)
+        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 4) {
+          latest()
+          pinnedTop.current = element.scrollTop
+        } else if (!tail || pinnedTop.current === undefined || element.scrollTop < pinnedTop.current - 4) {
+          // A queued scroll event may arrive after a new batch or a resize
+          // changed the end offset. Only scrolling up pauses a pinned viewer.
+          rememberLine(element)
+        }
       }}>
       {state.lines.length ? <LogLines lines={state.lines} />
         : state.phase === 'loading' ? 'Loading logs…' : state.following ? 'Waiting for new lines…' : 'No log lines are available yet.'}
@@ -152,11 +193,13 @@ export function LogsView({ detail, scope, api, initialContainer, initialPrevious
       }}>Retry recent history</button> : null}
     </div> : null}
     <footer>
-      <div className="companion-log-state"><strong data-live={state.following}>
-        {state.following ? 'Following' : state.previous ? 'Previous' : 'History'}
-      </strong><small>{state.lines.length} {state.lines.length === 1 ? 'line' : 'lines'}</small></div>
-      <button type="button" aria-label="Jump to latest" disabled={tail} hidden={tail} onClick={latest}>
-        <Icon name="down" size={17} />{newCount ? newCount + ' new' : 'Latest'}
+      <div className="companion-log-state">
+        <strong data-paused={!tail} role="status">{tail ? state.phase === 'loading' ? 'Loading…' : 'At latest' : state.following ? 'Scroll paused' : 'Reading'}</strong>
+        <small>{state.lines.length} {state.lines.length === 1 ? 'line' : 'lines'}</small>
+      </div>
+      <button type="button" className="phone-jump" aria-label="Jump to latest" aria-describedby="phone-new-lines"
+        disabled={tail} hidden={tail} onClick={() => { latest(); viewer.current?.focus({ preventScroll: true }) }}>
+        <Icon name="down" size={17} /><span id="phone-new-lines">{newCount ? newCount + ' new' : 'Latest'}</span>
       </button>
       <button type="button" className="companion-primary" disabled={!state.container || state.previous} onClick={() => {
         if (state.following) controller.stop()

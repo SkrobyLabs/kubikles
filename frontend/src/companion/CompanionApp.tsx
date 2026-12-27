@@ -71,7 +71,11 @@ export default function CompanionApp() {
   const navigationRequest = useRef(0)
   const [restore, setRestore] = useState<ListMemory>()
   const [problems, setProblems] = useState(false)
-  const [logSelection, setLogSelection] = useState<{ container?: string; previous?: boolean }>()
+  const [logSelection, setLogSelection] = useState<{ container?: string; previous?: boolean; wrap?: boolean }>()
+  const rememberLogs = useCallback((selection: { container?: string; previous: boolean; wrap: boolean }) => {
+    const state = window.history.state
+    if (state?.route?.view === 'logs') window.history.replaceState({ ...state, logSelection: selection }, '')
+  }, [])
   const trail = useMemo(() => new DetailTrail(), [])
   const header = useRef<HTMLElement>(null)
   const [actionNotices, setActionNotices] = useState<ActionNotice[]>([])
@@ -325,7 +329,8 @@ export default function CompanionApp() {
   const pairingNotice = <PairingNotice expiresAt={sessionState.session?.cookieExpiresAt} onRenew={() => session.validateSession('renew')} />
   if (logsOpen && detail && viewScope) {
     return <Suspense fallback={<p className="companion-content" role="status">Opening logs…</p>}>
-      <LogsView detail={detail} scope={viewScope} api={api} initialContainer={logSelection?.container} initialPrevious={logSelection?.previous} pairingNotice={pairingNotice} validateSession={validateLogSession} onBack={() => {
+      <LogsView detail={detail} scope={viewScope} api={api} initialContainer={logSelection?.container} initialPrevious={logSelection?.previous}
+        initialWrap={logSelection?.wrap} onSelection={rememberLogs} pairingNotice={pairingNotice} validateSession={validateLogSession} onBack={() => {
       navigationRequest.current++
       scope.invalidate()
       const route = routeFromIdentity(detail.identity)
