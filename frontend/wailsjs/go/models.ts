@@ -481,6 +481,10 @@ export namespace app {
 		}
 	}
 	export class CompanionStatus {
+	    serverFingerprint?: string;
+	    serverExpiresAt?: string;
+	    managedCertificate: boolean;
+	    desktopContext?: string;
 	    enabled: boolean;
 	    connected: boolean;
 	    bindAddress: string;
@@ -494,6 +498,10 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.enabled = source["enabled"];
 	        this.connected = source["connected"];
+	        this.serverFingerprint = source["serverFingerprint"];
+	        this.serverExpiresAt = source["serverExpiresAt"];
+	        this.managedCertificate = source["managedCertificate"];
+	        this.desktopContext = source["desktopContext"];
 	        this.bindAddress = source["bindAddress"];
 	        this.advertisedOrigin = source["advertisedOrigin"];
 	    }

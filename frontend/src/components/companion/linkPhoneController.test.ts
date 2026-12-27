@@ -492,3 +492,23 @@ it('validates the listener, advertised port and files before keeping supplied se
         expect(api.enable).not.toHaveBeenCalled();
     } finally { controller.close(); }
 });
+
+it('cancels an invitation if the serving certificate changes between review and creation', async () => {
+    const status = {enabled:true,bindAddress:'192.0.2.1:8443',advertisedOrigin:'https://phone.example:8443'};
+    const api = fakeAPI({
+        getStatus:vi.fn().mockResolvedValueOnce({...status,serverFingerprint:'old'}).mockResolvedValue({...status,serverFingerprint:'new'}),
+        createInvitation:vi.fn().mockResolvedValue({id:'one',url:'https://phone.example:8443/companion/#pair=example',expiresAt:new Date(Date.now()+60000)}),
+        cancelInvitation:vi.fn().mockResolvedValue(undefined),
+    });
+    const controller = new LinkPhoneController(api,{writeText:vi.fn()});
+    controller.open();
+    try {
+        await vi.waitFor(() => expect(controller.snapshot().status.serverFingerprint).toBe('old'));
+        controller.startWizard('pairing');
+        controller.setStage('pair');
+        await controller.createInvitation();
+        expect(controller.snapshot().invitation).toBeUndefined();
+        expect(controller.snapshot().stage).toBe('https');
+        expect(api.cancelInvitation).toHaveBeenCalledWith('one');
+    } finally { controller.close(); }
+});

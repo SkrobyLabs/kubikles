@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDownTrayIcon, CheckIcon, ClipboardIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline';
 import QRCode from 'qrcode';
 import { isWindowsPlatform } from '~/utils/platform';
-import type { CompanionConfig, CompanionTrustMetadata, LinkPhoneState, TLSFileField } from './linkPhoneController';
+import type { CompanionConfig, CompanionStatus, CompanionTrustMetadata, LinkPhoneState, TLSFileField } from './linkPhoneController';
 
 export function TrustIdentity({ trust }: { trust: CompanionTrustMetadata }) {
-    return <details className="phone-details">
+    return <details className="phone-details" open>
         <summary>Certificate details</summary>
         <div className="space-y-1">
             <p>{trust.label}</p>
@@ -28,6 +28,7 @@ export function TrustInstallationInstructions({ onSave, busy, trust }: InstallPr
             <h3>Install the certificate on your phone</h3>
             <p className="phone-muted">Choose your device. Only install a root you created on a computer you trust. It can vouch for other sites, too.</p>
         </div>
+        {trust && <TrustIdentity trust={trust} />}
         <details className="phone-details" name="phone-os">
             <summary>iPhone and iPad installation help</summary>
             <div className="space-y-3">
@@ -53,7 +54,6 @@ export function TrustInstallationInstructions({ onSave, busy, trust }: InstallPr
                 </ol>
             </div>
         </details>
-        {trust && <TrustIdentity trust={trust} />}
         <p className="phone-muted">After installation, choose Check HTTPS, then open the address on your phone. Stop if the browser shows a security warning.</p>
     </section>;
 }
@@ -158,10 +158,29 @@ function QR({ value, pairing = false }: { value: string; pairing?: boolean }) {
         aria-label={pairing ? 'Pairing QR code' : 'QR code to open companion HTTPS page'} />;
 }
 
-export function VerifyAddress({ origin, setup, onInstall }: { origin: string; setup: boolean; onInstall: () => void }) {
+export function ConnectionIdentity({ status }: {status: CompanionStatus}) {
+    if (!status.enabled) return null;
+    return <div className="phone-certificate">
+        <span>Server certificate · SHA-256</span>
+        <samp>{status.serverFingerprint || 'Unavailable'}</samp>
+        {status.serverExpiresAt && <span>Expires {new Date(status.serverExpiresAt).toLocaleString()}</span>}
+    </div>;
+}
+
+export function PhoneAccess({ status }: {status: CompanionStatus}) {
+    return <div className="phone-rights">
+        <strong>Desktop permissions</strong>
+        <p>Paired phones can switch between available clusters, read logs and change resources where your desktop account has access.</p>
+        {status.desktopContext && <p>Current desktop context · <strong>{status.desktopContext}</strong></p>}
+    </div>;
+}
+
+export function VerifyAddress({ origin, setup, onInstall, status, checked, onCheck }: {
+    origin: string; setup: boolean; onInstall: () => void; status: CompanionStatus; checked:boolean; onCheck:(checked:boolean) => void;
+}) {
     const base = origin.replace(/\/+$/, '');
     const path = '/companion/';
-    return <section className="phone-scan" aria-label="Verify HTTPS">
+    return <><section className="phone-scan" aria-label="Verify HTTPS">
         <QR value={base + path} />
         <div className="space-y-2">
             <h3>Check HTTPS on your phone</h3>
@@ -170,7 +189,12 @@ export function VerifyAddress({ origin, setup, onInstall }: { origin: string; se
             <p className="phone-warning">If you see a certificate warning, stop here.</p>
             {setup && <button type="button" className="phone-link" onClick={onInstall}>Install the certificate</button>}
         </div>
-    </section>;
+    </section>
+    <section className="phone-verify">
+        <ConnectionIdentity status={status}/>
+        <label><input type="checkbox" checked={checked} onChange={e => onCheck(e.target.checked)} disabled={!status.serverFingerprint}/>
+            I verified the certificate fingerprint on my phone</label>
+    </section></>;
 }
 
 export function InvitationPanel({ state, onCopy }: { state: LinkPhoneState; onCopy: () => void }) {
@@ -178,15 +202,17 @@ export function InvitationPanel({ state, onCopy }: { state: LinkPhoneState; onCo
     if (!invitation) return <section className="space-y-3" aria-label="Phone invitation">
         <h3>{state.invitationExpired ? 'This invitation expired' : 'Ready to pair your phone'}</h3>
         <p>{state.invitationExpired ? 'The old code no longer works. Create a fresh invitation when your phone is ready.' : 'Create a private, single-use QR code. Scan it on your phone within five minutes.'}</p>
+        <ConnectionIdentity status={state.status}/>
+        <PhoneAccess status={state.status}/>
         <p className="phone-muted">Anyone who uses the invitation can access your clusters with your permissions. Keep the code private.</p>
     </section>;
     const seconds = Math.max(0, Math.ceil((invitation.expiresAt - Date.now()) / 1_000));
     const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    return <section className="phone-scan" aria-label="Phone invitation">
+    return <section className="phone-scan phone-invitation" aria-label="Phone invitation">
         <QR value={invitation.url} pairing />
         <div className="space-y-2">
             <h3>Scan to pair</h3>
-            <p>Open this new code with your phone camera. Keep it private.</p>
+            <p>Single use · Keep the code private.</p>
             <div>
                 <p role="status">Waiting for your phone…</p>
                 <p className="phone-muted tabular-nums" role="timer">Expires in <strong>{clock}</strong></p>
@@ -195,6 +221,8 @@ export function InvitationPanel({ state, onCopy }: { state: LinkPhoneState; onCo
                 {state.invitationCopied ? <CheckIcon /> : <ClipboardIcon />}
                 {state.invitationCopied ? 'Invitation copied' : 'Copy invitation URL'}
             </button>
+            <ConnectionIdentity status={state.status}/>
+            <PhoneAccess status={state.status}/>
         </div>
     </section>;
 }

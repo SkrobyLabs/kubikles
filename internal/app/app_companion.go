@@ -93,10 +93,14 @@ type CompanionSetupInfo struct {
 }
 
 type CompanionStatus struct {
-	Enabled          bool   `json:"enabled"`
-	Connected        bool   `json:"connected"`
-	BindAddress      string `json:"bindAddress"`
-	AdvertisedOrigin string `json:"advertisedOrigin"`
+	ServerFingerprint  string `json:"serverFingerprint,omitempty"`
+	ServerExpiresAt    string `json:"serverExpiresAt,omitempty"`
+	ManagedCertificate bool   `json:"managedCertificate"`
+	DesktopContext     string `json:"desktopContext,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	Connected          bool   `json:"connected"`
+	BindAddress        string `json:"bindAddress"`
+	AdvertisedOrigin   string `json:"advertisedOrigin"`
 }
 
 type CompanionInvitation struct {
@@ -132,7 +136,7 @@ func (a *App) GetCompanionStatus() (CompanionStatus, error) {
 		return CompanionStatus{}, err
 	}
 	status := service.Status()
-	return CompanionStatus{Enabled: status.Enabled, Connected: status.Connected, BindAddress: status.BindAddress, AdvertisedOrigin: status.AdvertisedOrigin}, nil
+	return CompanionStatus(status), nil
 }
 
 func (a *App) EnableCompanion(config CompanionConfig) error {

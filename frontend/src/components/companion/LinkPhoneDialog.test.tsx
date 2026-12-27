@@ -8,7 +8,8 @@ vi.mock('wailsjs/go/app/App', () => ({
     SelectCompanionTLSFile: vi.fn(), PrepareCompanionTrust: vi.fn(), ExportCompanionTrust: vi.fn(), ResetCompanionTrust: vi.fn(),
 }));
 
-vi.mock('./linkPhoneController', () => ({
+vi.mock('./linkPhoneController', async original => ({
+    ...await original<typeof import('./linkPhoneController')>(),
     LinkPhoneController: class {
         snapshot() { return { open: true, status: { enabled: true, bindAddress: '0.0.0.0:8443', advertisedOrigin: 'https://192.168.1.20:8443' }, sessions: [], stage: 'https' as const }; }
         subscribe(listener: (state: { open: boolean; status: { enabled: boolean; bindAddress: string; advertisedOrigin: string }; sessions: never[]; stage: 'https' }) => void) { listener(this.snapshot()); return () => {}; }

@@ -583,7 +583,11 @@ func allZero(b []byte) bool {
 	}
 	return true
 }
-func metadataForRoot(cert *x509.Certificate) TrustMetadata {
+func metadataForRoot(cert *x509.Certificate) TrustMetadata { return publicIdentity(cert) }
+
+// publicIdentity describes either a managed root or the server leaf that
+// validateTLSConfig has already parsed and matched to the listener.
+func publicIdentity(cert *x509.Certificate) TrustMetadata {
 	hash := sha256.Sum256(cert.Raw)
 	return TrustMetadata{Label: cert.Subject.CommonName, Fingerprint: strings.ToUpper(hex.EncodeToString(hash[:])), ExpiresAt: cert.NotAfter}
 }
