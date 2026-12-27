@@ -41,6 +41,7 @@ type PerformanceMetrics struct {
 	Memory struct {
 		Alloc        uint64 `json:"alloc"`        // Bytes currently allocated
 		TotalAlloc   uint64 `json:"totalAlloc"`   // Cumulative bytes allocated
+		SoftLimit    int64  `json:"softLimit"`    // Runtime limit in bytes, or zero if unset
 		Sys          uint64 `json:"sys"`          // Total bytes obtained from OS
 		HeapAlloc    uint64 `json:"heapAlloc"`    // Bytes allocated on heap
 		HeapSys      uint64 `json:"heapSys"`      // Heap bytes obtained from OS
@@ -229,6 +230,7 @@ func (a *App) GetPerformanceMetrics() PerformanceMetrics {
 	// Memory stats
 	metrics.Memory.Alloc = m.Alloc
 	metrics.Memory.TotalAlloc = m.TotalAlloc
+	metrics.Memory.SoftLimit = debugMemoryLimit()
 	metrics.Memory.Sys = m.Sys
 	metrics.Memory.HeapAlloc = m.HeapAlloc
 	metrics.Memory.HeapSys = m.HeapSys

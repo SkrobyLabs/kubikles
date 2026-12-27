@@ -1285,7 +1285,7 @@ export namespace app {
 	}
 	export class PerformanceMetrics {
 	    timestamp: number;
-	    // Go type: struct { Alloc uint64 "json:\"alloc\""; TotalAlloc uint64 "json:\"totalAlloc\""; Sys uint64 "json:\"sys\""; HeapAlloc uint64 "json:\"heapAlloc\""; HeapSys uint64 "json:\"heapSys\""; HeapIdle uint64 "json:\"heapIdle\""; HeapInuse uint64 "json:\"heapInuse\""; HeapReleased uint64 "json:\"heapReleased\""; StackInuse uint64 "json:\"stackInuse\""; StackSys uint64 "json:\"stackSys\""; MSpanInuse uint64 "json:\"mspanInuse\""; MCacheInuse uint64 "json:\"mcacheInuse\"" }
+	    // Go type: struct { Alloc uint64 "json:\"alloc\""; TotalAlloc uint64 "json:\"totalAlloc\""; SoftLimit int64 "json:\"softLimit\""; Sys uint64 "json:\"sys\""; HeapAlloc uint64 "json:\"heapAlloc\""; HeapSys uint64 "json:\"heapSys\""; HeapIdle uint64 "json:\"heapIdle\""; HeapInuse uint64 "json:\"heapInuse\""; HeapReleased uint64 "json:\"heapReleased\""; StackInuse uint64 "json:\"stackInuse\""; StackSys uint64 "json:\"stackSys\""; MSpanInuse uint64 "json:\"mspanInuse\""; MCacheInuse uint64 "json:\"mcacheInuse\"" }
 	    memory: any;
 	    // Go type: struct { NumGC uint32 "json:\"numGC\""; LastGCPauseNs uint64 "json:\"lastGCPauseNs\""; TotalPauseNs uint64 "json:\"totalPauseNs\""; NextGCBytes uint64 "json:\"nextGCBytes\""; GCCPUFraction float64 "json:\"gcCPUFraction\"" }
 	    gc: any;

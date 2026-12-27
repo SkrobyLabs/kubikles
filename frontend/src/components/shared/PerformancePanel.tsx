@@ -1,5 +1,10 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useUI, useConfig, useK8s } from '~/context';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useTabActive } from './log-viewer/TabActiveContext';
+import { useDebugLogs } from '~/hooks/useDebugLogs';
+import PerformanceTimeline from './inspection/PerformanceTimeline';
+import { frameSampler, performanceSample, remember, type PerformanceSample } from './inspection/performanceSample';
+import type { app } from 'wailsjs/go/models';
+import { useUI, useConfig, useK8s, useDebug } from '~/context';
 import { GetPerformanceMetrics } from 'wailsjs/go/app/App';
 import TransportSection from './TransportSection';
 import StoreViewsSection from './StoreViewsSection';
@@ -21,8 +26,8 @@ import {
 const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+    const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 };
 
@@ -66,7 +71,7 @@ const Sparkline = ({ data, color = 'stroke-primary', height = 32, width = 100 }:
 
 // Metric card component
 const MetricCard = ({ title, value, subtitle, icon: Icon, sparklineData, sparklineColor }: { title: string; value: any; subtitle?: string; icon?: any; sparklineData?: number[]; sparklineColor?: string }) => (
-    <div className="bg-surface-light rounded-lg p-3 border border-border">
+    <div className="bg-surface rounded-lg p-3 border border-border">
         <div className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-1.5">
                 {Icon && <Icon className="h-3.5 w-3.5 text-gray-500" />}
@@ -85,7 +90,7 @@ const MetricCard = ({ title, value, subtitle, icon: Icon, sparklineData, sparkli
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
     <div className="mb-5">
         <h3 className="text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">{title}</h3>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+        <div className="performance-cards">
             {children}
         </div>
     </div>
@@ -94,29 +99,24 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 function PerformancePanelView({
     backendMetrics,
     metricsHistory,
-    isPolling,
-    onTogglePolling,
-    bottomTabs = []
-}: { backendMetrics: any; metricsHistory: any[]; isPolling: boolean; onTogglePolling: () => void; bottomTabs?: any[] }) {
+    isPolling, samples, setPolling, failed, retry,
+}: {
+    backendMetrics: app.PerformanceMetrics | null;
+    metricsHistory: app.PerformanceMetrics[];
+    samples: PerformanceSample[];
+    isPolling: boolean;
+    setPolling: (value: boolean) => void;
+    failed: boolean;
+    retry: () => void;
+}) {
     const [activeTab, setActiveTab] = useState('overview');
     const { connectionMode } = useK8s();
+    const { openConfigEditor } = useConfig();
+    const { setActiveView } = useUI();
+    const { isDebugMode } = useDebug();
+    const { toggleDebug } = useDebugLogs();
     const streaming = connectionMode === 'streaming';
-
-    // Count keepAlive tabs by type
-    const keepAliveCounts = useMemo(() => {
-        const shells = bottomTabs.filter((t: any) => t.keepAlive && t.id.startsWith('shell-')).length
-            + bottomTabs.filter((t: any) => t.keepAlive && t.id.startsWith('node-shell-')).length;
-        const logs = bottomTabs.filter((t: any) => t.keepAlive && (
-            t.id.startsWith('logs-') ||
-            t.id.startsWith('logs-deploy-') ||
-            t.id.startsWith('logs-statefulset-') ||
-            t.id.startsWith('logs-daemonset-') ||
-            t.id.startsWith('logs-job-') ||
-            t.id.startsWith('logs-cronjob-') ||
-            t.id.startsWith('logs-replicaset-')
-        )).length;
-        return { shells, logs, total: shells + logs };
-    }, [bottomTabs]);
+    const keepAliveCounts = samples[samples.length - 1];
 
     // Extract historical data for sparklines
     const heapHistory = useMemo(() =>
@@ -131,17 +131,6 @@ function PerformancePanelView({
         metricsHistory.map((m: any) => m?.watchers?.active || 0),
         [metricsHistory]);
 
-    if (!backendMetrics) {
-        return (
-            <div className="h-full flex items-center justify-center text-gray-500 bg-background">
-                <div className="flex items-center gap-2">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                    Loading metrics...
-                </div>
-            </div>
-        );
-    }
-
     const tabs = [
         { id: 'overview', label: 'Overview' },
         { id: 'activity', label: 'Activity' },
@@ -152,62 +141,33 @@ function PerformancePanelView({
     ];
 
     return (
-        <div className="h-full w-full bg-background flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2">
-                        <ChartBarIcon className="h-4 w-4 text-primary" />
-                        <span className="text-sm font-semibold text-text">Performance</span>
-                    </div>
-
-                    {/* Tab Navigation */}
-                    <div className="flex items-center gap-0.5 bg-surface-light rounded p-0.5">
-                        {tabs.map((tab: any) => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${activeTab === tab.id
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:text-white'
-                                    }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    <span className={`text-xs ${isPolling ? 'text-green-400' : 'text-gray-500'}`}>
-                        {isPolling ? 'Live' : 'Paused'}
-                    </span>
-                    <button
-                        onClick={onTogglePolling}
-                        className={`flex items-center gap-1 px-2 py-1 text-xs rounded transition-colors ${isPolling
-                                ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
-                                : 'bg-gray-500/20 text-gray-400 hover:bg-gray-500/30'
-                            }`}
-                    >
-                        {isPolling ? (
-                            <>
-                                <PauseIcon className="h-3 w-3" />
-                                Pause
-                            </>
-                        ) : (
-                            <>
-                                <PlayIcon className="h-3 w-3" />
-                                Resume
-                            </>
-                        )}
-                    </button>
-                </div>
+        <div className="app-performance h-full w-full bg-background flex flex-col overflow-hidden">
+            <div className="workspace-page-head">
+                <h1>Performance</h1>
+                <button onClick={() => openConfigEditor({ section: 'performance' })}>Tuning</button>
+                <button onClick={() => setActiveView('portforwards')}>Port forwards</button>
+                <button onClick={toggleDebug}>{isDebugMode ? 'Debug logs' : 'Enable debug logs'}</button>
+                <button aria-label={isPolling ? 'Pause samples' : 'Resume samples'} onClick={() => setPolling(!isPolling)}>
+                    {isPolling ? <PauseIcon className="h-3.5 w-3.5" /> : <PlayIcon className="h-3.5 w-3.5" />}
+                    {isPolling ? 'Pause' : 'Resume'}
+                </button>
+                <span className={isPolling && !failed ? 'inspection-good' : ''}>
+                    {failed ? 'Unavailable' : isPolling ? 'Live' : 'Paused'}
+                </span>
             </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-4">
+            <div className="object-tabs">
+                {tabs.map(tab => <button key={tab.id} aria-pressed={tab.id === activeTab}
+                    onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+            </div>
+            {failed && <div role="alert" className="inspection-message warning">
+                Unable to read app metrics. {backendMetrics && 'Keeping the last sample. '}
+                <button className="inspection-link" onClick={retry}>Retry</button>
+            </div>}
+            {!backendMetrics && !failed && <div className="p-4" role="status">Loading app metrics…</div>}
+            {backendMetrics && <div className="flex-1 overflow-auto p-3" key={activeTab}>
                 {activeTab === 'overview' && (
                     <>
+                        <PerformanceTimeline history={samples} paused={!isPolling} pause={() => setPolling(false)} />
                         <Section title="Go Runtime">
                             <MetricCard
                                 title="Heap Used"
@@ -232,7 +192,7 @@ function PerformancePanelView({
                                 subtitle={`Last: ${formatNanos(backendMetrics.gc?.lastGCPauseNs || 0)}`}
                             />
                             <MetricCard
-                                title="System Memory"
+                                title="Go memory from OS"
                                 icon={CircleStackIcon}
                                 value={formatBytes(backendMetrics.memory?.sys || 0)}
                                 subtitle="Total from OS"
@@ -274,7 +234,7 @@ function PerformancePanelView({
                                 title="Shell Tabs"
                                 icon={CommandLineIcon}
                                 value={keepAliveCounts.shells}
-                                subtitle="WebSocket connections"
+                                subtitle="In this window, including inactive tabs"
                             />
                             <MetricCard
                                 title="Log Tabs"
@@ -306,7 +266,7 @@ function PerformancePanelView({
                             <MetricCard
                                 title="Cancelled"
                                 icon={BoltIcon}
-                                value={backendMetrics.metricsRequests?.cancelled || 0}
+                                value={backendMetrics.metricsRequests?.canceled || 0}
                                 subtitle="Stale requests cancelled"
                             />
                         </Section>
@@ -333,7 +293,7 @@ function PerformancePanelView({
                             <MetricCard
                                 title="Cancelled"
                                 icon={BoltIcon}
-                                value={backendMetrics.listRequests?.cancelled || 0}
+                                value={backendMetrics.listRequests?.canceled || 0}
                                 subtitle="Stale requests cancelled"
                             />
                         </Section>
@@ -361,7 +321,7 @@ function PerformancePanelView({
                             <h3 className="text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
                                 Top Event Sources (sorted by total events)
                             </h3>
-                            <div className="bg-surface-light rounded-lg border border-border overflow-hidden">
+                            <div className="bg-surface-light rounded-lg border border-border overflow-auto">
                                 {(backendMetrics.activity?.topWatchers || []).length === 0 ? (
                                     <div className="text-gray-500 text-sm p-4">No events recorded yet</div>
                                 ) : (
@@ -397,7 +357,7 @@ function PerformancePanelView({
                                                         <td className="py-2 px-2 text-right text-green-400">{watcher.added}</td>
                                                         <td className="py-2 px-2 text-right text-blue-400">{watcher.modified}</td>
                                                         <td className="py-2 px-2 text-right text-red-400">{watcher.deleted}</td>
-                                                        <td className="py-2 px-2 text-right font-semibold text-white">{watcher.totalEvents}</td>
+                                                        <td className="py-2 px-2 text-right font-semibold text-text">{watcher.totalEvents}</td>
                                                         <td className={`py-2 px-3 text-right font-mono ${
                                                             isHot ? 'text-red-400 font-semibold' : isWarm ? 'text-yellow-400' : 'text-gray-500'
                                                         }`}>
@@ -436,7 +396,7 @@ function PerformancePanelView({
 
                         <Section title="Totals">
                             <MetricCard title="Total Allocated" value={formatBytes(backendMetrics.memory?.totalAlloc || 0)} subtitle="Cumulative" />
-                            <MetricCard title="System Memory" value={formatBytes(backendMetrics.memory?.sys || 0)} subtitle="From OS" />
+                            <MetricCard title="Go memory from OS" value={formatBytes(backendMetrics.memory?.sys || 0)} subtitle="From OS" />
                         </Section>
 
                         <Section title="Garbage Collection">
@@ -459,7 +419,10 @@ function PerformancePanelView({
                     />
                 )}
 
-                {activeTab === 'transport' && <TransportSection />}
+                {activeTab === 'transport' && <>
+                    <p className="performance-hint mb-2">Transport shows live browser counters independently of backend sampling.</p>
+                    <TransportSection />
+                </>}
 
                 {activeTab === 'watchers' && (
                     <>
@@ -487,7 +450,7 @@ function PerformancePanelView({
                         </div>
                     </>
                 )}
-            </div>
+            </div>}
         </div>
     );
 }
@@ -495,65 +458,73 @@ function PerformancePanelView({
 const HISTORY_LIMIT = 60; // ~90 seconds at the default 1.5s interval
 
 // Kept at module level so sparklines survive the tab being unmounted while inactive.
-let cachedMetrics: any = null;
-let cachedHistory: any[] = [];
-// The user's pause also survives the tab being unmounted.
+let cachedHistory: app.PerformanceMetrics[] = [];
+let cachedSamples: PerformanceSample[] = [];
 let cachedUserPolling = true;
 
-/**
- * Owns metrics polling. Polls only while this component is mounted (the tab is
- * only mounted while active), the tab is the active one, the user has not
- * paused, and the window is visible.
- */
 export default function PerformancePanel() {
-    const { bottomTabs, activeTabId } = useUI();
+    const { bottomTabs } = useUI();
     const { getConfig } = useConfig();
     const pollInterval = getConfig('performance.pollIntervalMs') ?? 1500;
     const windowVisible = useWindowVisible();
-    const [backendMetrics, setBackendMetrics] = useState<any>(cachedMetrics);
-    const [metricsHistory, setMetricsHistory] = useState<any[]>(cachedHistory);
+    const isActive = useTabActive();
+    const tabs = useRef(bottomTabs);
+    tabs.current = bottomTabs;
+    const [history, setHistory] = useState(cachedHistory);
+    const [samples, setSamples] = useState(cachedSamples);
     const [userPolling, setUserPolling] = useState(cachedUserPolling);
-    const isActive = activeTabId === null || activeTabId === 'performance-panel';
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const shouldPoll = userPolling && isActive && windowVisible;
 
     useEffect(() => {
-        if (!userPolling || !isActive) return;
+        if (!shouldPoll) return;
         let cancelled = false;
-        const fetchMetrics = async () => {
+        let pending = false;
+        const frames = frameSampler();
+        let handle: number;
+        const onFrame = (time: number) => {
+            frames.frame(time);
+            handle = requestAnimationFrame(onFrame);
+        };
+        handle = requestAnimationFrame(onFrame);
+        const stop = startVisibleInterval(async () => {
+            if (pending) return;
+            pending = true;
+            await Promise.resolve();
+            if (cancelled) return;
             try {
                 const metrics = await GetPerformanceMetrics();
                 if (cancelled) return;
-                cachedMetrics = metrics;
+                if (!Number.isFinite(metrics?.timestamp)) throw new Error('Invalid performance metrics');
+                const sample = performanceSample(metrics, frames.sample(), tabs.current, pollInterval);
                 cachedHistory = [...cachedHistory, metrics].slice(-HISTORY_LIMIT);
-                setBackendMetrics(metrics);
-                setMetricsHistory(cachedHistory);
-            } catch (err: any) {
-                if (!cancelled) console.error('Failed to fetch performance metrics:', err);
+                cachedSamples = remember(cachedSamples, sample);
+                setHistory(cachedHistory);
+                setSamples(cachedSamples);
+                setFailed(false);
+            } catch {
+                if (!cancelled) setFailed(true);
+            } finally {
+                pending = false;
             }
-        };
-        if (!windowVisible) {
-            // A hidden window does not poll, but the panel still reads the backend once, so the
-            // values it shows are those of the moment it was opened or the window was hidden,
-            // not whatever an earlier visit left behind.
-            void fetchMetrics();
-            return () => { cancelled = true; };
-        }
-        const stop = startVisibleInterval(fetchMetrics, pollInterval);
+        }, pollInterval);
         return () => {
             cancelled = true;
             stop();
+            cancelAnimationFrame(handle);
         };
-    }, [userPolling, isActive, windowVisible, pollInterval]);
+    }, [shouldPoll, pollInterval, attempt]);
 
-    const togglePolling = useCallback(() => setUserPolling(p => { cachedUserPolling = !p; return !p; }), []);
+    const setPolling = (value: boolean) => {
+        cachedUserPolling = value;
+        setUserPolling(value);
+    };
 
-    return (
-        <PerformancePanelView
-            backendMetrics={backendMetrics}
-            metricsHistory={metricsHistory}
-            isPolling={shouldPoll}
-            onTogglePolling={togglePolling}
-            bottomTabs={bottomTabs}
-        />
-    );
+    return <PerformancePanelView
+        backendMetrics={history[history.length - 1]}
+        metricsHistory={history} samples={samples}
+        isPolling={userPolling} setPolling={setPolling} failed={failed}
+        retry={() => { setPolling(true); setAttempt(n => n + 1); }}
+    />;
 }
