@@ -30,12 +30,14 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
         if (!isOpen) return;
         function dismiss(event: Event) {
             const target = event.target;
+            // Only scrolling an ancestor of the row moves the anchor.
+            // The sidebar may still be revealing its active item.
+            if (event.type === 'scroll' && target instanceof Node && !target.contains(trigger.current)) return;
             if (target instanceof Node && (panel.current?.contains(target) || trigger.current?.contains(target))) return;
             onOpenChange(false);
         }
         document.addEventListener('pointerdown', dismiss);
         document.addEventListener('focusin', dismiss);
-        // Scrolling the menu itself must not close a tall list of actions.
         window.addEventListener('scroll', dismiss, true);
         window.addEventListener('resize', dismiss);
         return () => {

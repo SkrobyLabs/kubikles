@@ -811,3 +811,16 @@ test('automatic inspection gives a small laptop the full object with an optional
     await expect(row).toBeFocused();
     await expect(grid.getByRole('tab', { name: /example-pod/ })).toHaveCount(1);
 });
+
+test('scrolling navigation leaves row actions open until the table itself scrolls', async ({ page }) => {
+    await launch(page, 'pods');
+    const trigger = page.getByRole('button', { name: 'Actions for example-pod', exact: true });
+    const menu = page.getByRole('group', { name: 'Actions for example-pod' });
+    await trigger.click();
+    await expect(menu.getByRole('button').first()).toBeFocused();
+    await page.getByRole('navigation', { name: 'Resources and tools' }).dispatchEvent('scroll');
+    await expect(menu.getByRole('button').first()).toBeFocused();
+    await page.locator('.inspection-list').first().dispatchEvent('scroll');
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
