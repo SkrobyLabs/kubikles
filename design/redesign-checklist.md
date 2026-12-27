@@ -130,7 +130,7 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Plugins
 
-- [ ] **99. [Plugin management](kubikles-review.html#plugins/F)** · List installed tools with contributed pages, source, version pins, health and grants. Search by capability in adjacent discovery results.
+- [x] **99. [Plugin management](kubikles-review.html#plugins/F)** · List installed tools with contributed pages, source, version pins, health and grants. Search by capability in adjacent discovery results. · Search by task, grant or origin, review contributed features and pending changes, and confirm live disable effects. All 37 plugin browser flows passed, including managed and narrow panes.
 - [ ] **100. [Add plugin](kubikles-review.html#plugin-add/F)** · Accept direct URLs and GitHub releases in one field. Resolve the artifact, compatible version and available publisher details before grant review.
 - [ ] **101. [Review installation](kubikles-review.html#plugin-install-review/F)** · Fix origin, reported publisher and digest above feature-linked permissions. Mark unverified packages and leave optional grants off by default.
 - [ ] **102. [Versions & rollback](kubikles-review.html#plugin-updates/F)** · Compare pinned and candidate source, checksum and grant changes. Show available rollback copies and preview an earlier revision.

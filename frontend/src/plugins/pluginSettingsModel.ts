@@ -1,3 +1,4 @@
+import { ALL_MENU_ITEMS } from '~/constants/menuStructure';
 import type { PluginStatus } from './runtime';
 import type { CatalogItem } from './usePluginManager';
 
@@ -85,6 +86,47 @@ export function disableEffect(id: string, local?: PluginStatus['local']) {
     return Object.prototype.hasOwnProperty.call(disableEffects, id) ? disableEffects[id] : '';
 }
 
+// Keep entry points discoverable even while the renderer is disabled or failed to load.
+const entryPoints = new Map<string, string>([
+    ['ai', 'Chat · Explain issues'], ['companion', 'Link phone'],
+    ['cert-viewer', 'TLS certificates'], ['helm', 'Releases · Chart Sources'],
+    ['pod-files', 'Pod file browser'], ['ingress-forwarding', 'Ingress Forwards'],
+    ['prometheus', 'CPU · Memory · History'], ['victoriametrics', 'CPU · Memory · History'],
+    ['flow-timeline', 'Pod event analysis'], ['multi-log-viewer', 'Combined log stream'],
+    ['resource-diff', 'Compare resources'], ['rbac-checker', 'Check access'],
+    ['issue-detector', 'Cluster scans'], ['scratchpad', 'Text editor'],
+    ['embedded-browser', 'Browser in a pod'],
+]);
+
+export function contribution(plugin: PluginStatus) {
+    if (plugin.local?.kind === 'wasm-tool') return 'WebAssembly tool';
+    if (plugin.local?.kind === 'issue-rule') return 'Issue Detector rule';
+    if (plugin.local?.kind === 'text-editor') return 'Text editor';
+    return entryPoints.get(plugin.id) ?? plugin.local?.kind ?? 'Extension';
+}
+
+export function pluginSource(plugin: PluginStatus) {
+    const { local } = plugin;
+    if (!local) return 'Bundled';
+    if (local.download) return 'URL';
+    if (local.git) return 'Git';
+    return local.version ? 'Catalog' : 'File';
+}
+
+export const pluginFilters = ['Active', 'Inactive', 'Needs attention', 'Pending restart', 'Pinned', 'Managed'];
+export function matchesState(plugin: PluginStatus, filter: string) {
+    const { active, pending, problem } = pluginState(plugin);
+    switch (filter) {
+        case 'Active': return active;
+        case 'Inactive': return !active;
+        case 'Needs attention': return !!problem || pending;
+        case 'Pending restart': return pending;
+        case 'Pinned': return !!plugin.local?.pinned;
+        case 'Managed': return !!plugin.readOnlyReason;
+        default: return true;
+    }
+}
+
 // These are searchable preferences, separate from the editable JSON schema.
 export function matchesCatalog(item: CatalogItem, query: string) {
     const text = [
@@ -120,7 +162,12 @@ export function matchingPlugins(plugins: PluginStatus[], query: string, catalog:
     const term = query.trim().toLowerCase();
     const matches = plugins.filter(plugin => {
         const { local } = plugin;
-        const fields = [plugin.id, plugin.name, plugin.description, disableEffect(plugin.id, local)];
+        const { status, problem, pending } = pluginState(plugin);
+        const fields = [
+            plugin.id, plugin.name, plugin.description, disableEffect(plugin.id, local), contribution(plugin),
+            pluginSource(plugin), status, problem, plugin.readOnlyReason, pending && 'pending restart',
+            ...Object.values(ALL_MENU_ITEMS).filter(item => item.plugin === plugin.id).map(item => item.label),
+        ];
         if (local) fields.push('local', local.id, local.file, local.revision, local.kind, local.resource ?? '', local.field ?? '',
             local.message ?? '', local.suggestedFix ?? '', ...(local.languages ?? []));
         if (local?.sourceFile) fields.push(local.sourceFile);
@@ -132,7 +179,8 @@ export function matchingPlugins(plugins: PluginStatus[], query: string, catalog:
             const { label, detail } = permissionInfo(key);
             fields.push(label, detail, key);
         }
-        return fields.some(field => field.toLowerCase().includes(term));
+        const haystack = fields.filter(Boolean).join(' ').toLowerCase();
+        return term.split(/\s+/).every(word => haystack.includes(word));
     }).map(plugin => plugin.id);
     return [...new Set([...matches, ...catalog.filter(item => matchesCatalog(item, term)).map(item => item.id)])];
 }

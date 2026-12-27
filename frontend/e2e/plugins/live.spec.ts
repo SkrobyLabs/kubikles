@@ -2,9 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 import { catalog, launch } from './bridge';
 
 async function settings(page: Page) {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    const navigation = page.getByRole('button', { name: 'Toggle navigation' });
+    await expect(navigation).toBeVisible();
+    if (!(await more.isVisible())) await navigation.click();
+    await more.click();
     await page.getByRole('menu').getByText('Settings').click();
     await page.locator('nav').getByText('Plugins', { exact: true }).click();
+}
+
+async function confirmDisable(page: Page) {
+    const dialog = page.getByRole('dialog', { name: /^Disable / });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Disable plugin' }).click();
+    await expect(dialog).toHaveCount(0);
 }
 
 async function openExamples(page: Page) {
@@ -657,6 +668,7 @@ test('holds focus through a save and lets an inactive tool change its permission
     const copy = page.getByRole('checkbox', { name: /Copy to clipboard/ });
     await toggle.focus();
     await page.keyboard.press('Space');
+    await confirmDisable(page);
     await expect(copy).toBeDisabled();
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Space');
@@ -726,6 +738,7 @@ test('updates permissions and removes pinned details without a restart or unexpe
     await expect(uninstall).toBeDisabled();
     const helm = page.getByRole('switch', { name: 'Helm', exact: true });
     await helm.click();
+    await confirmDisable(page);
     await expect(tab).toHaveCount(0);
     const sources = page.getByText('Chart Sources', { exact: true });
     await expect(sources).toHaveCount(0);
@@ -759,6 +772,7 @@ test('keeps saved drafts separate from temporary notes and applies clipboard cha
     await expect(editor).toContainText('saved-draft');
     const pad = page.getByRole('switch', { name: 'Scratch Pad', exact: true });
     await pad.click();
+    await confirmDisable(page);
     await expect(editor).toHaveCount(0);
     await pad.click();
     await expect(pad).toBeChecked();
@@ -779,6 +793,7 @@ test('switches the certificate action without remounting an unsaved ConfigMap ed
     await settings(page);
     const viewer = page.getByRole('switch', { name: 'Certificate Viewer' });
     await viewer.click();
+    await confirmDisable(page);
     await expect(badge).toHaveCount(0);
     await expect(value).toHaveValue(draft);
     await viewer.click();
@@ -792,6 +807,7 @@ test('a broken lazy renderer leaves navigation and plugin controls available', a
     await expect(page.getByText(/Scratch Pad could not be displayed/)).toBeVisible();
     await settings(page);
     await page.getByRole('switch', { name: 'Scratch Pad', exact: true }).click();
+    await confirmDisable(page);
     await expect.poll(() => page.evaluate(() => localStorage.getItem('kubikles_active_view'))).toBe('pods');
     await expect(page.getByText(/Scratch Pad could not be displayed/)).toHaveCount(0);
 });
@@ -813,6 +829,7 @@ test('pod shortcuts pass the right inputs and follow live activation and log per
     await page.getByRole('checkbox', { name: 'Read pod error logs', exact: true }).click();
     await expect(page.getByText('Pod error log', { exact: true })).toHaveCount(0);
     await page.getByRole('switch', { name: 'RBAC Checker' }).click();
+    await confirmDisable(page);
     await page.keyboard.press('Escape');
     await expect(check).toHaveCount(0);
     await expect(page.getByRole('checkbox', { name: 'Include error logs' })).toBeDisabled();
@@ -821,6 +838,7 @@ test('pod shortcuts pass the right inputs and follow live activation and log per
 
     await settings(page);
     await page.getByRole('switch', { name: 'Flow Timeline', exact: true }).click();
+    await confirmDisable(page);
     await page.getByRole('switch', { name: 'RBAC Checker' }).click();
     await page.keyboard.press('Escape');
     await expect(timeline).toHaveCount(0);
@@ -884,6 +902,7 @@ test('Pod Files applies permissions in a pinned tab and removes both entry point
     await expect(banner).toHaveCount(0);
     await expect.poll(listCount).toBe(previousCount + 1);
     await toggle.click();
+    await confirmDisable(page);
     await expect(tab).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => {
         const { progress, helpers } = (window as any).podFiles;
@@ -923,6 +942,7 @@ test('Pod Files stops a queued batch when disabled, even after re-enabling', asy
     await settings(page);
     const toggle = page.getByRole('switch', { name: 'Pod Files' });
     await toggle.click();
+    await confirmDisable(page);
     await expect(browser).toHaveCount(0);
     await toggle.click();
     await expect(toggle).toBeChecked();
@@ -988,6 +1008,7 @@ test('Ingress Forwarding keeps cleanup reachable and restores saved profiles wit
     await expect(stop).toBeEnabled();
     await settings(page);
     await toggle.click();
+    await confirmDisable(page);
     const blocked = page.getByRole('alert').filter({ hasText: /Stop ingress forwards/ });
     await expect(blocked).toBeVisible();
     await expect(toggle).toBeChecked();
@@ -999,6 +1020,7 @@ test('Ingress Forwarding keeps cleanup reachable and restores saved profiles wit
     await expect(retry).toBeEnabled();
     await settings(page);
     await toggle.click();
+    await confirmDisable(page);
     await expect(blocked).toBeVisible();
     await page.keyboard.press('Escape');
     await retry.click();
@@ -1006,6 +1028,7 @@ test('Ingress Forwarding keeps cleanup reachable and restores saved profiles wit
     await expect(page.getByRole('button', { name: 'Reset local DNS' })).toBeEnabled();
     await settings(page);
     await toggle.click();
+    await confirmDisable(page);
     await expect(toggle).not.toBeChecked();
     await expect.poll(listeners).toBe(0);
     await expect.poll(() => page.evaluate(() => localStorage.getItem('kubikles_active_view'))).toBe('pods');
@@ -1039,6 +1062,7 @@ test('Multi-Pod Logs and Resource Diff can be switched independently', async ({ 
     await settings(page);
     const logs = page.getByRole('switch', { name: 'Multi-Pod Logs' });
     await logs.click();
+    await confirmDisable(page);
     await page.keyboard.press('Escape');
     await page.getByText('Diagnostics', { exact: true }).click();
     await expect(page.getByText('Multi-Pod Logs', { exact: true })).toHaveCount(0);
@@ -1047,6 +1071,7 @@ test('Multi-Pod Logs and Resource Diff can be switched independently', async ({ 
     await settings(page);
     await logs.click();
     await page.getByRole('switch', { name: 'Resource Diff' }).click();
+    await confirmDisable(page);
     await page.keyboard.press('Escape');
     await expect(page.getByText('Resource Diff', { exact: true })).toHaveCount(0);
     await page.getByText('Multi-Pod Logs', { exact: true }).click();
@@ -1072,6 +1097,7 @@ test('Issue Detector retains a scan between views and releases its listener and 
     await settings(page);
     const toggle = page.getByRole('switch', { name: 'Issue Detector', exact: true });
     await toggle.click();
+    await confirmDisable(page);
     await expect.poll(listeners).toBe(0);
     await toggle.click();
     await page.keyboard.press('Escape');
@@ -1097,6 +1123,7 @@ test('Embedded Browser keeps Stop reachable until cleanup succeeds and revokes t
     await settings(page);
     await toggle.focus();
     await page.keyboard.press('Space');
+    await confirmDisable(page);
     const failure = page.getByRole('alert').filter({ hasText: /Stop the browser/ });
     await expect(failure).toBeInViewport();
     await expect(toggle).toBeChecked();
@@ -1118,6 +1145,7 @@ test('Embedded Browser keeps Stop reachable until cleanup succeeds and revokes t
     await expect(start).toBeVisible();
     await settings(page);
     await toggle.click();
+    await confirmDisable(page);
     await expect(toggle).not.toBeChecked();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('kubikles_active_view'))).toBe('pods');
     await toggle.click();
@@ -1136,6 +1164,7 @@ test('disabling all seven tools hides Diagnostics and re-enabling one restores i
     for (const name of ['Flow Timeline', 'Multi-Pod Logs', 'Resource Diff', 'RBAC Checker', 'Issue Detector', 'Scratch Pad', 'Embedded Browser']) {
         const toggle = page.getByRole('switch', { name, exact: true });
         await toggle.click();
+        await confirmDisable(page);
         await expect(toggle).not.toBeChecked();
     }
     await expect(group).toHaveCount(0);
@@ -1157,6 +1186,7 @@ test('Resource Diff removes pod actions and forgets the source on disable, then 
     await setSource.click();
     await settings(page);
     await toggle.click();
+    await confirmDisable(page);
     await page.keyboard.press('Escape');
     await second.click();
     await expect(page.getByRole('button', { name: 'View Logs', exact: true })).toBeVisible();
@@ -1219,4 +1249,37 @@ test('Metrics accepts a manual Service without discovery and invalidates a test 
     await expect(page.getByRole('region', { name: 'Current selections' })).toContainText('ops/prometheus:9090');
     await page.getByRole('button', { name: 'Manage plugins' }).click();
     await expect(page.getByRole('switch', { name: 'VictoriaMetrics' })).toBeVisible();
+});
+
+test('traces a task to its provider and cancels a live disable without losing a pin', async ({ page }) => {
+    await launch(page, 'helmreleases');
+    await page.getByText('test-release', { exact: true }).first().click();
+    const tab = page.getByRole('tab', { name: /test-release/ });
+    await tab.click({ button: 'right' });
+    await page.getByText('Pin Tab', { exact: true }).click();
+    await settings(page);
+    const panel = page.getByRole('region', { name: 'Plugins', exact: true });
+    const query = panel.getByRole('searchbox', { name: 'Find plugins' });
+    await query.fill('chart sources releases.write');
+    await expect(panel.getByRole('switch')).toHaveCount(1);
+    const helm = panel.getByRole('switch', { name: 'Helm', exact: true });
+    await helm.click();
+    const review = page.getByRole('dialog', { name: 'Disable Helm?' });
+    await expect(review).toContainText('pinned Helm tabs');
+    await page.keyboard.press('Escape');
+    await expect(helm).toBeFocused();
+    await expect(helm).toBeChecked();
+    await expect(tab).toHaveCount(1);
+    await query.press('Escape');
+    await expect(query).toHaveValue('');
+    await panel.getByLabel('Plugin status').selectOption('Inactive');
+    await expect(panel.getByRole('switch')).toHaveCount(1);
+    await expect(panel.getByRole('switch', { name: 'AI Assistant' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Clear filters' }).click();
+    await query.fill('ownership');
+    await expect(panel.getByRole('article').first()).toBeVisible();
+    await panel.getByLabel('Plugin source').selectOption('Bundled');
+    await expect(panel.getByRole('article')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(panel.getByRole('switch')).toHaveCount(15);
 });
