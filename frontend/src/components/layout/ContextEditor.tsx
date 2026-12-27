@@ -9,8 +9,10 @@ import {
 } from '@heroicons/react/24/outline';
 import {
     GetFullContextDetail,
+    TestContextDraft,
     UpdateContextDetail,
 } from 'wailsjs/go/app/App';
+import { displayEndpoint } from '~/utils/contextTabs';
 import { useK8s, useNotification } from '~/context';
 
 interface ExecEnvVar {
@@ -82,7 +84,8 @@ function TextField({ label, value, onChange, placeholder, readOnly, mono }: {
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck={false}
-                type="text"
+                aria-label={label}
+                type={['Bearer Token', 'Proxy URL'].includes(label) || label === 'Server URL' && /@|\?/.test(value) ? 'password' : 'text'}
                 value={value}
                 onChange={e => onChange?.(e.target.value)}
                 placeholder={placeholder}
@@ -137,7 +140,11 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
     const [detail, setDetail] = useState<FullContextDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [dirty, setDirty] = useState(false);
+    const probe = React.useRef(0);
+    const [testing, setTesting] = useState(false);
+    const [outcome, setOutcome] = useState<Record<string, string>>();
+    const [saveError, setSaveError] = useState('');
+    const [discard, setDiscard] = useState(false);
     const [tab, setTab] = useState<Tab>('context');
     const { addNotification } = useNotification();
     const { retryConnection, triggerRefresh } = useK8s();
@@ -188,7 +195,7 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
             setExecEnv(d.authDetail?.execEnv || []);
             setExecInstallHint(d.authDetail?.execInstallHint || '');
             setExecAPIVersion(d.authDetail?.execAPIVersion || '');
-            setDirty(false);
+            setDiscard(false);
             // Auto-select exec tab if exec provider is configured
             if (d.authDetail?.hasExecProvider) {
                 setTab('exec');
@@ -202,7 +209,13 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
 
     useEffect(() => { loadDetail(); }, [loadDetail]);
 
-    const markDirty = () => setDirty(true);
+    const markDirty = () => {
+        probe.current++;
+        setTesting(false);
+        setOutcome(undefined);
+        setSaveError('');
+        setDiscard(false);
+    };
     const updateField = <T,>(setter: React.Dispatch<React.SetStateAction<T>>) => (value: T) => {
         setter(value);
         markDirty();
@@ -226,59 +239,58 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
         setExecEnv(execEnv.filter((_, idx) => idx !== i)); markDirty();
     };
 
-    const handleSave = async () => {
-        if (!detail) return;
-        setSaving(true);
+    const original: Record<string, unknown> = {
+        namespace: detail?.namespace || '',
+        ...detail?.clusterDetail,
+        ...detail?.authDetail,
+        execArgs: detail?.authDetail?.execArgs || [],
+        execEnv: detail?.authDetail?.execEnv || [],
+    };
+    const draft: Record<string, unknown> = {
+        namespace, server, certificateAuthority: certAuthority, insecureSkipTLSVerify: skipTLS, proxyURL, tlsServerName, disableCompression,
+        clientCertificate: clientCert, clientKey, token, tokenFile, username, impersonate, execCommand, execArgs, execEnv, execInstallHint,
+    };
+    const keys = Object.keys(draft).filter(key => JSON.stringify(draft[key]) !== JSON.stringify(original[key] ?? (typeof draft[key] === 'boolean' ? false : '')));
+    const updates = Object.fromEntries(keys.map(key => [key, draft[key]]));
+    if (keys.some(key => key.startsWith('exec'))) updates.setExec = true;
+    const display = (key: string, value: unknown) => {
+        if (typeof value === 'boolean') return value ? 'On' : 'Off';
+        if (!value || Array.isArray(value) && !value.length) return 'Unset';
+        if (key === 'server') return displayEndpoint(String(value));
+        if (['clientKey', 'token', 'tokenFile', 'proxyURL', 'execArgs', 'execEnv', 'execInstallHint'].includes(key)) return 'Masked';
+        return String(value);
+    };
+
+    const test = async () => {
+        const id = ++probe.current;
+        setTesting(true);
+        setOutcome(undefined);
         try {
-            const updates: Record<string, any> = {};
-            const orig = detail;
-            if (namespace !== (orig.namespace || '')) updates.namespace = namespace;
-            if (server !== (orig.clusterDetail?.server || '')) updates.server = server;
-            if (certAuthority !== (orig.clusterDetail?.certificateAuthority || '')) updates.certificateAuthority = certAuthority;
-            if (skipTLS !== (orig.clusterDetail?.insecureSkipTLSVerify || false)) updates.insecureSkipTLSVerify = skipTLS;
-            if (proxyURL !== (orig.clusterDetail?.proxyURL || '')) updates.proxyURL = proxyURL;
-            if (tlsServerName !== (orig.clusterDetail?.tlsServerName || '')) updates.tlsServerName = tlsServerName;
-            if (disableCompression !== (orig.clusterDetail?.disableCompression || false)) updates.disableCompression = disableCompression;
-            if (clientCert !== (orig.authDetail?.clientCertificate || '')) updates.clientCertificate = clientCert;
-            if (clientKey !== (orig.authDetail?.clientKey || '')) updates.clientKey = clientKey;
-            if (token !== (orig.authDetail?.token || '')) updates.token = token;
-            if (tokenFile !== (orig.authDetail?.tokenFile || '')) updates.tokenFile = tokenFile;
-            if (username !== (orig.authDetail?.username || '')) updates.username = username;
-            if (impersonate !== (orig.authDetail?.impersonate || '')) updates.impersonate = impersonate;
+            const result = await TestContextDraft(contextName, updates);
+            if (probe.current === id) setOutcome(result);
+        } catch {
+            if (probe.current === id) setOutcome({ stage: 'Connection', state: 'failed', message: 'Could not test this draft' });
+        } finally {
+            if (probe.current === id) setTesting(false);
+        }
+    };
 
-            // Check exec changes
-            const origArgs = orig.authDetail?.execArgs || [];
-            const origEnv = orig.authDetail?.execEnv || [];
-            const execChanged =
-                execCommand !== (orig.authDetail?.execCommand || '') ||
-                execInstallHint !== (orig.authDetail?.execInstallHint || '') ||
-                JSON.stringify(execArgs) !== JSON.stringify(origArgs) ||
-                JSON.stringify(execEnv) !== JSON.stringify(origEnv);
-
-            if (execChanged) {
-                updates.setExec = true;
-                updates.execCommand = execCommand;
-                updates.execArgs = execArgs;
-                updates.execEnv = execEnv;
-                updates.execInstallHint = execInstallHint;
-            }
-
-            if (Object.keys(updates).length === 0) {
-                setDirty(false);
-                return;
-            }
-
+    const handleSave = async () => {
+        if (!detail || !keys.length || saving) return;
+        setSaving(true);
+        setSaveError('');
+        try {
             await UpdateContextDetail(contextName, updates);
             if (detail.isActive) {
                 retryConnection();
                 triggerRefresh();
             }
             addNotification({ type: 'success', title: 'Context updated', message: `Saved changes to "${contextName}"` });
-            setDirty(false);
+            setDiscard(false);
             onSaved();
             await loadDetail();
         } catch (err: any) {
-            addNotification({ type: 'error', title: 'Failed to save context', message: String(err) });
+            setSaveError('Could not save this context. Check the file permissions and connection settings.');
         } finally {
             setSaving(false);
         }
@@ -315,11 +327,16 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
                         : 'None detected';
 
     return (
-        <div className="flex flex-col h-full">
+        <div className="flex flex-col h-full min-h-0">
+            {discard && <div className="flex gap-2 items-center px-4 text-xs">
+                Discard unsaved changes to {contextName}?
+                <button className="workspace-control" onClick={onBack}>Discard</button>
+                <button className="workspace-control" onClick={() => setDiscard(false)}>Keep editing</button>
+            </div>}
             {/* Header */}
             <div className="flex items-center gap-2 px-4 py-3 border-b border-border shrink-0">
                 <button
-                    onClick={onBack}
+                    aria-label="Back to contexts" disabled={saving} onClick={() => keys.length ? setDiscard(true) : onBack()}
                     className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
                 >
                     <ArrowLeftIcon className="h-4 w-4" />
@@ -332,7 +349,7 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
                         <span className="text-xs text-gray-500">Auth: {detail.authInfo}</span>
                     </div>
                 </div>
-                {dirty && <span className="text-xs text-yellow-500 shrink-0">Unsaved changes</span>}
+                {keys.length > 0 && <span className="text-xs text-yellow-500 shrink-0">Unsaved changes</span>}
             </div>
 
             {/* Tab bar */}
@@ -356,7 +373,8 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
             </div>
 
             {/* Tab content */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="connection-draft">
+            <fieldset disabled={saving} className="min-w-0 overflow-y-auto p-4 space-y-3">
                 {tab === 'context' && (
                     <>
                         <TextField
@@ -546,7 +564,7 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
                                                 autoCorrect="off"
                                                 autoCapitalize="off"
                                                 spellCheck={false}
-                                                type="text"
+                                                type="password"
                                                 value={arg}
                                                 onChange={e => updateExecArg(i, e.target.value)}
                                                 className="flex-1 bg-surface border border-border rounded px-2 py-1 text-xs text-white font-mono placeholder-gray-600 focus:outline-none focus:border-primary"
@@ -598,7 +616,7 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
                                                 autoCorrect="off"
                                                 autoCapitalize="off"
                                                 spellCheck={false}
-                                                type="text"
+                                                type="password"
                                                 value={ev.value}
                                                 onChange={e => updateExecEnvVar(i, 'value', e.target.value)}
                                                 className="flex-1 bg-surface border border-border rounded px-2 py-1 text-xs text-white font-mono placeholder-gray-600 focus:outline-none focus:border-primary"
@@ -624,27 +642,50 @@ export default function ContextEditor({ contextName, onBack, onSaved }: ContextE
                                     Preview
                                 </label>
                                 <div className="bg-surface border border-border rounded px-2.5 py-2 font-mono text-xs text-green-400 whitespace-pre-wrap break-all">
-                                    {execEnv.filter(e => e.name).map(e => `${e.name}=${e.value} `).join('\\\n  ')}
-                                    {execEnv.filter(e => e.name).length > 0 ? '\\\n  ' : ''}
-                                    {execCommand}{execArgs.length > 0 ? ' ' + execArgs.join(' ') : ''}
+                                    {execEnv.filter(e => e.name).map(e => e.name + '=•••• ').join('')}
+                                    {execCommand}{execArgs.map(() => ' ••••').join('')}
                                 </div>
                             </div>
                         )}
                     </>
                 )}
+            </fieldset>
+            <aside>
+                <h3>Review connection</h3>
+                <div className="text-xs break-all">{detail.cluster} · {authMethod}</div>
+                <div className="text-xs break-all">{displayEndpoint(server)}</div>
+                <div className="inspection-table">
+                    <table aria-label="Connection changes">
+                        <thead><tr><th>Field</th><th>Saved</th><th>Draft</th></tr></thead>
+                        <tbody>{keys.map(key => <tr key={key}>
+                            <td className="wrap">{key.replace(/[A-Z]/g, c => ' ' + c.toLowerCase())}</td>
+                            <td className="wrap">{display(key, original[key])}</td>
+                            <td className="wrap">{display(key, draft[key])}</td>
+                        </tr>)}</tbody>
+                    </table>
+                </div>
+                {!keys.length && <p className="text-xs">No pending changes</p>}
+                {skipTLS && <p className="inspection-message warning">TLS verification is disabled.</p>}
+                <button className="workspace-control" onClick={test} disabled={testing || saving}>{testing ? 'Testing…' : 'Test draft'}</button>
+                {outcome && <p role="status" className={`inspection-message ${outcome.state === 'passed' ? '' : 'warning'}`}>
+                    <b>{outcome.stage}</b> · {outcome.message}
+                </p>}
+                <p className="text-xs text-gray-400">Testing leaves the saved connection unchanged. Endpoint or trust changes use an anonymous check. Edited credential helpers run only after saving.</p>
+                {saveError && <p className="inspection-message warning" role="alert">{saveError}</p>}
+            </aside>
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
                 <button
-                    onClick={onBack}
+                    disabled={saving} onClick={() => keys.length ? setDiscard(true) : onBack()}
                     className="px-3 py-1.5 text-sm text-gray-400 hover:text-white hover:bg-surface-hover rounded transition-colors"
                 >
                     Back
                 </button>
                 <button
                     onClick={handleSave}
-                    disabled={!dirty || saving}
+                    disabled={!keys.length || saving || testing}
                     className="px-4 py-1.5 text-sm rounded bg-primary hover:bg-primary/80 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                     {saving ? 'Saving...' : 'Save Changes'}

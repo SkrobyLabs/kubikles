@@ -1,6 +1,11 @@
 package k8s
 
 import (
+	"bytes"
+	"context"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -182,4 +187,48 @@ func containsContext(contexts []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func TestContextDraftDoesNotRetargetSavedIdentity(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".kube", "config")
+	seen := make(chan string, 4)
+	testAPI := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(401)
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer testAPI.Close()
+	config := clientcmdapi.NewConfig()
+	config.CurrentContext = "original"
+	config.Contexts["original"] = &clientcmdapi.Context{Cluster: "cluster", AuthInfo: "identity"}
+	config.Clusters["cluster"] = &clientcmdapi.Cluster{Server: testAPI.URL, CertificateAuthorityData: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: testAPI.Certificate().Raw})}
+	config.AuthInfos["identity"] = &clientcmdapi.AuthInfo{Token: "fixture"}
+	if err := clientcmd.WriteToFile(*config, path); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(path)
+	client := &Client{currentContext: "other"}
+	result := client.TestContextDraft(context.Background(), "original", ContextUpdateRequest{})
+	if result["state"] != "passed" || <-seen != "Bearer fixture" {
+		t.Fatal(result)
+	}
+	changed := testAPI.URL + "/proxy"
+	result = client.TestContextDraft(context.Background(), "original", ContextUpdateRequest{Server: &changed})
+	if result["state"] != "partial" || <-seen != "" {
+		t.Fatal(result)
+	}
+	invalid := "missing-address"
+	result = client.TestContextDraft(context.Background(), "original", ContextUpdateRequest{Server: &invalid})
+	if result["stage"] != "Endpoint" {
+		t.Fatal(result)
+	}
+	after, _ := os.ReadFile(path)
+	if !bytes.Equal(before, after) || client.GetCurrentContext() != "other" {
+		t.Fatal("connection test changed active state")
+	}
 }

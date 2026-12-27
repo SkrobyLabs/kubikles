@@ -100,6 +100,15 @@ func (a *App) TestConnection(timeoutSeconds int) error {
 	return a.k8sClient.TestConnection(ctx)
 }
 
+func (a *App) TestContextDraft(name string, req k8s.ContextUpdateRequest) (map[string]string, error) {
+	if a.k8sClient == nil {
+		return nil, fmt.Errorf("k8s client not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	return a.k8sClient.TestContextDraft(ctx, name, req), nil
+}
+
 func (a *App) GetContextDetails() ([]k8s.ContextDetail, error) {
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")

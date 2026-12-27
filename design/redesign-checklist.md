@@ -12,8 +12,8 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Shared workspace
 
-- [ ] **52. [Contexts & pinned tabs](kubikles-review.html#context-manager/F)** · Search by cluster or identity. Preview connection state, namespace and pinned tabs before restoring a workspace by number.
-- [ ] **53. [Edit connection](kubikles-review.html#context-editor/F)** · Compare saved and edited connection fields with credentials concealed. Test the draft and retain the first failing stage below.
+- [x] **52. [Contexts & pinned tabs](kubikles-review.html#context-manager/F)** · Search by cluster or identity. Preview connection state, namespace and pinned tabs before restoring a workspace by number. · Search identity, alias or address. Check a saved connection, preview scope and pins, restore numbered tabs or open a separate tab. Context helper tests and browser checks passed.
+- [x] **53. [Edit connection](kubikles-review.html#context-editor/F)** · Compare saved and edited connection fields with credentials concealed. Test the draft and retain the first failing stage below. · Review the draft beside masked saved fields. The first failed stage is kept until an edit. A local TLS test verifies no persistence or saved identity transfer to changed endpoints.
 - [ ] **54. [Disconnected cluster](kubikles-review.html#connection/F)** · Timestamp frozen rows under an offline banner. Show failed stage and retry timing, disabling writes until target identities refresh.
 - [ ] **55. [Command palette](kubikles-review.html#command-palette/F)** · Open with Cmd or Ctrl plus Shift and P. Rank current-object commands first and preview scope and disabled reasons with arrows.
 - [x] **56. [Saved views](kubikles-review.html#saved-views/F)** · Preview scope, filters, sort and columns. Flag inaccessible namespaces and open a copy beside the current table. · Preview saved filters, scope, sort, columns and widths. Compared a snapshot in Chromium while preserving the original query, including a missing namespace warning. Windowed copies use their own view ID.

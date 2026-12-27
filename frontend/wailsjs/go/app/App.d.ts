@@ -823,6 +823,8 @@ export function SwitchContext(arg1:string):Promise<void>;
 
 export function TestConnection(arg1:number):Promise<void>;
 
+export function TestContextDraft(arg1:string,arg2:k8s.ContextUpdateRequest):Promise<Record<string,string>>;
+
 export function TestCrash(arg1:boolean):Promise<void>;
 
 export function TestEmit():Promise<void>;

@@ -1622,6 +1622,10 @@ export function TestConnection(arg1) {
   return window['go']['app']['App']['TestConnection'](arg1);
 }
 
+export function TestContextDraft(arg1, arg2) {
+  return window['go']['app']['App']['TestContextDraft'](arg1, arg2);
+}
+
 export function TestCrash(arg1) {
   return window['go']['app']['App']['TestCrash'](arg1);
 }

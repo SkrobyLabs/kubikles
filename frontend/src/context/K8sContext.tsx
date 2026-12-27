@@ -1,3 +1,4 @@
+import { savedNamespaces } from '~/utils/contextTabs';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ListContexts, GetCurrentContext, SwitchContext, ListNamespacesForContext, StartAutoStartPortForwards, ListCRDs, GetK8sInitError, SubscribeResourceWatcher, UnsubscribeWatcher, StopAllWatchers } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
@@ -441,24 +442,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, [currentContext]);
 
     // Persistence Helpers
-    const loadContextState = (ctx: string): ContextState => {
-        const saved = localStorage.getItem(`kubikles_state_${ctx}`);
-        if (saved) {
-            try {
-                const parsed: ContextState = JSON.parse(saved);
-                // Backward compatibility: migrate old single namespace to array
-                if (parsed.namespace && typeof parsed.namespace === 'string') {
-                    return { namespaces: [parsed.namespace] };
-                }
-                if (parsed.namespaces && Array.isArray(parsed.namespaces)) {
-                    return { namespaces: parsed.namespaces };
-                }
-            } catch (e: any) {
-                Logger.error("Failed to parse saved state", e, 'k8s');
-            }
-        }
-        return { namespaces: ['*'] };
-    };
+    const loadContextState = (ctx: string): ContextState => ({ namespaces: savedNamespaces(ctx) });
 
     const saveContextState = (ctx: string, ns: string | string[]): void => {
         if (!ctx) return;

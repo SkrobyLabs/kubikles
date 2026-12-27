@@ -487,6 +487,7 @@ export function SubscribeResourceWatcherFrom(...args) { return AppProxy.Subscrib
 export function SuspendCronJob(...args) { return AppProxy.SuspendCronJob(...args); }
 export function SwitchContext(...args) { return AppProxy.SwitchContext(...args); }
 export function TestConnection(...args) { return AppProxy.TestConnection(...args); }
+export function TestContextDraft(...args) { return AppProxy.TestContextDraft(...args); }
 export function TestCrash(...args) { return AppProxy.TestCrash(...args); }
 export function TestEmit(...args) { return AppProxy.TestEmit(...args); }
 export function TestPrometheusEndpoint(...args) { return AppProxy.TestPrometheusEndpoint(...args); }

@@ -38,3 +38,22 @@ export function neighbourAfterClose(tabs: readonly ContextTab[], closingId: stri
     if (index < 0) return null;
     return tabs[index - 1] ?? tabs[index + 1] ?? null;
 }
+
+export function savedNamespaces(context: string): string[] {
+    try {
+        const saved = JSON.parse(localStorage.getItem(`kubikles_state_${context}`) || '{}');
+        if (typeof saved?.namespace === 'string' && saved.namespace) return [saved.namespace];
+        if (Array.isArray(saved?.namespaces) && saved.namespaces.length &&
+            saved.namespaces.every((item: unknown) => typeof item === 'string' && item)) return saved.namespaces;
+    } catch { /* A damaged or blocked preference should not prevent connection. */ }
+    return ['*'];
+}
+
+// A kubeconfig server or proxy URL can contain user info or query credentials.
+export function displayEndpoint(value: string) {
+    if (!value) return 'No server';
+    try {
+        const url = new URL(value);
+        return url.protocol + '//' + url.host + (url.pathname !== '/' ? url.pathname : '');
+    } catch { return 'Invalid address'; }
+}
