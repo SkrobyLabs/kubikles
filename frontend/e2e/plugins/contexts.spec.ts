@@ -138,3 +138,30 @@ test('the last list time is stable across filtering and sorting and available in
     await expect(time).not.toHaveAttribute('datetime', listed!);
     await expect(time).toHaveAttribute('datetime', /Z$/);
 });
+
+test('the context strip follows the configured identity with keyboard switching and never reads credentials', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('kubikles_settings', JSON.stringify({ app: { startup: 'tabs' } }));
+        localStorage.setItem('kubikles.workspace.contextTabs', JSON.stringify([
+            { context: 'example', view: 'pods' }, { context: 'backup', view: 'nodes' },
+        ]));
+    });
+    await launch(page, 'pods', 'desktop', {
+        ...connections,
+        GetFullContextDetail: { __responses: [connections.GetFullContextDetail] },
+        SwitchContext: { __responses: [null, null] },
+    });
+    const tabs = page.getByRole('tablist', { name: 'Context tabs' });
+    const account = page.locator('.context-account');
+    await expect(tabs.getByRole('tab')).toHaveCount(2);
+    await expect(account).toHaveAttribute('title', 'Kubeconfig identity · ops');
+    await tabs.getByRole('tab', { name: 'example' }).press('End');
+    await expect(account).toHaveAttribute('title', 'Kubeconfig identity · on-call');
+    await expect(tabs.getByRole('tab', { name: 'backup' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Close backup' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tabs.getByRole('tab')).toHaveCount(1);
+    await expect(account).toHaveAttribute('title', 'Kubeconfig identity · ops');
+    expect(await page.evaluate(() => (window as any).fixtureCalls?.GetFullContextDetail)).toBeUndefined();
+});

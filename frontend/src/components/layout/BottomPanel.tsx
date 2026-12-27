@@ -358,7 +358,7 @@ export default function BottomPanel({
                     );
                 })}
             </div>
-            {selected && !selected.pinned && <button key={selected.id} type="button" className="inspection-key-close"
+            {selected && !selected.pinned && <button key={selected.id} type="button" className="tab-key-close"
                 aria-label={`Close ${selected.title}`} onClick={() => closeFromKeyboard(selected.id)}>
                 Close tab
             </button>}

@@ -1,6 +1,6 @@
-import { IsDebugClusterEnabled } from 'wailsjs/go/app/App';
+import { GetContextDetails, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bars3Icon, CommandLineIcon, FolderIcon, GlobeAltIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { Bars3Icon, CommandLineIcon, FolderIcon, GlobeAltIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useContextTabs, useK8s, useUI } from '~/context';
 import { isNamespacedView, viewLabel } from '~/lib/links/kinds';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
@@ -18,10 +18,33 @@ interface Props {
 export default function ContextTabStrip({ navigation, onNavigation, onCommands }: Props) {
     const { tabs, activeTabId, isMulti, activateTab, closeTab } = useContextTabs();
     const { activeView } = useUI();
-    const { selectedNamespaces, connectionError, isConnecting } = useK8s();
+    const { currentContext, selectedNamespaces, connectionError, isConnecting, lastRefresh } = useK8s();
+    const current = tabs.find(tab => tab.id === activeTabId);
+    const [account, setAccount] = useState<{ context: string; alias: string }>();
     const [hasSimulation, setHasSimulation] = useState(false);
     useEffect(() => { IsDebugClusterEnabled().then(setHasSimulation).catch(() => {}); }, []);
     const selected = useRef<HTMLDivElement>(null);
+    const connected = !isConnecting && !connectionError && current?.context === currentContext &&
+        !(hasSimulation && currentContext === 'debug-cluster');
+    const alias = connected && account && account.context === currentContext ? account.alias : undefined;
+
+    useEffect(() => {
+        setAccount(undefined);
+        if (!connected || !currentContext) return;
+        let active = true;
+        // authInfo is the kubeconfig entry name. Never read full context
+        // credentials or imply that the API server resolved this username.
+        void GetContextDetails().then((details: { name: string; authInfo?: string }[] | null) => {
+            const entry = details?.find(detail => detail.name === currentContext);
+            if (active && entry?.authInfo) setAccount({ context: currentContext, alias: entry.authInfo });
+        }).catch(() => { /* Hosts may disallow reading kubeconfig metadata. */ });
+        return () => { active = false; };
+    }, [connected, currentContext, lastRefresh]);
+
+    function closeFromKeyboard(id: string) {
+        closeTab(id);
+        requestAnimationFrame(() => selected.current?.focus());
+    }
     const namespaced = isNamespacedView(activeView);
     const all = selectedNamespaces.includes('*');
     const scope = namespaced ? all ? 'All namespaces' : selectedNamespaces.length === 1
@@ -48,13 +71,15 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
                     return (
                         <div key={tab.id} role="tab" ref={active ? selected : undefined}
                             className="context-tab" data-simulation={debug} tabIndex={active ? 0 : -1}
-                            aria-selected={active} title={`${tab.context} — ${viewLabel(tab.view)}`}
+                            aria-selected={active} aria-keyshortcuts={isMulti ? 'Delete' : undefined} title={`${tab.context} — ${viewLabel(tab.view)}`}
                             onClick={() => activateTab(tab.id)}
                             onKeyDown={e => {
                                 if (e.target !== e.currentTarget) return;
                                 if (e.key === 'Enter' || e.key === ' ') activateTab(tab.id);
-                                else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                                    const next = (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                                else if (e.key === 'Delete' && isMulti) closeFromKeyboard(tab.id);
+                                else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+                                    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 :
+                                        (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
                                     activateTab(tabs[next].id);
                                     requestAnimationFrame(() => selected.current?.focus());
                                 } else return;
@@ -68,15 +93,20 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
                             <span className="context-swatch" style={{ backgroundColor: contextColor(tab.context) }} />
                             <span className="truncate">{tab.context}</span>
                             {debug && <strong>Simulation</strong>}
-                            {isMulti && <button type="button" onClick={e => { e.stopPropagation(); closeTab(tab.id); }}
-                                aria-label={`Close ${tab.context}`} title="Close context tab"><XMarkIcon /></button>}
+                            {isMulti && <span aria-hidden="true" className="context-tab-close"
+                                onClick={e => { e.stopPropagation(); closeTab(tab.id); }} title="Close context tab"><XMarkIcon /></span>}
                         </div>
                     );
                 })}
             </div>
+            {isMulti && current && <button type="button" key={current.id} className="tab-key-close no-drag"
+                aria-label={`Close ${current.context}`} onClick={() => closeFromKeyboard(current.id)}>Close context</button>}
             <span className="context-scope" title={namespaced && !all ? selectedNamespaces.join(', ') : scope}>
                 <ScopeIcon /> <span className="truncate">{scope}</span>
             </span>
+            {alias && <span className="context-scope context-account no-drag" title={`Kubeconfig identity · ${alias}`}>
+                <UserIcon /><span className="truncate"><span className="sr-only">Kubeconfig identity </span>{alias}</span>
+            </span>}
             <span className="flex-1"/>
             {(connectionError || isConnecting) && <span className="text-xs px-2" role="status">
                 {isConnecting ? 'Connecting…' : 'Disconnected'}

@@ -79,13 +79,16 @@
 }
 .context-tab[data-simulation="true"] { background-image: repeating-linear-gradient(-45deg,#d9902421 0 5px, transparent 5px 10px); }
 .context-tab strong { font-size: 10px; color: #ffdd9b; }
-.context-tab button { color: #b4c6df; padding: 2px; border-radius: 4px; }
-.context-tab button svg { width: 14px; height: 14px; }
+.context-tab-close { color: #b4c6df; padding: 2px; border-radius: 4px; }
+.context-tab-close svg { width: 14px; height: 14px; }
+.context-strip .tab-key-close { color: #ecf2ff; }
 .context-swatch { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); flex: none; }
 .strip-button { gap: 7px; padding: 6px 8px; color: #ecf2ff; flex: none; border-radius: 5px; }
-.strip-button:hover, .context-tab:hover, .context-tab button:hover { background-color: #2b456b; color: white; }
+.strip-button:hover, .context-tab:hover, .context-tab-close:hover { background-color: #2b456b; color: white; }
 .context-scope { gap: 6px; color: #c0cfe4; padding-inline: 12px; max-width: 25%; }
 .context-scope svg { width: 15px; }
+.context-account { border-left: 1px solid #465b7b; max-width: min(20%, 220px); }
+@media (max-width: 970px) { .context-account { display: none; } }
 .strip-commands kbd { font: inherit; font-size: 10px; padding: 1px 5px; border: 1px solid #556987; border-radius: 4px; }
 @media (max-width: 869px) {
     .workspace-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(300px,85%); box-shadow: 8px 0 40px #05112630; }
@@ -124,8 +127,8 @@
 .inspection-tab [role=tab] { flex: 1; display: flex; align-items: center; text-align: left; padding-left: 12px; min-width: 0; height: 100%; }
 .inspection-tab-close { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 4px; }
 .inspection-tab-close:hover { background: var(--workspace-hover); }
-.inspection-key-close { padding: 6px; margin-inline: 4px; color: var(--color-primary); font-size: 12px; white-space: nowrap; }
-.inspection-key-close:not(:focus) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; padding: 0; margin: 0; }
+.tab-key-close { padding: 6px; margin-inline: 4px; color: var(--color-primary); font-size: 12px; white-space: nowrap; }
+.tab-key-close:not(:focus) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; padding: 0; margin: 0; }
 .inspection-tab button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
 .inspection-tools { padding: 0 6px; border-left: 1px solid var(--color-border); gap: 2px; }
 .inspection-tools button { justify-content: center; height: 28px; width: 28px; border-radius: 5px; color: var(--workspace-ink); }
