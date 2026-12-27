@@ -16,3 +16,7 @@
 }
 .helm-preview { height: 90vh; width: min(1180px, 95vw); border: 1px solid var(--color-border); border-radius: 12px; margin: auto; }
 .helm-preview::backdrop { background: #0b112aa3; }
+
+.workspace-dialog.helm-upgrade { width: min(840px, calc(100vw - 32px)); max-height: 92dvh; }
+.helm-upgrade .text-gray-500 { color: var(--workspace-ink); }
+.helm-upgrade .text-gray-300 { color: var(--color-text); }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 	"helm.sh/helm/v3/pkg/cli"
@@ -741,14 +742,17 @@ func (c *Client) ValidateValues(opts UpgradeOptions) ([]ValidationError, error) 
 		return nil, fmt.Errorf("failed to load chart: %w", err)
 	}
 
-	// Check if the chart has a JSON schema
-	if chart.Schema == nil {
-		return []ValidationError{}, nil // No schema, nothing to validate
-	}
+	return validateChartValues(chart, opts.Values)
+}
 
-	values := opts.Values
+// Preflight follows Helm's dependency selection before coalescing values.
+// An enabled subchart may have a schema even when its parent has none.
+func validateChartValues(chart *chart.Chart, values map[string]interface{}) ([]ValidationError, error) {
 	if values == nil {
 		values = make(map[string]interface{})
+	}
+	if err := chartutil.ProcessDependenciesWithMerge(chart, values); err != nil {
+		return nil, fmt.Errorf("resolve chart dependencies: %w", err)
 	}
 
 	// Merge provided values with chart defaults for complete validation

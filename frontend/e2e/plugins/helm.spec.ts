@@ -138,3 +138,130 @@ test('OCI repository access test never saves the account and clears it on host c
     await expect(dialog.getByText(/Readable tags/)).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).fixtureCalls?.LoginOCIRegistry)).toBeUndefined();
 });
+
+async function openDraft(page: Page, overrides: Record<string, unknown> = {}) {
+    const source = { repoName: 'stable', repoUrl: 'https://charts.example', chartName: 'orders', versions: [{ version: '1.3.0' }] };
+    await launch(page, 'helmreleases', 'desktop', {
+        ...fixtures, ListChartSources: [{ name: 'stable' }], SearchChartInSource: { found: true, source },
+        GetHelmReleaseValues: { replicas: 2 }, GetHelmReleaseAllValues: { replicas: 7 },
+        HelmDryRunUpgrade: { __responses: [{ currentManifest: current.manifest, proposedManifest: manifest(5) }] },
+        UpgradeHelmRelease: { __responses: [null] }, ...overrides,
+    });
+    await page.getByLabel('Actions for orders-release').click();
+    await page.getByRole('button', { name: 'Upgrade', exact: true }).click();
+    await page.getByRole('button', { name: /Adjust Values/ }).click();
+    return page.getByRole('button', { name: 'Upgrade', exact: true });
+}
+
+const editValues = async (page: Page, value: string) => {
+    await page.evaluate(value => (window as any).monaco.editor.getModels()
+        .find((model: any) => model.getValue().includes('replicas')).setValue(value), value);
+};
+
+test('preflight follows the exact Helm draft through source changes, collapse, preview and upgrade', async ({ page }) => {
+    const upgrade = await openDraft(page);
+    await page.evaluate(() => {
+        (window as any).go.app.App.HelmValidateValues = (opts: any) =>
+            opts.values.replicas === 0 ? [{ path: 'replicas', message: 'must be positive' }] : [];
+    });
+    const editor = page.locator('.monaco-editor .view-lines').first();
+    const fold = page.getByRole('button', { name: /Adjust Values/ });
+    await expect(editor).toContainText('replicas');
+    await editValues(page, 'replicas: 0\n');
+    await expect(upgrade).toBeDisabled();
+    await expect(page.getByText(/must be positive/)).toBeVisible();
+    await expect(upgrade).toBeDisabled();
+    await page.getByRole('button', { name: 'Use Helm checks only' }).click();
+    await expect(upgrade).toBeEnabled();
+    await editValues(page, 'replicas: 5\n');
+    await expect(upgrade).toBeDisabled();
+    await expect(page.getByText('Preflight waived for this draft')).toHaveCount(0);
+    await page.getByLabel('User values only').uncheck();
+    await expect(editor).toContainText('7');
+    await editValues(page, 'replicas: 8\n');
+    await page.getByLabel('User values only').check();
+    await expect(editor).toContainText('5');
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(fold).toContainText('User draft included');
+    await expect(upgrade).toBeEnabled();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = page.getByRole('dialog', { name: 'Preview changes' });
+    await expect(preview.getByText('Removals · 1')).toBeVisible();
+    await preview.getByRole('button', { name: 'Close' }).click();
+    const args = await page.evaluate(() => (window as any).fixtureCalls.HelmDryRunUpgrade[0]);
+    expect(args[2]).toMatchObject({ values: { replicas: 5 }, reuseValues: false });
+    expect(await page.evaluate(() => (window as any).fixtureCalls.UpgradeHelmRelease)).toBeUndefined();
+    await upgrade.click();
+    expect(await page.evaluate(() => (window as any).fixtureCalls.UpgradeHelmRelease)).toEqual([args]);
+});
+
+test('a failed values read can retry and an unavailable preflight never silently clears a Helm draft', async ({ page }) => {
+    const upgrade = await openDraft(page, {
+        GetHelmReleaseValues: { __responses: [{ __fail: 'read denied' }, { replicas: 2 }] },
+        HelmValidateValues: { __fail: 'unavailable' },
+    });
+    const preview = page.getByRole('button', { name: 'Preview', exact: true });
+    await expect(page.getByText(/read denied/)).toBeVisible();
+    await expect(upgrade).toBeDisabled();
+    await expect(preview).toBeDisabled();
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('replicas');
+    await editValues(page, '[replicas]\n');
+    await expect(page.getByText('Enter a valid values mapping.')).toBeVisible();
+    await expect(preview).toBeDisabled();
+    await editValues(page, 'replicas: 5\n');
+    await expect(page.getByText('Schema validation unavailable')).toBeVisible();
+    await expect(upgrade).toBeDisabled();
+    await expect(preview).toBeEnabled();
+    await page.getByLabel('Use adjusted values in preview and upgrade').uncheck();
+    await expect(upgrade).toBeEnabled();
+    await expect(page.getByRole('checkbox', { name: /Reuse Values/ })).toBeChecked();
+    await preview.click();
+    const dialog = page.getByRole('dialog', { name: 'Preview changes' });
+    await expect(dialog.getByText('Removals · 1')).toBeVisible();
+    const opts = await page.evaluate(() => (window as any).fixtureCalls.HelmDryRunUpgrade[0][2]);
+    expect(opts).toMatchObject({ reuseValues: true, values: {} });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.getByLabel('Use adjusted values in preview and upgrade').check();
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('5');
+    await expect(upgrade).toBeDisabled();
+});
+
+test('late automatic discovery cannot replace the reviewed manual Helm source', async ({ page }) => {
+    await launch(page, 'helmreleases', 'desktop', {
+        ...fixtures, ListChartSources: [{ name: 'slow', priority: 10 }, { name: 'manual', priority: 20 }],
+        HelmDryRunUpgrade: { __responses: [{ currentManifest: current.manifest, proposedManifest: manifest(4) }] },
+    });
+    await expect(page.getByLabel('Actions for orders-release')).toBeVisible();
+    await page.evaluate(() => {
+        const host = window as any;
+        host.go.app.App.SearchChartInSource = (name: string) => {
+            const result = { found: true, source: {
+                repoName: name, repoUrl: 'https://' + name + '.example', chartName: 'orders',
+                versions: [{ version: name === 'slow' ? '9.0.0' : '1.3.0' }],
+            } };
+            if (name === 'slow') return new Promise(resolve => { host.finishProbe = () => resolve(result); });
+            return result;
+        };
+    });
+    await page.getByLabel('Actions for orders-release').click();
+    await page.getByRole('button', { name: 'Upgrade', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Upgrade orders-release' });
+    await expect(dialog.getByText(/Searching: slow/)).toBeVisible();
+    await dialog.getByText('Manual Mode').click();
+    await dialog.getByText('Select source...').click();
+    await dialog.getByText(/^manual\s*priority:/).click();
+    await expect(dialog.getByText('https://manual.example')).toBeVisible();
+    await page.evaluate(() => (window as any).finishProbe());
+    await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = page.getByRole('dialog', { name: 'Preview changes' });
+    await expect(preview.getByText('Removals · 1')).toBeVisible();
+    const opts = await page.evaluate(() => (window as any).fixtureCalls.HelmDryRunUpgrade[0][2]);
+    expect(opts).toMatchObject({ version: '1.3.0', repoName: 'manual' });
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+});

@@ -328,7 +328,7 @@ kubikles/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
 │   │   │   ├── repos/      # HelmRepoList, HelmRepoAddDialog, sources.css and registry sign-in via oci/
-│   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, manifestReview and its tests, helm.css
+│   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, useChartSources, manifestReview and its tests, helm.css
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
 │   │   │   ├── diagnostics.css # Shared diagnostic controls, timeline lanes and source labels
 │   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards
