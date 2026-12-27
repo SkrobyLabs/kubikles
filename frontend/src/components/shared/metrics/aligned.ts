@@ -39,3 +39,32 @@ export function closestReading(times: Reading[], target: number): number {
     if (!lo || lo === times.length) return Math.min(lo, times.length - 1);
     return times[lo].timestamp - target < target - times[lo - 1].timestamp ? lo : lo - 1;
 }
+
+/** Use the same ordering, duplicate and invalid-value rules for plots and pins. */
+export function orderedSamples(series?: Sample[]): Sample[] {
+    return Array.from(samples(series), ([timestamp, value]) => ({ timestamp, value }))
+        .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export interface TimeExtent { start: number; end: number }
+
+export function timeExtent(readings: Reading[], overlays?: Sample[][]): TimeExtent | undefined {
+    let start = readings[0]?.timestamp ?? Infinity;
+    let end = readings[readings.length - 1]?.timestamp ?? -Infinity;
+    for (const series of overlays ?? []) {
+        for (const time of samples(series).keys()) {
+            start = Math.min(start, time);
+            end = Math.max(end, time);
+        }
+    }
+    return start <= end ? { start, end } : undefined;
+}
+
+/** Position by elapsed time. Center an isolated sample when it is the only one. */
+export function timeScale({ start, end }: TimeExtent, left: number, width: number) {
+    const x = (timestamp: number) => left + width * (end === start ? .5 : (timestamp - start) / (end - start));
+    const timeAt = (point: number) => start + (end - start) * ((point - left) / width);
+    const labels = start === end ? [start] : width < 275 ? [start, end] : [start, (start + end) / 2, end];
+    const ticks = labels.map(timestamp => ({ timestamp, x: x(timestamp) }));
+    return { x, timeAt, ticks };
+}

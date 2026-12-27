@@ -22,7 +22,13 @@
 .metric-event-list summary { cursor: pointer; }
 .metric-event-list button { display: block; text-align: left; }
 .metric-plot { position: relative; min-width: 0; }
-.metric-hairline { position: absolute; bottom: 30px; height: 150px; border-left: 1px dashed var(--color-primary); pointer-events: none; }
+.metric-graph { height: 195px; }
+.metric-pair .metric-graph { height: clamp(157px, 32cqi, 195px); }
+.metric-graph text { fill: var(--workspace-ink); }
+.metric-hairline { stroke: var(--color-primary); stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+.metric-graph [role=tooltip] { max-width: 100%; overflow-wrap: anywhere; }
+.metric-plot > div > div:first-child, .metric-plot > div > div:first-child > div { flex-wrap: wrap; row-gap: 4px; }
+.metric-plot button[aria-pressed=false] { text-decoration: line-through; }
 @container pair (max-width: 770px) { .metric-grid { grid-template-columns: minmax(0,1fr); } }
 @container history (max-width: 640px) {
     .metrics-page > div:first-child { padding-inline: 10px; gap: 6px; }
@@ -30,3 +36,28 @@
     .metrics-page > .overflow-auto { padding: 10px; }
     .metric-lens .evidence-pin { margin-left: 0; }
 }
+
+.metric-extra { min-width: 0; }
+.metric-extra header, .metric-extra footer, .metric-extra-readings {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px;
+    color: var(--workspace-ink); font-variant-numeric: tabular-nums; font-size: 12px;
+}
+.metric-extra header { min-height: 32px; }
+.metric-extra h4 { font-size: 13px; color: var(--color-text); font-weight: 550; }
+.metric-extra button:disabled { opacity: .54; }
+.metric-extra-readings { margin-block: 6px 8px; justify-content: flex-start; }
+.metric-extra-readings b { font-weight: 570; color: var(--color-text); }
+.metric-extra-readings i { display: inline-block; width: 13px; margin-right: 5px; vertical-align: middle; border-top: 2px solid; }
+.metric-extra-readings i[data-dashed] { border-top-style: dashed; }
+.metric-extra [data-signal=receive] { color: #1198b4; }
+.metric-extra [data-signal=transmit] { color: var(--color-warning); }
+.metric-extra :is([data-signal=dropped],[data-signal=restarts]) { color: var(--color-error); }
+.metric-extra [data-signal=running] { color: var(--meter-memory); }
+.metric-extra [data-signal=capacity] { color: var(--workspace-muted); }
+.metric-extra .metric-graph {
+    height: 151px; background: var(--color-background); border-radius: 6px; border: 1px solid var(--color-border);
+    cursor: crosshair; user-select: none;
+}
+.metric-extra svg { width: 100%; height: 100%; font-size: 10px; }
+.metric-extra footer { margin-top: 5px; font-size: 11px; color: var(--workspace-muted); }
+.metric-extra footer > div { margin-bottom: 0; }

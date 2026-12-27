@@ -942,3 +942,168 @@ test('pod table reviews a standalone pod and warns when the selected UID was rep
         .toEqual([['default', 'solo', 'uid-solo']]);
     await expect(page.getByText(/solo was replaced since it was selected/).first()).toBeVisible();
 });
+
+test('irregular history uses one UTC axis for guides, event timestamps, hover and drag zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 1620, height: 980 });
+    const series = { container: 'app', cpu: [sample(10, 0), sample(25, 1), sample(51, 4), sample(1100, 10)],
+        memory: [sample(15000000, 1), sample(31000000, 9)] };
+    await launch(page, 'pods', 'desktop', {
+        ListPods: [pod('irregular')],
+        GetMetricsEventMarkers: [{ timestamp: t0 + 3 * 60000, severity: 'warning', reason: 'Readiness failed', message: 'Probe' }],
+        ReadMetricsHistory: { __responses: [{ pod: { containers: [series] } }] },
+    });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    const pair = page.locator('.metric-pair').first();
+    await expect(pair.getByText('1.10 cores').first()).toBeVisible();
+    await pair.getByRole('button', { name: 'Previous sample' }).click();
+    await expect(pair.locator('time')).toHaveText(/12:09:00 UTC/);
+    await expect(pair.locator('.metric-current').first()).toContainText('No sample');
+    await page.evaluate(() => { document.body.style.zoom = '1.15'; });
+    const charts = pair.locator('.metric-graph');
+    await expect(charts).toHaveCount(2);
+    await expect.poll(() => charts.evaluateAll(items => items.map(item => {
+        const svg = item.querySelector('svg')!;
+        const width = svg.viewBox.baseVal.width;
+        const cursor = Number(svg.querySelector('.metric-hairline')?.getAttribute('x1'));
+        const event = Number(svg.querySelector('polygon')?.getAttribute('points')?.split(',')[0]);
+        const portion = (x: number) => Math.round(100 * (x - 70) / (width - 86));
+        return [portion(cursor), portion(event)];
+    }))).toEqual([[90, 30], [90, 30]]);
+    const cpu = charts.first();
+    await expect(cpu).toContainText('12:00');
+    await expect(cpu).toContainText('12:10');
+    const request = pair.locator('.metric-plot').first().getByRole('button', { name: 'Request', exact: true });
+    await request.click();
+    await expect(request).toHaveAttribute('aria-pressed', 'false');
+    await cpu.scrollIntoViewIfNeeded();
+    const graph = await cpu.locator('svg').evaluate(svg => {
+        const rect = svg.getBoundingClientRect();
+        const scale = rect.width / (svg as SVGSVGElement).viewBox.baseVal.width;
+        return { x: rect.left + 70 * scale, y: rect.top + rect.height / 2, width: rect.width - 86 * scale };
+    });
+    const move = (fraction: number) => page.mouse.move(graph.x + graph.width * fraction, graph.y);
+    await move(.4);
+    await expect(cpu.getByRole('tooltip')).toContainText('12:04:00 UTC');
+    await expect(cpu.getByRole('tooltip')).toContainText('51.0m');
+    await move(.1);
+    await page.mouse.down();
+    await move(.99);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => {
+        const calls = (window as any).fixtureCalls.ReadMetricsHistory;
+        const request = calls[calls.length - 1][0];
+        return [request.startMs, request.endMs];
+    })).toEqual([t0 + 60000, t0 + 10 * 60000]);
+    await expect(page.getByRole('button', { name: 'Reset zoom' })).toBeVisible();
+});
+
+test('pod network history reads sparse rates by time, preserves drops and keeps an exceeded request visible', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { ListPods: [pod('traffic')], GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        pod: {
+            containers: [{ container: 'app', cpu: [sample(1220, 0), sample(1700, 2)], memory: [sample(23000000, 0)] }],
+            network: {
+                receiveBytes: [sample(45000, 2), sample(12000, 0)], transmitBytes: [sample(18400, 1)],
+                receivePackets: [sample(30, 0), sample(120, 2)], transmitPackets: [sample(98, 2)],
+                receiveDropped: [sample(1, 0), sample(.25, 2)], transmitDropped: [sample(0, 2)],
+            },
+        },
+    } });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    const cpu = page.locator('.metric-pair .metric-graph').first();
+    await expect(cpu.locator('line.stroke-orange-500')).toHaveCount(1);
+    const net = page.getByRole('region', { name: 'Network history' });
+    const readings = net.locator('.metric-extra-readings');
+    await expect(readings).toContainText('RX 45.0 KB/s');
+    await expect(readings).toContainText('TX —');
+    const slider = net.getByRole('slider');
+    await slider.press('ArrowLeft');
+    await expect(net.locator('time')).toContainText('12:01:00 UTC');
+    await expect(readings).toContainText('RX —');
+    await expect(readings).toContainText('TX 18.4 KB/s');
+    await slider.press('Home');
+    await expect(slider).toHaveAttribute('aria-valuetext', /12:00:00 UTC.*RX 12.0 KB/);
+    await net.getByRole('button', { name: 'Packets' }).click();
+    await expect(readings).toContainText('RX 120/s');
+    await expect(readings).toContainText('TX 98/s');
+    await expect(readings).toContainText('RX dropped 0.25/s');
+    await expect(readings).toContainText('TX dropped 0/s');
+    await expect(net.locator('g[data-signal=dropped]')).toHaveCount(2);
+});
+
+test('node network history supports packet-only samples, capacity and scheduling guides', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', { ...nodes, ReadMetricsHistory: {
+        node: {
+            cpu: { usage: [sample(1, 0), sample(1.4, 2)], allocatable: [sample(3.5, 0), sample(3.5, 2)],
+                reserved: [sample(1.6, 0), sample(1.7, 1)], committed: [sample(2.4, 1), sample(2.8, 2)] },
+            memory: { usage: [sample(134000000, 2)] },
+            pods: { running: [sample(30, 0), sample(47, 2)], capacity: [sample(74, 0), sample(74, 1), sample(74, 2)] },
+            network: { receivePackets: [sample(4096, 2)], receiveDropped: [sample(.006, 2)] },
+        },
+    } });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    const reserved = page.getByRole('button', { name: 'Reserved', exact: true });
+    await expect(reserved).toHaveAttribute('aria-pressed', 'false');
+    await reserved.click();
+    await expect(reserved).toHaveAttribute('aria-pressed', 'true');
+    const committed = page.getByRole('button', { name: 'Committed', exact: true });
+    await committed.click();
+    await expect(committed).toHaveAttribute('aria-pressed', 'false');
+    const counts = page.getByRole('region', { name: 'Pods history' });
+    await expect(counts).toContainText('Running 47');
+    await counts.getByRole('slider').press('ArrowLeft');
+    await expect(counts).toContainText('Running —');
+    await expect(counts).toContainText('Capacity 74');
+    const net = page.getByRole('region', { name: 'Network history' });
+    await expect(net.getByRole('button', { name: 'Bytes' })).toBeDisabled();
+    await expect(net.getByRole('button', { name: 'Packets' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(net).toContainText('RX 4.1K/s');
+    await expect(net).toContainText('RX dropped <0.01/s');
+});
+
+test('pod network history remains available when container readings are missing', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { ListPods: [pod('traffic')], GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        pod: { containers: [], network: { transmitDropped: [sample(0, 1)] } },
+    } });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    await expect(page.getByText('No container metrics available', { exact: false })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Network history' })).toContainText('TX dropped 0/s');
+});
+
+test('deployment supplemental charts retain restart and running pod histories alongside resource limits', async ({ page }) => {
+    await launch(page, 'deployments', 'desktop', { ...rollout, GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        controller: {
+            cpu: { usage: [sample(2300, 1)], limit: [sample(2000, 0)] }, memory: { usage: [sample(3400000000, 1)] },
+            pods: { running: [sample(2, 1)] }, restarts: [sample(1, 1), sample(0, 0)],
+            network: { transmitBytes: [sample(500, 0)] },
+        },
+    } });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    await expect(page.locator('.metric-pair')).toContainText('2.30 cores');
+    await page.getByRole('button', { name: 'Limit', exact: true }).click();
+    await expect(page.locator('.metric-graph line.stroke-red-500')).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Running Pods history' })).toContainText('Running Pods 2');
+    const restarts = page.getByRole('region', { name: 'Total Restarts history' });
+    await expect(restarts).toContainText('Total Restarts 1');
+    await restarts.getByRole('slider').press('Home');
+    await expect(restarts).toContainText('Total Restarts 0');
+    await expect(page.getByRole('region', { name: 'Network history' })).toContainText('TX 500 B/s');
+});
+
+test('namespace supplemental charts show the observed count and keep unreported traffic distinct from zero', async ({ page }) => {
+    await launch(page, 'namespaces', 'desktop', { ListNamespaces: [namespaceData], GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        namespace: { cpu: [sample(4300, 0)], memory: [sample(50000000, 0)], podCount: [sample(0, 0), sample(7, 1)] },
+    } });
+    await page.locator('.inspection-list tbody tr').first().click();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    await expect(page.locator('.metric-pair')).toContainText('4.30 cores');
+    const count = page.getByRole('region', { name: 'Pod Count history' });
+    await expect(count).toContainText('Pod Count 7');
+    await count.getByRole('slider').press('ArrowDown');
+    await expect(count).toContainText('Pod Count 0');
+    await expect(page.getByRole('region', { name: 'Network history' })).toContainText('No data available');
+});

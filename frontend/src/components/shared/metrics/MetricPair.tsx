@@ -3,7 +3,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { PinObservation, useEvidence, utcTime } from '~/components/layout/Evidence';
 import { MetricSourceContext } from './MetricSourceContext';
-import { alignedReadings, closestReading, type Sample } from './aligned';
+import { alignedReadings, closestReading, timeExtent, type Sample } from './aligned';
+import { HistoryAxis } from './useHistoryPlot';
 import type { EventMarker } from './MetricsChart';
 import './metricPair.css';
 
@@ -13,6 +14,7 @@ interface Props {
     cpu?: Sample[];
     memory?: Sample[];
     markers?: EventMarker[];
+    overlays?: Sample[][];
     name: string;
     kind: string;
     uid?: string;
@@ -27,13 +29,14 @@ interface Props {
 // A common time cursor for the two historical charts. Keep full series data
 // available for drag-to-zoom, provider-specific guides and event tooltips.
 export default function MetricPair({ cpu, memory, name, kind, uid, namespace, container,
-    formatCPU, formatMemory, children, markers, memoryLabel = 'Memory' }: Props) {
+    formatCPU, formatMemory, children, markers, overlays, memoryLabel = 'Memory' }: Props) {
     const { currentContext } = useK8s();
     const source = useContext(MetricSourceContext);
     const { reference } = useEvidence();
     const [lens, setLens] = useState<Lens>('Both');
     const [cursor, setCursor] = useState<number | null>(null);
     const readings = useMemo(() => alignedReadings(cpu, memory), [cpu, memory]);
+    const extent = useMemo(() => timeExtent(readings, overlays), [readings, overlays]);
     const anchor = reference?.context === currentContext ? reference.at : null;
     useEffect(() => { setCursor(anchor); }, [anchor, name, namespace, container]);
     const index = cursor === null ? readings.length - 1 : closestReading(readings, cursor);
@@ -42,6 +45,8 @@ export default function MetricPair({ cpu, memory, name, kind, uid, namespace, co
     const left = reading?.cpu != null ? formatCPU(reading.cpu) : 'No sample';
     const right = reading?.memory != null ? formatMemory(reading.memory) : 'No sample';
     const at = reading?.timestamp;
+    const selected = cursor === null ? undefined : at;
+    const axis = useMemo(() => extent && ({ ...extent, selected }), [extent, selected]);
     const body = `CPU  ${left}\n${memoryLabel}  ${right}`;
     const charts = React.Children.toArray(children);
     const move = (n: number) => setCursor(readings[n]?.timestamp ?? null);
@@ -76,16 +81,14 @@ export default function MetricPair({ cpu, memory, name, kind, uid, namespace, co
             {markers.map((m, i) => <button type="button" key={i} title={m.message} disabled={!readings.length}
                 onClick={() => setCursor(m.timestamp)}>{utcTime(m.timestamp)} · {m.reason}</button>)}
         </details>}
-        <div className="metric-grid" data-lens={lens}>
-            {charts.map((chart, i) => {
-                const data = i ? memory : cpu;
-                const pos = cursor !== null && data && data.length > 1 ? data.findIndex(p => Number(p.timestamp) === at) : -1;
-                return <div className="metric-plot" key={i} hidden={i ? lens === 'CPU' : lens === 'Memory'}>
-                    {chart}
-                    {pos >= 0 && data && <span className="metric-hairline" aria-hidden
-                        style={{ left: `calc(60px + (100% - 80px) * ${pos / (data.length - 1)})` }} />}
-                </div>;
-            })}
-        </div>
+        <HistoryAxis.Provider value={axis}>
+            <div className="metric-grid" data-lens={lens}>
+                {charts.map((chart, i) => (
+                    <div className="metric-plot" key={i} hidden={i ? lens === 'CPU' : lens === 'Memory'}>
+                        {chart}
+                    </div>
+                ))}
+            </div>
+        </HistoryAxis.Provider>
     </section>;
 }

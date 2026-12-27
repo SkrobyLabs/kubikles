@@ -79,15 +79,12 @@ export const formatCpu = (millicores: number | null | undefined): string => {
     return `${Math.round(millicores)}m`;
 };
 
-// formatChartTime formats a metrics-chart axis label, choosing date vs time
-// granularity based on the selected duration window.
-export const formatChartTime = (timestamp: string, duration: string): string => {
+// Keep axes, the selected reading and pinned observations on the same clock.
+export const formatChartTime = (timestamp: string | number, duration: string): string => {
     const date = new Date(timestamp);
-    if (duration === '30d' || duration === 'all') {
-        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    }
-    if (duration === '7d' || duration === '24h') {
-        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    }
-    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    if (!Number.isFinite(date.getTime())) return '';
+    const clock = date.toISOString().slice(11, 16);
+    if (!['30d', 'all', '7d', '24h'].includes(duration)) return clock;
+    const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return duration === '30d' || duration === 'all' ? day : `${day} ${clock}`;
 };

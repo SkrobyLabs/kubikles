@@ -96,7 +96,9 @@ describe('formatChartTime', () => {
 
     it('renders time-only labels for short/default windows', () => {
         const short = formatChartTime(ts, '1h');
-        expect(short).toContain(':');
+        expect(short).toBe('12:00');
+        expect(formatChartTime('2024-06-15T00:15:00+07:00', '6h')).toBe('17:15');
+        expect(formatChartTime(Date.parse(ts), '24h')).toContain('12:00');
         // time-only: no month abbreviation like "Jun"
         expect(short).not.toMatch(/[A-Za-z]{3}/);
     });
