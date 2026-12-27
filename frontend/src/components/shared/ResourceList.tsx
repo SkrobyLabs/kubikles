@@ -961,6 +961,14 @@ export default function ResourceList({
         return [checkboxColumn, ...orderedVisibleColumns];
     }, [selectable, selection, orderedVisibleColumns]);
 
+    // Keep the leading identity in sight on horizontal scroll when the two
+    // pinned edges together occupy at most half of this list's own pane.
+    const nameWidth = columnWidths.name || MIN_COLUMN_WIDTHS.name;
+    const actions = orderedVisibleColumns.find((col: ColumnDef) => col.isColumnSelector);
+    const edgeWidth = nameWidth + (actions ? columnWidths[actions.key] || MIN_COLUMN_WIDTHS[actions.key] || 100 : 0);
+    const holdName = orderedVisibleColumns[0]?.key === 'name' && !customBody && edgeWidth <= 440
+        ? (edgeWidth <= 290 ? 'regular' : 'wide') : undefined;
+
     // Prune stale selections when data changes (e.g. after bulk delete/restart)
     useEffect(() => {
         if (viewMode) return;
@@ -1737,6 +1745,8 @@ export default function ResourceList({
 
                 {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
                 <div className="resource-body relative min-h-0 flex-1 overflow-hidden"
+                    data-hold-name={holdName}
+                    style={holdName ? { '--name-width': `${nameWidth}px` } as React.CSSProperties : undefined}
                     data-fit-node-metrics={resourceType === 'nodes' && !savedColumnWidths.cpu && !savedColumnWidths.memory && !savedColumnWidths.pods || undefined}
                     data-compact={getConfig('ui.compactRows') === true || undefined}>
                     {customBody ? customBody(sortedData) : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (

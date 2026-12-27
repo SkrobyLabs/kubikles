@@ -71,6 +71,19 @@
     mask-image: linear-gradient(to right, transparent, black 80%);
 }
 .resource-body [data-virtuoso-scroller] td[data-field="name"] { font-weight: 530; }
+/* A small pane or a wide custom column needs its full horizontal scroll
+   range. Honour the same threshold when scrolling a focused control into view. */
+@container resources (min-width: 580px) {
+    .resource-body[data-hold-name=regular] { --hold-left: 0px; --held-width: var(--name-width); }
+}
+@container resources (min-width: 880px) {
+    .resource-body[data-hold-name=wide] { --hold-left: 0px; --held-width: var(--name-width); }
+}
+.resource-body[data-hold-name] [data-virtuoso-scroller] { scroll-padding-inline-start: var(--held-width, 0); }
+.resource-body[data-hold-name] [data-virtuoso-scroller] :is(th,td)[data-field=name] {
+    position: sticky; left: var(--hold-left, auto); z-index: 1;
+}
+.resource-body[data-hold-name] [data-virtuoso-scroller] td:where([data-field=name]) { background: var(--color-surface); }
 .resource-body [data-virtuoso-scroller] td[data-field="namespace"] button { color: var(--workspace-ink); }
 .resource-body [data-virtuoso-scroller] tr[data-index]:hover > td { background: var(--workspace-hover); }
 .resource-body [data-virtuoso-scroller] tr:is([data-inspected],[data-selected]) > td { background: var(--workspace-tint); }

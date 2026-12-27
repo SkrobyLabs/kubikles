@@ -1107,3 +1107,34 @@ test('namespace supplemental charts show the observed count and keep unreported 
     await expect(count).toContainText('Pod Count 0');
     await expect(page.getByRole('region', { name: 'Network history' })).toContainText('No data available');
 });
+
+test('wide tables keep the leading resource name in view and release it in narrow panes', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await launch(page, 'pods', 'desktop', { ListPods: [pod('scroll-reference')] });
+    const list = page.locator('.inspection-list');
+    const row = list.locator('tbody tr').filter({ hasText: 'scroll-reference' });
+    await row.press('Enter');
+    const scroller = list.locator('[data-virtuoso-scroller]');
+    const name = row.locator('td[data-field=name]');
+    const header = list.locator('th[data-field=name]');
+    await expect.poll(() => scroller.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(580);
+    await scroller.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBeGreaterThan(100);
+    const x = await scroller.evaluate(el => el.getBoundingClientRect().x);
+    await expect.poll(() => name.evaluate(el => el.getBoundingClientRect().x)).toBeCloseTo(x, 0);
+    await expect.poll(() => header.evaluate(el => el.getBoundingClientRect().x)).toBeCloseTo(x, 0);
+    await expect(name).toHaveText('scroll-reference');
+    const namespace = row.getByTitle('Filter to namespace: default');
+    await namespace.focus();
+    await expect.poll(() => namespace.evaluate(el => {
+        const { left, top, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(left + 2, top + height / 2));
+    })).toBe(true);
+    await page.getByRole('button', { name: 'Dock below list' }).click();
+    await page.setViewportSize({ width: 530, height: 710 });
+    await page.getByRole('button', { name: 'Back to Pods' }).click();
+    await expect.poll(() => scroller.evaluate(el => el.clientWidth)).toBeLessThan(580);
+    await scroller.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(() => name.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(0);
+    await expect(row.locator('td.sticky')).toBeInViewport();
+});
