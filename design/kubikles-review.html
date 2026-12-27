@@ -2068,6 +2068,9 @@ details[open] > summary {
   padding: 0 var(--gap);
   border-bottom: 1px solid var(--line);
 }
+.dockbody:focus-visible {
+  outline-offset: -2px;
+}
 .dockbody {
   padding: 15px var(--gap);
   overflow: auto;
@@ -2223,13 +2226,25 @@ details[open] > summary {
 .plotbody {
   position: relative;
 }
-.limitline {
+.request-line {
   position: absolute;
-  top: 1px;
   left: 0;
   right: 0;
-  border-top: 1px dashed var(--red);
+  border-top: 1px dashed var(--dim);
+  opacity: 0.65;
+  pointer-events: none;
 }
+.chart-key {
+  margin-left: 34px;
+  font-size: 11px;
+  color: var(--dim);
+  flex-wrap: wrap;
+}
+.chart-key i {
+  width: 14px;
+  border-top: 1px dashed currentColor;
+}
+
 .hair {
   position: absolute;
   top: 0;
@@ -2384,18 +2399,130 @@ details[open] > summary {
   grid-template-columns: repeat(12, 1fr);
   gap: 4px;
 }
-.matrix i {
+.tile-heading {
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  flex-wrap: wrap;
+  text-align: left;
+}
+.tile-heading:hover b {
+  color: var(--primary);
+}
+.zone {
+  gap: 12px;
+}
+.topo-key {
+  font-size: 12px;
+  color: var(--dim);
+  gap: 18px;
+}
+.topo-key .row {
+  gap: 6px;
+}
+.slot-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.matrix :is(i, button) {
   aspect-ratio: 1;
+  min-width: 0;
   border-radius: 3px;
   background: currentColor;
   opacity: 0.84;
 }
+:is(.pod-square, .slot-key).ok {
+  color: #25a483;
+}
+:is(.pod-square, .slot-key).bad {
+  color: #e0515b;
+}
+:is(.pod-square, .slot-key).warn {
+  color: #e69823;
+}
+:is(.pod-square, .slot-key).blue {
+  color: #4677e9;
+}
 .matrix i.slot,
-.matrix i.faded {
+.slot-key.slot {
   background: var(--line);
 }
-.matrix i.faded {
-  opacity: 0.4;
+.matrix .pod-square.faded {
+  opacity: 0.22;
+}
+.matrix .pod-square.matched {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  opacity: 1;
+}
+.matrix .pod-square:is(:focus-visible, :hover, [aria-expanded='true']) {
+  opacity: 1;
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.pod-tip {
+  position: fixed;
+  z-index: 80;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  box-shadow: 0 6px 26px #15254330;
+  border-radius: 10px;
+  padding: 13px 15px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pod-tip[role='tooltip'] {
+  pointer-events: none;
+}
+.pod-tip .kv {
+  gap: 4px;
+}
+.pod-tip .kv > div {
+  font-size: 11.5px;
+}
+.pod-tip .simple :is(td, th) {
+  padding: 5px 7px;
+  font-size: 11.5px;
+}
+.pod-tip .simple td:last-child,
+.pod-tip .simple th:last-child {
+  text-align: right;
+}
+.pod-tip .xscroll {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pod-tip .btn {
+  flex: 1;
+}
+.nodetile .node-usage {
+  margin: 0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.nodetile .node-usage > div {
+  min-width: 78px;
+}
+@container workspace (max-width:980px) {
+  .nodetile {
+    padding: 12px;
+    gap: 12px;
+  }
+  .nodetile .node-usage > div {
+    min-width: 64px;
+  }
+  .nodetile .node-usage .between {
+    flex-wrap: wrap;
+  }
+  .zones {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  }
 }
 /* Independent proposals */
 .ribbon,
@@ -5004,6 +5131,191 @@ details[open] > summary {
     padding: 0;
   }
 }
+/* Keep the route to the resource list in view while reading a long record. */
+.scopebar .list-back {
+  gap: 7px;
+  min-height: 32px;
+  color: var(--primary);
+  font-weight: 600;
+  flex: none;
+}
+.scopebar .list-back:hover {
+  text-decoration: underline;
+}
+.return-scope .nscontrol {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  margin-left: 3px;
+}
+.return-scope .identity {
+  min-width: fit-content;
+}
+.return-scope .nscontrol select {
+  max-width: 145px;
+}
+@container display (max-width:940px) {
+  .return-scope .identity {
+    display: none;
+  }
+}
+@container display (max-width:550px) {
+  .return-scope:not(.resource-title) {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding-block: 3px;
+  }
+  .return-scope .nscontrol {
+    padding-left: 6px;
+    margin-left: 0;
+  }
+  .return-scope .nscontrol select {
+    max-width: 115px;
+  }
+  .return-scope .fresh {
+    display: none;
+  }
+}
+.record-details,
+.metric-grid,
+.paired-readings {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 332px), 1fr));
+  align-items: start;
+  min-width: 0;
+}
+.record-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+}
+.record-details .kv {
+  gap: 11px;
+}
+.record-details .kv > div {
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.record-details .kv dt {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.record-details .kv dd {
+  text-align: left;
+  margin-left: auto;
+  max-width: 100%;
+}
+.record-details .blocktitle {
+  min-height: 45px;
+  padding: 10px 16px;
+}
+.record-details .inset {
+  padding: 15px 16px;
+}
+.record-details .capacity :is(td, th),
+.resource-metrics .capacity :is(td, th) {
+  padding: 10px 12px;
+}
+.pod-summary,
+.resource-metrics {
+  gap: 16px;
+}
+.metric-grid {
+  align-items: stretch;
+}
+.metric-grid .chartvalue,
+.metric-grid .chartmeta,
+.resource-metrics .blocktitle,
+.record-details .blocktitle,
+.pod-summary .callout {
+  flex-wrap: wrap;
+}
+.metric-grid .chartmeta {
+  margin-top: auto;
+}
+.metric-grid .legend {
+  white-space: normal;
+}
+.metric-grid .bigvalue {
+  font-size: 24px;
+}
+.metric-grid .bigvalue small {
+  font-weight: 500;
+}
+.paired-readings {
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.paired-readings .between {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.paired-readings b {
+  font-size: 12px;
+  font-weight: 550;
+}
+.chartpreview .paired-readings .spark {
+  height: 44px;
+  margin-top: 5px;
+}
+.resource-space .dockbar .docktabs {
+  gap: 14px;
+}
+.headtitle h1 {
+  overflow-wrap: anywhere;
+}
+@container evidence (max-width:505px) {
+  .resource-space .dockbar .docktabs {
+    gap: 10px;
+  }
+  .dockbar .docktabs button {
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  .dockbar .dockcontrols {
+    padding-inline: 14px;
+  }
+  .dockbar .dockcontrols > .row {
+    gap: 0;
+  }
+  .dockbar .dockcontrols [data-do='go|metrics-history'] {
+    display: none;
+  }
+  .record-details,
+  .resource-metrics {
+    gap: 12px;
+  }
+  .metric-grid .chartcard {
+    padding: 12px 14px;
+  }
+  .resource-metrics .seg button {
+    padding-inline: 8px;
+  }
+}
+@container evidence (max-width:412px) {
+  .dockbar .dockcontrols [data-do='go|pod-files'] {
+    display: none;
+  }
+  .dockbar .dockcontrols > .row {
+    display: flex;
+  }
+  .dockbar .dockcontrols {
+    padding-inline: 12px;
+  }
+  .resource-space .dockbar .docktabs {
+    gap: 9px;
+  }
+}
+@container evidence (max-width:350px) {
+  .dockbar .dockcontrols > .row {
+    display: none;
+  }
+  .dockbar .docktabs button {
+    font-size: 11.5px;
+  }
+  .resource-space .dockbar .docktabs {
+    gap: 7px;
+  }
+}
 </style>
 </head>
 <body>
@@ -7383,7 +7695,7 @@ const CHOICES = {
     nodes: [
       'A',
       'C',
-      'Compare node health by zone. Select a node to inspect memory pressure beside the list, or expand either view.',
+      'Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics.',
       'Zone patterns reveal shared trouble while requested memory helps explain scheduling constraints.',
     ],
     namespaces: [
@@ -7407,7 +7719,7 @@ const CHOICES = {
     pods: [
       'D',
       'C',
-      'Freeze pod names beside readiness, restart count, waiting reason and node. Pin previous logs from the selected container’s last exit.',
+      'Compare pod CPU and memory, open Details for placement and conditions, or pin previous logs. Return to the filtered list with Esc.',
       'The failed container stays identifiable as live status updates arrive during investigation.',
     ],
     deployments: [
@@ -7737,31 +8049,31 @@ const CHOICES = {
     'pod-details': [
       'D',
       'A',
-      'Frame container rows with owner and node links. Pin a prior exit beside matching previous logs and reported probe failures.',
+      'Inspect scheduling, containers and mounts. Compare CPU and memory against requests and limits for the whole pod or one container.',
       'An operator can separate a single container crash from a broader readiness issue.',
     ],
     'node-topology': [
       'A',
       'C',
-      'Keep node tiles fixed within zones. Highlight one workload across pod slots and toggle readiness or requested resources.',
+      'Hover or focus a pod for usage and requests. Select it for details or switch the grid from readiness to CPU or memory requests.',
       'Stable positions make it easy to compare uneven placement with the location of failures.',
     ],
     'node-detail': [
       'D',
       'A',
-      'Align allocatable, requested and observed resources above resident pods. Rank consumers while keeping conditions and transition times visible.',
+      'Compare CPU and memory with allocatable capacity, rank resident pods and inspect node conditions, taints and system details.',
       'Scheduling commitments and measured consumption answer different questions during a pressure incident.',
     ],
     'node-diagnostics': [
       'D',
       'A',
-      'Mark recorded pressure and eviction events on a memory headroom chart. Step across samples to inspect contributors and missing readings.',
+      'Compare available memory and CPU, check pod requests and review recorded node conditions on the same timeline.',
       'Operators can see which pods have evidence at the peak and which lack readings.',
     ],
     'metrics-history': [
       'D',
       'A',
-      'Link crosshairs across pinned charts and events. Step through available samples with source, resolution and blank gaps visible.',
+      'Compare CPU and memory at the same time. Step through individual samples, switch the resource and pin the selected reading.',
       'Different sampling intervals stay apparent when correlating a short spike with a restart.',
     ],
     logs: [
@@ -7827,7 +8139,7 @@ const CHOICES = {
     scale: [
       'D',
       'C',
-      'Pair current readiness with a numeric replica proposal. Show the named target, available quota headroom and active autoscaler warning.',
+      'Preview the extra CPU and memory requested by new replicas beside namespace quota headroom and any autoscaler warning.',
       'An operator can spot a likely override or capacity constraint before changing replica count.',
     ],
     'ingress-forward-profile': [
@@ -8176,6 +8488,9 @@ const S = {
   path: 'config',
   sideGroup: '',
   target: null,
+  nodeIndex: 0,
+  historyRef: null,
+  origin: null,
 }
 const page = () => byId.get(S.id),
   current = () => contexts[contextId()],
@@ -8199,6 +8514,9 @@ const podScreens = new Set([
   'companion-logs',
   'companion-actions',
 ])
+const nodeScreens = new Set(['node-detail', 'node-diagnostics', 'node-shell'])
+const metricKinds = ['pods', 'nodes', 'namespaces', 'deployments', 'replicasets', 'statefulsets', 'daemonsets']
+const selectedNode = () => sets.nodes.rows[S.nodeIndex] || sets.nodes.rows[0]
 function identityFor(id, r) {
   const spec = sets[id],
     n = spec.headings.indexOf('Namespace'),
@@ -8231,7 +8549,14 @@ function choosePod(r) {
 function localKey() {
   const scope = [contextId(), scopeId()]
   if (previewing()) scope.push('preview')
-  if (podScreens.has(viewId())) scope.push(identityFor('pods', activePod()).uid)
+  if (
+    ['yaml-editor', 'helm-detail', 'cert-viewer', 'configmap-editor', 'secret-editor', 'scale'].includes(viewId()) &&
+    originRecord(S.origin?.id)
+  )
+    scope.push(S.origin.id, S.origin.i)
+  if (nodeScreens.has(viewId())) scope.push(identityFor('nodes', selectedNode()).uid)
+  if (viewId() === 'metrics-history' && S.historyRef) scope.push(S.historyRef.id, S.historyRef.i)
+  else if (podScreens.has(viewId())) scope.push(identityFor('pods', activePod()).uid)
   if (viewId() === 'companion-resource' || viewId() === 'companion-resource-actions')
     scope.push(S.phoneKind || 'deployments', S.phoneRow || 0)
   if (viewId().endsWith('-actions')) scope.push(S.phoneSession)
@@ -8317,17 +8642,48 @@ function goPhone(id) {
     paint(false)
   } else visit(id)
 }
-function visit(id, save = true) {
+function visit(id, save = true, pin = null) {
   if (!byId.has(id)) return
   closeDialog()
   const diff = S.id !== id
+  const chartSettings =
+    diff && id === 'metrics-history' && !pin && (ui().tab === 'Metrics' || nodeScreens.has(S.id))
+      ? { time: ui().time, metric: ui().metric, container: chartContainer('pods', activePod()) }
+      : null
   if (diff) {
+    if (isList()) {
+      rememberList()
+      S.origin = { id: S.id, i: ui().i, ctx: S.ctx, ns: S.ns, opened: id }
+    } else if (!parentList()) S.origin = null
+    if (id === 'metrics-history') S.historyRef = historyOrigin()
+    if (nodeScreens.has(id) && !nodeScreens.has(S.id) && S.id !== 'nodes' && S.id !== 'node-topology')
+      S.nodeIndex = podScreens.has(S.id)
+        ? Math.max(
+            0,
+            sets.nodes.rows.findIndex((r) => r.name === nodeFor(activePod()))
+          )
+        : 0
     if (S.id === 'companion-actions') ui().ack = false
     S.id = id
     if (S.state !== 'Stale') S.state = 'Live'
     S.sideGroup = ''
     S.scene = ''
     S.rail = false
+  }
+  if (chartSettings) {
+    const u = ui()
+    u.time = chartSettings.time
+    u.metric = chartSettings.metric
+    delete u.fields.historyTarget
+    if (S.historyRef.id === 'pods') u.fields['series-' + S.historyRef.i] = chartSettings.container
+  }
+  if (pin) {
+    S.ns = pin.ns
+    S.nodeIndex = pin.node
+    S.historyRef = pin.historyRef
+    S.origin = pin.origin
+    S.cursor = pin.time || ''
+    choosePod(sets.pods.rows[pin.pod])
   }
   if (S.walk) {
     const n = tours[S.walk].sequence.indexOf(id)
@@ -8336,6 +8692,62 @@ function visit(id, save = true) {
   }
   url(save && diff)
   paint(!diff)
+  if (diff && isList()) restoreResourcePosition()
+}
+function rememberList() {
+  const table = $('.resource-space .listviewport')
+  if (table?.clientHeight) ui().listOffset = [table.scrollTop, table.scrollLeft]
+  const pane = $('.resource-space .dockbody')
+  if (pane) ui().lastReading = readingPosition(pane)
+}
+function restoreResourcePosition() {
+  const space = $('.resource-space')
+  if (!space) return
+  restoreList(space)
+  resumeReading($('.dockbody', space), ui().lastReading)
+}
+function originRecord(id) {
+  const from = S.origin
+  if (!from || from.ctx !== S.ctx || from.ns !== S.ns || from.id !== id) return null
+  return sets[id]?.rows[from.i] || null
+}
+function parentList() {
+  const origin = S.origin?.ctx === S.ctx && S.origin.ns === S.ns ? S.origin.id : null
+  if (S.id === 'metrics-history') return S.historyRef?.id || 'pods'
+  if (['bulk', 'yaml-editor', 'create', 'scale', 'columns', 'saved-views', 'dependencies'].includes(S.id))
+    return origin || linksForExtras[S.id] || (S.id === 'yaml-editor' ? 'deployments' : 'pods')
+  if (S.id === 'operator-actions' && origin === 'custom-instances') return origin
+  if (S.id === 'cert-viewer' && origin === 'ingresses') return origin
+  if (['logs', 'pod-files', 'pod-details', 'shell'].includes(S.id) && origin === 'events') return origin
+  return linksForExtras[S.id] || ''
+}
+function backToList() {
+  const parent = parentList()
+  if (!parent) return
+  const index =
+    S.id === 'metrics-history'
+      ? (S.historyRef?.i ?? activePod().i)
+      : parent === 'pods'
+        ? activePod().i
+        : parent === 'nodes'
+          ? selectedNode().i
+          : S.origin?.id === parent
+            ? S.origin.i
+            : null
+  visit(parent)
+  if (!isList()) return
+  const u = ui()
+  if (index !== null && tableRows().some((r) => r.i === index)) u.i = index
+  // A deep link or a maximized inspector must always return to a visible list.
+  u.maximized = false
+  const space = $('.resource-space')
+  if (space && !space.dataset.split) u.open = u.inspected = false
+  paint()
+  restoreResourcePosition()
+  const target = $(
+    '.resource-space .current .rowtitle,.resource-space .cursorrow .rowtitle,.current .rowtitle,.cursorrow .rowtitle,.relitem.current'
+  )
+  target?.focus({ preventScroll: true })
 }
 function switchView(v, right = false) {
   if (!editions.includes(v)) return
@@ -9326,7 +9738,7 @@ function tableRows() {
   return list
 }
 function nodeFor(r) {
-  return ['worker-eu-b-04', '—', 'worker-eu-b-03', 'worker-eu-a-01', 'worker-eu-a-02', 'worker-eu-c-05'][r.i % 6]
+  return sets.nodes.rows[[0, -1, 3, 1, 2, 4, 0, 5, 2, 3, 4, 5][r.i]]?.name || '—'
 }
 function cell(val, heading, r, i, v) {
   const id = S.id,
@@ -9355,7 +9767,7 @@ function cell(val, heading, r, i, v) {
   if ((heading === 'CPU' || heading === 'Memory') && ['pods', 'nodes'].includes(id)) {
     const n = parseFloat(val),
       cpu = heading === 'CPU',
-      fraction = id === 'nodes' ? n : cpu ? n / 2 : n / 5.12
+      fraction = id === 'nodes' ? n : (n * 100) / metricReadings('pods', r)[heading][3]
     return row(meter(fraction, fraction > 89 ? 'bad' : cpu ? 'blue' : 'teal') + txt, 'metriccell')
   }
   if (
@@ -9526,6 +9938,14 @@ function resources(v) {
   if (selected) {
     u.i = selected.i
     if (S.id === 'pods') choosePod(selected)
+    if (S.id === 'nodes') S.nodeIndex = selected.i
+    if (S.id === 'events') {
+      const name = selected.cells[3]
+      const pod = sets.pods.rows.find(
+        (p) => p.cells[1] === selected.cells[1] && (p.name === name || p.name.startsWith(name + '-'))
+      )
+      if (pod) choosePod(pod)
+    }
   }
   const tally = spec.rows.filter((r) => ['warn', 'bad'].includes(r.sev)).length
   const filter = row(
@@ -9574,7 +9994,14 @@ function resources(v) {
 
 function inspector(spec, r, v) {
   const u = ui(),
-    listTabs = ['Overview', S.id === 'pods' ? 'Logs' : 'Related', 'Events', 'YAML'],
+    listTabs = [
+      'Overview',
+      'Details',
+      S.id === 'pods' ? 'Logs' : 'Related',
+      ...(metricKinds.includes(S.id) ? ['Metrics'] : []),
+      'Events',
+      'YAML',
+    ],
     open = listTabs.includes(u.tab) ? u.tab : listTabs[0]
   const isPod = S.id === 'pods'
   const adaptive = v === 'F'
@@ -9593,6 +10020,7 @@ function inspector(spec, r, v) {
     row(tools, 'detail-actions'),
     'dockhead'
   )
+  const scrollAttrs = `tabindex="0" role="region" aria-label="${e(r.name + ' · ' + open)}"`
   const tabBar = split(
     tabs(
       listTabs.map((a, i) => [a, adaptive ? a : i + 1 + '  ' + a]),
@@ -9623,17 +10051,12 @@ function inspector(spec, r, v) {
     .join('')
   let body = ''
   if (open === 'Logs') body = sampleLogs(!adaptive)
-  else if (open === 'Events')
-    body = simpleTable(
-      ['Last seen', 'Reason', 'Message'],
-      [
-        ['14s', tag(r.sev === 'bad' ? 'Warning' : 'Normal', r.sev), e(evidence(r))],
-        ['8m', tag('Observed', 'info'), e(spec.kind + ' snapshot captured')],
-      ]
-    )
+  else if (open === 'Details') body = resourceDetails(S.id, r)
+  else if (open === 'Metrics') body = resourceMetrics(S.id, r, v)
+  else if (open === 'Events') body = resourceEvents(S.id, r)
   else if (open === 'YAML')
     body = split(
-      '<pre class="minicode">' + e(resourceYaml(spec, r)) + '</pre>',
+      '<pre class="minicode">' + e(resourceYaml(S.id, r)) + '</pre>',
       jump('yaml-editor', 'Open editor', 'small'),
       'manifest-preview'
     )
@@ -9674,10 +10097,10 @@ function inspector(spec, r, v) {
     return `<section class="dock" aria-label="${e(r.name)} details">
       <div class="divider" data-resize="true" tabindex="0" role="separator" aria-label="Resize inspector" title="Drag to resize · Double-click to reset"></div>
       <div class="dockbar">${navigation}${head}${tabBar}</div>
-      <div class="dockbody" data-mem="${v}details-${r.i}-${open}">${body}</div>
+      <div class="dockbody" ${scrollAttrs} data-mem="${v}details-${r.i}-${open}">${body}</div>
     </section>`
   }
-  return `<section class="dock" style="--dock:${u.dock || 242}px"><div class="divider" data-resize="true" tabindex="0" role="separator" aria-label="Resize inspector" aria-orientation="horizontal" aria-valuenow="${u.dock || 242}" aria-valuemin="164" aria-valuemax="580"></div>${head}${tabBar}<div data-mem="${v}details" class="dockbody">${body}</div></section>`
+  return `<section class="dock" style="--dock:${u.dock || 242}px"><div class="divider" data-resize="true" tabindex="0" role="separator" aria-label="Resize inspector" aria-orientation="horizontal" aria-valuenow="${u.dock || 242}" aria-valuemin="164" aria-valuemax="580"></div>${head}${tabBar}<div data-mem="${v}details" class="dockbody" ${scrollAttrs}>${body}</div></section>`
 }
 function nodeUsage(r) {
   const [, , , pods, cpu, memory] = r.cells
@@ -9692,6 +10115,21 @@ function nodeUsage(r) {
     .map(([name, value, n, color]) => stack(split(e(name), '<strong>' + e(value) + '</strong>') + meter(n, color)))
     .join('')}</div>`
 }
+function requestLeaders(node) {
+  const cpu = ui().requestType === 'CPU',
+    key = cpu ? 'cpuReq' : 'memReq'
+  const leaders = residentPods(node)
+    .sort((a, b) => b[key] - a[key])
+    .slice(0, 3)
+  return leaders
+    .map((p) =>
+      split(
+        e(p.name) + ' · ' + e(cpu ? p.cpuReq + 'm' : residentMemory(p.memReq)),
+        meter((100 * p[key]) / leaders[0][key], cpu ? 'blue' : 'teal')
+      )
+    )
+    .join('')
+}
 function inlineEvidence(spec, r, v) {
   const cells = r.cells
   const pairs = (entries) => keyval(entries.map(([k, val]) => [k, e(val)]))
@@ -9705,8 +10143,13 @@ function inlineEvidence(spec, r, v) {
     stack(eyebrow(title) + xs.map(([s, n]) => split(e(s), meter(n, n > 85 ? 'warn' : 'blue'))).join(''), 'bargroup')
   const trips = ['ingresses', 'services', 'endpointslices', 'pods']
   if (S.id === 'pods') {
-    const val = cells[6]
-    return `<div class="chartpreview">${split(eyebrow('Memory · 15m'), '<b>' + e(val) + '</b>')}${!sourceAllowed(S.historySource) ? 'History paused' : val === '—' ? 'No sample reported' : plot(r.i ? series.load : series.oom, r.i ? 'teal' : 'orange', true)}${thin('metrics-history', 'Open history')}</div>${stack(eyebrow('Placement') + thin('nodes', nodeFor(r)) + thin('deployments', 'Owner · ' + r.name.split('-')[0]) + btn('Pin previous logs', 'pin|logs', 'Bookmark', 'ghost small'))}`
+    const preview = metricNames
+      .map((name, i) => {
+        const value = cells[i + 5]
+        return `<div>${split(eyebrow(name), '<b>' + e(liveReading(value)) + '</b>')}${sourceAllowed(S.historySource) && value !== '—' ? plot(i ? (r.i ? series.mem : series.oom) : series.cpu, i ? (r.i ? 'teal' : 'orange') : 'blue', true) : ''}</div>`
+      })
+      .join('')
+    return `<div class="chartpreview"><div class="paired-readings">${preview}</div>${!sourceAllowed(S.historySource) ? thin('metrics-settings', 'History paused') : cells[5] === '—' ? 'No samples yet' : thin('metrics-history', 'Open history · 15m')}</div>${stack(eyebrow('Placement') + podLinks(r) + (Number(cells[4]) ? btn('Pin previous logs', 'pin|logs', 'Bookmark', 'ghost small') : ''))}`
   }
   if (S.id === 'ingresses' && r.i > 0)
     return trace('HTTP path', [cells[2], '/', cells[1] + '/' + (r.i === 1 ? 'gateway:443' : r.name + ':80')])
@@ -9718,24 +10161,35 @@ function inlineEvidence(spec, r, v) {
     S.id !== 'pvs' &&
     S.id !== 'pvcs'
   )
-    return pairs(spec.headings.slice(1, 5).map((h, i) => [h, cells[i + 1]]))
+    return pairs(
+      spec.headings
+        .slice(1, S.id === 'namespaces' ? 6 : 5)
+        .map((h, i) => [
+          h,
+          S.id === 'namespaces' && metricNames.includes(h) ? liveReading(cells[i + 1]) : cells[i + 1],
+        ])
+    )
   switch (S.id) {
     case 'nodes':
-      if (v === 'F' && r.i !== 0)
+      if (r.i !== 0)
         return pairs([
           ['Zone', 'eu-' + r.name.split('-')[2]],
           ['Pool', cells[2]],
           ['Allocatable', '8 CPU · 16 GiB'],
           ['Age', cells[6]],
         ])
-      return bars('Resident pods · memory request', [
-        ['orders-db-0 · 4 GiB', 100],
-        ['cache-2 · 2 GiB', 50],
-        ['catalog · 512 MiB', 12.5],
-      ])
+      return stack(
+        split(
+          eyebrow('Resident pods · requests'),
+          tabs(metricNames, ui().requestType || 'Memory', 'requestType', 'seg'),
+          'chartheadline'
+        ) + requestLeaders(r),
+        'bargroup'
+      )
     case 'namespaces':
       return pairs([
         ['Workloads at risk', '2 of 14'],
+        ['CPU headroom', '6 cores'],
         ['Memory headroom', '4 GiB'],
         ['State', 'Active'],
       ])
@@ -10064,8 +10518,13 @@ function followLink(id) {
 
 // INSPECT
 
-const activePod = () =>
-  (onDevice() ? S.devicePod : S.target) || sets.pods.rows.find((r) => r.cells[1] === namespace()) || sets.pods.rows[0]
+function scopedPod() {
+  const selected = onDevice() ? S.devicePod : S.target
+  if (!scopeId()) return selected || sets.pods.rows[0]
+  return selected?.cells[1] === namespace() ? selected : sets.pods.rows.find((r) => r.cells[1] === namespace())
+}
+// Keep a valid key for the empty state, which renders no pod fields or actions.
+const activePod = () => scopedPod() || sets.pods.rows[0]
 const containersFor = (p) => (p.cells[3].endsWith('/2') ? [p.name.split('-')[0], 'proxy'] : [p.name.split('-')[0]])
 const containerFor = () =>
   val(viewId() === 'companion-logs' ? 'mobileContainer' : 'container', containersFor(activePod())[0])
@@ -10222,6 +10681,9 @@ metadata:
   namespace: shop
 spec:
   replicas: 3
+  selector:
+    matchLabels:
+      app: checkout
   template:
     metadata:
       labels:
@@ -10231,33 +10693,807 @@ spec:
         - name: checkout
           image: store/checkout:2.8.0
           resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
             limits:
+              cpu: 200m
               memory: 768Mi
           env:
             - name: CACHE_TTL
               value: "60"`
 const YAML_B = YAML_A.replace('2.8.0', '2.8.1').replace('768Mi', '512Mi').replace('"60"', '"300"')
-function resourceYaml(spec, r) {
-  if (S.id === 'deployments' && r.i === 0) return YAML_B
-  const ns = spec.headings.indexOf('Namespace'),
-    api = ['StatefulSet', 'DaemonSet', 'Deployment', 'ReplicaSet'].includes(spec.kind)
-      ? 'apps/v1'
-      : spec.kind === 'Ingress'
-        ? 'networking.k8s.io/v1'
-        : 'v1'
+const nodeZone = (r) => r.name.slice(7, 11)
+const podSubnet = (node) => [3, 1, 2, 5, 6, 8][node.i]
+const nodeIP = (r) => '10.40.' + (1 + 'abc'.indexOf(nodeZone(r).at(-1))) + '.' + (10 + Number(r.name.slice(-2)))
+const podIP = (p) =>
+  nodeFor(p) === '—'
+    ? 'Unassigned'
+    : { 0: '10.50.3.22', 3: '10.50.1.21', 4: '10.50.2.18' }[p.i] ||
+      '10.50.' + podSubnet(relatedRecord('pods', 'nodes', p)) + '.' + (22 + p.i)
+const podApp = (p) => p.name.split('-')[0]
+const workload = (p) => relatedRecord('pods', 'deployments', p)
+function podLinks(p) {
+  const node = relatedRecord('pods', 'nodes', p),
+    owner = workload(p)
   return (
-    'apiVersion: ' +
-    api +
-    '\nkind: ' +
-    spec.kind +
-    '\nmetadata:\n  name: ' +
-    r.name +
-    (ns >= 0 ? '\n  namespace: ' + r.cells[ns] : '') +
-    (spec.kind === 'Pod' ? '\n  labels:\n    app: ' + r.name.split('-')[0] : '') +
-    '\n# Metadata preview'
+    (node ? thin('nodes', node.name) : tag('Unscheduled', 'warn')) +
+    (owner
+      ? thin('deployments', 'Owner · ' + owner.name)
+      : e('ReplicaSet · ' + p.name.slice(0, p.name.lastIndexOf('-'))))
   )
 }
-function diffView(oldSrc, newSrc, from = 'Revision 41', to = 'Revision 42') {
+function containerImage(p) {
+  return (
+    'store/' + (p.name.startsWith('checkout-58') ? 'checkout:2.8.0' : workload(p)?.cells[5] || podApp(p) + ':stable')
+  )
+}
+function podPort(p) {
+  return { catalog: 3000, gateway: 8443, payments: 8443 }[podApp(p)] || 8080
+}
+function resourceEvents(id, r) {
+  const spec = sets[id],
+    c = r.cells
+  if (id === 'pods') {
+    if (!r.i)
+      return eventTimeline([
+        ['14:31:56', 'Back-off restarting', 'Six restarts · retry delayed', 'warn', 'logs'],
+        ['14:31:34', 'Container terminated', 'OOMKilled · exit 137', 'bad', 'logs'],
+        ['14:30:52', 'Readiness failed', 'Two probes timed out', 'warn', 'events'],
+        ['14:24:10', 'Scheduled', nodeFor(r), 'ok', 'nodes'],
+      ])
+    if (nodeFor(r) === '—')
+      return eventTimeline([
+        ['14:31:44', 'FailedScheduling', 'Waiting for a volume in an eligible zone', 'warn', 'pvcs'],
+      ])
+    return eventTimeline([
+      ['14:32:04', 'Ready', r.name + ' · ' + c[3] + ' containers ready on ' + nodeFor(r), 'ok', 'logs'],
+    ])
+  }
+  if (id === 'nodes' && r.i === 0)
+    return eventTimeline([
+      ['14:31:34', 'OOMKilled · checkout', 'Container reached its memory limit', 'bad', 'events'],
+      ['14:29:02', 'MemoryPressure became true', 'Node condition · kubelet', 'warn', 'events'],
+      ['14:24:00', 'Node ready', r.name + ' · kubelet', 'ok'],
+    ])
+  if (id === 'deployments' && r.i === 0)
+    return eventTimeline([
+      ['14:31:56', 'Progressing', 'Two of three replicas available', 'warn', 'replicasets'],
+      ['14:24:00', 'Rollout started', 'Deployment checkout · revision 42', 'info', 'replicasets'],
+    ])
+  return eventTimeline([
+    ['14:32:10', r.name, r.i === 0 ? spec.signal : spec.kind + ' · ' + spec.headings[2] + ' ' + c[2], r.sev],
+    ['14:31:50', 'Observed', spec.kind + ' snapshot captured', 'info'],
+  ])
+}
+function resourceApi(id) {
+  for (const [api, kinds] of Object.entries({
+    'apps/v1': ['deployments', 'replicasets', 'daemonsets', 'statefulsets'],
+    'batch/v1': ['jobs', 'cronjobs'],
+    'autoscaling/v2': ['hpas'],
+    'policy/v1': ['pdbs'],
+    'coordination.k8s.io/v1': ['leases'],
+    'networking.k8s.io/v1': ['ingresses', 'ingressclasses', 'networkpolicies'],
+    'discovery.k8s.io/v1': ['endpointslices'],
+    'storage.k8s.io/v1': ['storageclasses', 'csidrivers', 'csinodes'],
+    'rbac.authorization.k8s.io/v1': ['roles', 'clusterroles', 'rolebindings', 'clusterrolebindings'],
+    'admissionregistration.k8s.io/v1': ['validatingwebhooks', 'mutatingwebhooks'],
+    'apiextensions.k8s.io/v1': ['crds'],
+    'delivery.example/v1': ['custom-instances'],
+    'scheduling.k8s.io/v1': ['priorityclasses'],
+    Helm: ['helmreleases', 'helmrepos'],
+    Kubikles: ['portforwards', 'ingressforwards'],
+  }))
+    if (kinds.includes(id)) return api
+  return 'v1'
+}
+function resourceLabels(id, r) {
+  const ns = identityFor(id, r).ns
+  if (id === 'nodes')
+    return {
+      'kubernetes.io/hostname': r.name,
+      'topology.kubernetes.io/zone': nodeZone(r),
+      'kubernetes.io/os': 'linux',
+      'node-pool': r.cells[2],
+    }
+  if (id === 'namespaces') return { 'kubernetes.io/metadata.name': r.name, environment: current() }
+  if (id === 'pods') return { app: podApp(r), 'pod-template-hash': r.name.split('-').at(-2) }
+  if (id === 'endpointslices') return { 'kubernetes.io/service-name': r.cells[2] }
+  return {
+    'app.kubernetes.io/name': id === 'replicasets' ? r.cells[2] : r.name.replaceAll(' ', '-'),
+    'app.kubernetes.io/part-of': ns === 'Cluster' ? 'platform' : ns,
+  }
+}
+function detailFields(id, r) {
+  const c = r.cells,
+    name = r.name,
+    spec = sets[id]
+  const field = (key) => c[spec.headings.indexOf(key)]
+  const quota = sets.resourcequotas.rows.find((q) => q.cells[1] === name)
+  const service = id === 'endpointslices' ? c[2] : name
+  const selector = 'app=' + (id === 'replicasets' ? c[2] : name)
+  const ready = field('Ready')?.split('/') || []
+  const app = podApp(r)
+  switch (id) {
+    case 'pods': {
+      const node = relatedRecord('pods', 'nodes', r)
+      return {
+        Placement: {
+          Node: nodeFor(r),
+          'Pod IP': podIP(r),
+          'Host IP': node ? nodeIP(node) : 'Unassigned',
+          Owner: 'ReplicaSet · ' + name.slice(0, name.lastIndexOf('-')),
+          Deployment: workload(r)?.name || '—',
+          'Service account': app,
+          'QoS class': 'Burstable',
+          'Priority class': app === 'checkout' ? 'checkout-high' : 'standard',
+        },
+        Scheduling: {
+          'Node selector': 'kubernetes.io/os=linux',
+          Affinity: 'Prefer different hosts for app=' + app,
+          Tolerations: 'not-ready, unreachable · NoExecute · 300s',
+          Scheduler: 'default-scheduler',
+          'Restart policy': 'Always',
+          'DNS policy': 'ClusterFirst',
+          'Termination grace': '30s',
+        },
+        Conditions: {
+          PodScheduled: node ? 'True' : 'False · Unschedulable',
+          Initialized: node ? 'True' : 'Pending',
+          ContainersReady: r.sev === 'ok' ? 'True' : 'False · ' + app,
+          Ready: r.sev === 'ok' ? 'True' : 'False',
+          'Last termination': !r.i ? 'OOMKilled · 137' : Number(c[4]) ? 'Error · 1' : '—',
+        },
+      }
+    }
+    case 'nodes':
+      return {
+        'Capacity and scheduling': {
+          Zone: nodeZone(r),
+          'CPU capacity': '8 cores',
+          'Memory capacity': '16 GiB',
+          'Pod capacity': c[3].split('/')[1].trim(),
+          Schedulable: 'Yes',
+          Taints: r.i ? 'None' : 'node.kubernetes.io/memory-pressure · NoSchedule',
+        },
+        Conditions: {
+          Ready: 'True · KubeletReady',
+          MemoryPressure: r.i ? 'False' : 'True · since 14:29',
+          DiskPressure: 'False',
+          PIDPressure: 'False',
+          NetworkUnavailable: 'False',
+          Heartbeat: '14:32:07 UTC',
+        },
+        'Addresses and system': {
+          'Internal IP': nodeIP(r),
+          Hostname: name,
+          'Pod CIDR': '10.50.' + podSubnet(r) + '.0/24',
+          Architecture: 'linux/amd64',
+          'OS image': 'Ubuntu 24.04 LTS',
+          Kernel: '6.8.0',
+          'Container runtime': 'containerd 2.0.2',
+          Kubelet: 'v1.32.0',
+        },
+      }
+    case 'namespaces':
+      return {
+        'Resource quota': {
+          Budget: quota?.name || 'None',
+          'CPU requests': quota?.cells[2] || '—',
+          'Memory requests': quota?.cells[3] || '—',
+          'Pod count': quota?.cells[4] || '—',
+          'Volume claims': quota?.cells[5] || '—',
+        },
+        Lifecycle: { Phase: c[1], Finalizers: 'kubernetes', 'Deletion timestamp': '—' },
+      }
+    case 'events':
+      return {
+        'Involved object': {
+          Name: c[3],
+          Namespace: c[1],
+          'Reporting component':
+            c[2] === 'ScalingReplicaSet'
+              ? 'deployment-controller'
+              : c[2] === 'Scheduled'
+                ? 'default-scheduler'
+                : 'kubelet',
+          'Event type': r.sev === 'ok' ? 'Normal' : 'Warning',
+          Occurrences: c[4],
+          Message: r.i === 0 ? spec.signal : name,
+        },
+      }
+    case 'priorityclasses':
+      return {
+        'Scheduling policy': {
+          Value: c[1],
+          'Preemption policy': c[2] === 'Never' ? 'Never' : 'PreemptLowerPriority',
+          'Global default': c[3],
+          Scope: name.startsWith('system-') ? 'System critical' : 'User workloads',
+        },
+      }
+    case 'deployments':
+    case 'replicasets':
+    case 'statefulsets':
+    case 'daemonsets': {
+      const controller = {
+        Selector: selector,
+        'Desired replicas': ready[1],
+        'Ready replicas': ready[0],
+        Unavailable: Number(ready[1]) - Number(ready[0]),
+        'Service account': id === 'replicasets' ? c[2] : name,
+      }
+      if (id === 'deployments')
+        return {
+          'Pod template': controller,
+          Rollout: {
+            Strategy: 'RollingUpdate',
+            'Max surge': '25%',
+            'Max unavailable': '25%',
+            'Progress deadline': '600s',
+            'Revision history': '10 revisions',
+            Available: Number(ready[0]) ? 'True' : 'False',
+            Progressing:
+              r.i === 0
+                ? 'False · ProgressDeadlineExceeded'
+                : r.i === 1
+                  ? 'True · ReplicaSetUpdated'
+                  : 'True · NewReplicaSetAvailable',
+          },
+        }
+      if (id === 'replicasets')
+        return {
+          'Pod template': controller,
+          Controller: {
+            Deployment: c[2],
+            Revision: c[5],
+            'Pod template hash': name.split('-').at(-1),
+            Image:
+              r.i === 1
+                ? 'checkout:2.8.0'
+                : r.i === 5
+                  ? 'checkout:2.7.9'
+                  : relatedRecord(id, 'deployments', r)?.cells[5] || '—',
+          },
+        }
+      if (id === 'statefulsets')
+        return {
+          'Pod template': controller,
+          'Stable identity': {
+            'Headless service': name,
+            Management: 'OrderedReady',
+            'First ordinal': '0',
+            'Volume claim template': c[4].split('×')[1].trim(),
+            'Claim retention': 'Retain on scale and deletion',
+            'Storage class': r.i ? 'fast' : 'regional',
+          },
+        }
+      return {
+        Placement: controller,
+        Updates: {
+          Strategy: 'RollingUpdate',
+          'Max unavailable': '1',
+          Misscheduled: '0',
+          'Node selector': r.i === 3 ? 'pool=edge' : 'kubernetes.io/os=linux',
+        },
+      }
+    }
+    case 'jobs':
+      return {
+        Execution: {
+          Parallelism: r.i === 1 ? 4 : 1,
+          'Completion mode': r.i === 1 ? 'Indexed' : 'NonIndexed',
+          'Backoff limit': 3,
+          'Failed attempts': r.i ? 0 : 3,
+          'Active deadline': '600s',
+          Owner: 'CronJob · ' + name.replace(/-\d+$/, ''),
+        },
+      }
+    case 'cronjobs':
+      return {
+        'Job template': {
+          'Time zone': 'UTC',
+          Suspend: c[3] === 'Suspended' ? 'True' : 'False',
+          'Concurrency policy': c[5],
+          'Starting deadline': '120s',
+          'Retain successful': '3 jobs',
+          'Retain failed': '1 job',
+        },
+      }
+    case 'configmaps':
+      return {
+        Configuration: {
+          Immutable: 'False',
+          'Data entries': Object.keys(configEntries(r)).length,
+          'Binary entries': r.i ? 0 : 1,
+          Keys: Object.keys(configEntries(r))
+            .concat(r.i ? [] : ['bundle.bin'])
+            .join(', '),
+          'Mounted by': r.i ? c[3] : 'checkout · /app/config',
+          'Update behavior': 'Environment variables refresh on restart',
+        },
+      }
+    case 'secrets':
+      return {
+        Contents: {
+          'Key names': secretKeys(r).join(', '),
+          Values: 'Hidden',
+          Immutable: 'False',
+          Consumer: c[4],
+          ...(c[2].endsWith('/tls')
+            ? { 'Certificate expires': sets.ingresses.rows.find((t) => t.name + '-tls' === name)?.cells[4] || '—' }
+            : {}),
+        },
+      }
+    case 'hpas':
+      return {
+        'Scaling policy': {
+          'Scale target': c[2] + '/' + name,
+          'CPU utilization target': c[3].split(' / ')[1],
+          'Min replicas': c[4].split(' – ')[0],
+          'Max replicas': c[4].split(' – ')[1],
+          'Scale-down stabilization': '300s',
+          'Able to scale': 'True',
+          'Scaling active': r.sev === 'off' ? 'Unknown · missing sample' : 'True',
+        },
+      }
+    case 'pdbs':
+      return {
+        'Disruption policy': {
+          'Minimum available': c[3],
+          'Healthy pods': c[2],
+          'Disruption allowed': Number(c[4]) ? 'True' : 'False',
+          'Unhealthy pod eviction': 'IfHealthyBudget',
+          Selector: c[5],
+        },
+      }
+    case 'resourcequotas':
+      return {
+        'Remaining quota': Object.fromEntries(
+          ['CPU requests', 'Memory requests', 'Pods', 'Volume claims'].map((k, i) => {
+            const [used, hard] = c[i + 2].split('/').map(parseFloat)
+            return [k, hard - used + [' cores', ' GiB', '', ''][i]]
+          })
+        ),
+      }
+    case 'limitranges':
+      return {
+        'Admission defaults': {
+          Applies: c[2],
+          Resource: c[2] === 'PVC' ? 'Storage' : 'Memory',
+          'Default request': c[2] === 'Container' ? (r.i ? '128 MiB' : '256 MiB') : '—',
+          'Default limit': c[4],
+          Range: c[3] + ' – ' + c[5],
+        },
+      }
+    case 'leases':
+      return {
+        Election: {
+          'Holder identity': c[2],
+          'Renew interval': c[3],
+          'Lease duration': c[4],
+          'Remaining at snapshot': Math.max(0, parseInt(c[4]) - parseInt(c[3])) + 's',
+          Reference: '14:32:10 UTC',
+        },
+      }
+    case 'services':
+      return {
+        Networking: {
+          'Cluster IP': c[2] === 'Headless' ? 'None' : '10.96.8.' + (10 + r.i),
+          'IP family': 'IPv4',
+          Selector: selector,
+          'Session affinity': 'None',
+          'Internal traffic': 'Cluster',
+          ...(c[2] === 'LoadBalancer' ? { 'External traffic': 'Local', 'External host': 'api.example.test' } : {}),
+        },
+        Ports: {
+          Protocol: 'TCP',
+          'Service port': c[3].split(' → ')[0],
+          'Target port': c[3].split(' → ').at(-1),
+          'Ready backends': c[4],
+        },
+      }
+    case 'endpoints':
+    case 'endpointslices':
+      return {
+        Discovery: {
+          Service: service,
+          'Managed by': id === 'endpoints' ? 'endpoint-controller' : 'endpointslice-controller',
+          Protocol: 'TCP',
+          'Address family': 'IPv4',
+        },
+        'Target addresses': Object.fromEntries(
+          sets.pods.rows
+            .filter((p) => podApp(p) === service && nodeFor(p) !== '—')
+            .map((p) => [podIP(p), p.name + ' · ' + (p.sev === 'ok' ? 'Ready' : 'Not ready')])
+        ),
+      }
+    case 'ingresses':
+      return {
+        'HTTP routing': {
+          Path: r.i ? '/' : '/checkout',
+          'Path type': 'Prefix',
+          Backend: ['checkout:80', 'gateway:443', 'catalog:80', 'gateway:443', 'metrics:9090'][r.i],
+          'TLS secret': name + '-tls',
+          Controller: 'example.test/' + c[3],
+          Address: c[3] === 'public' ? '192.0.2.14' : '10.20.0.5',
+        },
+      }
+    case 'ingressclasses':
+      return {
+        'Controller configuration': {
+          Parameters: 'IngressConfig/' + name,
+          'Parameter scope': 'Cluster',
+          Ingresses:
+            sets.ingresses.rows
+              .filter((t) => t.cells[3] === name)
+              .map((t) => t.name)
+              .join(', ') || 'None',
+        },
+      }
+    case 'networkpolicies':
+      return {
+        'Traffic policy': {
+          'Pod selector': c[2],
+          'Policy types': c[3] === 'Both' ? 'Ingress, Egress' : c[3],
+          Peers: [
+            'edge/gateway, shop/storefront',
+            'None',
+            'kube-system/kube-dns',
+            'Public clients',
+            'observability/collector',
+          ][r.i],
+          Ports: ['TCP 8080', 'None', 'UDP 53, TCP 53', 'TCP 443', 'TCP 9100'][r.i],
+          Enforcement: 'Unverified',
+        },
+      }
+    case 'portforwards':
+    case 'ingressforwards':
+      return {
+        Connection: {
+          [id === 'portforwards' ? 'Local address' : 'Host']: c[2],
+          'Remote target': c[1] + '/' + c[3],
+          'Bind address': 'Loopback only',
+          Transport: 'TCP',
+          Context: current(),
+        },
+      }
+    case 'pvcs':
+    case 'pvs':
+      return {
+        'Volume configuration': {
+          'Access modes': 'ReadWriteOnce',
+          'Volume mode': 'Filesystem',
+          Provisioner: sets.storageclasses.rows.find((s) => s.name === c[5])?.cells[1],
+          Filesystem: 'ext4',
+          'Protection finalizer': id === 'pvs' ? 'kubernetes.io/pv-protection' : 'kubernetes.io/pvc-protection',
+          ...(id === 'pvcs'
+            ? { Binding: c[2] === 'Pending' ? 'Waiting for consumer' : c[3] }
+            : { 'Volume handle': 'vol-' + name.slice(3) }),
+        },
+      }
+    case 'storageclasses':
+      return {
+        'Provisioning parameters': {
+          'Default class': r.i ? 'No' : 'Yes',
+          'File system': r.i === 3 ? 'NFS' : 'ext4',
+          'Binding mode': c[2] === 'Immediate' ? 'Immediate' : 'WaitForFirstConsumer',
+          'Allowed topologies': 'eu-a, eu-b, eu-c',
+        },
+      }
+    case 'csidrivers':
+      return {
+        'Driver features': {
+          'FS group policy': 'ReadWriteOnceWithFSType',
+          'Storage capacity': 'Published',
+          'Republish required': 'No',
+          'Volume lifecycle modes': c[3] === 'Both' ? 'Persistent, Ephemeral' : c[3],
+        },
+      }
+    case 'csinodes':
+      return {
+        'Registered drivers': {
+          'block.csi.example': r.i ? '16 volumes' : 'Missing',
+          'ssd.csi.example': '32 volumes',
+          'file.csi.example': 'Registered',
+          'Topology key': 'topology.kubernetes.io/zone',
+          'Node ID': name,
+        },
+      }
+    case 'helmreleases':
+      return {
+        'Release metadata': {
+          'Chart version': c[3].split(' ')[1],
+          'Release storage': 'Secret',
+          'Manifest revision': c[5],
+          'Last deployed revision': r.i ? c[5] : '41',
+          Result: r.i ? 'Upgrade complete' : 'Readiness timed out',
+        },
+      }
+    case 'helmrepos':
+      return {
+        Repository: {
+          Address: c[1].toLowerCase() + '://' + c[2],
+          Index: c[1] === 'OCI' ? 'On demand' : 'index.yaml',
+          Authentication: r.sev === 'off' ? 'Sign in required' : 'Configured',
+          'TLS verification': 'Enabled',
+        },
+      }
+    case 'serviceaccounts':
+      return {
+        Credentials: {
+          'Token mount': c[4] === 'Default' ? 'Inherit from pod' : c[4],
+          'Legacy token secrets': 'None',
+          'Image pull secrets': 'None',
+          Identity: 'system:serviceaccount:' + c[1] + ':' + name,
+        },
+      }
+    case 'roles':
+    case 'clusterroles':
+      return {
+        'Policy rules': {
+          'Applies to': id === 'roles' ? c[1] : 'Cluster and namespaced resources',
+          'API groups':
+            name === 'metrics-reader'
+              ? 'metrics.k8s.io'
+              : field('Resources').includes('deployments')
+                ? 'core, apps'
+                : name === 'job-runner'
+                  ? 'batch'
+                  : name === 'view'
+                    ? 'apps, batch'
+                    : 'core',
+          Resources: field('Resources'),
+          'Allowed verbs': field('Verbs'),
+          'Resource names': 'All matching names',
+        },
+      }
+    case 'rolebindings':
+    case 'clusterrolebindings':
+      return {
+        'Role reference': {
+          Kind: id === 'clusterrolebindings' || c[2] === 'pod-reader' ? 'ClusterRole' : 'Role',
+          Name: field('Role') || field('Cluster role'),
+          'API group': 'rbac.authorization.k8s.io',
+          'Access scope': field('Namespace') || 'All namespaces',
+        },
+        Subject: {
+          Kind: field('Type'),
+          Name: field('Subject'),
+          Namespace: field('Type') === 'ServiceAccount' ? field('Namespace') || 'observability' : '—',
+        },
+      }
+    case 'validatingwebhooks':
+    case 'mutatingwebhooks':
+      return {
+        'Admission rules': {
+          Service: c[1],
+          Path: id === 'validatingwebhooks' ? '/validate' : '/mutate',
+          Operations: 'CREATE, UPDATE',
+          Resources: 'pods',
+          'Match policy': 'Equivalent',
+          'Side effects': 'None',
+          'Review versions': 'v1',
+        },
+      }
+    case 'crds':
+      return {
+        'Resource names': {
+          'API group': name.split('.').slice(1).join('.'),
+          Plural: name.split('.')[0],
+          Singular: c[1].toLowerCase(),
+          Conversion: r.i ? 'None' : 'Webhook',
+          Subresources: 'status',
+        },
+        Conditions: { Established: 'True', NamesAccepted: 'True', Terminating: 'False' },
+      }
+    case 'custom-instances':
+      return {
+        'Delivery strategy': {
+          Controller: 'delivery.example',
+          Workload: name.replace('-preview', ''),
+          Strategy: 'Canary',
+          'Traffic weight': r.i ? '100%' : '25%',
+          Approval: r.i ? 'Complete' : 'Waiting for review',
+        },
+      }
+  }
+}
+function resourceDetails(id, r, full = false) {
+  const spec = sets[id],
+    api = resourceApi(id),
+    target = identityFor(id, r)
+  const fields = detailFields(id, r),
+    local = ['Kubikles', 'Helm'].includes(api)
+  const summary = Object.fromEntries(
+    spec.headings.map((key, i) => [
+      key,
+      metricKinds.includes(id) && metricNames.includes(key) ? liveReading(r.cells[i]) : r.cells[i],
+    ])
+  )
+  const metadata = local
+    ? { 'Managed by': api, Context: current() }
+    : {
+        'API version': api,
+        UID: target.uid,
+        'Resource version': String(208451 + r.i),
+        Labels: Object.entries(resourceLabels(id, r))
+          .map(([k, v]) => k + '=' + v)
+          .join(' · '),
+        Annotations:
+          id === 'pods'
+            ? 'kubectl.kubernetes.io/default-container=' + podApp(r)
+            : id === 'nodes'
+              ? 'volumes.kubernetes.io/controller-managed-attach-detach=true'
+              : id === 'deployments'
+                ? 'deployment.kubernetes.io/revision=' +
+                  (sets.helmreleases.rows.find((h) => h.name === r.name)?.cells[5] || '1')
+                : 'None',
+      }
+  const section = ([title, values]) =>
+    block(title, inset(keyval(Object.entries(values).map(([key, value]) => [key, e(value)]))))
+  const showUsage = metricKinds.includes(id)
+  const details =
+    Object.entries(fields).map(section).join('') +
+    section([spec.kind + ' properties', summary]) +
+    (showUsage
+      ? block(
+          id === 'nodes' ? 'Allocation' : 'Requests and limits',
+          capacityTable(id, r),
+          full ? btn('Metrics', 'tab|Metrics', 'ChartBar', 'ghost small') : ''
+        )
+      : '') +
+    section(['Metadata', metadata])
+  return `<div class="record-details">${details}</div>`
+}
+// Only selected fields are shown. Keep static examples readable and omit all Secret data.
+function resourceYaml(id, r) {
+  if (id === 'deployments' && r.i === 0) return YAML_B
+  const spec = sets[id],
+    c = r.cells,
+    ns = spec.headings.indexOf('Namespace')
+  const api = resourceApi(id)
+  if (api === 'Helm' || api === 'Kubikles')
+    return (
+      '# ' +
+      spec.kind +
+      ' · sample settings\n' +
+      spec.headings.map((h, i) => h + ': ' + JSON.stringify(c[i])).join('\n')
+    )
+  const meta = ['apiVersion: ' + api, 'kind: ' + spec.kind, 'metadata:', '  name: ' + r.name]
+  if (ns >= 0) meta.push('  namespace: ' + c[ns])
+  meta.push('  uid: ' + identityFor(id, r).uid, '  labels:')
+  for (const [k, v] of Object.entries(resourceLabels(id, r))) meta.push('    ' + k + ': ' + JSON.stringify(v))
+  const yaml = ['# Selected fields', ...meta]
+  if (id === 'pods') {
+    const b = podBudget(r)
+    yaml.push('spec:', '  serviceAccountName: ' + podApp(r), '  restartPolicy: Always')
+    if (nodeFor(r) !== '—') yaml.push('  nodeName: ' + nodeFor(r))
+    yaml.push('  containers:')
+    containersFor(r).forEach((container, i) => {
+      const cpu = i ? [25, 50] : b.cpu,
+        mem = i ? [32, 64] : b.memory
+      yaml.push(
+        '    - name: ' + container,
+        '      image: ' + (i ? 'edge/proxy:1.9.2' : containerImage(r)),
+        '      resources:',
+        '        requests:',
+        '          cpu: ' + cpu[0] + 'm',
+        '          memory: ' + mem[0] + 'Mi',
+        '        limits:',
+        '          cpu: ' + cpu[1] + 'm',
+        '          memory: ' + mem[1] + 'Mi'
+      )
+    })
+    yaml.push('status:', '  phase: ' + (nodeFor(r) === '—' ? 'Pending' : 'Running'))
+    if (nodeFor(r) !== '—') yaml.push('  podIP: ' + podIP(r))
+  } else if (id === 'nodes') {
+    yaml.push(
+      'spec:',
+      '  podCIDR: 10.50.' + podSubnet(r) + '.0/24',
+      'status:',
+      '  allocatable:',
+      '    cpu: "8"',
+      '    memory: 16Gi',
+      '    pods: "60"',
+      '  conditions:',
+      '    - type: Ready',
+      '      status: "True"',
+      '    - type: MemoryPressure',
+      '      status: "' + (r.i ? 'False' : 'True') + '"'
+    )
+  } else if (['deployments', 'replicasets', 'statefulsets', 'daemonsets'].includes(id)) {
+    const [ready, replicas] = c[spec.headings.indexOf('Ready')].split('/')
+    yaml.push('spec:')
+    if (id !== 'daemonsets') yaml.push('  replicas: ' + replicas)
+    if (id === 'statefulsets') yaml.push('  serviceName: ' + r.name, '  updateStrategy:', '    type: ' + c[3])
+    yaml.push('  selector:', '    matchLabels:', '      app: ' + (id === 'replicasets' ? c[2] : r.name))
+    if (id === 'deployments')
+      yaml.push(
+        '  template:',
+        '    spec:',
+        '      containers:',
+        '        - name: ' + r.name,
+        '          image: store/' + c[5]
+      )
+    yaml.push('status:', (id === 'daemonsets' ? '  numberReady: ' : '  readyReplicas: ') + ready)
+  } else if (id === 'services') {
+    yaml.push(
+      'spec:',
+      '  type: ' + (c[2] === 'Headless' ? 'ClusterIP' : c[2]),
+      '  clusterIP: ' + detailFields(id, r).Networking['Cluster IP'],
+      '  selector:',
+      '    app: ' + r.name,
+      '  ports:',
+      '    - protocol: TCP',
+      '      port: ' + c[3].split(' → ')[0],
+      '      targetPort: ' + c[3].split(' → ').at(-1)
+    )
+  } else if (id === 'ingresses') {
+    const route = detailFields(id, r)['HTTP routing'],
+      [name, port] = route.Backend.split(':')
+    yaml.push(
+      'spec:',
+      '  ingressClassName: ' + c[3],
+      '  rules:',
+      '    - host: ' + c[2],
+      '      http:',
+      '        paths:',
+      '          - path: ' + route.Path,
+      '            pathType: Prefix',
+      '            backend:',
+      '              service:',
+      '                name: ' + name,
+      '                port:',
+      '                  number: ' + port
+    )
+  } else if (id === 'secrets')
+    yaml.push('type: ' + (c[2] === 'dockerconfigjson' ? 'kubernetes.io/dockerconfigjson' : c[2]), '# Values hidden')
+  else if (id === 'configmaps') yaml.push('immutable: false', '# ' + c[2] + ' entries · content omitted')
+  else if (id === 'pvcs' || id === 'pvs') {
+    yaml.push(
+      'spec:',
+      '  storageClassName: ' + c[5],
+      '  volumeMode: Filesystem',
+      '  accessModes:',
+      '    - ReadWriteOnce'
+    )
+    if (id === 'pvcs') yaml.push('  resources:', '    requests:', '      storage: ' + c[4].replace(' GiB', 'Gi'))
+    else
+      yaml.push(
+        '  capacity:',
+        '    storage: ' + c[3].replace(' GiB', 'Gi'),
+        '  persistentVolumeReclaimPolicy: ' + c[4]
+      )
+  } else if (id === 'hpas') {
+    const [min, max] = c[4].split(' – ')
+    yaml.push(
+      'spec:',
+      '  scaleTargetRef:',
+      '    apiVersion: apps/v1',
+      '    kind: ' + c[2],
+      '    name: ' + r.name,
+      '  minReplicas: ' + min,
+      '  maxReplicas: ' + max
+    )
+  } else if (id === 'cronjobs')
+    yaml.push('spec:', '  schedule: ' + JSON.stringify(c[2]), '  concurrencyPolicy: ' + c[5])
+  else if (id === 'custom-instances') yaml.push('status:', '  phase: ' + c[2])
+  else if (id === 'crds')
+    yaml.push(
+      'spec:',
+      '  group: ' + r.name.split('.').slice(1).join('.'),
+      '  scope: ' + c[2],
+      '  names:',
+      '    kind: ' + c[1],
+      '    plural: ' + r.name.split('.')[0]
+    )
+  else if (id === 'storageclasses')
+    yaml.push('provisioner: ' + c[1], 'reclaimPolicy: ' + c[4], 'allowVolumeExpansion: ' + (c[3] === 'Allowed'))
+  else if (id === 'priorityclasses') yaml.push('value: ' + c[1], 'globalDefault: ' + (c[3] === 'Yes'))
+  else if (id === 'events') yaml.push('reason: ' + c[2], 'involvedObject:', '  name: ' + c[3], 'count: ' + c[4])
+  return yaml.join('\n')
+}
+function diffView(oldSrc, newSrc, from = 'Revision 41', to = 'Revision 42', scope = 'shop') {
   if (ui().managed) {
     oldSrc += '\\n  managedFields: [hidden]'
     newSrc += '\\n  managedFields: [hidden]'
@@ -10272,7 +11508,7 @@ function diffView(oldSrc, newSrc, from = 'Revision 41', to = 'Revision 42') {
       )
       .join('')
   const col = (header, a, b, mark, c) =>
-    `<div class="codecol">${split('<b>' + e(header) + '</b>', tag(current() + ' / shop'), 'diffhead')}<div class="codelines">${lines(a, b, mark, c)}</div></div>`
+    `<div class="codecol">${split('<b>' + e(header) + '</b>', tag(current() + ' / ' + scope), 'diffhead')}<div class="codelines">${lines(a, b, mark, c)}</div></div>`
   return `<div class="block diffview">${col(from, left, right, '−', 'remove') + col(to, right, left, '+', 'insert')}</div>`
 }
 function workloadGraph() {
@@ -10286,111 +11522,113 @@ function workloadGraph() {
   return `<div class="block graphbox">${split(eyebrow('Traffic path · 5 resources'), btn(ui().siblings ? 'Hide siblings' : 'Show siblings', 'siblings', 'RectangleStack', 'small'), 'blocktitle')}<div class="graphpad"><div class="graph">${paths.map(([id, kind, name, detail, sev], i) => button(ico(symbol(id), 20) + eyebrow(kind) + '<b>' + e(name) + '</b>' + tag(detail, sev), 'trace|' + i, 'graphnode ' + (i === (ui().node ?? 3) ? 'here' : ''))).join('')}</div>${ui().siblings ? actions(jump('pods', 'checkout-p48fz', 'small') + jump('pods', 'checkout-tt9pl', 'small'), 'siblings') : ''}</div>
  ${inset(split(stack('<b>' + e(paths[ui().node ?? 3][2]) + '</b>' + mono(['spec.rules[0].http.paths[0].backend', 'spec.selector.app = checkout', 'endpoints[2].targetRef', 'spec.nodeName', 'status.conditions'][ui().node ?? 3])), jump(paths[ui().node ?? 3][0], undefined, 'small'), 'stackable'))}</div>`
 }
-function podDetails() {
-  const p = activePod(),
-    t = ui().tab || 'Containers'
-  const sections = {
-    Overview: inset(
-      keyval(
+function podContainers(p) {
+  const b = podBudget(p)
+  return `<div class="record-details">${containersFor(p)
+    .map((container, i) => {
+      const image = i ? 'edge/proxy:1.9.2' : containerImage(p)
+      const cpu = i ? [25, 50] : b.cpu,
+        memory = i ? [32, 64] : b.memory
+      const port = i ? 15000 : podPort(p)
+      const status = i ? 'Running' : p.cells[2]
+      const fields = [
+        ['Image', mono(image)],
+        ['Ready', status === 'Running' ? 'Yes' : 'No'],
+        ['Restarts', i ? '0' : e(p.cells[4])],
+        ['Last exit', i || p.cells[4] === '0' ? '—' : p.i ? '1 · Error' : '137 · OOMKilled'],
+        ['CPU request / limit', cpu.join('m / ') + 'm'],
+        ['Memory request / limit', memory.join(' MiB / ') + ' MiB'],
+        ['Command', mono(i ? '/proxy' : '/app/' + container)],
+        ['Arguments', mono('--port=' + port)],
+        ['Ports', port + '/TCP'],
+        ['Readiness', 'HTTP /ready · ' + port + ' · every 5s'],
+        ['Liveness', 'HTTP /health · ' + port + ' · every 10s'],
         [
-          ['Name', e(p.name)],
-          ['Namespace', e(p.cells[1])],
-          ['Node', e(nodeFor(p))],
-          ['Created', e(p.cells[7]) + ' ago'],
-          ['Service account', e(p.name.split('-')[0])],
-          ['Address', '10.50.3.22'],
-          ['Ready', e(p.cells[3])],
-          ['Restarts', e(p.cells[4])],
+          'Environment',
+          i ? 'LOG_LEVEL=info' : podApp(p) === 'checkout' ? 'ConfigMap · checkout-options' : 'PORT=' + port,
         ],
-        2
+        ['Mounts', i ? '/tmp/cache' : '/app/config · /tmp/cache'],
+      ]
+      return block(
+        container,
+        inset(
+          stack(
+            keyval(fields) +
+              actions(
+                btn('Logs', i ? 'proxyLogs' : 'mainLogs', 'DocumentText', 'small') +
+                  btn('Shell', 'containerShell|' + container, 'CommandLine', 'small ghost')
+              )
+          )
+        ),
+        tag(status, i ? 'ok' : p.sev)
       )
-    ),
-    Containers: simpleTable(
-      ['Name', 'Image', 'Ready', 'Restarts', 'Last exit', 'Open'],
-      [
+    })
+    .join('')}</div>`
+}
+function podDetails(v) {
+  const p = activePod(),
+    t = ui().tab || 'Overview'
+  const issue = p.i === 0
+  const summary = issue
+    ? callout(
+        'Last exit · OOMKilled',
+        'The main container exceeded its 512 MiB limit at 14:31:34 UTC. Exit 137 · six restarts.',
+        'bad',
+        btn('Previous logs', 'go|logs', 'DocumentText', 'small')
+      )
+    : p.i === 1
+      ? callout(
+          'Waiting for placement',
+          'The scheduler is waiting for a persistent volume in an eligible zone.',
+          'warn',
+          thin('pvcs', 'Volume claims')
+        )
+      : ''
+  const sections = {
+    Overview: () =>
+      stack(
+        summary +
+          resourceDetails('pods', p, true) +
+          (issue
+            ? block(
+                'Recent warnings',
+                eventTimeline([
+                  ['14:31:32', 'Readiness probe', 'HTTP 503 on /ready', 'warn', 'events'],
+                  ['14:31:27', 'Heap warning', '442 MiB of 512 MiB', 'warn', 'logs'],
+                ]),
+                btn('Pin previous logs', 'pin|logs', 'Bookmark', 'small')
+              )
+            : ''),
+        'pod-summary'
+      ),
+    Containers: () => podContainers(p),
+    Volumes: () =>
+      simpleTable(
+        ['Volume', 'Mount', 'Source', 'Access'],
         [
-          e(p.name.split('-')[0]),
-          mono(
-            'store/' +
-              p.name.split('-')[0] +
-              (p.i === 0 ? ':2.8.1' : p.name.startsWith('checkout') ? ':2.8.0' : ':stable')
-          ),
-          tag(p.i === 0 ? 'Waiting' : p.cells[2], p.sev),
-          p.cells[4],
-          p.i === 0 ? tag('137 · OOMKilled', 'bad') : '—',
-          actions(jump('logs', 'Logs', 'small') + ib('CommandLine', 'go|shell', 'Open shell')),
-        ],
-        ...(containersFor(p).length === 2
-          ? [
-              [
-                'proxy',
-                mono('edge/proxy:1.9.2'),
-                tag('Running', 'ok'),
-                '0',
-                '—',
-                btn('Logs', 'proxyLogs', 'DocumentText', 'small'),
-              ],
-            ]
-          : []),
-      ]
-    ),
-    Volumes: simpleTable(
-      ['Mount', 'Source', 'Access'],
-      [
-        [mono('/app/config'), 'ConfigMap · checkout-options', tag('Read only')],
-        [mono('/tmp/cache'), 'emptyDir', tag('Read / write', 'ok')],
-      ]
-    ),
-    Events: eventTimeline([
-      ['14:31:34', 'Container stopped', 'Exit code 137', 'bad', 'logs'],
-      ['14:31:22', 'Readiness failed', 'Probe timed out', 'warn', 'events'],
-    ]),
-    Metrics: inset(lineChart('Memory · limit', 508, 'MiB', 'oom', 'teal', 'podMetric')),
-  }
-  const hasIssue = p.i === 0
-  if (!hasIssue) {
-    sections.Events = inset('No recent example events for this pod.')
-    sections.Metrics = inset(
-      keyval([
-        ['CPU', e(p.cells[5])],
-        ['Memory', e(p.cells[6])],
-      ])
-    )
-    sections.Volumes = inset('No mounted configuration shown for this pod.')
+          [
+            'config',
+            mono('/app/config'),
+            'ConfigMap · ' + (podApp(p) === 'checkout' ? 'checkout-options' : podApp(p) + '-config'),
+            tag('Read only'),
+          ],
+          ['cache', mono('/tmp/cache'), 'emptyDir · 256 MiB', tag('Read / write', 'ok')],
+          ...(p.i === 1
+            ? [['data', mono('/app/data'), 'PersistentVolumeClaim · inventory-data', tag('Pending', 'warn')]]
+            : []),
+        ]
+      ),
+    Metrics: () => resourceMetrics('pods', p, v),
+    Events: () => resourceEvents('pods', p),
+    YAML: () => '<pre class="minicode">' + e(resourceYaml('pods', p)) + '</pre>',
   }
   return (
     heading(
-      'Pod details',
+      p.name,
       jump('pod-files', 'Files', '') + jump('shell', 'Shell', '') + jump('logs', 'Open logs', 'primary')
     ) +
-    `<div class="padflow">
- ${block('', inset(stack(actions(ico('Cube', 21) + '<h2 class="breakword">' + e(p.name) + '</h2>' + tag(p.cells[2], p.sev)) + actions(tag(p.cells[1]) + thin('deployments', 'Owner · ' + p.name.split('-')[0]) + thin('nodes', 'Node · ' + nodeFor(p)) + thin('dependencies', 'Trace route')))))}
- <section class="block">${tabs(Object.keys(sections), t, 'tab', 'intabs') + sections[t]}</section>
- ${
-   hasIssue
-     ? `<div class="duo">${
-         block(
-           'Previous termination',
-           inset(
-             stack(
-               actions(tag('OOMKilled', 'bad') + mono('14:31:34 UTC')) +
-                 '<p>Exit 137 · 508 MiB observed shortly before the container reached its 512 MiB limit.</p>' +
-                 actions(
-                   btn('Pin previous logs', 'pin|logs', 'Bookmark', 'small') + thin('metrics-history', 'Check limits')
-                 )
-             )
-           )
-         ) +
-         block(
-           'Probe failures',
-           eventTimeline([
-             ['14:31:32', 'Readiness probe', 'HTTP 503 on /ready', 'warn', 'events'],
-             ['14:31:27', 'Heap warning', '442 MiB of 512 MiB', 'warn', 'logs'],
-           ])
-         )
-       }</div>`
-     : ''
- }</div>`
+    `<div class="padflow">${actions(tag('Pod', 'info') + tag(p.cells[2], p.sev) + tag(p.cells[1]) + podLinks(p) + thin('dependencies', 'Trace route'), 'pod-links')}
+       <section class="block">${tabs(Object.keys(sections), t, 'tab', 'intabs') + inset((sections[t] || sections.Overview)())}</section></div>`
   )
 }
 function shellPage() {
@@ -10398,7 +11636,7 @@ function shellPage() {
     u = ui(),
     p = activePod()
   const title = node ? 'Node shell' : 'Pod shell',
-    target = node ? 'worker-eu-b-04' : p.name
+    target = node ? selectedNode().name : p.name
   const connected = u.session === approvalKey() && S.state === 'Live'
   return (
     heading(
@@ -10496,37 +11734,107 @@ function filesPage() {
   )
 }
 
+function sampleDraft(id, r) {
+  const source = resourceYaml(id, r)
+  const draft = val('sampleYaml', source)
+  const compare = ui().tab === 'Compare'
+  const { kind, ns } = identityFor(id, r)
+  return (
+    heading('YAML editor', btn('Reset draft', 'resetForm', 'ArrowUturnLeft')) +
+    fit(
+      split(
+        actions(tag(kind, 'info') + '<b class="breakword">' + e(r.name) + '</b>' + tag(ns)),
+        tabs(['Draft', 'Compare'], compare ? 'Compare' : 'Draft', 'tab', 'seg'),
+        'chartheadline'
+      ) +
+        (compare
+          ? diffView(source, draft, 'Selected fields', 'Local draft', ns)
+          : block(
+              r.name + '.yaml',
+              inset(textarea('sampleYaml', source, 'code', 'Sample YAML')),
+              tag('Local draft')
+            )) +
+        row(
+          ico('InformationCircle', 14) + 'This excerpt is for local comparison. Changes stay in the review.',
+          'hint'
+        ),
+      ''
+    )
+  )
+}
+function configEntries(r) {
+  if (!r.i) return fileSet.config
+  const data = {
+    'app-logging': { LOG_LEVEL: 'info', format: 'json' },
+    'catalog-regions': { default: 'eu', eu: 'eu-a, eu-b', us: 'us-a', ap: 'ap-a', fallback: 'eu-c' },
+    'edge-routes': Object.fromEntries(
+      Array.from({ length: 16 }, (_, i) => ['route-' + (i + 1), '/v1/service-' + (i + 1)])
+    ),
+    'worker-config': { workers: '4', interval: '30s', queue: 'jobs' },
+  }[r.name]
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [name, [value.length + ' B', r.cells[4], value]])
+  )
+}
+function secretKeys(r) {
+  return r.cells[2].endsWith('/tls')
+    ? ['tls.crt', 'tls.key']
+    : r.cells[2] === 'dockerconfigjson'
+      ? ['.dockerconfigjson']
+      : ['client', 'server', 'ca']
+}
 function objectEditor() {
+  const origin = S.origin,
+    source = originRecord(origin?.id)
+  if (S.id === 'yaml-editor' && source && origin.opened === S.id && (origin.id !== 'deployments' || source.i))
+    return sampleDraft(origin.id, source)
   const id = S.id,
     cm = id === 'configmap-editor',
     secret = id === 'secret-editor',
     cert = id === 'cert-viewer',
     u = ui()
-  const name = secret ? 'storefront-tls' : cm ? 'checkout-options' : cert ? 'shop.example.test' : 'checkout'
+  const config = originRecord('configmaps') || sets.configmaps.rows[0]
+  const credential = originRecord('secrets') || sets.secrets.rows[0]
+  const ingress =
+    originRecord('ingresses') || sets.ingresses.rows.find((row) => row.name + '-tls' === credential.name)
+  if (cert && !ingress)
+    return (
+      heading('Certificate') +
+      fit(
+        blank(
+          'No certificate',
+          credential.name + ' has no TLS fields.',
+          btn('Back to Secrets', 'backList', 'ArrowLeft')
+        )
+      )
+    )
+  const name = secret ? credential.name : cm ? config.name : cert ? ingress.cells[2] : 'checkout'
   const save = btn('Review changes', 'simulate|Apply changes to ' + name, 'Check', 'primary')
   const title = heading(
     page().name,
-    cert ? jump('ingresses', 'Linked ingress', 'primary') : btn('Reset draft', 'resetForm', 'ArrowUturnLeft') + save
+    cert
+      ? btn('Linked ingress', 'resource|ingresses|' + ingress.i, symbol('ingresses'), 'primary')
+      : btn('Reset draft', 'resetForm', 'ArrowUturnLeft') + save
   )
   const top = actions(
     tag(cm ? 'ConfigMap' : cert ? 'Certificate' : secret ? 'Secret' : 'Deployment', 'info') +
       '<strong>' +
       e(name) +
       '</strong>' +
-      tag(secret || cert ? 'edge' : 'shop') +
+      tag(secret ? credential.cells[1] : cert ? ingress.cells[1] : cm ? config.cells[1] : 'shop') +
       (!cert ? tag('Resource version 88104') : '')
   )
   let content = ''
   if (cert) {
     const chain = [
-        ['shop.example.test', 'Storefront intermediate', '9 days', 'Leaf'],
+        [name, 'Storefront intermediate', ingress.cells[4], 'Leaf'],
         ['Storefront intermediate', 'Example root CA', '326 days', 'Issuer'],
         ['Example root CA', 'Example root CA', '4 years', 'Root'],
       ],
       i = u.cert ?? 0,
       a = chain[i]
     content =
-      `<div class="splitform">${block('Certificate chain', chain.map(([n, o, t, m], j) => item('ShieldCheck', n, m, tag(t, j ? 'ok' : 'warn'), 'cert|' + j, j === i ? 'sel' : '')).join(''))}
+      `<div class="splitform">${block('Certificate chain', chain.map(([n, o, t, m], j) => item('ShieldCheck', n, m, tag(t, j || parseInt(t) >= 14 ? 'ok' : 'warn'), 'cert|' + j, j === i ? 'sel' : '')).join(''))}
  ${block(
    'Public fields',
    inset(
@@ -10540,28 +11848,30 @@ function objectEditor() {
    )
  )} </div>` +
       callout(
-        'Leaf expires in 9 days',
+        'Leaf expires in ' + ingress.cells[4],
         'The hostname matches the certificate. Private key material is hidden.',
-        'warn'
+        parseInt(ingress.cells[4]) < 14 ? 'warn' : 'ok'
       )
   } else if (secret) {
-    const key = u.key || 'tls.crt'
+    const keys = secretKeys(credential),
+      key = u.key || keys[0]
     content =
       callout(
         'Sensitive values hidden',
         'This preview contains no private values. Use only fictional replacements.',
         'info'
       ) +
-      `<div class="splitform">${block('Keys', ['tls.crt', 'tls.key'].map((n) => item('LockClosed', n, '••••••••', tag(val('masked' + n) ? 'Changed' : 'Masked', val('masked' + n) ? 'warn' : 'mute'), 'secretkey|' + n, n === key ? 'sel' : '')).join(''))}
- ${block('Replace ' + key, inset(stack(field('Sample replacement', input('masked' + key, '', 'Fictional value', 'password'), 'The old value remains hidden during review.') + actions(jump('cert-viewer', 'Inspect certificate', 'small') + jump('ingresses', 'Consumers', 'small')))))}</div>`
+      `<div class="splitform">${block('Keys', keys.map((n) => item('LockClosed', n, '••••••••', tag(val('masked' + n) ? 'Changed' : 'Masked', val('masked' + n) ? 'warn' : 'mute'), 'secretkey|' + n, n === key ? 'sel' : '')).join(''))}
+ ${block('Replace ' + key, inset(stack(field('Sample replacement', input('masked' + key, '', 'Fictional value', 'password'), 'The old value remains hidden during review.') + actions(ingress ? jump('cert-viewer', 'Inspect certificate', 'small') + jump('ingresses', 'Consumers', 'small') : jump(credential.i === 2 ? 'serviceaccounts' : 'pods', 'Consumers', 'small')))))}</div>`
   } else if (cm) {
-    const key = u.key || 'app.yaml',
-      contents = fileSet.config[key][2],
+    const entries = configEntries(config),
+      key = u.key || Object.keys(entries)[0],
+      contents = entries[key][2],
       saved = contents.replace('300', '60')
     content =
       `<div class="editorcolumns">${block(
         'Data keys',
-        Object.entries(fileSet.config)
+        Object.entries(entries)
           .map(([n, [size]]) =>
             item(
               'DocumentText',
@@ -10572,15 +11882,17 @@ function objectEditor() {
               n === key ? 'sel' : ''
             )
           )
-          .join('') + item('LockClosed', 'bundle.bin', 'Binary', tag('Read only'))
+          .join('') + (config.i ? '' : item('LockClosed', 'bundle.bin', 'Binary', tag('Read only')))
       )}
  ${block(key, inset(textarea('entry' + key, contents, 'code shortcode', 'ConfigMap draft')), tag('UTF-8'))}</div>` +
       block(
         'Consumed by',
-        item('Cube', 'checkout', 'Mount · /app/config/' + key, tag('Volume'), 'go|pods') +
-          item('RocketLaunch', 'checkout', 'Environment · options', tag('Restart to reload'), 'go|deployments')
+        config.i
+          ? item('Cube', config.cells[3], config.name, tag('ConfigMap'), 'go|deployments')
+          : item('Cube', 'checkout', 'Mount · /app/config/' + key, tag('Volume'), 'go|pods') +
+              item('RocketLaunch', 'checkout', 'Environment · options', tag('Restart to reload'), 'go|deployments')
       ) +
-      diffView(saved, val('entry' + key, contents), 'Saved key', 'Draft')
+      diffView(saved, val('entry' + key, contents), 'Saved key', 'Draft', config.cells[1])
   } else {
     content =
       (u.reviewedYaml === val('yamlDraft', YAML_B)
@@ -10765,7 +12077,7 @@ function inspect(v) {
     case 'debug-log-viewer':
       return logPage()
     case 'pod-details':
-      return podDetails()
+      return podDetails(v)
     case 'pod-files':
       return filesPage()
     case 'shell':
@@ -10826,7 +12138,178 @@ function cursorPoint() {
   if (elapsed < 0) elapsed += 86400
   return Math.round(60 - (elapsed * 60) / chartSpan())
 }
-function lineChart(title, num, unit, kind = 'cpu', color = 'blue', id = 'cpu', withPrev = false) {
+// All quantities in this review are illustrative. Keep the values shared by the table,
+// topology, inspector and history in the same units, including absent and zero samples.
+const metricNames = ['CPU', 'Memory']
+const metricPicker = () => tabs(['Both', ...metricNames], ui().metric || 'Both', 'metric', 'seg metric-picker')
+function metricGrid(render, order = metricNames) {
+  const visible = order.filter((name) => !metricNames.includes(ui().metric) || ui().metric === name)
+  return `<div class="metric-grid">${visible.map(render).join('')}</div>`
+}
+function podBudget(p) {
+  const older = p.name.startsWith('checkout-58')
+  return { cpu: [100, 200], memory: [256, older ? 768 : 512], sidecar: containersFor(p).length > 1 }
+}
+function chartContainer(id, r) {
+  if (id !== 'pods') return ''
+  const selected = val('series-' + r.i)
+  return containersFor(r).includes(selected) ? selected : ''
+}
+function containerPicker(id, r) {
+  if (id !== 'pods' || containersFor(r).length < 2) return ''
+  return select(
+    'field|series-' + r.i,
+    [['', 'All containers'], ...containersFor(r)],
+    chartContainer(id, r),
+    'Chart container'
+  )
+}
+function metricReadings(id, r, container = '') {
+  const c = r.cells,
+    pair = (cpu, memory) => ({ CPU: cpu, Memory: memory })
+  if (id === 'nodes')
+    return pair(
+      [parseFloat(c[4]) * 0.08, 'cores', [5.7, 4, 3.8, 4.2, 2.4, 3][r.i], 8],
+      [parseFloat(c[5]) * 0.16, 'GiB', [11.4, 8.6, 7.1, 9.4, 5.6, 6.4][r.i], 16]
+    )
+  if (id === 'namespaces') {
+    const quota = sets.resourcequotas.rows.find((t) => t.cells[1] === r.name)
+    const budget = (i) => (quota ? quota.cells[i].split('/').map(parseFloat) : [r.sev === 'off' ? NaN : 0, NaN])
+    return pair([parseFloat(c[4]), 'cores', ...budget(2)], [parseFloat(c[5]), 'GiB', ...budget(3)])
+  }
+  if (id === 'pods') {
+    const b = podBudget(r)
+    if (container && b.sidecar) {
+      if (container === 'proxy') return pair([4, 'm', 25, 50], [12, 'MiB', 32, 64])
+      return pair([parseFloat(c[5]) - 4, 'm', ...b.cpu], [parseFloat(c[6]) - 12, 'MiB', ...b.memory])
+    }
+    return pair(
+      [parseFloat(c[5]), 'm', b.cpu[0] + (b.sidecar ? 25 : 0), b.cpu[1] + (b.sidecar ? 50 : 0)],
+      [parseFloat(c[6]), 'MiB', b.memory[0] + (b.sidecar ? 32 : 0), b.memory[1] + (b.sidecar ? 64 : 0)]
+    )
+  }
+  const [ready, desired] = c[sets[id].headings.indexOf('Ready')].split('/').map(Number)
+  const sampled = sets.pods.rows.filter(
+    (p) => p.name.startsWith(r.name + '-') && p.cells[1] === c[1] && p.cells[5] !== '—'
+  )
+  const size = Math.max(ready, sampled.length)
+  const totals = (name, fallback, request, limit) => {
+    const represented = sampled.map((p) => metricReadings('pods', p)[name])
+    const sum = (i, extra) => represented.reduce((s, x) => s + x[i], extra)
+    const count = Math.max(0, desired - sampled.length)
+    return [
+      size ? sum(0, (size - sampled.length) * fallback) : NaN,
+      name === 'CPU' ? 'm' : 'MiB',
+      sum(2, count * request),
+      sum(3, count * limit),
+    ]
+  }
+  return pair(
+    totals('CPU', 82 + 3 * r.i, 125, 250),
+    totals(
+      'Memory',
+      id === 'statefulsets' ? 2050 : 212,
+      id === 'statefulsets' ? 3072 : 288,
+      id === 'statefulsets' ? 6144 : 576
+    )
+  )
+}
+const quantity = (n, unit) =>
+  Number.isFinite(n) ? +n.toFixed(2) + (unit === 'm' || unit === '%' ? '' : ' ') + unit : '—'
+function historyOrigin() {
+  if (metricKinds.includes(S.id)) return { id: S.id, i: focusRow().i }
+  if (nodeScreens.has(S.id)) return { id: 'nodes', i: selectedNode().i }
+  if (S.id === 'hpas') {
+    const match = sets.deployments.rows.find((r) => r.name === focusRow().name)
+    if (match) return { id: 'deployments', i: match.i }
+  }
+  return { id: 'pods', i: activePod().i }
+}
+const liveReading = (value) => (sourceAllowed(S.liveSource) ? value : 'Paused')
+function capacityTable(id, r, container = '') {
+  const pair = metricReadings(id, r, container)
+  return simpleTable(
+    ['Resource', 'Used', 'Requests', id === 'nodes' ? 'Allocatable' : id === 'namespaces' ? 'Quota' : 'Limits'],
+    metricNames.map((name) => {
+      const [num, unit, req, limit] = pair[name]
+      return [e(name), mono(liveReading(quantity(num, unit))), mono(quantity(req, unit)), mono(quantity(limit, unit))]
+    }),
+    'capacity'
+  )
+}
+function resourceCharts(id, r, v, diag = false) {
+  const container = chartContainer(id, r)
+  const pair = metricReadings(id, r, container)
+  if (!metricNames.some((k) => Number.isFinite(pair[k][0]))) {
+    const pending = id === 'pods' && r.cells[2] === 'Pending'
+    return blank(
+      'No samples reported',
+      pending
+        ? 'This pod is waiting for a node. CPU and memory readings will appear once it starts.'
+        : r.sev === 'off'
+          ? 'Access to readings for this resource is limited.'
+          : 'No running replicas reported CPU or memory in this sample.',
+      pending ? thin('events', 'View scheduling events') : thin('metrics-settings', 'Check data sources')
+    )
+  }
+  return metricGrid(
+    (name) => {
+      const cpu = name === 'CPU',
+        [num, unit, req, capacity] = pair[name]
+      if (!Number.isFinite(num))
+        return blank('No ' + name.toLowerCase() + ' sample', 'No reading was reported for this resource.')
+      if (diag)
+        return lineChart(
+          cpu ? 'Available CPU' : 'Available memory',
+          Math.round(100 - (num * 100) / capacity),
+          '%',
+          cpu ? 'cpu' : 'mem',
+          cpu ? 'blue' : 'orange',
+          cpu ? 'freeCpu' : 'pressure',
+          v === 'B'
+        )
+      return lineChart(
+        name + ' usage',
+        +num.toFixed(2),
+        unit,
+        cpu ? 'cpu' : id === 'pods' && !r.i && container !== 'proxy' ? 'oom' : 'mem',
+        cpu ? 'blue' : 'teal',
+        cpu ? 'podCPU' : 'podMemory',
+        v === 'B',
+        capacity || 1,
+        capacity ? (id === 'nodes' ? 'allocatable' : id === 'namespaces' ? 'quota' : 'limit') : '',
+        req
+      )
+    },
+    diag ? ['Memory', 'CPU'] : metricNames
+  )
+}
+function resourceMetrics(id, r, v) {
+  const container = chartContainer(id, r)
+  return stack(
+    split(actions(metricPicker() + containerPicker(id, r)), windowPicker(), 'chartheadline') +
+      resourceCharts(id, r, v) +
+      block(
+        container ? 'Current usage · ' + container : 'Current usage',
+        capacityTable(id, r, container),
+        thin('metrics-settings', S.liveSource)
+      ) +
+      actions(thin('metrics-history', 'Open history') + thin('metrics-settings', S.historySource)),
+    'resource-metrics'
+  )
+}
+function lineChart(
+  title,
+  num,
+  unit,
+  kind = 'cpu',
+  color = 'blue',
+  id = 'cpu',
+  withPrev = false,
+  capacity = 100,
+  basis = '',
+  request = null
+) {
   const span = chartSpan(),
     point = cursorPoint(),
     index = point === null ? 60 : Math.max(0, Math.min(60, point)),
@@ -10834,50 +12317,32 @@ function lineChart(title, num, unit, kind = 'cpu', color = 'blue', id = 'cpu', w
   const period = span === 3600 ? '1m' : span === 900 ? '15s' : span === 21600 ? '6m' : '24m'
   const local = S.id === 'app-performance',
     source = local ? 'Desktop counters' : S.historySource
+  const last = (Number(num) * 100) / capacity
   const data = series[kind]
   const sequence = Array.from({ length: 61 }, (_, i) => {
     const f = (i / 60) * (data.length - 1),
       lo = Math.floor(f),
       hi = Math.ceil(f)
     let n = data[lo] + (data[hi] - data[lo]) * (f - lo)
-    if (id === 'pressure') n = 100 - n * 1.14
     if (span !== 3600) n += (Math.sin(i * 0.35) * Math.log(span)) / 2
-    return Math.min(100, Math.max(1, n))
+    if (id === 'pressure' || id === 'freeCpu') n = 100 - (n * (100 - last)) / data.at(-1)
+    else n = (n * last) / data.at(-1)
+    return Math.min(100, Math.max(0, n))
   })
-  const last =
-    id === 'podMemory' && unit === 'MiB'
-      ? (Number(num) * 100) / 512
-      : kind === 'oom'
-        ? (Number(num) * 100) / 512
-        : title === 'CPU usage'
-          ? (Number(num) * 100) / 48
-          : title === 'Memory usage'
-            ? (Number(num) * 100) / 96
-            : Number(num)
   sequence[60] = last
   const ticks = [0, 15, 30, 45, 60].map((i) => '<span>' + sampleTime(i).slice(0, 5) + '</span>').join('')
-  const showGap = id === 'podMemory' || id === 'pressure'
+  const showGap = (id === 'podMemory' && last > 0) || id === 'pressure'
   const missing = preview && (point < 0 || (showGap && index >= 21 && index <= 23))
-  const current = Math.round(sequence[index])
+  const current = sequence[index]
   const label = missing
     ? 'No sample here'
-    : preview
-      ? sampleTime(index) + ' · ' + current + '%'
-      : kind === 'oom'
-        ? 'Limit · 512 MiB'
-        : 'Latest · ' + Math.round(last) + '%'
+    : (preview ? sampleTime(index) : 'Latest') + ' · ' + Math.round(current) + '%' + (basis ? ' of ' + basis : '')
   const scales = ['100', '75', '50', '25', '0']
   const display = missing
     ? '—'
     : !preview || index === 60
       ? num
-      : kind === 'oom' || (id === 'podMemory' && unit === 'MiB')
-        ? Math.round((512 * current) / 100)
-        : title === 'CPU usage'
-          ? ((48 * current) / 100).toFixed(1)
-          : title === 'Memory usage'
-            ? ((96 * current) / 100).toFixed(1)
-            : current
+      : +((capacity * current) / 100).toFixed(['MiB', 'm', '%'].includes(unit) ? 0 : 2)
   if (!local && !sourceAllowed(source))
     return block(
       title,
@@ -10889,16 +12354,18 @@ function lineChart(title, num, unit, kind = 'cpu', color = 'blue', id = 'cpu', w
       )
     )
   return `<section class="block chartcard">
- ${split(row(ico(color === 'teal' ? 'CircleStack' : 'CpuChip', 17) + '<h3>' + e(title) + '</h3>'), ib('Bookmark', 'pin|' + S.id, 'Pin ' + title, '', 15), 'chtop')}
+ ${split(row(ico(kind === 'mem' || kind === 'oom' ? 'CircleStack' : 'CpuChip', 17) + '<h3>' + e(title) + '</h3>'), ib('Bookmark', 'pin|' + S.id, 'Pin ' + title, '', 15), 'chtop')}
  ${split(`<div class="bigvalue">${e(display)} <small>${e(unit)}</small></div>`, row('<i class="seriesdot ' + color + '"></i>' + e(label), 'legend'), 'chartvalue')}
  <div class="plotarea">
  <div class="plotaxis">${scales.map((x) => '<span>' + x + '%</span>').join('')}</div>
  <div class="plotbody">${plot(sequence, color, false, withPrev ? series.load : null)}
  ${showGap ? '<span class="gapband" title="No samples in this interval"></span>' : ''}${preview && !missing ? `<i class="hair" style="left:${(index / 60) * 100}%"><b class="${color}" style="top:${100 - current}%"></b></i>` : ''}
- ${kind === 'oom' ? '<span class="limitline"></span>' : ''}
- <input class="chartslider" type="range" data-chart="${id}" aria-label="${e(title)} sample" min="0" max="60" step="1" value="${index}" aria-valuetext="${e(label)}">
+
+ ${basis && request > 0 ? `<span class="request-line" style="top:${100 - Math.min(100, (request * 100) / capacity)}%"></span>` : ''}
+ <input class="chartslider" type="range" data-chart="${id}" aria-label="${e(title)} sample" min="0" max="60" step="1" value="${index}" aria-valuetext="${e(missing ? label : label + ' · ' + display + ' ' + unit)}">
  </div>
  <div class="xticks">${ticks}</div></div>
+ ${basis ? split(row('<i></i>Request ' + e(quantity(request, unit))), e(basis[0].toUpperCase() + basis.slice(1) + ' ' + quantity(capacity, unit)), 'chart-key') : ''}
  ${split(sampling(source, period), preview ? btn('Latest', 'latest', '', 'linkbtn small') : '', 'chartmeta')}
  </section>`
 }
@@ -10913,12 +12380,11 @@ function rankCard(type, spec) {
       )
     )
   const cpu = type === 'CPU',
-    col = cpu ? 5 : 6,
-    unit = cpu ? 'm' : ' MiB',
+    col = (spec === 'pods' ? 5 : 4) + (cpu ? 0 : 1),
     h = spec === 'pods' ? 'Pods' : spec === 'namespaces' ? 'Namespaces' : 'Nodes'
   const entries = sets[spec].rows
     .filter((r) => r.cells[col] !== '—' && (spec !== 'pods' || !S.ns || r.cells[1] === namespace()))
-    .map((r) => [r, r.cells[spec === 'nodes' ? col - 1 : spec === 'namespaces' ? col - 1 : col]])
+    .map((r) => [r, r.cells[col]])
     .filter(([r, n]) => Number.isFinite(parseFloat(n)))
     .sort(([a, n], [b, m]) => parseFloat(m) - parseFloat(n))
   const top = parseFloat(entries[0]?.[1]) || 1
@@ -10944,6 +12410,25 @@ function stat(name, value, meta, t = 'blue', target = '') {
   const content = eyebrow(name) + '<b>' + e(value) + '</b><small class="' + t + '">' + e(meta) + '</small>'
   return target ? button(content, 'go|' + target, 'stat') : `<div class="stat">${content}</div>`
 }
+function clusterTotal(name) {
+  const values = sets.nodes.rows.map((r) => metricReadings('nodes', r)[name])
+  const sum = (col) => +values.reduce((n, v) => n + v[col], 0).toFixed(2)
+  return { used: sum(0), unit: values[0][1], capacity: sum(3), percent: Math.round((100 * sum(0)) / sum(3)) + '%' }
+}
+function clusterChart(name, compare = false) {
+  const { used, unit, capacity } = clusterTotal(name),
+    cpu = name === 'CPU'
+  return lineChart(
+    name + ' usage',
+    used,
+    '/ ' + capacity + ' ' + unit,
+    cpu ? 'cpu' : 'mem',
+    cpu ? 'blue' : 'teal',
+    cpu ? 'cpu' : 'mem',
+    compare,
+    capacity
+  )
+}
 function metricsHome(v) {
   const scope = ui().sub || 'pods',
     target = S.id === 'metrics-history'
@@ -10953,12 +12438,12 @@ function metricsHome(v) {
   return (
     heading(
       'Metrics overview',
-      times + ib('Cog6Tooth', 'go|metrics-settings', 'Manage metrics sources', 'bordered', 17)
+      metricPicker() + times + ib('Cog6Tooth', 'go|metrics-settings', 'Manage metrics sources', 'bordered', 17)
     ) +
     `<div class="padflow">
  ${split(row(ico('ServerStack', 16) + '<b>Cluster utilization</b>' + tag('6 nodes', 'mute')), actions(button(dot(sourceAllowed(S.liveSource) ? 'ok' : 'warn') + (sourceAllowed(S.liveSource) ? 'Live · ' : 'Paused · ') + e(S.liveSource), 'go|metrics-settings', 'sourcelink') + button(ico('Clock', 13) + 'History · ' + e(S.historySource), 'go|metrics-settings', 'sourcelink')), 'chartheadline')}
- <div class="duo">${lineChart('CPU usage', '28.3', '/ 48 cores', 'cpu', 'blue', 'cpu', v === 'B') + lineChart('Memory usage', '69.1', '/ 96 GiB', 'mem', 'teal', 'mem', v === 'B')}</div>
- ${split(row(ico('ExclamationTriangle', 17) + '<strong>1 node under memory pressure</strong><span>worker-eu-b-04 · 94% used</span>', 'problemline'), thin('node-diagnostics', 'Inspect pressure'), 'healthnotice')}
+ ${metricGrid((name) => clusterChart(name))}
+ ${split(row(ico('ExclamationTriangle', 17) + '<strong>1 node under memory pressure</strong><span>worker-eu-b-04 · ' + liveReading('94% used') + '</span>', 'problemline'), thin('node-diagnostics', 'Inspect pressure'), 'healthnotice')}
  ${split(
    row(
      '<h2>Top consumers</h2>' +
@@ -10985,103 +12470,71 @@ function metricsHome(v) {
    ),
    'chartheadline'
  )}
- <div class="duo">${rankCard('CPU', scope) + rankCard('Memory', scope)}</div>
+ ${metricGrid((name) => rankCard(name, scope))}
  ${split(row(ico('InformationCircle', 14) + 'Missing samples are excluded from the rankings.', 'hint'), thin('metrics-settings', 'Inspect data sources'))}</div>`
   )
 }
+function historySelection() {
+  const ref = S.historyRef || historyOrigin(),
+    r = sets[ref.id].rows[ref.i]
+  const targets = [[ref.id, r]]
+  const add = (id, row) => {
+    if (row) targets.push([id, row])
+  }
+  if (ref.id === 'pods') {
+    add('deployments', relatedRecord('pods', 'deployments', r))
+    add('nodes', relatedRecord('pods', 'nodes', r))
+  } else if (ref.id === 'replicasets') add('deployments', relatedRecord(ref.id, 'deployments', r))
+  const ns = sets[ref.id].headings.indexOf('Namespace')
+  if (ns >= 0)
+    add(
+      'namespaces',
+      sets.namespaces.rows.find((t) => t.name === r.cells[ns])
+    )
+  const [id, target] = targets.find(([key]) => sets[key].kind === val('historyTarget')) || targets[0]
+  return { ref, r, targets, id, target, ns }
+}
 function historyPage(v) {
-  const focus = val('historyTarget', 'Pod'),
-    p = activePod(),
-    target =
-      focus === 'Pod'
-        ? p.name
-        : focus === 'Node'
-          ? nodeFor(p)
-          : focus === 'Deployment'
-            ? p.name.split('-')[0]
-            : p.cells[1]
-  const isCheckout = p.i === 0
-  const noData = target === '—' || (p.i === 1 && focus === 'Pod')
-  const header = heading('Metrics history', windowPicker() + btn('Pin charts', 'pin|metrics-history', 'Bookmark'))
+  const { r, targets, id, target, ns } = historySelection()
+  const header = heading(
+    'Metrics history',
+    metricPicker() + windowPicker() + btn('Pin charts', 'pin|metrics-history', 'Bookmark')
+  )
   const selector = split(
-    row(
-      pick('historyTarget', ['Pod', 'Deployment', 'Node', 'Namespace'], 'Resource type') +
-        '<b class="ellip">' +
-        e(target) +
-        '</b>'
+    actions(
+      (targets.length > 1
+        ? pick(
+            'historyTarget',
+            targets.map(([key]) => sets[key].kind),
+            'Resource type'
+          )
+        : tag(sets[id].kind, 'info')) +
+        '<b class="breakword">' +
+        e(target.name) +
+        '</b>' +
+        (ns >= 0 && !['nodes', 'namespaces'].includes(id) ? tag(r.cells[ns]) : '') +
+        containerPicker(id, target)
     ),
     thin('metrics-settings', S.historySource),
-    'stackable'
+    'chartheadline'
   )
-  if (noData)
-    return (
-      header +
-      fit(
-        selector +
-          blank(
-            'No samples reported',
-            'This pod has not been placed on a node. Historical values are unavailable.',
-            thin('events', 'View scheduling events')
-          )
-      )
-    )
-  const cpu =
-    focus === 'Node'
-      ? 68
-      : focus === 'Deployment'
-        ? 52
-        : focus === 'Namespace'
-          ? 46
-          : isCheckout
-            ? 65
-            : Math.round(parseFloat(p.cells[5]) / 2)
-  const memory =
-    focus === 'Node'
-      ? 94
-      : focus === 'Deployment'
-        ? 77
-        : focus === 'Namespace'
-          ? 59
-          : isCheckout
-            ? 99
-            : Math.round(parseFloat(p.cells[6]) / 5.12)
-  const useLimit = focus === 'Pod',
-    memoryTitle = useLimit ? 'Memory · limit' : 'Memory utilization'
-  const charts = labeled(
-    lineChart(focus === 'Pod' ? 'CPU · request' : 'CPU utilization', cpu, '%', 'load', 'blue', 'podCPU', v === 'B'),
-    lineChart(
-      memoryTitle,
-      useLimit ? parseFloat(p.cells[6]) : memory,
-      useLimit ? 'MiB' : '%',
-      isCheckout && useLimit ? 'oom' : 'mem',
-      'teal',
-      'podMemory',
-      v === 'B'
-    )
+  const note = row(
+    ico('InformationCircle', 14) +
+      'Select a point or use the arrow keys to align readings. Shading marks a missing interval.',
+    'hint'
   )
-  const events = isCheckout
-    ? [
-        ['14:31:34', 'Container terminated', 'Memory limit exceeded · exit 137', 'bad', 'logs'],
-        ['14:30:52', 'Readiness failed', 'Two probes timed out', 'warn', 'events'],
-        ['14:24:00', 'Rollout started', 'Deployment checkout · revision 42', 'info', 'deployments'],
-      ]
-    : [['14:32:04', 'Readiness observed', p.name + ' · ' + p.cells[3] + ' containers ready', 'ok', 'pod-details']]
+  const chart = resourceCharts(id, target, v)
   return (
     header +
     fit(
       selector +
-        charts +
+        chart +
+        (chart.includes('chartslider') ? note : '') +
         block(
           'Recorded evidence',
-          eventTimeline(events),
+          resourceEvents(id, target),
           S.cursor ? btn('Clear cursor', 'latest', '', 'small') : tag('UTC')
-        ) +
-        row(
-          ico('InformationCircle', 14) +
-            'Select a point or use the arrow keys to align readings. Shading marks a missing interval.',
-          'hint'
-        ),
-      ''
+        )
     )
   )
 }
@@ -11155,117 +12608,393 @@ function providerSettings() {
  </div>`
   )
 }
+// The inventory is a curated subset. Fill the other occupied slots with stable background
+// workloads, distributing the remaining node totals over those slots.
+function residentPods(node) {
+  const known = sets.pods.rows
+    .filter((p) => nodeFor(p) === node.name)
+    .map((p) => {
+      const { CPU, Memory } = metricReadings('pods', p)
+      return {
+        name: p.name,
+        ns: p.cells[1],
+        status: p.cells[2],
+        ready: p.cells[3],
+        sev: p.sev,
+        i: p.i,
+        cpu: CPU[0],
+        mem: Memory[0],
+        cpuReq: CPU[2],
+        memReq: Memory[2],
+      }
+    })
+  const background = (name, ns, cpu, mem, cpuReq, memReq) => ({
+    name,
+    ns,
+    status: 'Running',
+    ready: '1/1',
+    sev: 'ok',
+    cpu,
+    mem,
+    cpuReq,
+    memReq,
+  })
+  if (!node.i)
+    known.push(
+      background('orders-db-0', 'shop', 815, 4301, 1000, 4096),
+      background('cache-2', 'shop', 480, 2867, 500, 2048)
+    )
+  const n = parseInt(node.cells[3]) - known.length
+  const { CPU, Memory } = metricReadings('nodes', node)
+  const share = (key, total, seed) => {
+    const weights = Array.from({ length: n }, (_, i) => ((i * seed + node.i) % 11) + 2)
+    let rest = Math.round(total) - known.reduce((s, p) => s + p[key], 0),
+      sum = weights.reduce((s, w) => s + w, 0)
+    return weights.map((w) => {
+      const amount = Math.round((rest * w) / sum)
+      rest -= amount
+      sum -= w
+      return amount
+    })
+  }
+  const cpu = share('cpu', CPU[0] * 1000, 3),
+    mem = share('mem', Memory[0] * 1024, 7)
+  const cpuReq = share('cpuReq', CPU[2] * 1000, 5),
+    memReq = share('memReq', Memory[2] * 1024, 9)
+  const pool = [
+    ['dns', 'kube-system'],
+    ['ingress', 'edge'],
+    ['otel-agent', 'observability'],
+    ['worker', 'platform'],
+    ['pricing', 'shop'],
+    ['queue', 'platform'],
+    ['frontend', 'shop'],
+    ['log-agent', 'observability'],
+  ]
+  for (let i = 0; i < n; i++) {
+    const [app, ns] = pool[i % pool.length]
+    known.push(
+      background(
+        app + '-' + (node.i + 1) + 'd6f9-' + String(i + 1).padStart(3, '0'),
+        ns,
+        cpu[i],
+        mem[i],
+        cpuReq[i],
+        memReq[i]
+      )
+    )
+  }
+  return known
+}
+const residentMemory = (n) => (n >= 1024 ? quantity(n / 1024, 'GiB') : quantity(n, 'MiB'))
+function residentTable(node) {
+  const cpu = ui().metric === 'CPU',
+    order = cpu ? 'cpu' : 'mem',
+    all = residentPods(node)
+  const use = sourceAllowed(S.liveSource)
+  const key = order + (use ? '' : 'Req')
+  all.sort((a, b) => b[key] - a[key])
+  const rows = ui().allPods ? all : all.slice(0, 5)
+  const showCPU = ui().metric !== 'Memory',
+    showMemory = !cpu
+  return block(
+    'Resident pods · ' + all.length,
+    simpleTable(
+      [
+        'Pod',
+        'Namespace',
+        ...(showCPU ? ['CPU used', 'CPU request'] : []),
+        ...(showMemory ? ['Memory used', 'Memory request'] : []),
+      ],
+      rows.map((p) => [
+        p.i === undefined ? e(p.name) : button(e(p.name) + ico('ChevronRight', 13), 'resource|pods|' + p.i, 'thin'),
+        e(p.ns),
+        ...(showCPU ? [mono(liveReading(p.cpu + 'm')), mono(p.cpuReq + 'm')] : []),
+        ...(showMemory ? [mono(liveReading(residentMemory(p.mem))), mono(residentMemory(p.memReq))] : []),
+      ])
+    ),
+    btn(ui().allPods ? 'Show top five' : 'Show all ' + all.length, 'toggleResidents', '', 'small ghost')
+  )
+}
 function nodePage(v) {
   const diag = S.id === 'node-diagnostics',
     perf = S.id === 'app-performance'
-  const title = diag ? 'Memory diagnostics' : perf ? 'App performance' : 'worker-eu-b-04'
-  const block1 = perf
-    ? stat('Resident memory', '416 MiB', '+8 MiB · 15m') +
-      stat('Frame time', '13 ms', 'Median · 60s', 'ok') +
-      stat('Watches', '42', '3 open contexts') +
-      stat('Sessions', '4', '2 terminals · 2 forwards')
-    : stat('Allocatable', '16 GiB', 'Memory') +
-      stat('Requested', '11.4 GiB', '71% committed') +
-      stat('Observed', '15.0 GiB', '94% used', 'warn') +
-      stat('Condition', 'Pressure', 'Since 14:29', 'bad')
-  const leaderboard = perf
-    ? [
-        ['Watch cache', '221 MiB', '53%'],
-        ['Tables', '126 MiB', '30%'],
-        ['Terminals', '69 MiB', '17%'],
-      ]
-    : [
-        ['orders-db-0', '4.2 GiB', '4 GiB'],
-        ['cache-2', '2.8 GiB', '2 GiB'],
-        ['catalog', '864 MiB', '512 MiB'],
-        ['checkout', '508 MiB', '256 MiB'],
-      ]
-  const chart = diag
-    ? lineChart('Available memory', 6, '%', 'mem', 'orange', 'pressure')
-    : lineChart(perf ? 'Memory · soft limit' : 'Memory · capacity', perf ? 41 : 94, '%', 'mem', 'teal', 'nodecap')
-  const events = perf
-    ? [
-        ['14:31:02', '2 tunnels opened', 'One loopback listener per service', 'info', 'portforwards'],
-        ['14:30:45', 'Watch restarted', 'Pods · shop', 'warn', 'debug-log-viewer'],
-      ]
-    : [
-        ['14:31:34', 'OOMKilled · checkout', 'Container reached its memory limit', 'bad', 'logs'],
-        ['14:29:02', 'MemoryPressure became true', 'Node condition · kubelet', 'warn', 'events'],
-        ['14:24:00', 'Rollout started', 'checkout · revision 42', 'info', 'deployments'],
-      ]
-  return (
-    heading(
-      title,
-      windowPicker() +
-        jump(
-          perf ? 'settings-performance' : diag ? 'node-detail' : 'node-diagnostics',
-          perf ? 'Tune performance' : diag ? 'Node details' : 'Diagnose',
-          ''
+  if (perf)
+    return (
+      heading(
+        'App performance',
+        metricPicker() + windowPicker() + jump('settings-performance', 'Tune performance', '')
+      ) +
+      fit(
+        `<div class="stats">${stat('Resident memory', '416 MiB', '+8 MiB · 15m') + stat('CPU', '8%', 'Desktop process') + stat('Frame time', '13 ms', 'Median · 60s', 'ok') + stat('Watches', '42', '3 open contexts')}</div>` +
+          metricGrid((name) =>
+            name === 'CPU'
+              ? lineChart('CPU usage', 8, '%', 'cpu', 'blue', 'desktopCpu')
+              : lineChart('Memory · soft limit', 41, '%', 'mem', 'teal', 'nodecap')
+          ) +
+          block(
+            'Usage by component',
+            simpleTable(
+              ['Component', 'Memory', 'Share of memory', 'CPU'],
+              [
+                ['Watch cache', '221 MiB', '53%', '4%'],
+                ['Tables', '126 MiB', '30%', '3%'],
+                ['Terminals', '69 MiB', '17%', '1%'],
+              ]
+            )
+          ) +
+          block(
+            'Recorded changes',
+            eventTimeline([
+              ['14:31:02', '2 tunnels opened', 'One loopback listener per service', 'info', 'portforwards'],
+              ['14:30:45', 'Watch restarted', 'Pods · shop', 'warn', 'debug-log-viewer'],
+            ])
+          ),
+        ''
+      )
+    )
+  const node = selectedNode()
+  const controls = diag
+    ? jump('node-detail', 'Node details', '')
+    : jump('node-topology', 'Topology', '') + jump('node-diagnostics', 'Diagnose', '')
+  const head = heading(diag ? 'Memory diagnostics' : node.name, controls)
+  const summary = actions(
+    (diag ? '<b>' + e(node.name) + '</b>' : tag('Node', 'info')) +
+      tag(nodeZone(node)) +
+      tag(node.cells[2]) +
+      tag(node.cells[1], node.sev, true) +
+      e(node.cells[3] + ' pods')
+  )
+  const indicators = split(metricPicker(), windowPicker(), 'chartheadline')
+  const charts = resourceCharts('nodes', node, v, diag)
+  const records = block('Recorded changes', resourceEvents('nodes', node), tag('Kubernetes'))
+  const report =
+    diag && !node.i
+      ? callout(
+          'MemoryPressure since 14:29',
+          'Memory fell below 800 MiB twice. The checkout container also reached its own limit. These events can occur independently.',
+          'warn'
         )
-    ) +
-    `<div class="padflow">
- ${diag ? row(ico('Server') + '<b>worker-eu-b-04</b>' + tag('eu-b') + tag('Pressure', 'warn')) : ''}
- <div class="stats">${block1}</div>
- <div class="duo">${chart}${block(
-   perf ? 'Memory by component' : 'Resident pods',
-   simpleTable(
-     [perf ? 'Component' : 'Pod', 'Used', perf ? 'Share' : 'Request'],
-     leaderboard.map(([p, u, r]) => [thin(perf ? 'debug-log-viewer' : 'pods', p), mono(u), mono(r)])
-   ),
-   tag('14:32 UTC')
- )}</div>
- ${block('Recorded changes', eventTimeline(events), diag ? tag('Source · Kubernetes') : '')}
- ${diag ? callout('Separate signals', 'A container reaching its limit does not establish that node pressure caused its exit.', 'info') : ''}
- </div>`
+      : ''
+  if (diag)
+    return (
+      head +
+      fit(
+        summary +
+          report +
+          indicators +
+          charts +
+          block('Allocation', capacityTable('nodes', node), thin('metrics-settings', S.liveSource)) +
+          residentTable(node) +
+          records,
+        ''
+      )
+    )
+  const tab = ui().tab || 'Overview'
+  const sections = {
+    Overview: () => indicators + charts + residentTable(node),
+    Details: () => resourceDetails('nodes', node),
+    Events: () => records,
+    YAML: () => '<pre class="minicode">' + e(resourceYaml('nodes', node)) + '</pre>',
+  }
+  return (
+    head +
+    fit(
+      summary +
+        split(tabs(Object.keys(sections), tab), thin('metrics-history', 'Open history'), 'chartheadline') +
+        (sections[tab] || sections.Overview)(),
+      ''
+    )
   )
 }
 function topology() {
-  const mode = ui().tab || 'Readiness'
+  const u = ui(),
+    mode = u.tab || 'Readiness',
+    byRequest = mode === 'Requests'
+  const cpu = u.requestType === 'CPU',
+    key = cpu ? 'cpuReq' : 'memReq'
+  const legend = byRequest
+    ? [
+        ['blue', cpu ? 'Below 100m' : 'Below 128 MiB'],
+        ['ok', cpu ? '100–199m' : '128–255 MiB'],
+        ['warn', cpu ? '200–499m' : '256–511 MiB'],
+        ['bad', cpu ? '500m and up' : '512 MiB and up'],
+      ]
+    : [
+        ['ok', 'Ready'],
+        ['bad', 'CrashLoopBackOff'],
+      ]
+  const unit = (p) => (cpu ? p.cpuReq + 'm' : residentMemory(p.memReq))
+  const tile = (r) => {
+    const pods = residentPods(r)
+    const squares = Array.from({ length: 60 }, (_, j) => {
+      const p = pods[j]
+      if (!p) return '<i class="slot" aria-hidden="true"></i>'
+      const n = p[key]
+      const tone = byRequest
+        ? n >= (cpu ? 500 : 512)
+          ? 'bad'
+          : n >= (cpu ? 200 : 256)
+            ? 'warn'
+            : n >= (cpu ? 100 : 128)
+              ? 'ok'
+              : 'blue'
+        : p.sev
+      const highlight = u.hot ? (p.name.startsWith('checkout-') ? ' matched' : ' faded') : ''
+      const label = [p.name, p.ns, p.status, byRequest ? (cpu ? 'CPU ' : 'Memory ') + 'request ' + unit(p) : '']
+        .filter(Boolean)
+        .join(' · ')
+      return button(
+        '',
+        'topopod|' + r.i + '|' + j,
+        'pod-square ' + tone + highlight,
+        '',
+        `aria-label="${e(label)}" aria-haspopup="dialog" aria-expanded="false" data-slot="${j}" tabindex="${j ? -1 : 0}"`
+      )
+    }).join('')
+    return `<section class="block nodetile">${button(row(ico('Server', 16) + '<b>' + e(r.name) + '</b>') + row(tag(r.cells[1], r.sev) + ico('ChevronRight', 14)), 'toponode|' + r.i, 'tile-heading')}
+        <div class="matrix" role="group" aria-label="${e(r.name)} pods">${squares}</div>
+        ${nodeUsage(r)}</section>`
+  }
   return (
-    heading('Node topology', tabs(['Readiness', 'Requests'], mode, 'tab', 'seg')) +
-    `<div class="padflow">
- ${split(row(tag('3 zones', 'info') + tag('6 nodes') + tag('1 under pressure', 'warn')), btn('Focus checkout', 'topofocus', 'MagnifyingGlass', 'small ' + (ui().hot ? 'pressed' : '')))}
- <div class="zones">${['eu-a', 'eu-b', 'eu-c']
-   .map((z, i) =>
-     stack(
-       '<h3>Zone ' +
-         e(z) +
-         '</h3>' +
-         sets.nodes.rows
-           .filter((r) => r.name.includes(z))
-           .map((r) =>
-             button(
-               split('<b>' + e(r.name) + '</b>', tag(r.cells[1], r.sev)) +
-                 '<div class="matrix">' +
-                 Array.from(
-                   { length: 60 },
-                   (_, j) =>
-                     '<i class="' +
-                     (j >= parseInt(r.cells[3])
-                       ? 'slot'
-                       : j === 3 && i < 2
-                         ? r.i === 0
-                           ? 'bad'
-                           : 'blue'
-                         : ui().hot
-                           ? 'faded'
-                           : mode === 'Requests' && j % 4 === 0
-                             ? 'warn'
-                             : 'ok') +
-                     '"></i>'
-                 ).join('') +
-                 '</div>' +
-                 split(mono(r.cells[3] + ' pods'), e(r.cells[5] + ' memory')),
-               'resource|nodes|' + r.i,
-               'block nodetile'
-             )
-           )
-           .join('')
-     )
-   )
-   .join('')}</div>
- ${actions(tag('Ready', 'ok', true) + tag('Unavailable', 'bad', true) + tag('Selected workload', 'info', true) + tag('Unallocated', 'mute', true))}</div>`
+    heading(
+      'Node topology',
+      tabs(['Readiness', 'Requests'], mode, 'tab', 'seg') +
+        (byRequest ? tabs(['CPU', 'Memory'], cpu ? 'CPU' : 'Memory', 'requestType', 'seg') : '')
+    ) +
+    fit(
+      split(
+        actions(
+          legend
+            .concat([['slot', 'Free slot']])
+            .map(([c, n]) => row('<i class="slot-key ' + c + '"></i>' + e(n)))
+            .join(''),
+          'topo-key'
+        ),
+        btn(
+          u.hot ? 'Show all pods' : 'Focus checkout',
+          'topofocus',
+          'MagnifyingGlass',
+          'small ' + (u.hot ? 'pressed' : ''),
+          `aria-pressed="${!!u.hot}"`
+        ),
+        'chartheadline'
+      ) +
+        `<div class="zones">${['eu-a', 'eu-b', 'eu-c']
+          .map((z) =>
+            stack(
+              '<h3>Zone ' +
+                e(z) +
+                '</h3>' +
+                sets.nodes.rows
+                  .filter((r) => nodeZone(r) === z)
+                  .map(tile)
+                  .join(''),
+              'zone'
+            )
+          )
+          .join('')}</div>` +
+        row(
+          ico('InformationCircle', 14) +
+            'Hover or focus a pod for readings. Use the arrow keys to move and Enter or tap for details.',
+          'hint'
+        ),
+      ''
+    )
   )
+}
+let podTip = null
+function hidePodTip(restore = false) {
+  if (!podTip) return
+  const { cell, bubble } = podTip
+  if (restore) cell.focus({ preventScroll: true })
+  podTip = null
+  cell.removeAttribute('aria-describedby')
+  cell.setAttribute('aria-expanded', 'false')
+  bubble.remove()
+}
+function showPodTip(cell, pin = false) {
+  if (podTip?.pin && !pin) return
+  if (podTip?.cell === cell && podTip.pin === pin) {
+    if (pin) hidePodTip(true)
+    return
+  }
+  hidePodTip()
+  const [, nodeIndex, slot] = cell.dataset.do.split('|')
+  const node = sets.nodes.rows[nodeIndex],
+    pod = residentPods(node)[slot]
+  const bubble = document.createElement('div')
+  bubble.id = 'pod-tip'
+  bubble.className = 'pod-tip' + (cell.closest('.dark') ? ' darktheme dark' : '')
+  bubble.setAttribute('role', pin ? 'dialog' : 'tooltip')
+  const title = '<strong class="breakword" id="pod-tip-name">' + e(pod.name) + '</strong>'
+  const content =
+    actions(tag(pod.status, pod.sev, true) + e(pod.ready + ' ready')) +
+    keyval([
+      ['Namespace', e(pod.ns)],
+      ['Node', e(node.name)],
+    ]) +
+    simpleTable(
+      ['Resource', 'Used', 'Request'],
+      [
+        ['CPU', mono(liveReading(pod.cpu + 'm')), mono(pod.cpuReq + 'm')],
+        ['Memory', mono(liveReading(residentMemory(pod.mem))), mono(residentMemory(pod.memReq))],
+      ]
+    )
+  const links =
+    (pod.i === undefined ? '' : btn('Pod details', 'topodetail|' + pod.i, 'Cube', 'small primary')) +
+    btn('Node details', 'toponode|' + nodeIndex, 'Server', 'small')
+  bubble.innerHTML = stack(
+    split(title, pin ? ib('XMark', 'tipClose', 'Close pod details') : '') + content + (pin ? actions(links) : '')
+  )
+  if (pin) {
+    bubble.setAttribute('aria-labelledby', 'pod-tip-name')
+    cell.setAttribute('aria-expanded', 'true')
+  } else cell.setAttribute('aria-describedby', bubble.id)
+  document.body.appendChild(bubble)
+  const rect = cell.getBoundingClientRect()
+  const left = Math.max(
+    8,
+    Math.min(rect.left + (rect.width - bubble.offsetWidth) / 2, innerWidth - bubble.offsetWidth - 8)
+  )
+  const top = rect.top - bubble.offsetHeight - 10
+  bubble.style.left = left + 'px'
+  bubble.style.top =
+    Math.max(8, top >= 8 ? top : Math.min(rect.bottom + 10, innerHeight - bubble.offsetHeight - 8)) + 'px'
+  podTip = { cell, bubble, pin }
+  if (pin) $('button', bubble)?.focus({ preventScroll: true })
+}
+document.addEventListener('pointerover', (ev) => {
+  if (ev.pointerType !== 'touch' && ev.target.matches('.pod-square')) showPodTip(ev.target)
+})
+document.addEventListener('pointerout', (ev) => {
+  if (podTip?.cell === ev.target && !podTip.pin) hidePodTip()
+})
+document.addEventListener('focusin', (ev) => {
+  if (podTip?.pin && !podTip.bubble.contains(ev.target) && podTip.cell !== ev.target) hidePodTip()
+  if (ev.target.matches('.pod-square')) showPodTip(ev.target)
+})
+document.addEventListener('focusout', (ev) => {
+  if (podTip?.cell === ev.target && !podTip.pin) hidePodTip()
+})
+document.addEventListener('pointerdown', (ev) => {
+  if (podTip && !podTip.bubble.contains(ev.target) && podTip.cell !== ev.target) hidePodTip()
+})
+document.addEventListener(
+  'scroll',
+  (ev) => {
+    if (podTip && !podTip.bubble.contains(ev.target)) hidePodTip()
+  },
+  true
+)
+window.addEventListener('resize', () => hidePodTip())
+function movePodFocus(cell, key) {
+  const cells = $$('.pod-square', cell.parentElement)
+  const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 12, ArrowUp: -12 }
+  const next = key === 'Home' ? 0 : key === 'End' ? cells.length - 1 : +cell.dataset.slot + delta[key]
+  const dest = cells[Math.max(0, Math.min(cells.length - 1, next))]
+  cells.forEach((item) => (item.tabIndex = item === dest ? 0 : -1))
+  dest.focus()
 }
 function metrics(v) {
   switch (S.id) {
@@ -11352,8 +13081,8 @@ function metricsVariant(v) {
   }
   if (isB) {
     const bars = [
-      ['Memory used', '54 GiB', '69 GiB', '+15 GiB'],
-      ['CPU used', '22.2 cores', '28.3 cores', '+6.1'],
+      ['Memory used', '54 GiB', clusterTotal('Memory').used + ' GiB', '+1.68 GiB'],
+      ['CPU used', '18 cores', clusterTotal('CPU').used + ' cores', '+2.16'],
       ['Ready backends', '3 of 3', '2 of 3', '−1'],
     ]
     return (
@@ -11370,10 +13099,7 @@ function metricsVariant(v) {
           tag('Example baseline')
         ) +
           sampling(S.historySource, '1m') +
-          labeled(
-            lineChart('Memory usage', '69.1', '/ 96 GiB', 'mem', 'teal', 'mem', true),
-            lineChart('CPU usage', '28.3', '/ 48 cores', 'cpu', 'blue', 'cpu', true)
-          ) +
+          labeled(clusterChart('Memory', true), clusterChart('CPU', true)) +
           '<small>Dashed lines show the earlier sample window.</small>',
         ''
       )
@@ -11383,10 +13109,10 @@ function metricsVariant(v) {
     return (
       header +
       fit(
-        `<div class="trio">${stat('CPU', '59%', 'Live · 12s', 'blue', 'metrics-settings') + stat('Memory', '72%', 'Live · 12s', 'teal', 'metrics-settings') + stat('Restarts', '6', 'checkout', 'warn', 'logs')}</div>` +
+        `<div class="trio">${stat('CPU', liveReading(clusterTotal('CPU').percent), both ? 'Live · 12s' : 'No access', 'blue', 'metrics-settings') + stat('Memory', liveReading(clusterTotal('Memory').percent), both ? 'Live · 12s' : 'No access', 'teal', 'metrics-settings') + stat('Restarts', '6', 'checkout', 'warn', 'logs')}</div>` +
           control +
-          labeled(lineChart('Memory usage', '69.1', '/ 96 GiB', 'mem', 'teal', 'mem'), rankCard('Memory', scope)) +
-          labeled(lineChart('CPU usage', '28.3', '/ 48 cores', 'cpu', 'blue', 'cpu'), rankCard('CPU', scope)),
+          labeled(clusterChart('Memory'), rankCard('Memory', scope)) +
+          labeled(clusterChart('CPU'), rankCard('CPU', scope)),
         ''
       )
     )
@@ -11415,10 +13141,7 @@ function metricsVariant(v) {
           row(ico('Clock', 15) + '<b>History · ' + e(S.cursor || '14:32 UTC') + '</b>'),
           btn('Pin sample', 'pin|metrics-overview', 'Bookmark', 'small')
         ) +
-        labeled(
-          lineChart('Memory usage', '69.1', '/ 96 GiB', 'mem', 'teal', 'mem'),
-          lineChart('CPU usage', '28.3', '/ 48 cores', 'cpu', 'blue', 'cpu')
-        ),
+        labeled(clusterChart('Memory'), clusterChart('CPU')),
       ''
     )
   )
@@ -11899,6 +13622,32 @@ function renderedUpgrade(c) {
     .replace('"300"', '"' + (settings.cacheTtl || 300) + '"')
 }
 function releaseDetails() {
+  const release = originRecord('helmreleases')
+  if (release?.i) {
+    const [name, ns, status, chart, version, revision] = release.cells
+    const kind = name === 'orders-db' ? 'statefulsets' : 'deployments'
+    const owner = sets[kind].rows.find((r) => r.name === name && r.cells[1] === ns)
+    const panels = {
+      Overview: resourceDetails('helmreleases', release),
+      Values: inset('<pre class="code shortcode">' + e('image:\n  tag: "' + version + '"') + '</pre>'),
+      Manifest: inset('<pre class="code">' + e(resourceYaml(kind, owner)) + '</pre>'),
+      Events: resourceEvents('helmreleases', release),
+    }
+    const t = Object.hasOwn(panels, ui().tab) ? ui().tab : 'Overview'
+    return (
+      heading(name, btn('Inspect ' + sets[kind].kind, 'resource|' + kind + '|' + owner.i, symbol(kind))) +
+      fit(
+        actions(tag(ns) + tag(status, release.sev, true) + e(chart) + ' · Revision ' + e(revision)) +
+          block('', tabs(Object.keys(panels), t, 'tab', 'intabs') + inset(panels[t])) +
+          row(
+            ico('Clock', 15) +
+              'This release has one stored revision in the sample. The checkout release includes a rollback example.',
+            'hint'
+          ),
+        ''
+      )
+    )
+  }
   const t = ui().tab || 'Overview',
     rev = ui().rev || 42
   const revisions = [
@@ -12208,49 +13957,84 @@ function forwardForm() {
     )
   )
 }
+function scaleSubject() {
+  const id = originRecord('statefulsets') ? 'statefulsets' : 'deployments'
+  const r = originRecord(id) || sets[id].rows[0],
+    kind = sets[id].kind
+  const [ready, desired] = r.cells[sets[id].headings.indexOf('Ready')].split('/').map(Number)
+  return { id, r, kind, ready, desired }
+}
 function workflows(v) {
   if (S.id === 'helm-detail') return releaseDetails()
   if (S.id === 'helm-preview') return releasePreview()
   if (S.id === 'helm-upgrade' || S.id === 'helm-repo-add' || S.id === 'oci-login') return helmForms()
   if (S.id === 'portforward-dialog' || S.id === 'ingress-forward-profile') return forwardForm()
   if (S.id === 'scale') {
-    const n = Number(val('scale', '4')),
-      bad = n < 0 || !Number.isInteger(n) || !val('scale', '4')
+    const { id, r, kind, ready, desired } = scaleSubject()
+    const start = String(desired + 1),
+      n = Number(val('scale', start))
+    const bad = n < 0 || !Number.isInteger(n) || !val('scale', start)
+    const change = n - desired
+    const hpa = sets.hpas.rows.find((h) => h.name === r.name && h.cells[1] === r.cells[1])
+    const budget = sets.pdbs.rows.find((p) => p.name === r.name && p.cells[1] === r.cells[1])
+    const quota = sets.resourcequotas.rows.find((q) => q.cells[1] === r.cells[1])
+    const values = metricReadings(id, r)
+    const estimates = metricNames.map((k) => {
+      const [, unit, req] = values[k]
+      const each = Math.round(req / desired)
+      return [k, mono(quantity(each, unit)), mono(bad ? '—' : quantity(Math.max(0, change) * each, unit))]
+    })
     return (
-      heading('Scale deployment', jump('deployments', 'All deployments', 'ghost')) +
+      heading('Scale ' + kind) +
       fit(
-        actions(tag(current(), 'info') + tag('shop') + '<h2>checkout</h2>') +
+        actions(tag(current(), 'info') + tag(r.cells[1]) + '<h2>' + e(r.name) + '</h2>') +
           block(
             'Replica count',
             inset(
               labeled(
-                stack(eyebrow('Currently ready') + '<h2>2 of 3</h2>' + strip(2, 3, 'warn')),
+                stack(
+                  eyebrow('Currently ready') +
+                    '<h2>' +
+                    ready +
+                    ' of ' +
+                    desired +
+                    '</h2>' +
+                    strip(ready, desired, r.sev)
+                ),
                 field(
                   'Desired replicas',
-                  input('scale', '4', '', 'number', 'min="0" step="1"'),
-                  bad ? 'Enter a whole number.' : (n - 3 > 0 ? '+' : '') + (n - 3) + ' from current target'
+                  input('scale', start, '', 'number', 'min="0" step="1"'),
+                  bad ? 'Enter a whole number.' : (change > 0 ? '+' : '') + change + ' from current target'
                 )
               )
             )
           ) +
-          callout(
-            'An autoscaler controls this Deployment',
-            'checkout can adjust the replica count between 3 and 12. A manual change may be overwritten.',
-            'warn',
-            thin('hpas', 'View HPA')
-          ) +
+          (hpa
+            ? callout(
+                'An autoscaler controls this ' + kind,
+                r.name +
+                  ' can adjust the replica count within ' +
+                  hpa.cells[4] +
+                  '. A manual change may be overwritten.',
+                'warn',
+                btn('View HPA', 'resource|hpas|' + hpa.i, '', 'small')
+              )
+            : '') +
           block(
             'Capacity check',
-            inset(
-              keyval([
-                ['Memory request', '256 MiB per replica'],
-                ['Additional request', bad ? '—' : Math.max(0, n - 3) * 256 + ' MiB'],
-                ['Available quota', '4 GiB'],
-                ['Allowed disruptions', tag('0', 'warn')],
-              ])
-            )
+            simpleTable(['Requests', 'Per replica · avg.', 'Additional'], estimates) +
+              inset(
+                keyval([
+                  ...(quota
+                    ? Object.entries(detailFields('resourcequotas', quota)['Remaining quota'])
+                        .slice(0, 2)
+                        .map(([key, value]) => [key + ' available', e(value)])
+                    : []),
+                  ...(budget ? [['Allowed disruptions', tag(budget.cells[4], budget.sev)]] : []),
+                ])
+              )
           ) +
-          reviewControls('deployments', 'Scale checkout to ' + n, 'Review scale', bad),
+          reviewControls(id, 'Scale ' + r.name + ' to ' + n, 'Review scale', bad),
         'narrow'
       )
     )
@@ -12699,7 +14483,7 @@ function paletteResults() {
         item(
           symbol(id),
           byId.get(id).name,
-          i < 5 && !q ? 'Selected pod · ' + activePod().name : byId.get(id).group,
+          i < 5 && !q && scopedPod() ? 'Selected pod · ' + scopedPod().name : byId.get(id).group,
           i === 0 ? kbd('↵') : '',
           'go|' + id,
           i === 0 ? 'sel' : ''
@@ -13024,7 +14808,7 @@ function phone(v) {
           'companion-resource-actions',
         ].includes(id)
           ? namespace()
-          : p.cells[1]
+          : scopedPod()?.cells[1] || namespace()
       ) +
       tag(S.state === 'Stale' ? 'Stale · 7m' : '12s ago', S.state === 'Stale' ? 'warn' : 'ok', true)
   )
@@ -13035,6 +14819,12 @@ function phone(v) {
       'Your desktop ended this link. Pair again to resume.',
       jump('companion-pair', 'Review a new invitation', 'primary'),
       'LockClosed'
+    )
+  else if (podScreens.has(id) && !scopedPod())
+    contents = blank(
+      'No pod in this namespace',
+      'Select another namespace in Pods.',
+      jump('companion-browse', 'Back to Pods')
     )
   else if (usesSnapshot() && ['Denied', 'Empty'].includes(S.state))
     contents = blank(
@@ -13115,17 +14905,31 @@ function phone(v) {
         block(
           '',
           item('RocketLaunch', 'Deployment', p.name.split('-')[0], '', 'deviceRef|deployments') +
-            item('Server', 'Node', nodeFor(p), '', 'deviceRef|nodes')
+            item('Server', 'Node', nodeFor(p), '', nodeFor(p) === '—' ? '' : 'deviceRef|nodes')
+        ) +
+        block(
+          'Usage',
+          inset(
+            keyval([
+              ['CPU', e(liveReading(p.cells[5]))],
+              ['Memory', e(liveReading(p.cells[6]))],
+              ['Pod IP', e(podIP(p))],
+            ])
+          )
         ) +
         block(
           'Containers',
-          item(
-            'Cube',
-            p.name.split('-')[0],
-            p.i === 0 ? '6 restarts · OOMKilled' : 'Running',
-            tag(p.i === 0 ? '137' : 'Ready', p.sev),
-            'go|companion-logs'
-          ) + item('Cube', 'proxy', 'Running', tag('Ready', 'ok'), 'go|companion-logs')
+          containersFor(p)
+            .map((name, i) =>
+              item(
+                'Cube',
+                name,
+                i ? 'Running' : p.i === 0 ? '6 restarts · OOMKilled' : p.cells[2],
+                tag(i ? 'Ready' : p.i === 0 ? '137' : p.i === 1 ? 'Waiting' : 'Ready', i ? 'ok' : p.sev),
+                'phoneContainer|' + name
+              )
+            )
+            .join('')
         ) +
         jump('companion-logs', 'Open logs', 'primary widebutton') +
         jump('companion-actions', 'Review eviction', 'ghost')
@@ -13571,6 +15375,9 @@ function usesSnapshot() {
       'node-diagnostics',
       'node-topology',
       'pod-details',
+      'pod-files',
+      'shell',
+      'node-shell',
       'logs',
       'events',
       'dependencies',
@@ -13584,7 +15391,7 @@ function usesSnapshot() {
 }
 function navItem(id, iconOnly = false) {
   const p = byId.get(id),
-    current = (linksForExtras[S.id] || S.id) === id
+    current = (parentList() || S.id) === id
   const label = p.name
     .replace('Metrics ', '')
     .replace(/^overview$/, 'Overview')
@@ -13600,7 +15407,7 @@ function navItem(id, iconOnly = false) {
   )
 }
 function appNavigation(v) {
-  const g = byId.get(linksForExtras[S.id])?.group || page().group
+  const g = byId.get(parentList())?.group || page().group
   const nav = (S.navOrder || coreGroups)
     .filter((group) => !S.choices['hide' + group])
     .map((group) => {
@@ -13665,11 +15472,22 @@ function layoutPicker(count) {
     .join('')}</div>`
 }
 function scopeStrip(v, count = null) {
-  const all = isList() && !sets[S.id].headings.includes('Namespace') && !['custom-instances'].includes(S.id)
+  const parent = parentList()
+  const scope = sets[S.id] || sets[parent]
+  const all = scope && !scope.headings.includes('Namespace') && S.id !== 'custom-instances'
   const c = current()
   const title = count !== null
-  return `<div class="scopebar ${title ? 'resource-title' : ''}">
- ${title ? `<h1>${e(page().name)}<span class="count">${count}</span></h1>` : button(ico('ServerStack', 14) + e(c) + ico('ChevronDown', 12), 'go|context-manager', 'scopelink', 'Current context') + '<span class="slash">/</span>'}
+  const back = parent
+    ? button(
+        ico('ArrowLeft', 15) + 'Back to ' + e(byId.get(parent).name),
+        'backList',
+        'list-back',
+        'Back to ' + byId.get(parent).name + ' (Esc)'
+      )
+    : ''
+  return `<div class="scopebar ${title ? 'resource-title' : ''} ${back ? 'return-scope' : ''}">
+ ${back}
+ ${title ? `<h1>${e(page().name)}<span class="count">${count}</span></h1>` : back ? '' : button(ico('ServerStack', 14) + e(c) + ico('ChevronDown', 12), 'go|context-manager', 'scopelink', 'Current context') + '<span class="slash">/</span>'}
  ${all ? row(ico('GlobeAlt', 14) + 'Cluster scope', 'nscontrol') : row(ico('Folder', 14) + select('ns', scopes, namespace(), 'Active namespace'), 'nscontrol')}
  <div class="identity">${ico('User', 13)} jules@ops</div>
  <div class="grow"></div>
@@ -13706,7 +15524,7 @@ function routeFor() {
 function viewPanel(v) {
   const a = IDEAS[v],
     quote = a.pages[S.id],
-    obj = isList() ? focusRow() : null
+    obj = isList() && tableRows().length ? focusRow() : null
   return `<aside class="conceptaside" data-mem="${v}aside">
  ${eyebrow(v === 'C' ? 'Selected object' : 'Change evidence')}
  <h3>${e(obj?.name || page().name)}</h3>
@@ -13743,7 +15561,11 @@ function statusStrip(v) {
  ${row(kbd('/') + ' Filter ' + kbd('↵') + ' Inspect ' + kbd('esc') + ' Back', 'shortcuts')}</footer>`
 }
 function surface(v, second = false) {
-  const hideData = usesSnapshot() && ['Empty', 'Denied'].includes(S.state)
+  const noPod =
+    podScreens.has(S.id) &&
+    (S.id !== 'metrics-history' || !S.historyRef || S.historyRef.id === 'pods') &&
+    !scopedPod()
+  const hideData = noPod || (usesSnapshot() && ['Empty', 'Denied'].includes(S.state))
   const inventory = v === 'F' && isList() && !hideData
   const dark = S.dark !== (v === 'C')
   const cl =
@@ -13776,13 +15598,21 @@ function surface(v, second = false) {
               'LockClosed'
             )
           )
-        : inset(
-            blank(
-              'No matching resources',
-              'There are no results for this sample selection.',
-              btn('Reset view', 'refresh', 'ArrowPath', 'primary')
+        : noPod
+          ? inset(
+              blank(
+                'No pod in this namespace',
+                'The sample has no pods in ' + namespace() + '. Select a different namespace or return to the list.',
+                btn('View pods', 'backList', 'ArrowLeft')
+              )
             )
-          ))
+          : inset(
+              blank(
+                'No matching resources',
+                'There are no results for this sample selection.',
+                btn('Reset view', 'refresh', 'ArrowPath', 'primary')
+              )
+            ))
     : bodyFor(v)
   return `<div class="${cl}" ${inventory ? 'data-mem="resourceFrame"' : ''}>${clusterBar(v)}
  <div class="appinner">${appNavigation(v)}
@@ -14067,6 +15897,7 @@ function resumeReading(body, position) {
   readings.set(body, { actual: body.scrollTop, position })
 }
 function paint(retain = true) {
+  hidePodTip()
   const root = $('#studio'),
     scroll = retain ? $$('[data-mem]', root).map((el) => [el.dataset.mem, el.scrollTop, el.scrollLeft]) : []
   const old = document.activeElement
@@ -14581,8 +16412,13 @@ function appDialog(which, arg) {
         ['Identity', 'jules@ops'],
         ['Scope', namespace()],
       ]
-      if (S.id === 'scale')
-        items.push(['Workload', 'Deployment / shop / checkout'], ['Requested replicas', e(val('scale', '4'))])
+      if (S.id === 'scale') {
+        const { r, kind, desired } = scaleSubject()
+        items.push(
+          ['Workload', e([kind, r.cells[1], r.name].join(' / '))],
+          ['Requested replicas', e(val('scale', String(desired + 1)))]
+        )
+      }
       if (S.id === 'pod-files')
         items.push(
           ['Pod', e(p.name)],
@@ -14608,7 +16444,7 @@ function appDialog(which, arg) {
           ['Selected', String(eligibleTargets().length) + ' eligible'],
           ['Action', e(val('bulkAction', 'Add label'))]
         )
-      if (S.id === 'node-shell') items.push(['Target', 'worker-eu-b-04'], ['Privilege', 'Host access'])
+      if (S.id === 'node-shell') items.push(['Target', selectedNode().name], ['Privilege', 'Host access'])
       return [
         'Review sample action',
         wrap(
@@ -14810,9 +16646,20 @@ function extraAction(op, a, b, el) {
       $('.logline.pinned')?.scrollIntoView({ block: 'center' })
       return
     }
+    case 'phoneContainer':
+      goPhone('companion-logs')
+      ui().fields.mobileContainer = a
+      paint()
+      return
+    case 'containerShell':
+      visit('shell')
+      ui().fields.container = a
+      paint()
+      return
+    case 'mainLogs':
     case 'proxyLogs':
       visit('logs')
-      ui().fields.container = 'proxy'
+      ui().fields.container = op === 'proxyLogs' ? 'proxy' : podApp(activePod())
       ui().tab = 'All'
       paint()
       return
@@ -15319,6 +17166,8 @@ document.addEventListener('change', (ev) => {
   if (kind === 'ns') {
     S.ns = scopes.indexOf(x)
     choosePod(null)
+    S.historyRef = null
+    S.origin = null
     S.cursor = ''
     if (S.menu === 'filters') closeDialog()
     paint(false)
@@ -15386,11 +17235,22 @@ function setRow(n, expand = true) {
 }
 function setContext(index) {
   if (index !== S.ctx) {
-    S.choices['ctx' + S.ctx] = { ns: S.ns, target: S.target, cursor: S.cursor || '', state: S.state }
+    S.choices['ctx' + S.ctx] = {
+      ns: S.ns,
+      target: S.target,
+      node: S.nodeIndex,
+      history: S.historyRef,
+      origin: S.origin,
+      cursor: S.cursor || '',
+      state: S.state,
+    }
     const last = S.choices['ctx' + index] || {}
     S.ctx = index
     S.ns = last.ns || 0
     S.target = last.target || null
+    S.nodeIndex = last.node || 0
+    S.historyRef = last.history || null
+    S.origin = last.origin || null
     S.cursor = last.cursor || ''
     S.state = last.state || 'Live'
     ;[S.liveSource, S.historySource] = S.choices['sources' + index] || ['Metrics API', 'Prometheus']
@@ -15408,12 +17268,19 @@ function pin(id, explicit) {
   const target = activePod(),
     src = ui(),
     log = id === 'logs' || id === 'multi-log-viewer',
-    subject = identityFor('pods', target).uid
+    history = id === 'metrics-history' ? historySelection() : null
   const time = S.cursor || (log ? '14:31:34' : '')
-  const obj = isList() ? focusRow() : null
+  const kind =
+    history?.id ||
+    (log ? 'pods' : isList() ? S.id : nodeScreens.has(id) ? 'nodes' : podScreens.has(id) ? 'pods' : null)
+  const obj =
+    history?.target || (isList() ? focusRow() : kind === 'nodes' ? selectedNode() : kind === 'pods' ? target : null)
+  const subject = kind ? identityFor(kind, obj).uid : id
+  const name = obj?.name || byId.get(id).name
   const label =
-    (explicit ||
-      (id === 'logs' ? 'Logs · ' : id === 'metrics-history' ? 'History · ' : '') + (obj?.name || byId.get(id).name)) +
+    (explicit
+      ? explicit + (obj && !log ? ' · ' + name : '')
+      : (id === 'logs' ? 'Logs · ' : id === 'metrics-history' ? 'History · ' : '') + name) +
     (time && !explicit ? ' · ' + time : '')
   const existing = S.pins.find(
     (p) => p.label === label && p.ctx === S.ctx && p.id === id && p.subject === subject && p.time === time
@@ -15430,6 +17297,13 @@ function pin(id, explicit) {
       label,
       index: obj?.i,
       pod: target.i,
+      node: selectedNode().i,
+      historyRef: history?.ref || null,
+      historyTarget: src.fields.historyTarget,
+      containerChart: kind === 'pods' ? chartContainer(kind, obj) : '',
+      metric: src.metric,
+      sub: src.sub,
+      origin: S.origin,
       subject,
       time,
       lines: log ? [...src.lines] : [],
@@ -15478,7 +17352,10 @@ function control(cmd, el) {
         paint()
         return
       }
-      if (el?.closest('.dock') && isList() && sets[a]) {
+      if (
+        (el?.closest('.dock') && isList() && sets[a]) ||
+        (S.id === 'pod-details' && ['nodes', 'deployments'].includes(a) && el?.closest('.canvas'))
+      ) {
         followLink(a)
         return
       }
@@ -15590,6 +17467,8 @@ function control(cmd, el) {
     case 'tab':
     case 'sub':
     case 'time':
+    case 'metric':
+    case 'requestType':
       u[op] = a
       u.point = undefined
       paint()
@@ -15608,6 +17487,9 @@ function control(cmd, el) {
       S.cursor = ''
       u.point = undefined
       paint()
+      return
+    case 'backList':
+      backToList()
       return
     case 'select':
       setRow(+a)
@@ -15705,11 +17587,12 @@ function control(cmd, el) {
       const p = S.pins.find((p) => p.key === +a)
       if (!p) return
       setContext(p.ctx)
-      S.ns = p.ns
-      choosePod(sets.pods.rows[p.pod])
-      S.cursor = p.time || ''
-      visit(p.id)
+      visit(p.id, true, p)
       const dest = ui()
+      dest.metric = p.metric
+      dest.sub = p.sub
+      dest.fields.historyTarget = p.historyTarget
+      dest.fields['series-' + p.pod] = p.containerChart
       dest.tab = p.tab
       dest.time = p.window
       if (p.container) {
@@ -15754,6 +17637,25 @@ function control(cmd, el) {
           bundled.slice(2, 4).filter((p) => permitted(p, 'Discover Services')).length +
           ' provider plugins can discover Services.'
       )
+      return
+    case 'topopod':
+      showPodTip(el, true)
+      return
+    case 'tipClose':
+      hidePodTip(true)
+      return
+    case 'toponode':
+      S.nodeIndex = +a
+      visit('node-detail')
+      return
+    case 'topodetail':
+      if (S.ns && sets.pods.rows[+a].cells[1] !== namespace()) S.ns = 0
+      choosePod(sets.pods.rows[+a])
+      visit('pod-details')
+      return
+    case 'toggleResidents':
+      u.allPods = !u.allPods
+      paint()
       return
     case 'topofocus':
       u.hot = !u.hot
@@ -15811,6 +17713,20 @@ document.addEventListener('keydown', (ev) => {
     }
     return
   }
+  if (k === 'Escape' && podTip) {
+    ev.preventDefault()
+    hidePodTip(podTip.pin)
+    return
+  }
+  if (
+    ev.target.matches('.pod-square') &&
+    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(k)
+  ) {
+    ev.preventDefault()
+    movePodFocus(ev.target, k)
+    return
+  }
+  if (podTip?.pin && k.startsWith('Arrow')) return
   if (k === 'Escape') {
     if (edit) {
       ev.target.blur()
@@ -15828,6 +17744,10 @@ document.addEventListener('keydown', (ev) => {
     }
     if (isList() && ui().open && space?.dataset.layout !== 'list') {
       control('collapse')
+      return
+    }
+    if (!isList() && parentList()) {
+      backToList()
       return
     }
     if (S.full) control('focus')
@@ -15859,6 +17779,7 @@ document.addEventListener('keydown', (ev) => {
     return
   }
   if (edit || ev.ctrlKey || ev.altKey || ev.metaKey) return
+  if (ev.target.matches('.dockbody') && (k.startsWith('Arrow') || k === 'Enter')) return
   const space = ev.target.closest('.resource-space')
   if (ev.target.dataset.resize && space) {
     const mode = space.dataset.layout
@@ -15919,8 +17840,10 @@ $('#modal').addEventListener('cancel', (e) => {
 })
 window.addEventListener('popstate', () => {
   closeDialog()
+  if (isList()) rememberList()
   parseLocation()
   paint(false)
+  if (isList()) restoreResourcePosition()
 })
 function saveSplit(space) {
   const mode = space.dataset.layout
