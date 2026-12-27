@@ -70,6 +70,18 @@ describe('operator action confirmation', () => {
         await button(render(), 'Confirm request').props.onClick();
         expect(api.ExecuteResourceAction).toHaveBeenCalledWith({ ...preview, mode: 'pods', targets: [preview.targets[0]] });
     });
+    it('rejects another source, duplicate target identities and targets in another context', async () => {
+        for (const value of [
+            { ...preview, source: { ...source, uid: 'other' } },
+            { ...preview, targets: [preview.targets[0], preview.targets[0]] },
+            { ...preview, targets: [{...preview.targets[0], context:'other'}] },
+        ]) {
+            api.PrepareResourceAction.mockResolvedValueOnce(value);
+            await loadPreview();
+            expect(button(render(), 'Confirm request').props.disabled).toBe(true);
+            expect(JSON.stringify(render())).toContain('does not match');
+        }
+    });
     it('prevents duplicate submissions and displays per-target outcomes', async () => {
         await loadPreview();
         let resolve!: (result: any) => void;
