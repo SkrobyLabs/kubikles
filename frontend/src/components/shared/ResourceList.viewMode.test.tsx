@@ -222,18 +222,18 @@ function mount(props: Record<string, any> = {}) {
         render, table, tree: () => tree, props: baseProps,
         setProps: (next: Record<string, any>) => { Object.assign(baseProps, next); render(); },
         clickHeader: (key: string) => {
-            const label = findAll(header(key), el => el.type === 'div' && typeof el.props.onClick === 'function')[0];
+            const label = findAll(header(key), el => el.type === 'button' && el.props['aria-label']?.startsWith('Sort by '))[0];
             label.props.onClick();
             render();
         },
         openFilter: (key: string) => {
-            findAll(header(key), el => el.type === 'button')[0].props.onClick({
+            findAll(header(key), el => el.type === 'button' && el.props['aria-label']?.startsWith('Filter by '))[0].props.onClick({
                 stopPropagation() {},
                 currentTarget: { getBoundingClientRect: () => ({ left: 10, top: 10, bottom: 30 }) },
             });
             render();
         },
-        hasFilterButton: (key: string) => Boolean(header(key)) && findAll(header(key), el => el.type === 'button').length > 0,
+        hasFilterButton: (key: string) => Boolean(header(key)) && findAll(header(key), el => el.type === 'button' && el.props['aria-label']?.startsWith('Filter by ')).length > 0,
         headerCheckbox: () => renderHeader(table()!.props.fixedHeaderContent()),
         searchInput: () => findAll(tree, el => el.type === 'input' && String(el.props['aria-label']).startsWith('Filter '))[0],
         dropdown: () => findAll(tree, el => el.type === 'label').map(label => {

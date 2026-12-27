@@ -32,6 +32,12 @@ describe('calculateColumnWidths', () => {
         expect(calculateColumnWidths(cols as any, rows(['a', 'b']), {})).toEqual({});
     });
 
+    it('reserves the requested pixel width for multi-action cells', () => {
+        const col = { key: 'actions', isColumnSelector: true, width: '140px' };
+        expect(calculateColumnWidths([col], rows(['repo']), {})).toEqual({ actions: 140 });
+        expect(calculateColumnWidths([col], rows(['repo']), { actions: 170 })).toEqual({});
+    });
+
     it('does not recompute columns that already have a saved width', () => {
         const result = calculateColumnWidths([{ key: 'name' }] as any, rows(['abc']), { name: 999 });
         expect(result.name).toBeUndefined();

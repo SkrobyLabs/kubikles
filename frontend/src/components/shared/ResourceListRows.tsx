@@ -156,7 +156,8 @@ export const RowCells = React.memo(function RowCells({ item, index, columns, col
                             }}
                         >
                             <div className="flex items-center justify-center pointer-events-none">
-                                <RowCheckbox checked={selected} onChange={noop} />
+                                <RowCheckbox checked={selected} onChange={noop}
+                                    label={`Select ${[item.metadata?.namespace || item.namespace, item.metadata?.name || item.name].filter(Boolean).join('/') || 'row ' + (index + 1)}`} />
                             </div>
                         </td>
                     );

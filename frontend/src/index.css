@@ -244,19 +244,24 @@ input[type="number"]::-webkit-inner-spin-button {
   background-color: rgb(37 99 235 / 0.08) !important;
 }
 
-/* Semantic text colors — ensure readability on light backgrounds */
-[data-theme-type="light"] .text-red-400 { color: #dc2626 !important; }
-[data-theme-type="light"] .text-red-500 { color: #b91c1c !important; }
-[data-theme-type="light"] .text-green-400 { color: #16a34a !important; }
-[data-theme-type="light"] .text-green-500 { color: #15803d !important; }
-[data-theme-type="light"] .text-yellow-400 { color: #ca8a04 !important; }
-[data-theme-type="light"] .text-yellow-200 { color: #a16207 !important; }
-[data-theme-type="light"] .text-blue-400 { color: #2563eb !important; }
-[data-theme-type="light"] .text-blue-300 { color: #1d4ed8 !important; }
-[data-theme-type="light"] .text-amber-400 { color: #b45309 !important; }
-[data-theme-type="light"] .text-orange-400 { color: #c2410c !important; }
-[data-theme-type="light"] .text-cyan-400 { color: #0891b2 !important; }
-[data-theme-type="light"] .text-purple-400 { color: #7c3aed !important; }
+/* Muted labels stay legible on a selected row. Leave gray background,
+   opacity and border utilities alone so themes keep their tonal scale. */
+:where([data-theme-type]) :is(.text-gray-500,.text-gray-600) {
+  color: color-mix(in srgb, var(--color-text-muted) 80%, var(--color-text));
+}
+:where([data-theme-type]) .text-gray-400 { color: color-mix(in srgb, var(--color-text-muted) 68%, var(--color-text)); }
+:where([data-theme-type="dark"]) .text-error { color: color-mix(in srgb, var(--color-error) 67%, var(--color-text)); }
+:where([data-theme-type="dark"]) .text-red-400 { color: #ff9292; }
+:where([data-theme-type="dark"]) .text-blue-400 { color: #88beff; }
+
+/* Status chips include a second layer of tint over the selected surface. */
+[data-theme-type="light"] :is(.text-red-300,.text-red-400,.text-red-500,.text-rose-400) { color: #a41e31; }
+[data-theme-type="light"] :is(.text-green-300,.text-green-400,.text-green-500,.text-emerald-400,.text-emerald-500) { color: #116340; }
+[data-theme-type="light"] :is(.text-yellow-200,.text-yellow-300,.text-yellow-400,.text-yellow-500,.text-amber-400) { color: #794706; }
+[data-theme-type="light"] :is(.text-blue-300,.text-blue-400,.text-blue-500,.text-indigo-400) { color: #1c46bb; }
+[data-theme-type="light"] .text-orange-400 { color: #a3390d; }
+[data-theme-type="light"] .text-cyan-400 { color: #08607a; }
+[data-theme-type="light"] .text-purple-400 { color: #6228b6; }
 
 /* Colored backgrounds used as status pills/badges */
 [data-theme-type="light"] .bg-red-600 { background-color: #dc2626 !important; }

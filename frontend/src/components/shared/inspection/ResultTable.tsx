@@ -16,7 +16,7 @@ export function ResultTable<T>({ title, headers, rows, render, size = 50, empty 
             <span className="inspection-message" role="status">{start + 1}–{end} of {rows.length}</span>
             <button className="workspace-control" disabled={end === rows.length} onClick={() => setOffset(end)}>Next</button>
         </div>}
-        <div className="inspection-table">
+        <div className="inspection-table" role="region" aria-label={title} tabIndex={0}>
             <table aria-label={title}>
                 <thead><tr>{headers.map((label, i) => <th scope="col" key={i}>{label}</th>)}</tr></thead>
                 <tbody>{rows.slice(start, end).map(render)}</tbody>

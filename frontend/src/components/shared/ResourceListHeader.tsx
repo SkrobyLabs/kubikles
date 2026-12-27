@@ -137,19 +137,20 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                 key={col.key}
                                 id={col.key}
                                 disabled={!isDraggable}
+                                sort={sortConfig.key === col.key ? sortConfig.direction === 'asc' ? 'ascending' : 'descending' : undefined}
                                 className="p-3 text-xs font-medium text-gray-400 uppercase tracking-wider border-b border-border select-none relative whitespace-nowrap group cursor-pointer hover:text-text"
                                 style={{ width: `${width}px`, minWidth: `${width}px` }}
                             >
                                 <div
                                     className={`flex items-center gap-1 ${col.align === 'center' ? 'justify-center' : ''}`}
-                                    onClick={() => onSort(col.key)}
                                 >
-                                    {col.label}
-                                    {sortConfig.key === col.key && (
-                                        <span className="text-primary">
+                                    <button type="button" className="resource-sort" onClick={() => onSort(col.key)}
+                                        aria-label={`Sort by ${col.label}`} title={`Sort by ${col.label}`}>
+                                        {col.label}
+                                        {sortConfig.key === col.key && <span className="text-primary" aria-hidden="true">
                                             {sortConfig.direction === 'asc' ? '↑' : '↓'}
-                                        </span>
-                                    )}
+                                        </span>}
+                                    </button>
                                     {/* Column filter button */}
                                     {showFilterButton && (
                                         <div className="relative" ref={openColumnFilter === col.key ? columnFilterRef : undefined}>
@@ -159,9 +160,9 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                                 className={`p-0.5 rounded transition-colors ${
                                                     activeFilter
                                                         ? 'text-primary'
-                                                        : 'text-gray-600 opacity-0 group-hover:opacity-100 hover:text-gray-400'
+                                                        : 'text-gray-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-gray-400'
                                                 }`}
-                                                title={filterTitle(activeFilter, col.label)}
+                                                aria-label={`Filter by ${col.label}`} title={filterTitle(activeFilter, col.label)}
                                             >
                                                 <FunnelIcon className="w-3 h-3" />
                                             </button>

@@ -756,3 +756,39 @@ test('row actions keep focus in the open menu, scroll to the last action and ret
     await expect(trigger).toBeFocused();
     await expect(menu).toHaveCount(0);
 });
+
+test('keyboard operators can sort, select a named row and switch inspector tabs independently', async ({ page }) => {
+    await launch(page, 'pods');
+    const grid = page.locator('.inspection-workspace');
+    const name = grid.getByRole('button', { name: 'Sort by Name', exact: true });
+    await name.press('Enter');
+    const column = grid.locator('th[data-field=name]');
+    await expect(column).toHaveAttribute('aria-sort', 'ascending');
+    await name.press('Space');
+    await expect(column).toHaveAttribute('aria-sort', 'descending');
+    const check = grid.getByRole('checkbox', { name: 'Select default/example-pod' });
+    await check.press('Space');
+    await expect(check).toBeChecked();
+    await check.press('Space');
+    await expect(check).not.toBeChecked();
+    const tablist = grid.getByRole('tablist', { name: 'Inspector tabs' });
+    await expect(tablist).toHaveCount(0);
+    for (const pod of ['example-pod', 'second-pod']) {
+        await grid.locator('tr[data-index]').filter({ hasText: pod }).first().press('Enter');
+    }
+    const first = tablist.getByRole('tab', { name: /example-pod/ });
+    const second = tablist.getByRole('tab', { name: /second-pod/ });
+    await second.press('ArrowLeft');
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await first.press('End');
+    await expect(second).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Tab');
+    await expect(grid.getByRole('button', { name: 'Close second-pod' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(second).toHaveCount(0);
+    await expect(first).toBeFocused();
+    await first.press('Delete');
+    await expect(tablist).toHaveCount(0);
+    await expect(grid.locator('tr[data-index]').filter({ hasText: 'second-pod' }).first()).toBeFocused();
+});

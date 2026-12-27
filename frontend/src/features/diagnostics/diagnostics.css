@@ -21,7 +21,7 @@
 .timeline-entry[aria-current=true] { background:var(--workspace-tint); }
 .log-source { display:flex; gap:4px; width:clamp(155px,29%,315px); flex:none; padding-right:10px; align-items:baseline; color:var(--workspace-ink); }
 .log-source span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-.log-source span:first-child {flex: 2}
+.log-source span:first-of-type {flex: 2}
 .log-source span:last-child {flex:1}
 .log-source i {width:6px;height:6px;border-radius:50%;flex-shrink:0}
 @media(max-width:920px) {

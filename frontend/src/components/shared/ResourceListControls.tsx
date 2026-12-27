@@ -64,13 +64,14 @@ export const TriStateCheckbox = React.memo(({ state, onChange, disabled = false,
 
 // Row checkbox props
 export interface RowCheckboxProps {
+    label: string;
     checked: boolean;
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     disabled?: boolean;
 }
 
 // Row checkbox component (memoized to prevent re-renders on scroll)
-export const RowCheckbox = React.memo(({ checked, onChange, disabled = false }: RowCheckboxProps) => {
+export const RowCheckbox = React.memo(({ label, checked, onChange, disabled = false }: RowCheckboxProps) => {
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         e.stopPropagation();
         if (!disabled) onChange(e);
@@ -79,6 +80,7 @@ export const RowCheckbox = React.memo(({ checked, onChange, disabled = false }: 
     return (
         <input
             type="checkbox"
+            aria-label={label}
             checked={checked}
             onChange={handleChange}
             disabled={disabled}
@@ -94,12 +96,11 @@ export interface SortableHeaderProps {
     children: React.ReactNode;
     className: string;
     style: React.CSSProperties;
-    onClick?: () => void;
+    sort?: 'ascending' | 'descending';
 }
 
-export const SortableHeader = ({ id, disabled, children, className, style, onClick }: SortableHeaderProps) => {
+export const SortableHeader = ({ id, disabled, children, className, style, sort }: SortableHeaderProps) => {
     const {
-        attributes,
         listeners,
         setNodeRef,
         transform,
@@ -121,9 +122,8 @@ export const SortableHeader = ({ id, disabled, children, className, style, onCli
             data-field={id}
             className={className}
             style={combinedStyle}
-            {...attributes}
+            aria-sort={sort}
             {...listeners}
-            onClick={onClick}
         >
             {children}
         </th>

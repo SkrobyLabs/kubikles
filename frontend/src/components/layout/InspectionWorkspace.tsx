@@ -67,16 +67,20 @@ export default function InspectionWorkspace({ children }: { children: React.Reac
     }, [activeView, currentContext, inspectionRequest, !!tab, dock]);
 
     const wasFull = useRef(false);
+    const inspected = useRef<{ view: string; context: string } | null>(null);
     useLayoutEffect(() => {
         const focused = document.activeElement;
+        const closedHere = !tab && focused === document.body && inspected.current?.view === activeView &&
+            inspected.current.context === currentContext;
+        inspected.current = tab ? { view: activeView, context: currentContext } : null;
         if (full && !wasFull.current && (!focused || focused === document.body || list.current?.contains(focused))) {
             back.current?.focus({ preventScroll: true });
-        } else if (!full && wasFull.current) {
+        } else if ((!full && wasFull.current) || closedHere) {
             const el = returnTo.current;
             (el && list.current?.contains(el) ? el : list.current)?.focus({ preventScroll: true });
         }
         wasFull.current = full;
-    }, [full]);
+    }, [full, !!tab, activeView, currentContext]);
 
     useEffect(() => {
         if (!full || modal) return;

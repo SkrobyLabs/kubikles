@@ -332,6 +332,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         <label className="text-xs text-gray-400">Namespace:</label>
                         <select
                             className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            aria-label="Namespace"
                             value={selectedNamespaces.length === 0 ? '__all__' : selectedNamespaces[0]}
                             onChange={e => {
                                 const val = e.target.value;
@@ -351,6 +352,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         <label className="text-xs text-gray-400">Category:</label>
                         <select
                             className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            aria-label="Category"
                             value={selectedCategories.length === 0 ? '__all__' : selectedCategories[0]}
                             onChange={e => {
                                 const val = e.target.value;

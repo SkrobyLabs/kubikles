@@ -120,7 +120,13 @@
 }
 .inspection-workspace[data-layout="list"] .inspection-header { border-top: 1px solid var(--color-border); }
 .inspection-header [role="tablist"] { height: 100%; scrollbar-width: thin; }
-.inspection-header [role="tab"] { min-width: min(138px,100%); padding-inline: 12px; flex-shrink: 0; }
+.inspection-tab { min-width: min(138px,100%); padding-right: 5px; flex-shrink: 0; }
+.inspection-tab [role=tab] { flex: 1; display: flex; align-items: center; text-align: left; padding-left: 12px; min-width: 0; height: 100%; }
+.inspection-tab-close { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 4px; }
+.inspection-tab-close:hover { background: var(--workspace-hover); }
+.inspection-key-close { padding: 6px; margin-inline: 4px; color: var(--color-primary); font-size: 12px; white-space: nowrap; }
+.inspection-key-close:not(:focus) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; padding: 0; margin: 0; }
+.inspection-tab button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
 .inspection-tools { padding: 0 6px; border-left: 1px solid var(--color-border); gap: 2px; }
 .inspection-tools button { justify-content: center; height: 28px; width: 28px; border-radius: 5px; color: var(--workspace-ink); }
 .inspection-tools button:hover, .inspection-tools button[aria-pressed="true"] { color: var(--color-primary); background: var(--workspace-tint); }

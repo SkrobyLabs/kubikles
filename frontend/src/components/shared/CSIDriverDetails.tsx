@@ -118,7 +118,7 @@ export default function CSIDriverDetails({ csiDriver, tabContext = '' }: any) {
                 {!isStale && <DriverRegistration driver={csiDriver} />}
                 {/* Capabilities */}
                 <DetailSection title="Capabilities">
-                    <div className="grid grid-cols-2 gap-4">
+                    <dl className="grid grid-cols-2 gap-4">
                         {capabilities.map(({ label, value }) => (
                             <div key={label}>
                                 <dt className="text-xs text-gray-500">{label}</dt>
@@ -127,7 +127,7 @@ export default function CSIDriverDetails({ csiDriver, tabContext = '' }: any) {
                                 </dd>
                             </div>
                         ))}
-                    </div>
+                    </dl>
                 </DetailSection>
 
                 {/* Volume Lifecycle Modes */}

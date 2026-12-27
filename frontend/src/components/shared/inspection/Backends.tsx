@@ -148,7 +148,8 @@ export function LegacyAddresses({ item, stale }: { item: any; stale: boolean }) 
                 const label = key === 'addresses' ? 'Ready' : 'Not ready';
                 return <React.Fragment key={key}>
                     <div className="inspection-line"><h3>{label} · {rows.length}</h3></div>
-                    {!!rows.length && <div className="inspection-table"><table aria-label={label + ' addresses'}>
+                    {!!rows.length && <div className="inspection-table" role="region" tabIndex={0} aria-label={label + ' addresses'}>
+                        <table aria-label={label + ' addresses'}>
                         <thead><tr><th>Address</th><th>Ports</th><th>Target</th><th>Node</th></tr></thead>
                         <tbody>{rows.map(({ address: a, ports, subset }: any, i: number) => <tr key={i}>
                             <td title={'Subset ' + subset} className="wrap">{a.ip} {a.hostname}</td>

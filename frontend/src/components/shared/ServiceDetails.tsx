@@ -277,7 +277,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                             >
                                                 <SignalIcon className="w-3.5 h-3.5" />
                                                 {port.port}
-                                                {port.name && <span className="opacity-60">({port.name})</span>}
+                                                {port.name && <span className="text-gray-400">({port.name})</span>}
                                             </button>
                                             {config && (
                                                 <div className="flex items-center border-l border-inherit">
@@ -367,7 +367,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                 {ports.filter((p: any) => p.nodePort).map((port: any, idx: number) => (
                                     <span key={idx} className="px-2 py-0.5 text-xs rounded bg-gray-500/10 text-gray-300 border border-gray-500/30">
                                         {port.nodePort}
-                                        {port.name && <span className="opacity-60 ml-1">({port.name})</span>}
+                                        {port.name && <span className="text-gray-400 ml-1">({port.name})</span>}
                                     </span>
                                 ))}
                             </div>

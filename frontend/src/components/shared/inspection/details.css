@@ -90,7 +90,7 @@
 .inspection-grid { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(min(100%,150px),1fr)); }
 .inspection-stat { padding: 9px 10px; border-radius: 6px; background: var(--color-background); font-size: 12px; color: var(--workspace-muted); }
 .inspection-stat b { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-text); }
-.inspection-danger { color: var(--color-error); }
+.inspection-danger { color: color-mix(in srgb, var(--color-error) 70%, var(--color-text)); }
 .inspection-warning { color: var(--color-warning); }
 .inspection-good { color: var(--color-success); }
 .inspection-table tr[data-highlight=true] { background: var(--workspace-tint); }
@@ -156,3 +156,4 @@
 .object-title.node-title { flex-basis: 130px; }
 .node-condition .inspection-line:empty { display: none; }
 .node-condition .inspection-line:last-child { margin-bottom: 0; }
+.inspection-table:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }

@@ -212,7 +212,7 @@ export function LeaseClock({ leases }: { leases: any[] }) {
                 {fixed ? 'Resume clock' : 'Freeze time'}</button>
         </div>
         <p className="inspection-message">{fixed ? 'Frozen' : 'Local clock'} · <time>{new Date(now).toISOString()}</time></p>
-        <div className="inspection-table"><table aria-label="Lease timing">
+        <div className="inspection-table" tabIndex={0} role="region" aria-label="Lease timing"><table aria-label="Lease timing">
             <thead><tr>{leases.length > 1 && <th>Namespace / lease</th>}<th>Holder</th><th>Renewal</th><th>Duration</th><th>Estimated expiry</th></tr></thead>
             <tbody>{times.map(({ lease, label, elapsed, skew, expiry, left }) => <tr key={lease.metadata.uid}>
                 {leases.length > 1 && <td className="wrap">{lease.metadata.namespace} / <ObjectLink kind="Lease" item={lease} /></td>}

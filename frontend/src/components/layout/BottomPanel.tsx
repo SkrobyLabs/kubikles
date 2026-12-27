@@ -249,6 +249,16 @@ export default function BottomPanel({
 
     const isLastTab = !!(contextMenu && contextMenu.index === visibleTabs.length - 1);
     const isOnlyTab = visibleTabs.length === 1;
+    const selected = visibleTabs.find((tab: any) => tab.id === activeTabId);
+    function closeFromKeyboard(id: string) {
+        onTabClose(id);
+        requestAnimationFrame(() => {
+            // Leave focus in a draft confirmation or a restored list if the
+            // close path has already moved it.
+            if (tabRefs.current[id] || document.activeElement !== document.body) return;
+            document.querySelector<HTMLButtonElement>('.inspection-tab [aria-selected="true"]')?.focus();
+        });
+    }
     const contextMenuTab = contextMenu ? visibleTabs.find((t: any) => t.id === contextMenu.tabId) : null;
 
     return (
@@ -280,7 +290,7 @@ export default function BottomPanel({
                                 }
                             }}
                             className={`
-                                flex items-center px-4 py-2 text-xs font-medium cursor-pointer border-r border-border min-w-[150px] max-w-[250px]
+                                inspection-tab flex items-center text-xs font-medium cursor-pointer border-r border-border max-w-[250px]
                                 ${stale
                                     ? 'bg-amber-900/20 text-amber-400/70 border-b-2 border-b-amber-500/50'
                                     : tab.id === activeTabId
@@ -292,52 +302,66 @@ export default function BottomPanel({
                                 transition-colors
                             `}
                             onClick={() => onTabChange(tab.id)}
-                            onKeyDown={(e) => {
-                                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                                e.preventDefault();
-                                onTabChange(tab.id);
-                            }}
-                            role="tab"
-                            tabIndex={0}
-                            aria-selected={tab.id === activeTabId}
+                            role="presentation"
                             style={markerColor ? { boxShadow: `inset 4px 0 0 ${markerColor}` } : undefined}
                             data-context-color={markerColor ?? undefined}
                             title={stale ? `From context: ${tab.context} (read-only)` : markerColor ? `Context: ${tab.context}` : undefined}
                             {...tabLinkAttrs(tab.id)}
                         >
-                            {tab.pinned && (
-                                <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
-                            )}
-                            {stale && (
-                                <span className="mr-1.5 text-amber-400" title="Stale - different context">⚠</span>
-                            )}
-                            {showTabIcons && (() => {
-                                const TabIcon = tab.icon || getTabIcon(tab.id);
-                                const ActionIcon = tab.actionLabel ? actionIconMap[tab.actionLabel] : null;
-                                return (
-                                    <>
-                                        {TabIcon && <TabIcon className="h-3.5 w-3.5 mr-1 shrink-0 opacity-70" />}
-                                        {ActionIcon && <ActionIcon className="h-3 w-3 mr-1.5 shrink-0 opacity-50" />}
-                                    </>
-                                );
-                            })()}
-                            <span className={`truncate flex-1 mr-2 select-none ${stale ? 'line-through opacity-70' : ''}`}>
-                                {tab.hasDraft && <span className="inspection-warning" title="Unsaved draft">● </span>}
-                                {!showTabIcons && tab.actionLabel ? `${tab.actionLabel}: ${tab.title}` : tab.title}
-                            </span>
+                            <button type="button" role="tab" aria-selected={tab.id === activeTabId}
+                                tabIndex={tab.id === activeTabId || (!activeTabId && index === 0) ? 0 : -1}
+                                aria-keyshortcuts={tab.pinned ? undefined : 'Delete'}
+                                onKeyDown={event => {
+                                    if (!tab.pinned && event.key === 'Delete') {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        closeFromKeyboard(tab.id);
+                                        return;
+                                    }
+                                    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    const count = visibleTabs.length;
+                                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 :
+                                        (index + (event.key === 'ArrowRight' ? 1 : -1) + count) % count;
+                                    const id = visibleTabs[next].id;
+                                    onTabChange(id);
+                                    tabRefs.current[id]?.querySelector<HTMLButtonElement>('[role=tab]')?.focus();
+                                }}>
+                                {tab.pinned && (
+                                    <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
+                                )}
+                                {stale && (
+                                    <span className="mr-1.5 text-amber-400" title="Stale - different context">⚠</span>
+                                )}
+                                {showTabIcons && (() => {
+                                    const TabIcon = tab.icon || getTabIcon(tab.id);
+                                    const ActionIcon = tab.actionLabel ? actionIconMap[tab.actionLabel] : null;
+                                    return (
+                                        <>
+                                            {TabIcon && <TabIcon className="h-3.5 w-3.5 mr-1 shrink-0 opacity-70" />}
+                                            {ActionIcon && <ActionIcon className="h-3 w-3 mr-1.5 shrink-0 opacity-50" />}
+                                        </>
+                                    );
+                                })()}
+                                <span className={`truncate flex-1 mr-2 select-none ${stale ? 'line-through opacity-70' : ''}`}>
+                                    {tab.hasDraft && <span className="inspection-warning" title="Unsaved draft">● </span>}
+                                    {!showTabIcons && tab.actionLabel ? `${tab.actionLabel}: ${tab.title}` : tab.title}
+                                </span>
+                            </button>
                             {!tab.pinned && (
-                                <button
-                                    aria-label={`Close ${tab.title}`}
-                                    onClick={(e) => { e.stopPropagation(); onTabClose(tab.id); }}
-                                    className="text-gray-500 hover:text-red-400"
-                                >
-                                    ✕
-                                </button>
+                                <span aria-hidden="true" title={`Close ${tab.title}`}
+                                    onClick={event => { event.stopPropagation(); onTabClose(tab.id); }}
+                                    className="inspection-tab-close text-gray-500 hover:text-red-400">✕</span>
                             )}
                         </div>
                     );
                 })}
             </div>
+            {selected && !selected.pinned && <button key={selected.id} type="button" className="inspection-key-close"
+                aria-label={`Close ${selected.title}`} onClick={() => closeFromKeyboard(selected.id)}>
+                Close tab
+            </button>}
             {tools}
             </div>
             {/* Render strategy based on tab.keepAlive:
