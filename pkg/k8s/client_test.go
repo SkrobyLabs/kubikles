@@ -1344,3 +1344,48 @@ func TestSessionTargetIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestFileIdentityAndNestedMounts(t *testing.T) {
+	ro := true
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "shop", UID: "current"}, Spec: corev1.PodSpec{
+		Volumes: []corev1.Volume{{Name: "vault", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{}}}},
+		Containers: []corev1.Container{{Name: "main", SecurityContext: &corev1.SecurityContext{ReadOnlyRootFilesystem: &ro},
+			VolumeMounts: []corev1.VolumeMount{{Name: "scratch", MountPath: "/cache"}, {Name: "vault", MountPath: "/cache/config"}}}},
+	}}
+	target := newTestClient(pod).PodFileTarget("shop", "app", "main")
+	if err := target.VerifyIdentity(t.Context(), "old", "/cache/file", true, false); err == nil {
+		t.Fatal("replaced uid accepted")
+	}
+	for _, p := range []string{"/cache", "/cache/config/entry", "/cache2/file", "/cache/../other", "/"} {
+		if err := target.VerifyIdentity(t.Context(), "current", p, true, false); err == nil {
+			t.Errorf("allowed write to %s", p)
+		}
+	}
+	if err := target.VerifyIdentity(t.Context(), "current", "/cache/file", true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.VerifyIdentity(t.Context(), "current", "/cache/config/entry", false, true); err == nil {
+		t.Fatal("previewed a secret volume")
+	}
+}
+
+func TestPodFilesTransferGuards(t *testing.T) {
+	for _, compressed := range []bool{true, false} {
+		for _, approved := range []bool{true, false} {
+			flags := extractUpload("/destination", compressed, approved)[1]
+			if strings.Contains(flags, "k") == approved || strings.Contains(flags, "z") != compressed {
+				t.Fatalf("unexpected tar flags %s", flags)
+			}
+		}
+	}
+	var prefix previewPrefix
+	for i := 0; i < 4; i++ {
+		b := []byte(strings.Repeat("x", 4096))
+		if n, err := prefix.Write(b); err != nil || n != len(b) {
+			t.Fatalf("did not drain preview: %d %v", n, err)
+		}
+	}
+	if len(prefix.data) != 8193 {
+		t.Fatal(len(prefix.data))
+	}
+}

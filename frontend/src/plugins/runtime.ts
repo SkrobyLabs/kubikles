@@ -11,6 +11,8 @@ export type PluginStatus = Omit<app.PluginStatus, 'convertValues' | 'local'> & {
 };
 
 export interface PodFilesProps {
+    podUID: string;
+    storage: Record<string, import('~/lib/podFiles').ContainerStorage>;
     namespace: string;
     pod: string;
     containers: { name: string }[];

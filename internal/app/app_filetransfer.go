@@ -40,24 +40,45 @@ func (a *App) requirePodTransfer(permission string) error {
 	return nil
 }
 
-// Only this bridge can opt into a helper. Check the context again after
-// any native dialog and before probing the pod or changing its containers.
-func (a *App) podFileTarget(namespace, pod, container, permission, expectedContext string) (*k8s.PodFileTarget, error) {
+// PodFileScope is captured when a tab connects. Helper fallback is available
+// only on directory listing. Subsequent operations must use the reviewed filesystem.
+type PodFileScope struct {
+	Context   string `json:"context"`
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	UID       string `json:"uid"`
+	Container string `json:"container"`
+	Mode      string `json:"mode"` // direct, fallback or helper
+}
+
+func (a *App) podFileTarget(scope PodFileScope, permission, filePath string, preview bool) (*k8s.PodFileTarget, error) {
 	if err := a.plugins.require(podFilesPlugin.id, permission); err != nil {
 		return nil, err
 	}
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")
 	}
-	target := a.k8sClient.PodFileTarget(namespace, pod, container)
-	if expectedContext != "" && expectedContext != target.ContextName() {
-		return nil, fmt.Errorf("context changed while choosing a file")
+	target := a.k8sClient.PodFileTarget(scope.Namespace, scope.Pod, scope.Container)
+	if scope.Context == "" || target.ContextName() != scope.Context {
+		return nil, fmt.Errorf("context changed. Reconnect to Files")
 	}
-	if a.plugins.require(podFilesPlugin.id, podFilesHelper) == nil && target.UseFileHelper(a.ctx) {
-		a.emitEvent("file:helper", map[string]string{
-			"context": target.ContextName(), "namespace": namespace, "pod": pod, "container": container,
-			"helper": k8s.EphemeralContainerName,
-		})
+	if scope.Mode != "direct" && scope.Mode != "helper" && !(scope.Mode == "fallback" && permission == "") {
+		return nil, fmt.Errorf("select the file access method again")
+	}
+	if err := target.VerifyIdentity(a.ctx, scope.UID, filePath, permission == podFilesWrite, preview); err != nil {
+		return nil, err
+	}
+	if scope.Mode != "direct" {
+		if err := a.plugins.require(podFilesPlugin.id, podFilesHelper); err != nil {
+			return nil, err
+		}
+		if target.UseFileHelper(a.ctx) {
+			a.emitEvent("file:helper", map[string]string{
+				"context": scope.Context, "namespace": scope.Namespace, "pod": scope.Pod, "container": scope.Container, "helper": k8s.EphemeralContainerName,
+			})
+		} else if scope.Mode == "helper" {
+			return nil, fmt.Errorf("helper filesystem unavailable. Refresh Files")
+		}
 	}
 	return target, nil
 }
@@ -86,12 +107,12 @@ type PodFileInfo struct {
 }
 
 // ListPodFiles lists files in a directory inside a pod
-func (a *App) ListPodFiles(namespace, pod, container, path string) ([]PodFileInfo, error) {
-	target, err := a.podFileTarget(namespace, pod, container, "", "")
+func (a *App) ListPodFiles(scope PodFileScope, path string) ([]PodFileInfo, error) {
+	target, err := a.podFileTarget(scope, "", path, false)
 	if err != nil {
 		return nil, err
 	}
-	debug.LogK8s("ListPodFiles called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": path})
+	debug.LogK8s("ListPodFiles called", map[string]interface{}{"namespace": scope.Namespace, "pod": scope.Pod, "container": scope.Container, "path": path})
 
 	files, err := target.ListFiles(a.ctx, path)
 	if err != nil {
@@ -116,23 +137,25 @@ func (a *App) ListPodFiles(namespace, pod, container, path string) ([]PodFileInf
 }
 
 // All three download actions share one authorization and save-dialog path.
-func (a *App) savePodFile(namespace, pod, container, title, filename string,
+func (a *App) savePodFile(scope PodFileScope, remotePath, title, filename string,
 	download func(*k8s.PodFileTarget, string, k8s.ProgressCallback) error) error {
 	if err := a.requirePodTransfer(podFilesDownload); err != nil {
 		return err
 	}
-	contextName := a.GetCurrentContext()
 	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		DefaultFilename: filename, Title: title,
 	})
-	if err != nil || localPath == "" {
-		return err
-	}
-	target, err := a.podFileTarget(namespace, pod, container, podFilesDownload, contextName)
 	if err != nil {
 		return err
 	}
-	progress := a.podTransferProgress(target.ContextName(), namespace, pod, container)
+	if localPath == "" {
+		return fmt.Errorf("download cancelled")
+	}
+	target, err := a.podFileTarget(scope, podFilesDownload, remotePath, false)
+	if err != nil {
+		return err
+	}
+	progress := a.podTransferProgress(target.ContextName(), scope.Namespace, scope.Pod, scope.Container)
 	progress(k8s.FileProgress{Operation: "download", FileName: filename, TotalBytes: -1})
 	if err := download(target, localPath, progress); err != nil {
 		progress(k8s.FileProgress{Operation: "download", FileName: filename, Done: true, Error: err.Error()})
@@ -142,15 +165,15 @@ func (a *App) savePodFile(namespace, pod, container, title, filename string,
 }
 
 // DownloadPodFile downloads a file from a pod to the local filesystem.
-func (a *App) DownloadPodFile(namespace, pod, container, remotePath string) error {
-	return a.savePodFile(namespace, pod, container, "Save File", path.Base(remotePath),
+func (a *App) DownloadPodFile(scope PodFileScope, remotePath string) error {
+	return a.savePodFile(scope, remotePath, "Save File", path.Base(remotePath),
 		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
 			return target.DownloadFile(a.ctx, remotePath, localPath, progress)
 		})
 }
 
 // DownloadPodFolder downloads a folder from a pod as a tar.gz file.
-func (a *App) DownloadPodFolder(namespace, pod, container, remotePath string) error {
+func (a *App) DownloadPodFolder(scope PodFileScope, remotePath string) error {
 	folder := path.Base(remotePath)
 	if folder == "." || folder == "/" {
 		folder = "root"
@@ -162,52 +185,54 @@ func (a *App) DownloadPodFolder(namespace, pod, container, remotePath string) er
 			break
 		}
 	}
-	return a.savePodFile(namespace, pod, container, "Save Folder as Archive", folder+".tar.gz",
+	return a.savePodFile(scope, remotePath, "Save Folder as Archive", folder+".tar.gz",
 		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
 			return target.DownloadFolder(a.ctx, remotePath, localPath, progress)
 		})
 }
 
 // DownloadPodFiles downloads selected directory entries as one archive.
-func (a *App) DownloadPodFiles(namespace, pod, container, basePath string, names []string) error {
+func (a *App) DownloadPodFiles(scope PodFileScope, basePath string, names []string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("select at least one file or directory")
 	}
-	filename := fmt.Sprintf("%s_%s_%d.tar.gz", pod, container, time.Now().Unix())
-	return a.savePodFile(namespace, pod, container, "Save Files as Archive", filename,
+	filename := fmt.Sprintf("%s_%s_%d.tar.gz", scope.Pod, scope.Container, time.Now().Unix())
+	return a.savePodFile(scope, basePath, "Save Files as Archive", filename,
 		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
 			return target.DownloadFiles(a.ctx, basePath, names, localPath, progress)
 		})
 }
 
-// UploadToPod uploads a file to a pod using file picker dialog
-func (a *App) UploadToPod(namespace, pod, container, remotePath string) error {
+// ChoosePodUpload does no transfer. Picking a file leads to a destination and conflict review.
+func (a *App) ChoosePodUpload() (string, error) {
 	if err := a.requirePodTransfer(podFilesWrite); err != nil {
-		return err
+		return "", err
 	}
-	debug.LogK8s("UploadToPod called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "remotePath": remotePath})
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select file to review"})
+}
 
-	contextName := a.GetCurrentContext()
-	// Open file picker dialog
-	localPath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Select File to Upload",
-	})
+func (a *App) PreviewPodText(scope PodFileScope, filePath string) (string, error) {
+	if err := a.requirePodTransfer(podFilesDownload); err != nil {
+		return "", err
+	}
+	target, err := a.podFileTarget(scope, podFilesDownload, filePath, true)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if localPath == "" {
-		return nil // User canceled
-	}
-
-	return a.uploadFileInternal(contextName, namespace, pod, container, localPath, remotePath)
+	return target.PreviewText(a.ctx, filePath)
 }
 
-// UploadFileToPod handles desktop drag and drop.
-func (a *App) UploadFileToPod(namespace, pod, container, localPath, remotePath string) error {
-	return a.uploadFileInternal(a.GetCurrentContext(), namespace, pod, container, localPath, remotePath)
+func checkUploadDestination(filename string, entries []k8s.FileInfo) error {
+	for _, entry := range entries {
+		if entry.Name == filename {
+			return fmt.Errorf("%s already exists. Refresh and review the conflict", filename)
+		}
+	}
+	return nil
 }
 
-func (a *App) uploadFileInternal(contextName, namespace, pod, container, localPath, remotePath string) error {
+// UploadFileToPod handles desktop drop and picker after the same review.
+func (a *App) UploadFileToPod(scope PodFileScope, localPath, remotePath string, overwrite bool) error {
 	if err := a.requirePodTransfer(podFilesWrite); err != nil {
 		return err
 	}
@@ -215,23 +240,29 @@ func (a *App) uploadFileInternal(contextName, namespace, pod, container, localPa
 	if err != nil {
 		return fmt.Errorf("failed to stat local file: %w", err)
 	}
-	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, contextName)
+	filename := stat.Name()
+	targetPath := path.Join(remotePath, filename)
+	target, err := a.podFileTarget(scope, podFilesWrite, targetPath, false)
 	if err != nil {
 		return err
 	}
-
-	progress := a.podTransferProgress(target.ContextName(), namespace, pod, container)
-	filename := stat.Name()
-	targetPath := remotePath
-	if targetPath == "" || targetPath[len(targetPath)-1] == '/' {
-		targetPath = targetPath + filename
+	// Refresh just before starting. A conflict that appeared after the
+	// review must not silently overwrite a file or merge directories.
+	if !overwrite {
+		entries, err := target.ListFiles(a.ctx, remotePath)
+		if err != nil {
+			return err
+		}
+		if err := checkUploadDestination(filename, entries); err != nil {
+			return err
+		}
 	}
-
+	progress := a.podTransferProgress(target.ContextName(), scope.Namespace, scope.Pod, scope.Container)
 	progress(k8s.FileProgress{Operation: "upload", FileName: filename, TotalBytes: stat.Size()})
 	if stat.IsDir() {
-		err = target.UploadFolder(a.ctx, localPath, remotePath, progress)
+		err = target.UploadFolder(a.ctx, localPath, remotePath, overwrite, progress)
 	} else {
-		err = target.UploadFile(a.ctx, localPath, targetPath, progress)
+		err = target.UploadFile(a.ctx, localPath, targetPath, overwrite, progress)
 	}
 	if err != nil {
 		progress(k8s.FileProgress{Operation: "upload", FileName: filename, Done: true, Error: err.Error()})
@@ -240,21 +271,21 @@ func (a *App) uploadFileInternal(contextName, namespace, pod, container, localPa
 }
 
 // CreatePodDirectory creates a directory in a pod
-func (a *App) CreatePodDirectory(namespace, pod, container, dirPath string) error {
-	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, "")
+func (a *App) CreatePodDirectory(scope PodFileScope, dirPath string) error {
+	target, err := a.podFileTarget(scope, podFilesWrite, dirPath, false)
 	if err != nil {
 		return err
 	}
-	debug.LogK8s("CreatePodDirectory called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": dirPath})
+	debug.LogK8s("CreatePodDirectory called", map[string]interface{}{"namespace": scope.Namespace, "pod": scope.Pod, "container": scope.Container, "path": dirPath})
 	return target.CreateDirectory(a.ctx, dirPath)
 }
 
 // DeletePodFile deletes a file or directory in a pod
-func (a *App) DeletePodFile(namespace, pod, container, filePath string) error {
-	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, "")
+func (a *App) DeletePodFile(scope PodFileScope, filePath string) error {
+	target, err := a.podFileTarget(scope, podFilesWrite, filePath, false)
 	if err != nil {
 		return err
 	}
-	debug.LogK8s("DeletePodFile called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": filePath})
+	debug.LogK8s("DeletePodFile called", map[string]interface{}{"namespace": scope.Namespace, "pod": scope.Pod, "container": scope.Container, "path": filePath})
 	return target.DeleteFile(a.ctx, filePath)
 }

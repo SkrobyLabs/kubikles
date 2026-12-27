@@ -51,6 +51,8 @@ export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,
 
 export function CheckShellTarget(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
+export function ChoosePodUpload():Promise<string>;
+
 export function CleanupIngressForwardDNS():Promise<void>;
 
 export function CleanupNodeDebugPod(arg1:string,arg2:string,arg3:string):Promise<void>;
@@ -75,7 +77,7 @@ export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
 
 export function CreateNodeDebugPod(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.NodeDebugPodResult>;
 
-export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function CreatePodDirectory(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
 export function CreateResourceYAML(arg1:string,arg2:string):Promise<void>;
 
@@ -141,7 +143,7 @@ export function DeletePVC(arg1:string,arg2:string):Promise<void>;
 
 export function DeletePod(arg1:string,arg2:string):Promise<void>;
 
-export function DeletePodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DeletePodFile(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
 export function DeletePortForwardConfig(arg1:string):Promise<void>;
 
@@ -177,11 +179,11 @@ export function DisableCompanion():Promise<void>;
 
 export function DiscoverIngressForwardProfile(arg1:string):Promise<app.IngressForwardDiscovery>;
 
-export function DownloadPodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DownloadPodFile(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
-export function DownloadPodFiles(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>):Promise<void>;
+export function DownloadPodFiles(arg1:app.PodFileScope,arg2:string,arg3:Array<string>):Promise<void>;
 
-export function DownloadPodFolder(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DownloadPodFolder(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
 export function EnableCompanion(arg1:app.CompanionConfig):Promise<void>;
 
@@ -573,7 +575,7 @@ export function ListPVCs(arg1:string,arg2:string):Promise<Array<v1.PersistentVol
 
 export function ListPVs(arg1:string):Promise<Array<v1.PersistentVolume>>;
 
-export function ListPodFiles(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PodFileInfo>>;
+export function ListPodFiles(arg1:app.PodFileScope,arg2:string):Promise<Array<app.PodFileInfo>>;
 
 export function ListPods(arg1:string,arg2:string):Promise<Array<v1.Pod>>;
 
@@ -646,6 +648,8 @@ export function PreviewLocalPluginRelease(arg1:string,arg2:string,arg3:string):P
 export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
 export function PreviewOCIRepository(arg1:string,arg2:string,arg3:string,arg4:string):Promise<helm.ChartIndex>;
+
+export function PreviewPodText(arg1:app.PodFileScope,arg2:string):Promise<string>;
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
 
@@ -943,6 +947,4 @@ export function UpdateView(arg1:string,arg2:rows.ViewPatch):Promise<rows.ViewSta
 
 export function UpgradeHelmRelease(arg1:string,arg2:string,arg3:helm.UpgradeOptions):Promise<void>;
 
-export function UploadFileToPod(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
-
-export function UploadToPod(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function UploadFileToPod(arg1:app.PodFileScope,arg2:string,arg3:string,arg4:boolean):Promise<void>;

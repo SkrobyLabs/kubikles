@@ -4,7 +4,8 @@ import {
     DownloadPodFile,
     DownloadPodFolder,
     DownloadPodFiles,
-    UploadToPod,
+    ChoosePodUpload,
+    PreviewPodText,
     UploadFileToPod,
     CreatePodDirectory,
     DeletePodFile
@@ -18,6 +19,9 @@ import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import LinkConfirm from '~/components/links/LinkConfirm';
 import { intentKey, useLinkIntent, useTabLink, type LinkIntent } from '~/lib/links/openers';
+import { canChangePath, mountAt } from '~/lib/podFiles';
+import { diagnosticText } from '~/utils/diagnosticText';
+import { PodFileTransferReview, type ReviewedUpload, type Transfer } from './PodFileTransferReview';
 import ContainerSelector from './ContainerSelector';
 import SearchSelect from './SearchSelect';
 import Tooltip from './Tooltip';
@@ -96,13 +100,14 @@ export default function PodFileBrowser({
     tabId,
     tabContext,
     linkIntent,
+    podUID,
+    storage,
 }: PodFilesProps) {
     const { currentContext } = useK8s();
     const { openModal, closeModal, activeTabId } = useUI();
     const desktop = !isInServerMode();
-    const canWrite = usePluginPermission('pod-files', 'pod.files.write');
+    const writeGrant = usePluginPermission('pod-files', 'pod.files.write');
     const canDownload = usePluginPermission('pod-files', 'pod.files.download') && desktop;
-    const canUpload = canWrite && desktop;
     const canUseHelper = usePluginPermission('pod-files', 'pod.files.helper');
     const containerNames: string[] = containers.map(getContainerName);
     // A tab that a Kubikles link opened waits for a Connect click before it lists files. A link
@@ -110,11 +115,13 @@ export default function PodFileBrowser({
     const linkStart = (intent: LinkIntent | undefined) => {
         const linked = intent?.container && containerNames.includes(intent.container) ? intent.container : '';
         const container = linked || (containerNames.length === 1 ? containerNames[0] : '');
-        return { container, state: !container ? 'selecting' : intent?.confirm ? 'confirm' : 'browsing' };
+        return { container, state: !container ? 'selecting' : 'confirm' };
     };
     const openedBy = useLinkIntent(tabContext ? intentKey(tabContext, 'files', namespace, pod) : null, intent => {
         const next = linkStart(intent);
         if (next.state === 'selecting' || (next.container === selectedContainer && state === 'browsing')) return;
+        setCurrentPath('/');
+        setFallback(false);
         setSelectedContainer(next.container);
         setState(next.state);
     });
@@ -139,8 +146,22 @@ export default function PodFileBrowser({
     const dragCounterRef = useRef(0);
     const dragLeaveTimeoutRef = useRef<any>(null);
 
-    const isStale = !!tabContext && tabContext !== currentContext;
-    const canDrop = canUpload && !isStale && state === 'browsing' && !!selectedContainer && activeTabId === tabId;
+    const [fallback, setFallback] = useState(false);
+    const [transfer, setTransfer] = useState<Transfer | null>(null);
+    const [transferring, setTransferring] = useState(false);
+    const [history, setHistory] = useState<string[]>([]);
+    const [showHistory, setShowHistory] = useState(false);
+    const [preview, setPreview] = useState<{ path: string; text: string } | null>(null);
+    const isStale = !podUID || !tabContext || tabContext !== currentContext;
+    const disk = storage[selectedContainer];
+    const mount = mountAt(disk, currentPath);
+    const readOnly = mount?.readOnly ?? disk?.rootReadOnly;
+    const canWrite = writeGrant && !readOnly && !transferring;
+    const canUpload = canWrite && desktop;
+    const allowFallback = fallback && canUseHelper;
+    const scope: app.PodFileScope = { context: tabContext, uid: podUID, namespace, pod, container: selectedContainer,
+        mode: allowFallback && helper ? 'helper' : 'direct' };
+    const canDrop = !loading && !error && !transfer && canUpload && !isStale && state === 'browsing' && !!selectedContainer && activeTabId === tabId;
     const uploadDirectory = currentPath === '/' ? '/' : currentPath + '/';
 
     const [revision, loadFiles] = React.useReducer((n: number) => n + 1, 0);
@@ -152,13 +173,13 @@ export default function PodFileBrowser({
     useEffect(() => {
         // Revoking helper access can change which filesystem the same path
         // names. Refresh even if a previous listing is still in flight.
-        if (!canUseHelper && helperWasAllowed.current) loadFiles();
+        if (!canUseHelper && helperWasAllowed.current) setFallback(false);
         helperWasAllowed.current = canUseHelper;
         if (isStale || state !== 'browsing' || !canUseHelper) return;
         return EventsOn('file:helper', (data: FileEventTarget & { helper: string }) => {
-            if (matchesTarget(data)) setHelper(data.helper);
+            if (fallback && matchesTarget(data)) setHelper(data.helper);
         });
-    }, [canUseHelper, isStale, state, matchesTarget]);
+    }, [canUseHelper, fallback, isStale, state, matchesTarget]);
 
     useEffect(() => {
         if (isStale || !namespace || !pod || !selectedContainer || state !== 'browsing') return;
@@ -167,7 +188,9 @@ export default function PodFileBrowser({
         setLoading(true);
         setError(null);
         setSelectedFiles(new Set());
-        const request: Promise<app.PodFileInfo[]> = ListPodFiles(namespace, pod, selectedContainer, currentPath);
+        const request: Promise<app.PodFileInfo[]> = ListPodFiles({
+            context: tabContext, namespace, pod, uid: podUID, container: selectedContainer, mode: allowFallback ? 'fallback' : 'direct',
+        }, currentPath);
         request.then(result => {
             if (!cancelled) setFiles(result || []);
         }).catch(err => {
@@ -178,7 +201,7 @@ export default function PodFileBrowser({
             if (!cancelled) setLoading(false);
         });
         return () => { cancelled = true; };
-    }, [namespace, pod, selectedContainer, currentPath, state, isStale, revision]);
+    }, [tabContext, namespace, pod, podUID, selectedContainer, currentPath, state, isStale, revision, allowFallback]);
 
     useEffect(() => {
         if (canWrite && !isStale) return;
@@ -189,7 +212,9 @@ export default function PodFileBrowser({
     // Handle container selection and start browsing
     const handleContainerSelect = (container: any) => {
         setSelectedContainer(container);
-        setState('browsing');
+        setCurrentPath('/');
+        setFallback(false);
+        setState('confirm');
     };
 
     useEffect(() => {
@@ -219,23 +244,13 @@ export default function PodFileBrowser({
         setIsDragging(false);
         dragCounterRef.current = 0;
         if (!canDrop) return;
-        let cancelled = false;
         OnFileDrop(async (x: number, y: number, paths: string[]) => {
             setIsDragging(false);
             dragCounterRef.current = 0;
             if (!dropZoneRef.current?.contains(document.elementFromPoint(x, y))) return;
-            for (const localPath of paths) {
-                if (cancelled) return;
-                try {
-                    await UploadFileToPod(namespace, pod, selectedContainer, localPath, uploadDirectory);
-                } catch (err: any) {
-                    setError('Upload failed: ' + (err.message || String(err)));
-                    return;
-                }
-            }
+            if (paths.length) setTransfer({ operation: 'upload', paths });
         }, false);
         return () => {
-            cancelled = true;
             OnFileDropOff();
         };
     }, [namespace, pod, selectedContainer, uploadDirectory, canDrop]);
@@ -365,52 +380,94 @@ export default function PodFileBrowser({
         return files.filter((f: any) => selectedFiles.has(f.name));
     };
 
-    // Actions
-    const handleDownload = async () => {
-        if (!canDownload || isStale) return;
-        const selected = getSelectedFileObjects();
-        if (selected.length === 0) return;
+    const picked = getSelectedFileObjects();
+    const single = picked.length === 1 ? picked[0] : null;
+    const singlePath = uploadDirectory + single?.name;
+    const canDelete = canWrite && picked.every(f => canChangePath(disk, uploadDirectory + f.name));
+    const transferID = useRef(0);
+    useEffect(() => {
+        setTransfer(null);
+        setPreview(null);
+        if (isStale) setState('confirm');
+        return () => { transferID.current++; };
+    }, [isStale, state, podUID, selectedContainer, currentPath, canDownload, writeGrant, allowFallback, helper]);
+    useEffect(() => { setPreview(null); }, [singlePath, revision]);
 
-        try {
-            if (selected.length > 1) {
-                // Multiple items: batch download as single tar.gz
-                await DownloadPodFiles(namespace, pod, selectedContainer, currentPath, selected.map((f: any) => f.name));
-            } else {
-                // Single item: use specific handler
-                const file = selected[0];
-                const remotePath = currentPath === '/'
-                    ? '/' + file.name
-                    : currentPath + '/' + file.name;
-
-                if (file.isDir) {
-                    await DownloadPodFolder(namespace, pod, selectedContainer, remotePath);
-                } else {
-                    await DownloadPodFile(namespace, pod, selectedContainer, remotePath);
-                }
-            }
-        } catch (err: any) {
-            setError('Download failed: ' + (err.message || String(err)));
-        }
+    const handleDownload = () => {
+        if (!canDownload || isStale || !picked.length) return;
+        setTransfer({ operation: 'download', entries: picked });
     };
-
     const handleUpload = async () => {
         if (!canUpload || isStale) return;
+        const id = transferID.current;
         try {
-            await UploadToPod(namespace, pod, selectedContainer, uploadDirectory);
-        } catch (err: any) {
-            setError('Upload failed: ' + (err.message || String(err)));
-        }
+            const local = await ChoosePodUpload();
+            if (id === transferID.current && local) setTransfer({ operation: 'upload', paths: [local] });
+        } catch (reason) { if (id === transferID.current) setError(String(reason)); }
     };
+
+    async function startTransfer(uploads: ReviewedUpload[]) {
+        if (!transfer || isStale || transferring) return;
+        const id = transferID.current;
+        const record = (result: string) => setHistory(prev => [
+            [new Date().toISOString().slice(11, 19) + ' UTC', selectedContainer, transfer.operation, result].join(' · '),
+            ...prev.slice(0, 49),
+        ]);
+        setTransfer(null);
+        setTransferring(true);
+        try {
+            if (transfer.operation === 'upload' && canUpload) {
+                for (const item of uploads) {
+                    if (transferID.current !== id) break;
+                    try {
+                        await UploadFileToPod(scope, item.local, uploadDirectory, item.conflict);
+                        record(uploadDirectory + item.name + ' · Complete');
+                    } catch (error) {
+                        record(uploadDirectory + item.name + ' · ' + diagnosticText(String(error)));
+                        setShowHistory(true);
+                    }
+                }
+                if (transferID.current === id) loadFiles();
+            } else if (transfer.operation === 'download' && canDownload) {
+                const selected = transfer.entries;
+                const names = selected.map(entry => entry.name);
+                try {
+                    if (selected.length > 1) await DownloadPodFiles(scope, currentPath, names);
+                    else if (selected[0].isDir) await DownloadPodFolder(scope, uploadDirectory + selected[0].name);
+                    else await DownloadPodFile(scope, uploadDirectory + selected[0].name);
+                    record(uploadDirectory + names.join(', ') + ' · Complete');
+                } catch (error) {
+                    record(uploadDirectory + names.join(', ') + ' · ' + diagnosticText(String(error)));
+                    setShowHistory(true);
+                }
+            }
+        } finally { setTransferring(false); }
+    }
+
+    async function readPreview() {
+        const id = transferID.current;
+        setPreview({ path: singlePath, text: 'Reading…' });
+        try {
+            const text = await PreviewPodText(scope, singlePath);
+            if (id === transferID.current) setPreview({ path: singlePath, text: diagnosticText(text) || 'Empty file' });
+        } catch (err) {
+            if (id === transferID.current) setPreview({ path: singlePath, text: diagnosticText(String(err)) });
+        }
+    }
 
     const handleCreateFolder = async () => {
         if (!canWrite || isStale || !newFolderName.trim()) return;
+        if (/[/]/.test(newFolderName) || ['.', '..'].includes(newFolderName.trim())) {
+            setError('Use a single folder name.');
+            return;
+        }
 
         const dirPath = currentPath === '/'
             ? '/' + newFolderName.trim()
             : currentPath + '/' + newFolderName.trim();
 
         try {
-            await CreatePodDirectory(namespace, pod, selectedContainer, dirPath);
+            await CreatePodDirectory(scope, dirPath);
             setNewFolderName('');
             setShowNewFolderInput(false);
             loadFiles();
@@ -427,7 +484,7 @@ export default function PodFileBrowser({
     }, [isStale, state, namespace, pod, selectedContainer, currentPath, canWrite, canUseHelper]);
 
     const handleDelete = () => {
-        if (!canWrite || isStale) return;
+        if (!canDelete || isStale) return;
         const selected = getSelectedFileObjects();
         if (selected.length === 0) return;
         const generation = deleteGeneration.current;
@@ -439,7 +496,7 @@ export default function PodFileBrowser({
         openModal({
             pluginId: 'pod-files',
             title: 'Confirm Delete',
-            content: message,
+            content: message + ' ' + [tabContext, namespace, pod, selectedContainer, uploadDirectory].join(' / '),
             confirmText: 'Delete',
             confirmStyle: 'danger',
             onConfirm: async () => {
@@ -452,7 +509,7 @@ export default function PodFileBrowser({
                         const filePath = currentPath === '/'
                             ? '/' + file.name
                             : currentPath + '/' + file.name;
-                        await DeletePodFile(namespace, pod, selectedContainer, filePath);
+                        await DeletePodFile(scope, filePath);
                     }
                     setSelectedFiles(new Set<any>());
                     loadFiles();
@@ -478,7 +535,7 @@ export default function PodFileBrowser({
 
     return (
         <div
-            className="flex flex-col h-full bg-background relative"
+            className="pod-files flex flex-col h-full bg-background relative"
             role="region"
             aria-label={`Files in ${namespace}/${pod}`}
             onDragEnter={handleDragEnter}
@@ -491,14 +548,21 @@ export default function PodFileBrowser({
             {state === 'confirm' && (
                 <LinkConfirm
                     action="files"
-                    helperAllowed={canUseHelper}
+                    helperAllowed={allowFallback}
+                    linked={!!(linkIntent?.confirm || openedBy?.confirm)}
+                    disabled={isStale} uid={podUID}
                     namespace={namespace}
                     pod={pod}
                     container={selectedContainer}
                     context={tabContext}
                     onConfirm={() => setState('browsing')}
                     onChooseContainer={containerNames.length > 1 ? () => setState('selecting') : undefined}
-                />
+                >
+                    <p className="inspection-message">Pod exec · {writeGrant ? 'Changes allowed on writable paths' : 'Read only'}{!desktop && ' · Native transfers require desktop'}</p>
+                    {canUseHelper && <label className="inspection-line"><input type="checkbox" checked={fallback}
+                        onChange={e => setFallback(e.target.checked)}/> Allow helper if file tools are missing</label>}
+                    {isStale && <p className="inspection-message warning">Return to the original cluster and review this pod to reconnect.</p>}
+                </LinkConfirm>
             )}
 
             {state === 'selecting' && (
@@ -528,10 +592,30 @@ export default function PodFileBrowser({
                 </div>
             )}
 
+            {state === 'browsing' && <div className="session-target">
+                <span>{tabContext} / {namespace} / {pod} / <strong>{selectedContainer}</strong> · {helper || 'Pod exec'}</span>
+                <span>{mount ? mount.name + ' · ' + mount.source : helper ? 'Helper root' : 'Container root'}</span>
+                {readOnly && <span className="inspection-warning">Read only</span>}
+                {!!disk?.mounts.length && <select aria-label="Jump to mount" className="workspace-control" disabled={transferring} value=""
+                    onChange={e => navigateTo(e.target.value)}>
+                    <option value="" disabled>Mounts</option>
+                    {disk.mounts.map(m => <option key={m.path} value={m.path}>{m.path} · {m.source}{m.readOnly ? ' · Read only' : ''}</option>)}
+                </select>}
+                <button className="workspace-control" disabled={transferring} onClick={() => setState('confirm')}>Access</button>
+                {desktop ? <button className="workspace-control" aria-pressed={showHistory} onClick={() => setShowHistory(!showHistory)}>
+                    Transfers ({history.length})
+                </button> : <span>Transfers require desktop</span>}
+            </div>}
+            {showHistory && state === 'browsing' && <div className="file-history">
+                {!history.length && <p>No transfers in this tab.</p>}
+                {history.map((line, i) => <p key={i}>{line}</p>)}
+            </div>}
+            {transfer && <PodFileTransferReview request={transfer} directory={uploadDirectory} storage={disk} files={files}
+                scope={scope} onCancel={() => setTransfer(null)} onAccept={startTransfer}/>}
             {/* Header - only show when browsing */}
             {state === 'browsing' && (
-            <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-wrap gap-2 items-center justify-between px-3 py-1 border-b border-border bg-surface shrink-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                     {/* Container selector */}
                     {containers.length > 1 && (
                         <div className="flex items-center gap-2">
@@ -540,7 +624,7 @@ export default function PodFileBrowser({
                                 <SearchSelect
                                     options={containers}
                                     value={selectedContainer}
-                                    onChange={setSelectedContainer}
+                                    onChange={handleContainerSelect}
                                     placeholder="Select..."
                                     className="text-xs"
                                     getOptionValue={(c: any) => typeof c === 'object' ? c.name : c}
@@ -551,9 +635,9 @@ export default function PodFileBrowser({
                     )}
 
                     {/* Breadcrumb */}
-                    <div className="flex items-center gap-1 text-sm">
+                    <div className="flex flex-wrap items-center gap-1 text-sm">
                         <button
-                            onClick={() => navigateTo('/')}
+                            aria-label="Filesystem root" onClick={() => navigateTo('/')}
                             className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded"
                         >
                             <HomeIcon className="h-4 w-4" />
@@ -590,7 +674,7 @@ export default function PodFileBrowser({
 
                 {/* Actions */}
                 <div className="flex items-center gap-1">
-                    {!canWrite && (
+                    {!writeGrant && (
                         <Tooltip content={canUseHelper
                             ? 'Browsing can still add a helper container. Change access in Settings → Plugins → Pod Files.'
                             : 'Change access in Settings → Plugins → Pod Files'}>
@@ -615,7 +699,7 @@ export default function PodFileBrowser({
                             <button
                                 aria-label="Upload file"
                                 onClick={handleUpload}
-                                disabled={isStale || !!progress}
+                                disabled={isStale || !!progress || loading || !!error}
                                 className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
                             >
                                 <ArrowUpTrayIcon className="h-4 w-4" />
@@ -639,7 +723,7 @@ export default function PodFileBrowser({
                             <button
                                 aria-label="Download"
                                 onClick={handleDownload}
-                                disabled={loading || selectedFiles.size === 0 || isStale || !!progress}
+                                disabled={loading || selectedFiles.size === 0 || isStale || !!progress || transferring}
                                 className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
                             >
                                 <ArrowDownTrayIcon className="h-4 w-4" />
@@ -651,7 +735,7 @@ export default function PodFileBrowser({
                             <button
                                 aria-label="Delete"
                                 onClick={handleDelete}
-                                disabled={loading || selectedFiles.size === 0 || isStale}
+                                disabled={loading || selectedFiles.size === 0 || isStale || !canDelete}
                                 className="p-1.5 rounded text-gray-400 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                             >
                                 <TrashIcon className="h-4 w-4" />
@@ -738,7 +822,7 @@ export default function PodFileBrowser({
                                 <th className="pl-4 pr-2 py-2 w-8">
                                     <input
                                         type="checkbox"
-                                        checked={selectableFiles.length > 0 && selectedFiles.size === selectableFiles.length}
+                                        aria-label="Select all files" checked={selectableFiles.length > 0 && selectedFiles.size === selectableFiles.length}
                                         onChange={toggleSelectAll}
                                         className="w-3.5 h-3.5 rounded border-gray-500 bg-transparent text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
                                     />
@@ -753,7 +837,8 @@ export default function PodFileBrowser({
                         <tbody>
                             {files.map((file: any, idx: number) => (
                                 <tr
-                                    key={idx}
+                                    key={idx} tabIndex={0}
+                                    onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') file.isDir ? handleFileDoubleClick(file) : toggleFileSelection(file); }}
                                     onClick={() => toggleFileSelection(file)}
                                     onDoubleClick={() => handleFileDoubleClick(file)}
                                     className={`cursor-pointer transition-colors ${
@@ -766,7 +851,7 @@ export default function PodFileBrowser({
                                         {file.name !== '..' ? (
                                             <input
                                                 type="checkbox"
-                                                checked={selectedFiles.has(file.name)}
+                                                aria-label={`Select ${file.name}`} checked={selectedFiles.has(file.name)}
                                                 onChange={(e: any) => toggleFileSelection(file, e)}
                                                 onClick={(e) => e.stopPropagation()}
                                                 className="w-3.5 h-3.5 rounded border-gray-500 bg-transparent text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
@@ -785,6 +870,7 @@ export default function PodFileBrowser({
                                             <span className={`truncate ${file.isDir ? 'text-white' : 'text-gray-300'}`}>
                                                 {file.name}
                                             </span>
+                                            {mountAt(disk, uploadDirectory + file.name)?.readOnly && <span className="inspection-warning">Read only</span>}
                                         </div>
                                     </td>
                                     <td className="px-4 py-2 text-right text-gray-400 font-mono text-xs">
@@ -807,6 +893,16 @@ export default function PodFileBrowser({
             </div>
             )}
 
+            {state === 'browsing' && single && <div className="file-preview">
+                <div className="inspection-line">
+                    <code className="break-all">{singlePath}</code>
+                    <span>{single.owner}:{single.group} · {single.permissions} · {single.modTime}</span>
+                    {!single.isDir && canDownload && !mountAt(disk,singlePath)?.sensitive && !isStale &&
+                        <button className="workspace-control" onClick={readPreview}>Preview text · 8 KiB</button>}
+                    {single.isDir && <button className="workspace-control" onClick={() => handleFileDoubleClick(single)}>Open folder</button>}
+                </div>
+                {preview?.path === singlePath && canDownload && !isStale && <pre>{preview.text}</pre>}
+            </div>}
             {canDrop && (
             <div
                 className={`absolute inset-0 bg-primary/10 border-2 border-dashed border-primary rounded-lg flex items-center justify-center z-10 pointer-events-none transition-opacity duration-150 ${

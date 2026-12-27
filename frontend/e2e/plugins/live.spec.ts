@@ -820,10 +820,14 @@ test('Pod Files applies permissions in a pinned tab and removes both entry point
     const hasDrop = () => page.evaluate(() => !!(window as any).podFiles.drop);
     await menu.click();
     await files.click();
+    await browser.getByLabel('Allow helper if file tools are missing').check();
+    await browser.getByRole('button', { name: 'Connect', exact: true }).click();
     await browser.getByText('info.txt').click();
     await expect(upload).toBeEnabled();
     await expect(remove).toBeEnabled();
     await download.click();
+    expect(await page.evaluate(() => (window as any).podFiles.downloads)).toEqual([]);
+    await browser.getByRole('button', { name: 'Choose destination' }).click();
     expect(await page.evaluate(() => (window as any).podFiles.downloads)).toEqual([['default', 'example-pod', 'app', '/info.txt']]);
     const tab = page.getByRole('tab', { name: /example-pod/ });
     await tab.click({ button: 'right' });
@@ -876,6 +880,7 @@ test('Pod Files applies permissions in a pinned tab and removes both entry point
     await expect(helper).not.toBeChecked();
     await page.keyboard.press('Escape');
     await shortcut.click();
+    await browser.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(browser.getByText('info.txt')).toBeVisible();
     await expect(browser.getByText('Read only', { exact: true })).toBeVisible();
     await expect.poll(hasDrop).toBe(false);
@@ -885,6 +890,7 @@ test('Pod Files stops a queued batch when disabled, even after re-enabling', asy
     await launch(page, 'pods');
     await page.getByRole('button', { name: 'Actions for example-pod' }).click();
     await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByTestId('kubikles-link-confirm').getByRole('button', { name: 'Connect', exact: true }).click();
     const browser = page.getByRole('region', { name: 'Files in default/example-pod' });
     await browser.getByText('logs', { exact: true }).click();
     await browser.getByText('info.txt', { exact: true }).click();
@@ -912,6 +918,7 @@ test('Pod Files routes desktop drops and progress to the right container and fol
     for (const pod of ['example-pod', 'second-pod']) {
         await page.getByRole('button', { name: 'Actions for ' + pod }).click();
         await page.getByRole('button', { name: 'Files', exact: true }).click();
+        await page.getByRole('region', { name: 'Files in default/' + pod }).getByRole('button', { name: 'Connect', exact: true }).click();
         await expect(page.getByRole('region', { name: 'Files in default/' + pod }).getByText('info.txt')).toBeVisible();
     }
     const second = page.getByRole('region', { name: 'Files in default/second-pod' });
@@ -925,6 +932,8 @@ test('Pod Files routes desktop drops and progress to the right container and fol
         for (const fn of progress) fn({ context: 'example', namespace: 'default', pod: 'example-pod', container: 'app',
             operation: 'upload', fileName: 'first.txt', bytesTransferred: 10, totalBytes: 100 });
     });
+    expect(await page.evaluate(() => (window as any).podFiles.uploads)).toEqual([]);
+    await second.getByRole('button', { name: 'Upload 1' }).click();
     expect(await page.evaluate(() => (window as any).podFiles.uploads)).toEqual([['default', 'second-pod', 'app', 'local.txt', '/logs/']]);
     await expect(second.getByText('Uploading: first.txt')).toHaveCount(0);
     await page.getByRole('tab', { name: /example-pod/ }).click();
@@ -935,6 +944,7 @@ test('Pod Files on a managed server keeps browsing and hides native transfers', 
     await launch(page, 'pods', 'managed');
     await page.getByRole('button', { name: 'Actions for example-pod' }).click();
     await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByTestId('kubikles-link-confirm').getByRole('button', { name: 'Connect', exact: true }).click();
     const browser = page.getByRole('region', { name: 'Files in default/example-pod' });
     await browser.getByText('info.txt').click();
     await expect(browser.getByRole('button', { name: 'Upload file' })).toHaveCount(0);

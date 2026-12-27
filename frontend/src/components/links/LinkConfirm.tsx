@@ -4,6 +4,7 @@ interface LinkConfirmProps {
     /** What connecting starts: a shell or the file browser. */
     action: 'shell' | 'files';
     helperAllowed?: boolean;
+    children?: React.ReactNode;
     linked?: boolean;
     uid?: string;
     disabled?: boolean;
@@ -21,7 +22,7 @@ interface LinkConfirmProps {
  * anyone, so the tab waits for a click before it runs a command in the pod. It is part of the
  * tab, not a dialog.
  */
-export default function LinkConfirm({ action, helperAllowed, namespace, pod, container, context, onConfirm, onChooseContainer, linked = true, uid, disabled }: LinkConfirmProps) {
+export default function LinkConfirm({ action, helperAllowed, namespace, pod, container, context, onConfirm, onChooseContainer, linked = true, uid, disabled, children }: LinkConfirmProps) {
     const what = action === 'shell' ? 'start a shell in' : 'browse the files of';
     return (
         <div className="flex h-full items-start justify-center overflow-auto p-5" data-testid="kubikles-link-confirm">
@@ -36,6 +37,7 @@ export default function LinkConfirm({ action, helperAllowed, namespace, pod, con
                     {context ? <> in context <span className="font-mono text-text">{context}</span></> : null}.
                 </p>
                 {uid && <p className="inspection-message">Pod UID <code>{uid}</code></p>}
+                {children}
                 {action === 'files' && helperAllowed && (
                     <p className="text-text">
                         If file tools are missing, connecting can add an ephemeral BusyBox container

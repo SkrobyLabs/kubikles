@@ -78,6 +78,10 @@ export function CheckShellTarget(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['CheckShellTarget'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function ChoosePodUpload() {
+  return window['go']['app']['App']['ChoosePodUpload']();
+}
+
 export function CleanupIngressForwardDNS() {
   return window['go']['app']['App']['CleanupIngressForwardDNS']();
 }
@@ -126,8 +130,8 @@ export function CreateNodeDebugPod(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2, arg3, arg4);
 }
 
-export function CreatePodDirectory(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['CreatePodDirectory'](arg1, arg2, arg3, arg4);
+export function CreatePodDirectory(arg1, arg2) {
+  return window['go']['app']['App']['CreatePodDirectory'](arg1, arg2);
 }
 
 export function CreateResourceYAML(arg1, arg2) {
@@ -258,8 +262,8 @@ export function DeletePod(arg1, arg2) {
   return window['go']['app']['App']['DeletePod'](arg1, arg2);
 }
 
-export function DeletePodFile(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DeletePodFile'](arg1, arg2, arg3, arg4);
+export function DeletePodFile(arg1, arg2) {
+  return window['go']['app']['App']['DeletePodFile'](arg1, arg2);
 }
 
 export function DeletePortForwardConfig(arg1) {
@@ -330,16 +334,16 @@ export function DiscoverIngressForwardProfile(arg1) {
   return window['go']['app']['App']['DiscoverIngressForwardProfile'](arg1);
 }
 
-export function DownloadPodFile(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DownloadPodFile'](arg1, arg2, arg3, arg4);
+export function DownloadPodFile(arg1, arg2) {
+  return window['go']['app']['App']['DownloadPodFile'](arg1, arg2);
 }
 
-export function DownloadPodFiles(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['app']['App']['DownloadPodFiles'](arg1, arg2, arg3, arg4, arg5);
+export function DownloadPodFiles(arg1, arg2, arg3) {
+  return window['go']['app']['App']['DownloadPodFiles'](arg1, arg2, arg3);
 }
 
-export function DownloadPodFolder(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DownloadPodFolder'](arg1, arg2, arg3, arg4);
+export function DownloadPodFolder(arg1, arg2) {
+  return window['go']['app']['App']['DownloadPodFolder'](arg1, arg2);
 }
 
 export function EnableCompanion(arg1) {
@@ -1122,8 +1126,8 @@ export function ListPVs(arg1) {
   return window['go']['app']['App']['ListPVs'](arg1);
 }
 
-export function ListPodFiles(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['ListPodFiles'](arg1, arg2, arg3, arg4);
+export function ListPodFiles(arg1, arg2) {
+  return window['go']['app']['App']['ListPodFiles'](arg1, arg2);
 }
 
 export function ListPods(arg1, arg2) {
@@ -1268,6 +1272,10 @@ export function PreviewLocalPluginURLAsset(arg1, arg2) {
 
 export function PreviewOCIRepository(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['PreviewOCIRepository'](arg1, arg2, arg3, arg4);
+}
+
+export function PreviewPodText(arg1, arg2) {
+  return window['go']['app']['App']['PreviewPodText'](arg1, arg2);
 }
 
 export function ProbeClusterUID(arg1, arg2) {
@@ -1862,8 +1870,8 @@ export function UpgradeHelmRelease(arg1, arg2, arg3) {
   return window['go']['app']['App']['UpgradeHelmRelease'](arg1, arg2, arg3);
 }
 
-export function UploadFileToPod(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['app']['App']['UploadFileToPod'](arg1, arg2, arg3, arg4, arg5);
+export function UploadFileToPod(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['UploadFileToPod'](arg1, arg2, arg3, arg4);
 }
 
 export function UploadToPod(arg1, arg2, arg3, arg4) {

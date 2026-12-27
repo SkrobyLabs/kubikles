@@ -258,7 +258,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 spec: { serviceAccountName: 'example-account', containers: [{ name: 'app' }] },
                 status: { phase: 'Running' },
             })),
-            ListPodFiles: (namespace, pod, container, path) => {
+            ListPodFiles: ({ namespace, pod, container }, path) => {
                 files.lists.push([namespace, pod, container, path]);
                 const meta = { size: 42, owner: 'app', group: 'app', permissions: 'rw-r--r--', modTime: '2026-01-02' };
                 return [
@@ -266,10 +266,10 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                     { ...meta, name: 'info.txt', isDir: false },
                 ];
             },
-            UploadFileToPod: (...args) => { files.uploads.push(args); },
-            DownloadPodFile: (...args) => { files.downloads.push(args); },
-            DeletePodFile: (...args) => {
-                files.deletes.push(args);
+            UploadFileToPod: ({ namespace, pod, container }, local, path) => { files.uploads.push([namespace, pod, container, local, path]); },
+            DownloadPodFile: ({ namespace, pod, container }, path) => { files.downloads.push([namespace, pod, container, path]); },
+            DeletePodFile: ({ namespace, pod, container }, path) => {
+                files.deletes.push([namespace, pod, container, path]);
                 return new Promise<void>(resolve => { files.finishDelete = resolve; });
             },
             ListIngresses: () => [{ metadata: { name: 'public-api', uid: 'api', namespace: 'default' },

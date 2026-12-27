@@ -1351,6 +1351,26 @@ export namespace app {
 	        this.containerNames = source["containerNames"];
 	    }
 	}
+	export class PodFileScope {
+	    context: string;
+	    namespace: string;
+	    pod: string;
+	    uid: string;
+	    container: string;
+	    mode: string;
+	    static createFrom(source: any = {}) {
+	        return new PodFileScope(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.namespace = source["namespace"];
+	        this.pod = source["pod"];
+	        this.uid = source["uid"];
+	        this.container = source["container"];
+	        this.mode = source["mode"];
+	    }
+	}
 	export class PodFileInfo {
 	    name: string;
 	    isDir: boolean;

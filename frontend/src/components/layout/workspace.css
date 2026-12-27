@@ -323,3 +323,14 @@ select.workspace-control { padding-right: 28px; }
 .session-target .workspace-control { min-height: 26px; padding: 3px 8px; }
 .host-session { border-left: 3px solid #db902a; }
 .host-session > .session-target { background: color-mix(in srgb, #db902a 11%, var(--color-surface)); }
+
+.pod-files { overflow: auto; font-size: 12px; }
+.pod-files .file-preview, .pod-files .file-history {
+    flex: none; background: var(--workspace-hover); border-bottom: 1px solid var(--workspace-rule);
+    padding: 6px 12px; color: var(--workspace-ink); overflow: auto; max-height: min(230px, 27vh);
+}
+.pod-files pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-surface); padding: 10px; margin-top: 4px; }
+.pod-files > .flex-1.overflow-auto { min-height: 105px; }
+.pod-files table tbody tr:hover { background: var(--workspace-hover); }
+.pod-files table tbody tr:has(:checked) { background: var(--workspace-tint); }
+.pod-files table :is(.text-white, .text-gray-300, .text-gray-400, .text-gray-500) { color: var(--workspace-ink); }

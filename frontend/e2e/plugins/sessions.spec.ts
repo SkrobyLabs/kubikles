@@ -66,3 +66,37 @@ test('node shell explicitly reviews a custom host image and retries cleanup by t
     expect(calls.CreateNodeDebugPod).toEqual([['example','worker','worker-uid','example.invalid/tools:1']]);
     expect(calls.CleanupNodeDebugPod).toEqual(Array(2).fill(['example',helper.podName,helper.uid]));
 });
+
+test('pod files preview text, show read-only mounts and require overwrite approval', async ({ page }) => {
+    const storage = { containers: [{ name: 'main', volumeMounts: [
+        { name: 'work', mountPath: '/work' }, { name: 'config', mountPath: '/work/config' },
+    ] }], volumes: [{ name: 'work', emptyDir: {} }, { name: 'config', configMap: { name: 'settings' } }] };
+    await launch(page, 'pods', 'desktop', { ListPods: [{ metadata: meta('store'), spec: storage, status: { phase: 'Running' } }],
+        ChoosePodUpload: '/local/info.txt', UploadFileToPod: { __responses: [null] },
+        PreviewPodText: { __responses: ['mode=prod\ntoken=never-preview'] },
+    });
+    await page.getByRole('button', { name: 'Actions for store' }).click();
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Files in default/store' });
+    expect(await page.evaluate(() => (window as any).podFiles.lists)).toEqual([]);
+    await panel.getByRole('button', { name: 'Connect', exact: true }).click();
+    await panel.getByLabel('Jump to mount').selectOption('/work/config');
+    await expect(panel.getByRole('button', { name: 'Upload file' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'New folder' })).toHaveCount(0);
+    await panel.getByText('info.txt', { exact: true }).click();
+    await panel.getByText(/Preview text/).click();
+    await expect(panel.locator('pre')).toContainText('mode=prod');
+    await expect(panel.locator('pre')).not.toContainText('never-preview');
+    await panel.getByLabel('Jump to mount').selectOption('/work');
+    await panel.getByRole('button', { name: 'Upload file' }).click();
+    const review = page.getByRole('dialog', { name: 'Review transfer' });
+    await expect(review).toContainText('/work/info.txt');
+    await expect(review.getByRole('button', { name: 'Upload 0' })).toBeDisabled();
+    await review.getByLabel(/Replace existing/).check();
+    await review.getByRole('button', { name: 'Upload 1' }).click();
+    await panel.getByRole('button', { name: 'Transfers (1)' }).click();
+    await expect(panel.locator('.file-history')).toContainText('/work/info.txt · Complete');
+    const calls = await page.evaluate(() => (window as any).fixtureCalls);
+    expect(calls.UploadFileToPod).toEqual([[{ uid: 'store-uid', pod: 'store', namespace: 'default', context: 'example', container: 'main', mode: 'direct' },
+        '/local/info.txt', '/work/', true]]);
+});

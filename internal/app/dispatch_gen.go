@@ -202,6 +202,9 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.CheckShellTarget(p0, p1, p2, p3, p4)
 		return result, err
+	case "ChoosePodUpload":
+		result, err := c.app.ChoosePodUpload()
+		return result, err
 	case "CleanupIngressForwardDNS":
 		return nil, c.app.CleanupIngressForwardDNS()
 	case "CleanupNodeDebugPod":
@@ -289,7 +292,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		result, err := c.app.CreateNodeDebugPod(p0, p1, p2, p3)
 		return result, err
 	case "CreatePodDirectory":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -297,15 +300,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.CreatePodDirectory(p0, p1, p2, p3)
+		return nil, c.app.CreatePodDirectory(p0, p1)
 	case "CreateResourceYAML":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -619,7 +614,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		return nil, c.app.DeletePod(p0, p1)
 	case "DeletePodFile":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -627,15 +622,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.DeletePodFile(p0, p1, p2, p3)
+		return nil, c.app.DeletePodFile(p0, p1)
 	case "DeletePortForwardConfig":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -793,7 +780,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		result, err := c.app.DiscoverIngressForwardProfile(p0)
 		return result, err
 	case "DownloadPodFile":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -801,17 +788,9 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.DownloadPodFile(p0, p1, p2, p3)
+		return nil, c.app.DownloadPodFile(p0, p1)
 	case "DownloadPodFiles":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -819,21 +798,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
+		p2, err := unmarshalArg[[]string](args, 2)
 		if err != nil {
 			return nil, err
 		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		p4, err := unmarshalArg[[]string](args, 4)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.DownloadPodFiles(p0, p1, p2, p3, p4)
+		return nil, c.app.DownloadPodFiles(p0, p1, p2)
 	case "DownloadPodFolder":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -841,15 +812,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.DownloadPodFolder(p0, p1, p2, p3)
+		return nil, c.app.DownloadPodFolder(p0, p1)
 	case "EvictPod":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -2982,7 +2945,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		result, err := c.app.ListPVs(p0)
 		return result, err
 	case "ListPodFiles":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -2990,15 +2953,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		result, err := c.app.ListPodFiles(p0, p1, p2, p3)
+		result, err := c.app.ListPodFiles(p0, p1)
 		return result, err
 	case "ListPods":
 		p0, err := unmarshalArg[string](args, 0)
@@ -3260,6 +3215,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.PreviewOCIRepository(p0, p1, p2, p3)
+		return result, err
+	case "PreviewPodText":
+		p0, err := unmarshalArg[PodFileScope](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.PreviewPodText(p0, p1)
 		return result, err
 	case "ProbeClusterUID":
 		p0, err := unmarshalArg[string](args, 0)
@@ -4713,7 +4679,7 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		return nil, c.app.UpgradeHelmRelease(p0, p1, p2)
 	case "UploadFileToPod":
-		p0, err := unmarshalArg[string](args, 0)
+		p0, err := unmarshalArg[PodFileScope](args, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -4725,33 +4691,11 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		p3, err := unmarshalArg[string](args, 3)
+		p3, err := unmarshalArg[bool](args, 3)
 		if err != nil {
 			return nil, err
 		}
-		p4, err := unmarshalArg[string](args, 4)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.UploadFileToPod(p0, p1, p2, p3, p4)
-	case "UploadToPod":
-		p0, err := unmarshalArg[string](args, 0)
-		if err != nil {
-			return nil, err
-		}
-		p1, err := unmarshalArg[string](args, 1)
-		if err != nil {
-			return nil, err
-		}
-		p2, err := unmarshalArg[string](args, 2)
-		if err != nil {
-			return nil, err
-		}
-		p3, err := unmarshalArg[string](args, 3)
-		if err != nil {
-			return nil, err
-		}
-		return nil, c.app.UploadToPod(p0, p1, p2, p3)
+		return nil, c.app.UploadFileToPod(p0, p1, p2, p3)
 	default:
 		return nil, fmt.Errorf("method %q not found", methodName)
 	}

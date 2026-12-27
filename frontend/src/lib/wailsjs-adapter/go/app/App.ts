@@ -120,6 +120,7 @@ export function StopIngressForwardProfile(...args) { return AppProxy.StopIngress
 export function RemoveIngressForwardProfile(...args) { return AppProxy.RemoveIngressForwardProfile(...args); }
 export function DiscoverIngressForwardProfile(...args) { return AppProxy.DiscoverIngressForwardProfile(...args); }
 export function CheckShellTarget(...args) { return AppProxy.CheckShellTarget(...args); }
+export function ChoosePodUpload(...args) { return AppProxy.ChoosePodUpload(...args); }
 export function CleanupIngressForwardDNS(...args) { return AppProxy.CleanupIngressForwardDNS(...args); }
 
 // Export each function individually for tree-shaking compatibility
@@ -419,6 +420,7 @@ export function OpenCrashLogDir(...args) { return AppProxy.OpenCrashLogDir(...ar
 export function OpenIssueRulesDir(...args) { return AppProxy.OpenIssueRulesDir(...args); }
 export function OpenThemesDir(...args) { return AppProxy.OpenThemesDir(...args); }
 export function PreviewOCIRepository(...args) { return AppProxy.PreviewOCIRepository(...args); }
+export function PreviewPodText(...args) { return AppProxy.PreviewPodText(...args); }
 export function ProbeClusterUID(...args) { return AppProxy.ProbeClusterUID(...args); }
 export function RefreshIngressHostnames(...args) { return AppProxy.RefreshIngressHostnames(...args); }
 export function ReloadIssueRules(...args) { return AppProxy.ReloadIssueRules(...args); }
@@ -545,8 +547,6 @@ export function UpdateStorageClassYaml(...args) { return AppProxy.UpdateStorageC
 export function UpdateValidatingWebhookConfigurationYaml(...args) { return AppProxy.UpdateValidatingWebhookConfigurationYaml(...args); }
 export function UpgradeHelmRelease(...args) { return AppProxy.UpgradeHelmRelease(...args); }
 export function UploadFileToPod(...args) { return AppProxy.UploadFileToPod(...args); }
-export function UploadToPod(...args) { return AppProxy.UploadToPod(...args); }
-
 export function BulkBenchIPC(...args) { return AppProxy.BulkBenchIPC(...args); }
 export function GetBulkInfo(...args) { return AppProxy.GetBulkInfo(...args); }
 export function GetBulkProbeReport(...args) { return AppProxy.GetBulkProbeReport(...args); }

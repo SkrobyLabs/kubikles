@@ -8,6 +8,7 @@ import LogViewer from '~/components/shared/log-viewer';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '~/components/lazy';
 import { PluginBoundary } from '~/plugins/PluginBoundary';
 import { usePlugins } from '~/plugins/PluginHost';
+import { fileStorage } from '~/lib/podFiles';
 import PodShellTab from './PodShellTab';
 import PodDetails from '~/components/shared/PodDetails';
 import Logger from '~/utils/Logger';
@@ -166,7 +167,7 @@ export const usePodActions = (): any => {
             content: (
                 <PluginBoundary name="Pod Files">
                     <React.Suspense fallback={<span role="status">Loading files…</span>}>
-                        <PodFiles
+                        <PodFiles key={pod.metadata?.uid} podUID={pod.metadata?.uid ?? ''} storage={fileStorage(pod)}
                             namespace={namespace!}
                             pod={podName!}
                             containers={containers}
