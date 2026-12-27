@@ -29,7 +29,11 @@ export function readInspector(): InspectorPreferences {
 export function inspectorLayout(width: number, height: number, pref: InspectorPreferences, mode: InspectionMode) {
     const canSide = width >= 1024 && height >= 380;
     const canBelow = width >= 640 && height >= 652;
-    const dock = canSide && (pref.dock !== 'below' || !canBelow) ? 'side' : canBelow ? 'below' : 'full';
+    // A technically possible lower dock can leave only four or five rows
+    // after both toolbars. Reserve roughly seven rows and a useful overview
+    // by default. A deliberate lower dock can still favor wide log lines.
+    const lower = canBelow && (pref.dock === 'below' || height >= 820);
+    const dock = canSide && (pref.dock !== 'below' || !canBelow) ? 'side' : lower ? 'below' : 'full';
     const layout = mode === 'inspect' ? dock : mode;
     const side = dock === 'side';
     const total = Math.max(1, (side ? width : height) - 6);

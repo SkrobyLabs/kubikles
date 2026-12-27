@@ -3,7 +3,7 @@ import { defaultInspector, inspectorLayout } from './inspectorLayout';
 
 describe('inspector layout', () => {
     it('budgets both panes in the remaining workspace after navigation and zoom', () => {
-        for (const height of [320, 380, 651, 652, 816]) {
+        for (const height of [320, 380, 651, 652, 816, 819, 820, 1024]) {
             for (const width of [360, 639, 640, 848, 1023, 1024, 1382]) {
                 for (const ratio of [5, 42, 96]) {
                     const { layout, size, total } = inspectorLayout(width, height, { dock: 'auto', side: ratio, below: ratio }, 'inspect');
@@ -15,7 +15,7 @@ describe('inspector layout', () => {
                         expect(total - size).toBeGreaterThanOrEqual(288);
                     } else {
                         expect(width < 1024 || height < 380).toBe(true);
-                        expect(width < 640 || height < 652).toBe(true);
+                        expect(width < 640 || height < 820).toBe(true);
                     }
                 }
             }
@@ -27,6 +27,8 @@ describe('inspector layout', () => {
         expect(inspectorLayout(1200, 880, defaultInspector, 'inspect').layout).toBe('side');
         expect(inspectorLayout(1200, 880, below, 'inspect').layout).toBe('below');
         expect(inspectorLayout(1200, 550, below, 'inspect').layout).toBe('side');
+        expect(inspectorLayout(820, 722, defaultInspector, 'inspect').layout).toBe('full');
+        expect(inspectorLayout(820, 722, below, 'inspect').layout).toBe('below');
         expect(inspectorLayout(760, 880, defaultInspector, 'inspect').layout).toBe('below');
         expect(inspectorLayout(620, 880, below, 'inspect').layout).toBe('full');
         expect(inspectorLayout(520, 620, below, 'list').layout).toBe('list');

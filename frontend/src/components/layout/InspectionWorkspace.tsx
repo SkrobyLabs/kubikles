@@ -105,6 +105,12 @@ export default function InspectionWorkspace({ children }: { children: React.Reac
             <Tool name={tab.pinned ? 'Unpin tab' : 'Pin tab'} pressed={!!tab.pinned} onClick={() => togglePinTab(tab.id)}>
                 <BookmarkIcon />
             </Tool>
+            {dock === 'full' && canBelow && <Tool name="Dock below list" onClick={() => {
+                setPref({ ...pref, dock: 'below' });
+                setMode('inspect');
+            }}>
+                <ViewColumnsIcon className="rotate-90" />
+            </Tool>}
             {canSide && canBelow && !full && <Tool name={side ? 'Dock below list' : 'Dock beside list'}
                 onClick={() => setPref({ ...pref, dock: side ? 'below' : 'side' })}>
                 <ViewColumnsIcon className={side ? 'rotate-90' : ''} />

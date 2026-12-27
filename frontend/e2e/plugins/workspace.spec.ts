@@ -792,3 +792,22 @@ test('keyboard operators can sort, select a named row and switch inspector tabs 
     await expect(tablist).toHaveCount(0);
     await expect(grid.locator('tr[data-index]').filter({ hasText: 'second-pod' }).first()).toBeFocused();
 });
+
+test('automatic inspection gives a small laptop the full object with an optional lower dock', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await launch(page, 'pods');
+    const grid = page.locator('.inspection-workspace');
+    const row = grid.locator('tr[data-index]').filter({ hasText: 'example-pod' }).first();
+    await row.press('Enter');
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(grid.getByRole('button', { name: 'Back to Pods' })).toBeVisible();
+    await grid.getByRole('button', { name: 'Dock below list' }).click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await expect(row).toBeVisible();
+    await grid.getByRole('button', { name: 'Use automatic layout' }).click();
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    await expect(row).toBeFocused();
+    await expect(grid.getByRole('tab', { name: /example-pod/ })).toHaveCount(1);
+});
