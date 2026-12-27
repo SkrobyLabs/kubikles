@@ -6,6 +6,7 @@ import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import HelmReleaseActionsMenu from './HelmReleaseActionsMenu';
+import { useReleaseHealth } from './WorkloadHealth';
 import HelmUpgradeDialog from './HelmUpgradeDialog';
 import { useHelmReleases } from '~/hooks/useHelmReleases';
 import { useHelmReleaseActions } from './useHelmReleaseActions';
@@ -120,6 +121,8 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
 
     });
 
+    useEffect(() => { setUpgradeRelease(null); setCheck(0); }, [currentContext]);
+
     // An old confirmation must not reopen if access is restored later.
     useEffect(() => {
         if (!canWrite) {
@@ -191,6 +194,8 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
         handleOpenDetails(item);
     }, [handleOpenDetails]);
 
+    const [check, setCheck] = useState(0);
+    const health = useReleaseHealth(selectedNamespaces, check > 0 && isVisible, check);
     const columns = useMemo(() => [
         {
             key: 'name',
@@ -213,7 +218,7 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
         },
         {
             key: 'status',
-            label: 'Status',
+            label: 'Helm status',
             render: (item: any) => (
                 <div className="flex items-center gap-1.5">
                     {getStatusIcon(item.status)}
@@ -221,6 +226,14 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
                 </div>
             ),
             getValue: (item: any) => item.status
+        },
+        {
+            key: 'workloads',
+            label: 'Live workloads',
+            getValue: health.summary,
+            render: (item: any) => check ? <span title={health.value?.unavailable.join(', ') || 'By release annotation or instance label'}>
+                {health.summary(item)}
+            </span> : <span className="text-gray-500" title="Use Check workloads to read live controller status">Not checked</span>
         },
         {
             key: 'chart',
@@ -266,14 +279,14 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
             isColumnSelector: true,
             disableSort: true
         },
-    ], [handleOpenDetails, handleViewValues, handleViewHistory, handleRollback, handleUpgrade, handleForceStatus, handleUninstall]);
+    ], [check, health, handleOpenDetails, handleViewValues, handleViewHistory, handleRollback, handleUpgrade, handleForceStatus, handleUninstall]);
 
     // Generate a unique ID for each release since Helm releases don't have UIDs
     const dataWithIds = useMemo(() => {
         return releases.map((r: any) => ({
             ...r,
             metadata: {
-                uid: `${r.namespace}-${r.name}`,
+                uid: `${r.namespace}/${r.name}`,
                 name: r.name,
                 namespace: r.namespace
             }
@@ -284,6 +297,9 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
         <>
             <ResourceList
                 title="Helm Releases"
+                customHeaderActions={<button className="workspace-control" disabled={health.loading} onClick={() => setCheck(n => n + 1)}>
+                    {health.loading ? 'Checking workloads…' : check ? 'Recheck workloads' : 'Check workloads'}
+                </button>}
                 columns={columns}
                 data={dataWithIds}
                 isLoading={loading}

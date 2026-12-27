@@ -1,250 +1,92 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon, DocumentTextIcon, DocumentDuplicateIcon } from '@heroicons/react/24/outline';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelmTemplateRelease, HelmDryRunUpgrade } from 'wailsjs/go/app/App';
 import Editor from '@monaco-editor/react';
+import { useK8s } from '~/context';
+import { ReadNotice, useRelated } from '~/components/shared/inspection/related';
+import { ChangeReview, Artifact } from './ChangeReview';
+import { rendering, maskedNotes } from './manifestReview';
+import './helm.css';
 
-type PreviewMode = 'template' | 'dryrun';
-
-interface HelmPreviewDialogProps {
-    release: any;
-    upgradeOpts: any; // UpgradeOptions-shaped object
-    onClose: () => void;
-}
-
-export default function HelmPreviewDialog({ release, upgradeOpts, onClose }: HelmPreviewDialogProps) {
-    const [mode, setMode] = useState<PreviewMode>('template');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    // Template mode state
-    const [templateManifest, setTemplateManifest] = useState('');
-    const [templateNotes, setTemplateNotes] = useState('');
-
-    // Dry-run mode state
-    const [currentManifest, setCurrentManifest] = useState('');
-    const [proposedManifest, setProposedManifest] = useState('');
-    const [dryRunNotes, setDryRunNotes] = useState('');
-
-    // Track which mode has been loaded
-    const loadedRef = useRef<{ template: boolean; dryrun: boolean }>({ template: false, dryrun: false });
-    const editorRef = useRef<any>(null);
-
-    const fetchTemplate = useCallback(async () => {
-        if (loadedRef.current.template) return;
-        setLoading(true);
-        setError(null);
-        try {
-            const result = await HelmTemplateRelease(release.name, release.namespace, upgradeOpts);
-            setTemplateManifest(result.manifests || '');
-            setTemplateNotes(result.notes || '');
-            loadedRef.current.template = true;
-        } catch (err: any) {
-            setError(err?.message || String(err));
-        } finally {
-            setLoading(false);
-        }
-    }, [release, upgradeOpts]);
-
-    const fetchDryRun = useCallback(async () => {
-        if (loadedRef.current.dryrun) return;
-        setLoading(true);
-        setError(null);
-        try {
-            const result = await HelmDryRunUpgrade(release.namespace, release.name, upgradeOpts);
-            setCurrentManifest(result.currentManifest || '');
-            setProposedManifest(result.proposedManifest || '');
-            setDryRunNotes(result.notes || '');
-            loadedRef.current.dryrun = true;
-        } catch (err: any) {
-            setError(err?.message || String(err));
-        } finally {
-            setLoading(false);
-        }
-    }, [release, upgradeOpts]);
-
-    // Load data when mode changes
+export default function HelmPreviewDialog({ release, upgradeOpts, onClose }: {
+    release: any; upgradeOpts: any; onClose: () => void;
+}) {
+    const [mode, setMode] = useState<'template' | 'dryrun'>('dryrun');
+    const [source, showSource] = useState(false);
+    const [copy, setCopy] = useState('');
+    const { currentContext } = useK8s();
+    const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
-        if (mode === 'template') {
-            fetchTemplate();
-        } else {
-            fetchDryRun();
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    const result = useRelated([release.namespace, release.name, mode, upgradeOpts.version].join('/'), true, async () => {
+        try {
+            const raw = mode === 'template'
+                ? await HelmTemplateRelease(release.name, release.namespace, upgradeOpts)
+                : await HelmDryRunUpgrade(release.namespace, release.name, upgradeOpts);
+            if (mode === 'dryrun' && typeof raw?.currentManifest !== 'string') throw new Error();
+            const rendered = mode === 'template' ? raw?.manifests : raw?.proposedManifest;
+            if (typeof rendered !== 'string') throw new Error();
+            return {
+                current: mode === 'dryrun' ? rendering(raw.currentManifest, release.namespace) : undefined,
+                proposed: rendering(rendered, release.namespace),
+                notes: maskedNotes(raw.notes || ''),
+            };
+        } catch (cause) {
+            const denied = /forbidden|denied|unauthorized/i.test(String(cause));
+            throw new Error((denied ? 'Access denied. ' : '') + (mode === 'template'
+                ? 'Could not render the chart. Check the version, source and values.'
+                : 'Incomplete checks. Helm could not compare this release. Try a local template or retry.'));
         }
-    }, [mode, fetchTemplate, fetchDryRun]);
-
-    const handleRetry = () => {
-        // Clear cache for current mode so it re-fetches
-        if (mode === 'template') {
-            loadedRef.current.template = false;
-            fetchTemplate();
-        } else {
-            loadedRef.current.dryrun = false;
-            fetchDryRun();
-        }
-    };
-
-    const handleCopy = async () => {
-        const text = mode === 'template' ? templateManifest : proposedManifest;
-        if (text) {
-            await navigator.clipboard.writeText(text);
-        }
-    };
-
-    // Compute a simple inline diff summary for dry-run mode
-    const diffSummary = currentManifest && proposedManifest
-        ? computeDiffSummary(currentManifest, proposedManifest)
-        : null;
-
-    return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-5xl h-[90vh] overflow-hidden flex flex-col">
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-                    <div className="flex items-center gap-4">
-                        <div>
-                            <h2 className="text-lg font-semibold">Preview Changes</h2>
-                            <p className="text-sm text-gray-400 mt-0.5">
-                                {release.name} &rarr; {upgradeOpts.chartName}:{upgradeOpts.version || 'latest'}
-                            </p>
-                        </div>
-                        {/* Mode Toggle */}
-                        <div className="flex items-center bg-surface-light rounded-md p-0.5 ml-4">
-                            <button
-                                onClick={() => setMode('template')}
-                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
-                                    mode === 'template'
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:text-white'
-                                }`}
-                            >
-                                <DocumentTextIcon className="h-3.5 w-3.5" />
-                                Template
-                            </button>
-                            <button
-                                onClick={() => setMode('dryrun')}
-                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
-                                    mode === 'dryrun'
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:text-white'
-                                }`}
-                            >
-                                <DocumentDuplicateIcon className="h-3.5 w-3.5" />
-                                Dry Run Diff
-                            </button>
-                        </div>
+    });
+    const view = result.value;
+    const lineDiff = view?.current && computeDiffSummary(view.current.text, view.proposed.text);
+    return <dialog className="helm-preview object-details bg-background text-gray-200" ref={dialog}
+        onCancel={onClose} aria-label="Preview changes">
+        <div className="flex flex-col h-full min-h-0">
+            <header className="object-heading">
+                <div className="object-heading-content">
+                    <h2 className="object-title">Preview changes · {release.name}
+                        <span className="object-subtitle">{currentContext} / {release.namespace} / {upgradeOpts.chartName} {upgradeOpts.version}</span>
+                    </h2>
+                    <div className="workspace-segment">
+                        <button aria-pressed={mode === 'dryrun'} onClick={() => { setMode('dryrun'); setCopy(''); }}>Dry run</button>
+                        <button aria-pressed={mode === 'template'} onClick={() => { setMode('template'); setCopy(''); }}>Template</button>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={handleCopy}
-                            disabled={loading}
-                            className="px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors disabled:opacity-50"
-                            title="Copy manifest to clipboard"
-                        >
-                            Copy
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                        >
-                            <XMarkIcon className="h-5 w-5" />
-                        </button>
-                    </div>
+                    <button className="workspace-control" onClick={onClose}>Close</button>
                 </div>
-
-                {/* Info Banner */}
-                {mode === 'dryrun' && !loading && !error && (
-                    <div className="flex items-center gap-2 px-6 py-2 bg-yellow-500/10 border-b border-yellow-500/30 text-yellow-400 text-xs shrink-0">
-                        <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
-                        <span>Dry run contacts the cluster for server-side validation. No actual changes are applied.</span>
-                        {diffSummary && (
-                            <span className="ml-auto text-gray-400">
-                                {diffSummary.added > 0 && <span className="text-green-400 mr-2">+{diffSummary.added} added</span>}
-                                {diffSummary.removed > 0 && <span className="text-red-400 mr-2">-{diffSummary.removed} removed</span>}
-                                {diffSummary.changed === 0 && diffSummary.added === 0 && diffSummary.removed === 0 && <span>No changes</span>}
-                            </span>
-                        )}
-                    </div>
-                )}
-
-                {mode === 'template' && !loading && !error && (
-                    <div className="flex items-center gap-2 px-6 py-2 bg-blue-500/10 border-b border-blue-500/30 text-blue-400 text-xs shrink-0">
-                        <DocumentTextIcon className="h-4 w-4 shrink-0" />
-                        <span>Client-side template rendering. No cluster access required.</span>
-                    </div>
-                )}
-
-                {/* Content */}
-                <div className="flex-1 overflow-hidden">
-                    {loading ? (
-                        <div className="flex items-center justify-center h-full text-gray-400">
-                            <ArrowPathIcon className="h-6 w-6 animate-spin mr-3" />
-                            <span>{mode === 'template' ? 'Rendering templates...' : 'Running dry-run upgrade...'}</span>
-                        </div>
-                    ) : error ? (
-                        <div className="flex flex-col items-center justify-center h-full p-8">
-                            <ExclamationTriangleIcon className="h-10 w-10 text-red-400 mb-4" />
-                            <p className="text-red-400 text-center max-w-lg mb-4">{error}</p>
-                            <button
-                                onClick={handleRetry}
-                                className="px-4 py-2 text-sm bg-primary/20 hover:bg-primary/30 text-primary rounded transition-colors"
-                            >
-                                Retry
-                            </button>
-                        </div>
-                    ) : mode === 'template' ? (
-                        <div className="h-full flex flex-col">
-                            {templateNotes && (
-                                <div className="px-4 py-2 bg-background border-b border-border text-xs text-gray-400 max-h-24 overflow-y-auto">
-                                    <span className="font-medium text-gray-300">Notes: </span>
-                                    <span className="whitespace-pre-wrap">{templateNotes}</span>
-                                </div>
-                            )}
-                            <div className="flex-1">
-                                <Editor
-                                    height="100%"
-                                    language="yaml"
-                                    value={templateManifest}
-                                    theme="vs-dark"
-                                    onMount={(editor) => { editorRef.current = editor; }}
-                                    options={{
-                                        readOnly: true,
-                                        minimap: { enabled: true },
-                                        scrollBeyondLastLine: false,
-                                        fontSize: 12,
-                                        lineNumbers: 'on',
-                                        renderLineHighlight: 'line',
-                                        automaticLayout: true,
-                                        wordWrap: 'off',
-                                        folding: true,
-                                        foldingStrategy: 'indentation',
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="h-full flex flex-col">
-                            {dryRunNotes && (
-                                <div className="px-4 py-2 bg-background border-b border-border text-xs text-gray-400 max-h-24 overflow-y-auto">
-                                    <span className="font-medium text-gray-300">Notes: </span>
-                                    <span className="whitespace-pre-wrap">{dryRunNotes}</span>
-                                </div>
-                            )}
-                            <DiffView original={currentManifest} modified={proposedManifest} />
-                        </div>
-                    )}
+                <div className="object-tabs">
+                    <button aria-pressed={!source} onClick={() => showSource(false)}>Resources</button>
+                    <button aria-pressed={source} onClick={() => showSource(true)}>{mode === 'dryrun' ? 'Side by side' : 'YAML'}</button>
+                    <button disabled={!view?.proposed.text} onClick={async () => {
+                        try { await navigator.clipboard.writeText(view!.proposed.text); setCopy('Copied'); }
+                        catch { setCopy('Copy unavailable'); }
+                    }}>{copy || 'Copy masked YAML'}</button>
                 </div>
-
-                {/* Footer */}
-                <div className="flex justify-end px-6 py-3 border-t border-border shrink-0">
-                    <button
-                        onClick={onClose}
-                        className="px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/10 rounded-md transition-colors"
-                    >
-                        Close
-                    </button>
-                </div>
+            </header>
+            <div className="min-h-0 flex-1 flex flex-col overflow-auto p-4">
+                <ReadNotice state={result} resource="Helm preview" />
+                {view && <>
+                    <p className="inspection-message">{mode === 'template'
+                        ? 'Local rendering uses chart defaults and supplied values. Reused live values and cluster checks are excluded.'
+                        : 'Helm dry run with ' + (upgradeOpts.reuseValues ? 'existing overrides' : upgradeOpts.resetValues ? 'reset defaults and supplied values' : 'supplied values') + '.'}</p>
+                    {!source && <div>
+                        <ChangeReview current={view.current} proposed={view.proposed} left="Current" />
+                        {view.notes && <details><summary className="inspection-summary">Notes</summary><Artifact value={view.notes} /></details>}
+                    </div>}
+                    {source && view.current && <div className="flex flex-col flex-1 min-h-0">
+                        {lineDiff && <p className="inspection-message">Masked YAML · +{lineDiff.added} / −{lineDiff.removed} lines</p>}
+                        <DiffView original={view.current.text} modified={view.proposed.text} />
+                    </div>}
+                    {source && !view.current && <div className="flex-1 min-h-0">
+                        <Editor language="yaml" theme="vs-dark" value={view.proposed.text}
+                            options={{ readOnly: true, minimap: { enabled: false }, automaticLayout: true, fontSize: 13, folding: true }} />
+                    </div>}
+                </>}
             </div>
         </div>
-    );
+    </dialog>;
 }
 
 // DiffView renders a side-by-side diff using two Monaco editors with synchronized scrolling

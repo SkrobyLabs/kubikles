@@ -1919,6 +1919,8 @@ export namespace helm {
 	    computedValues: Record<string, any>;
 	    notes: string;
 	    manifest: string;
+	    hooks: string;
+	    unavailable?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ReleaseDetail(source);
@@ -1939,6 +1941,8 @@ export namespace helm {
 	        this.computedValues = source["computedValues"];
 	        this.notes = source["notes"];
 	        this.manifest = source["manifest"];
+	        this.hooks = source["hooks"];
+	        this.unavailable = source["unavailable"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1960,6 +1964,7 @@ export namespace helm {
 		}
 	}
 	export class ReleaseHistory {
+	    chartVersion: string;
 	    revision: number;
 	    status: string;
 	    chart: string;
@@ -1977,6 +1982,7 @@ export namespace helm {
 	        this.revision = source["revision"];
 	        this.status = source["status"];
 	        this.chart = source["chart"];
+	        this.chartVersion = source["chartVersion"];
 	        this.appVersion = source["appVersion"];
 	        this.updated = this.convertValues(source["updated"], null);
 	        this.description = source["description"];

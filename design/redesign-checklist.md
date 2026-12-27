@@ -104,11 +104,11 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Helm
 
-- [ ] **34. [Releases](kubikles-review.html#helmreleases/F)** · Separate Helm status from visible workload health beside revision and chart version. Compare a failed revision with its predecessor.
+- [x] **34. [Releases](kubikles-review.html#helmreleases/F)** · Separate Helm status from visible workload health beside revision and chart version. Compare a failed revision with its predecessor. · Helm and live workload status are separate. Select a revision to inspect recorded artifacts, compare the previous revision and preview a rollback with explicit confirmation.
 - [ ] **35. [Chart Sources](kubikles-review.html#helmrepos/F)** · Show source type, sign-in state, index age and refresh errors. Keep cached versions searchable during individual retries.
-- [ ] **80. [Release details](kubikles-review.html#helm-detail/F)** · Keep a revision list beside values, manifests, notes and recorded hooks. Label live workload health separately and preview rollback.
-- [ ] **81. [Helm change preview](kubikles-review.html#helm-preview/F)** · Group rendered creates, updates and removals. Review deletions, hooks and incomplete checks first, masking Secret contents throughout.
-- [ ] **82. [Upgrade release](kubikles-review.html#helm-upgrade/F)** · Fix release and namespace above version selection. Compare retained overrides with candidate defaults and follow edited values into rendered manifests.
+- [x] **80. [Release details](kubikles-review.html#helm-detail/F)** · Keep a revision list beside values, manifests, notes and recorded hooks. Label live workload health separately and preview rollback. · Helm and live workload status are separate. Select a revision to inspect recorded artifacts, compare the previous revision and preview a rollback with explicit confirmation.
+- [x] **81. [Helm change preview](kubikles-review.html#helm-preview/F)** · Group rendered creates, updates and removals. Review deletions, hooks and incomplete checks first, masking Secret contents throughout. · Upgrade compares overrides with the selected chart defaults, validates edited values and shares one options object with dry run. Resource groups, hooks, incomplete checks and masked YAML precede submission.
+- [x] **82. [Upgrade release](kubikles-review.html#helm-upgrade/F)** · Fix release and namespace above version selection. Compare retained overrides with candidate defaults and follow edited values into rendered manifests. · Upgrade compares overrides with the selected chart defaults, validates edited values and shares one options object with dry run. Resource groups, hooks, incomplete checks and masked YAML precede submission.
 - [ ] **83. [Add chart source](kubikles-review.html#helm-repo-add/F)** · Detect index or OCI source from the address. Preview resolved host, authentication needs and available sample charts before saving.
 - [ ] **84. [Registry sign-in](kubikles-review.html#oci-login/F)** · Keep registry host and account above masked credentials. Show storage choice and test read access against the intended repository.
 

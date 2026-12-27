@@ -114,6 +114,25 @@ func (a *App) GetHelmReleaseAllValues(namespace, name string) (map[string]interf
 	return client.GetReleaseAllValues(currentContext, namespace, name)
 }
 
+func (a *App) GetHelmReleaseRevision(namespace, name string, revision int) (*helm.ReleaseDetail, error) {
+	client := a.currentHelmClient()
+	if client == nil {
+		return nil, helm.ErrHelmNotAvailable
+	}
+	if revision <= 0 {
+		return nil, errors.New("select a positive release revision")
+	}
+	return client.GetRevision(a.GetCurrentContext(), namespace, name, revision)
+}
+
+func (a *App) GetHelmChartDefaults(opts helm.UpgradeOptions) (map[string]interface{}, error) {
+	client := a.currentHelmClient()
+	if client == nil {
+		return nil, helm.ErrHelmNotAvailable
+	}
+	return client.ChartDefaults(opts)
+}
+
 // GetHelmReleaseHistory returns the revision history for a release
 func (a *App) GetHelmReleaseHistory(namespace, name string) ([]helm.ReleaseHistory, error) {
 	client := a.currentHelmClient()

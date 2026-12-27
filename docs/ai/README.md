@@ -323,6 +323,7 @@ kubikles/
 │   │   │                   # clusterrolebindings/, serviceaccounts/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
+│   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, manifestReview and its tests, helm.css
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
 │   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards
 │   ├── components/

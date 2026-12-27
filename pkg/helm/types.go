@@ -31,16 +31,19 @@ type ReleaseDetail struct {
 	ComputedValues map[string]interface{} `json:"computedValues"`
 	Notes          string                 `json:"notes"`
 	Manifest       string                 `json:"manifest"`
+	Hooks          string                 `json:"hooks"`
+	Unavailable    []string               `json:"unavailable,omitempty"`
 }
 
 // ReleaseHistory represents a single revision in release history
 type ReleaseHistory struct {
-	Revision    int       `json:"revision"`
-	Status      string    `json:"status"`
-	Chart       string    `json:"chart"`
-	AppVersion  string    `json:"appVersion"`
-	Updated     time.Time `json:"updated"`
-	Description string    `json:"description"`
+	ChartVersion string    `json:"chartVersion"`
+	Revision     int       `json:"revision"`
+	Status       string    `json:"status"`
+	Chart        string    `json:"chart"`
+	AppVersion   string    `json:"appVersion"`
+	Updated      time.Time `json:"updated"`
+	Description  string    `json:"description"`
 }
 
 // ResourceReference represents a reference to a Kubernetes resource

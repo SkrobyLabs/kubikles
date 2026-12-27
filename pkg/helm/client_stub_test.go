@@ -3,6 +3,9 @@
 package helm
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -129,5 +132,49 @@ func TestCliReleaseToRelease(t *testing.T) {
 	}
 	if r.Status != "deployed" {
 		t.Errorf("Status = %q, want %q", r.Status, "deployed")
+	}
+}
+
+func TestStructuredDryRun(t *testing.T) {
+	result, err := parseDryRun("current", []byte(`{"manifest":"new","hooks":[{"manifest":"job"}],"info":{"notes":"done"}}`))
+	if err != nil || result.CurrentManifest != "current" || result.ProposedManifest != "new\n---\njob" || result.Notes != "done" {
+		t.Fatalf("unexpected result %#v, %v", result, err)
+	}
+	for _, payload := range []string{"bad", `{"info":{}}`} {
+		if _, err := parseDryRun("", []byte(payload)); err == nil {
+			t.Fatal("unstructured output was interpreted as a complete removal")
+		}
+	}
+}
+
+func TestGetRevisionPinsEveryArtifact(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX test stub")
+	}
+	script := filepath.Join(t.TempDir(), "helm")
+	err := os.WriteFile(script, []byte(`#!/bin/sh
+case "$*" in
+    "get "*" orders --revision 4 -n retail --kube-context stage"*) ;;
+    *) exit 1 ;;
+esac
+case "$2" in
+    manifest) echo recorded ;;
+    hooks) echo migration ;;
+    notes) exit 1 ;;
+    values) echo '{"replicas":4}' ;;
+esac
+`), 0700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{helmPath: script}
+	record, err := client.GetRevision("stage", "retail", "orders", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Revision != 4 || record.Manifest != "recorded\n" || record.Hooks != "migration\n" ||
+		record.Values["replicas"] != float64(4) || record.ComputedValues["replicas"] != float64(4) ||
+		!slices.Equal(record.Unavailable, []string{"notes"}) {
+		t.Fatalf("wrong artifacts %#v", record)
 	}
 }

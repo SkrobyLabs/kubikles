@@ -39,8 +39,10 @@ export default function HelmReleaseActionsMenu({
             }
         };
 
+        const anchor = buttonRef.current?.getBoundingClientRect();
         const handleScroll = () => {
-            onOpenChange(false);
+            const next = buttonRef.current?.getBoundingClientRect();
+            if (next?.top !== anchor?.top || next?.left !== anchor?.left) onOpenChange(false);
         };
 
         document.addEventListener('mousedown', handleClickOutside);
@@ -134,6 +136,7 @@ export default function HelmReleaseActionsMenu({
     return (
         <>
             <button
+                aria-label={`Actions for ${release.name}`}
                 ref={buttonRef}
                 onClick={toggleMenu}
                 className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"

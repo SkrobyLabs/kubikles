@@ -293,6 +293,8 @@ export function GetFullContextDetail(arg1:string):Promise<k8s.FullContextDetail>
 
 export function GetHPAYaml(arg1:string,arg2:string):Promise<string>;
 
+export function GetHelmChartDefaults(arg1:helm.UpgradeOptions):Promise<Record<string, any>>;
+
 export function GetHelmChartVersions(arg1:string,arg2:string):Promise<Array<helm.ChartVersion>>;
 
 export function GetHelmRelease(arg1:string,arg2:string):Promise<helm.ReleaseDetail>;
@@ -302,6 +304,8 @@ export function GetHelmReleaseAllValues(arg1:string,arg2:string):Promise<Record<
 export function GetHelmReleaseHistory(arg1:string,arg2:string):Promise<Array<helm.ReleaseHistory>>;
 
 export function GetHelmReleaseResources(arg1:string,arg2:string):Promise<Array<helm.ResourceReference>>;
+
+export function GetHelmReleaseRevision(arg1:string,arg2:string,arg3:number):Promise<helm.ReleaseDetail>;
 
 export function GetHelmReleaseValues(arg1:string,arg2:string):Promise<Record<string, any>>;
 

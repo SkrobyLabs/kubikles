@@ -1,7 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon, ChevronDownIcon, ChevronRightIcon, DocumentTextIcon, Cog6ToothIcon, EyeIcon } from '@heroicons/react/24/outline';
 import { SearchHelmChart, UpgradeHelmRelease, GetHelmChartVersions, GetHelmReleaseValues, GetHelmReleaseAllValues, ListChartSources, SearchChartInSource, HelmValidateValues } from 'wailsjs/go/app/App';
-import { useNotification } from '~/context';
+import ValueComparison from './ValueComparison';
+import './helm.css';
+import { useK8s, useNotification } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
 import Editor from '@monaco-editor/react';
 import HelmPreviewDialog from './HelmPreviewDialog';
@@ -21,6 +23,7 @@ interface HelmUpgradeDialogProps {
 }
 
 export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmUpgradeDialogProps) {
+    const { currentContext } = useK8s();
     const { addNotification } = useNotification();
     const [loading, setLoading] = useState(true);
     const [upgrading, setUpgrading] = useState(false);
@@ -70,7 +73,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
     // Values validation
     const [validationErrors, setValidationErrors] = useState<any[]>([]);
     const [validating, setValidating] = useState(false);
-    const validationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [validationNote, setValidationNote] = useState('');
 
     // Get selected source object
     const selectedSource = chartSources.find((s: any) => s.repoName === selectedSourceName) || null;
@@ -79,6 +82,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
     useEffect(() => {
         if (!showValuesEditor) return;
 
+        let active = true;
         const fetchValues = async () => {
             setLoadingValues(true);
             setValuesError(null);
@@ -90,16 +94,17 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                 const formatted = valuesFormat === 'yaml'
                     ? yaml.dump(values || {}, { indent: 2, lineWidth: -1, noRefs: true, sortKeys: true })
                     : JSON.stringify(values || {}, null, 2);
-                setValuesContent(formatted);
+                if (active) setValuesContent(formatted);
             } catch (err: any) {
-                console.error('Failed to fetch values:', err);
+                if (!active) return;
                 setValuesError((err as any)?.message || String(err));
             } finally {
-                setLoadingValues(false);
+                if (active) setLoadingValues(false);
             }
         };
 
         fetchValues();
+        return () => { active = false; };
     }, [showValuesEditor, showUserValuesOnly, release.namespace, release.name]);
 
     // Convert values format
@@ -120,7 +125,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
             setValuesContent(converted);
             setValuesFormat(newFormat);
         } catch (err: any) {
-            setValuesError(`Failed to convert: ${(err as any).message}`);
+            setError('Fix the value syntax before changing format.');
         }
     }, [valuesFormat, valuesContent]);
 
@@ -131,11 +136,12 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
         }
 
         try {
-            return valuesFormat === 'yaml'
-                ? yaml.load(valuesContent) || {}
-                : JSON.parse(valuesContent);
-        } catch (err: any) {
-            throw new Error(`Invalid ${valuesFormat.toUpperCase()}: ${(err as any).message}`);
+            const parsed = valuesFormat === 'yaml' ? yaml.load(valuesContent, { schema: yaml.JSON_SCHEMA }) : JSON.parse(valuesContent);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+            JSON.stringify(parsed);
+            return parsed;
+        } catch {
+            throw new Error('Enter a valid YAML or JSON values mapping.');
         }
     }, [showValuesEditor, valuesContent, valuesFormat]);
 
@@ -148,7 +154,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                 customValues = parseValues();
             }
         } catch {
-            // Ignore parse errors here; they'll be caught at upgrade time
+            return null;
         }
         return {
             repoName: selectedSource.repoName,
@@ -166,43 +172,28 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
         };
     }, [selectedSource, selectedVersion, reuseValues, resetValues, force, wait, showValuesEditor, valuesContent, parseValues]);
 
-    // Values validation (debounced, triggered when values change)
-    const validateValues = useCallback(async () => {
-        if (!selectedSource || !selectedVersion) return;
-        const opts = buildUpgradeOpts();
-        if (!opts) return;
-
-        setValidating(true);
-        try {
-            const errors = await HelmValidateValues(opts);
-            setValidationErrors(errors || []);
-        } catch {
-            // Schema validation not available or chart has no schema - ignore
-            setValidationErrors([]);
-        } finally {
-            setValidating(false);
-        }
-    }, [buildUpgradeOpts, selectedSource, selectedVersion]);
-
-    // Debounce validation when values editor content changes
+    // A slow schema check for the previous chart must not veto a later edit.
     useEffect(() => {
-        if (!showValuesEditor || !selectedSource || !selectedVersion) return;
-
-        if (validationTimerRef.current) {
-            clearTimeout(validationTimerRef.current);
-        }
-        validationTimerRef.current = setTimeout(() => {
-            validateValues();
-        }, 800);
-
-        return () => {
-            if (validationTimerRef.current) {
-                clearTimeout(validationTimerRef.current);
+        let current = true;
+        setValidationErrors([]);
+        setValidationNote('');
+        setValidating(false);
+        const opts = buildUpgradeOpts();
+        if (!showValuesEditor || !opts) return;
+        const timer = setTimeout(async () => {
+            setValidating(true);
+            try {
+                const errors = await HelmValidateValues(opts);
+                if (current) setValidationErrors(errors || []);
+            } catch {
+                if (current) setValidationNote('Schema validation unavailable');
+            } finally {
+                if (current) setValidating(false);
             }
-        };
-    }, [valuesContent, showValuesEditor, selectedSource, selectedVersion, validateValues]);
+        }, 800);
+        return () => { current = false; clearTimeout(timer); };
+    }, [buildUpgradeOpts, showValuesEditor]);
 
-    // Progressive search for chart sources
     const performSearch = useCallback(async () => {
         setLoading(true);
         setError(null);
@@ -413,14 +404,9 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
             return;
         }
 
-        // Parse custom values before closing (validation step)
-        let customValues = {};
-        try {
-            if (showValuesEditor && valuesContent.trim()) {
-                customValues = parseValues();
-            }
-        } catch (err: any) {
-            setError((err as any)?.message || String(err));
+        const request = buildUpgradeOpts();
+        if (!request) {
+            setError('Enter a valid values mapping before upgrading.');
             return;
         }
 
@@ -436,20 +422,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
         });
 
         // Run upgrade asynchronously without blocking
-        UpgradeHelmRelease(release.namespace, release.name, {
-            repoName: selectedSource.repoName,
-            repoUrl: selectedSource.repoUrl,
-            chartName: selectedSource.chartName,
-            version: selectedVersion,
-            values: customValues,
-            reuseValues: reuseValues && !showValuesEditor, // Don't reuse if custom values provided
-            resetValues: resetValues,
-            force: force,
-            wait: wait,
-            timeout: 300, // 5 minutes
-            isOci: selectedSource.isOci || false,
-            ociRepository: selectedSource.ociRepository || ''
-        })
+        UpgradeHelmRelease(release.namespace, release.name, request)
             .then(() => {
                 addNotification({
                     type: 'success',
@@ -466,21 +439,23 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                     message: (err as any)?.message || String(err)
                 });
             });
-    }, [release, selectedSource, selectedVersion, reuseValues, resetValues, force, wait, onClose, onSuccess, showValuesEditor, valuesContent, parseValues, addNotification]);
+    }, [buildUpgradeOpts, release, selectedSource, selectedVersion, reuseValues, resetValues, force, wait, onClose, onSuccess, showValuesEditor, valuesContent, parseValues, addNotification]);
 
+    const opts = buildUpgradeOpts();
+    const incomplete = !opts || (showValuesEditor && (loadingValues || !!valuesError));
     const isCurrentVersion = selectedVersion === release.chartVersion &&
                             selectedSource?.repoName &&
                             selectedSource?.chartName;
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
                     <div>
-                        <h2 className="text-lg font-semibold">Upgrade Release</h2>
+                        <h2 className="text-lg font-semibold">Upgrade {release.name}</h2>
                         <p className="text-sm text-gray-400 mt-1">
-                            {release.name} in {release.namespace}
+                            {currentContext} / {release.namespace} / #{release.revision} · {release.chartVersion} → {selectedVersion || 'Select version'}
                         </p>
                     </div>
                     <button
@@ -712,6 +687,8 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                     )}
                                 />
                             </div>
+
+                            {opts && <ValueComparison release={release} opts={opts} editing={showValuesEditor} />}
 
                             {/* Upgrade Options */}
                             <div>
@@ -988,6 +965,8 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                 {/* Footer */}
                 <div className="flex items-center justify-between px-6 py-4 border-t border-border shrink-0">
                     <div>
+                        {!opts && showValuesEditor && selectedVersion && <span className="inspection-danger text-xs">Enter a valid values mapping.</span>}
+                        {validationNote && <span className="inspection-warning text-xs">{validationNote}</span>}
                         {validating && (
                             <span className="text-xs text-gray-500 flex items-center gap-1.5">
                                 <ArrowPathIcon className="h-3 w-3 animate-spin" />
@@ -1007,7 +986,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                         <button
                             type="button"
                             onClick={() => setShowPreview(true)}
-                            disabled={upgrading || loading || chartSources.length === 0 || !selectedVersion}
+                            disabled={incomplete || upgrading || loading || chartSources.length === 0 || !selectedVersion}
                             className="px-4 py-2 text-sm bg-surface hover:bg-white/10 text-gray-300 border border-border rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                         >
                             <EyeIcon className="h-4 w-4" />
@@ -1015,7 +994,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                         </button>
                         <button
                             onClick={handleUpgrade}
-                            disabled={upgrading || loading || chartSources.length === 0 || !selectedVersion || validationErrors.length > 0}
+                            disabled={incomplete || upgrading || loading || chartSources.length === 0 || !selectedVersion || validationErrors.length > 0}
                             title={validationErrors.length > 0 ? 'Fix validation errors before upgrading' : undefined}
                             className="px-4 py-2 text-sm bg-primary hover:bg-primary/80 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                         >
@@ -1029,10 +1008,10 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
             </div>
 
             {/* Preview Dialog */}
-            {showPreview && buildUpgradeOpts() && (
+            {showPreview && opts && (
                 <HelmPreviewDialog
                     release={release}
-                    upgradeOpts={buildUpgradeOpts()!}
+                    upgradeOpts={opts}
                     onClose={() => setShowPreview(false)}
                 />
             )}

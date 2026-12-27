@@ -309,6 +309,50 @@ func (c *Client) GetRelease(contextName, namespace, name string) (*ReleaseDetail
 	}, nil
 }
 
+// Pin every read, including notes and hooks, to the requested revision.
+// Missing optional artifacts must not silently turn into latest reads.
+func (c *Client) GetRevision(contextName, namespace, name string, revision int) (*ReleaseDetail, error) {
+	if revision <= 0 {
+		return nil, fmt.Errorf("select a positive release revision")
+	}
+	get := func(artifact string, flags ...string) ([]byte, error) {
+		args := []string{"get", artifact, name, "--revision", strconv.Itoa(revision)}
+		args = append(args, nsArgs(namespace)...)
+		args = append(args, contextArgs(contextName)...)
+		return c.runHelm(append(args, flags...)...)
+	}
+	manifest, err := get("manifest")
+	if err != nil {
+		return nil, err
+	}
+	detail := &ReleaseDetail{Release: Release{Namespace: namespace, Name: name, Revision: revision}, Manifest: string(manifest)}
+	for _, field := range []struct {
+		key  string
+		dest *string
+	}{{"notes", &detail.Notes}, {"hooks", &detail.Hooks}} {
+		value, err := get(field.key)
+		if err != nil {
+			detail.Unavailable = append(detail.Unavailable, field.key)
+		} else {
+			*field.dest = string(value)
+		}
+	}
+	for _, field := range []struct {
+		key   string
+		dest  *map[string]interface{}
+		flags []string
+	}{
+		{"overrides", &detail.Values, []string{"-o", "json"}},
+		{"computed values", &detail.ComputedValues, []string{"-o", "json", "--all"}},
+	} {
+		value, err := get("values", field.flags...)
+		if err != nil || json.Unmarshal(value, field.dest) != nil {
+			detail.Unavailable = append(detail.Unavailable, field.key)
+		}
+	}
+	return detail, nil
+}
+
 // GetReleaseValues returns user-supplied values for a release.
 func (c *Client) GetReleaseValues(contextName, namespace, name string) (map[string]interface{}, error) {
 	args := []string{"get", "values", name, "-o", "json"}
@@ -360,14 +404,15 @@ func (c *Client) GetReleaseHistory(contextName, namespace, name string) ([]Relea
 
 	history := make([]ReleaseHistory, 0, len(entries))
 	for _, e := range entries {
-		chartName, _ := splitChartNameVersion(e.Chart)
+		chartName, chartVersion := splitChartNameVersion(e.Chart)
 		history = append(history, ReleaseHistory{
-			Revision:    e.Revision,
-			Status:      e.Status,
-			Chart:       chartName,
-			AppVersion:  e.AppVersion,
-			Updated:     parseHelmTime(e.Updated),
-			Description: e.Description,
+			Revision:     e.Revision,
+			Status:       e.Status,
+			Chart:        chartName,
+			ChartVersion: chartVersion,
+			AppVersion:   e.AppVersion,
+			Updated:      parseHelmTime(e.Updated),
+			Description:  e.Description,
 		})
 	}
 
@@ -1119,7 +1164,7 @@ func (c *Client) DryRunUpgrade(contextName, namespace, releaseName string, opts 
 
 	// Dry-run upgrade
 	chartRef := buildChartRef(opts)
-	upgradeArgs := []string{"upgrade", releaseName, chartRef, "--dry-run"}
+	upgradeArgs := []string{"upgrade", releaseName, chartRef, "--dry-run", "-o", "json"}
 	upgradeArgs = append(upgradeArgs, ns...)
 	upgradeArgs = append(upgradeArgs, ctx...)
 
@@ -1147,10 +1192,48 @@ func (c *Client) DryRunUpgrade(contextName, namespace, releaseName string, opts 
 		return nil, fmt.Errorf("dry-run upgrade failed: %w", err)
 	}
 
-	return &DryRunResult{
-		CurrentManifest:  string(currentManifest),
-		ProposedManifest: string(proposedOutput),
-	}, nil
+	hooks, err := c.runHelm(append(append([]string{"get", "hooks", releaseName}, ns...), ctx...)...)
+	if err != nil {
+		return nil, fmt.Errorf("could not read current hook manifests")
+	}
+	return parseDryRun(withHooks(string(currentManifest), string(hooks)), proposedOutput)
+}
+
+// Decode the Helm release object. CLI prose and release metadata are not YAML.
+func parseDryRun(current string, output []byte) (*DryRunResult, error) {
+	var result struct {
+		Manifest *string `json:"manifest"`
+		Hooks    []struct {
+			Manifest string `json:"manifest"`
+		} `json:"hooks"`
+		Info struct {
+			Notes string `json:"notes"`
+		} `json:"info"`
+	}
+	if err := json.Unmarshal(output, &result); err != nil || result.Manifest == nil {
+		return nil, fmt.Errorf("Helm did not return a structured dry-run manifest")
+	}
+	proposed := *result.Manifest
+	for _, hook := range result.Hooks {
+		proposed = withHooks(proposed, hook.Manifest)
+	}
+	return &DryRunResult{CurrentManifest: current, ProposedManifest: proposed, Notes: result.Info.Notes}, nil
+}
+
+func (c *Client) ChartDefaults(opts UpgradeOptions) (map[string]interface{}, error) {
+	args := []string{"show", "values", buildChartRef(opts)}
+	if opts.Version != "" {
+		args = append(args, "--version", opts.Version)
+	}
+	out, err := c.runHelm(args...)
+	if err != nil {
+		return nil, err
+	}
+	var defaults map[string]interface{}
+	if err := yaml.Unmarshal(out, &defaults); err != nil {
+		return nil, fmt.Errorf("could not read chart defaults")
+	}
+	return defaults, nil
 }
 
 // ValidateValues is not supported without the Helm SDK.

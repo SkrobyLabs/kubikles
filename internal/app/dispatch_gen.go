@@ -1533,6 +1533,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetHPAYaml(p0, p1)
 		return result, err
+	case "GetHelmChartDefaults":
+		p0, err := unmarshalArg[helm.UpgradeOptions](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetHelmChartDefaults(p0)
+		return result, err
 	case "GetHelmChartVersions":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -1587,6 +1594,21 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.GetHelmReleaseResources(p0, p1)
+		return result, err
+	case "GetHelmReleaseRevision":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[int](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetHelmReleaseRevision(p0, p1, p2)
 		return result, err
 	case "GetHelmReleaseValues":
 		p0, err := unmarshalArg[string](args, 0)

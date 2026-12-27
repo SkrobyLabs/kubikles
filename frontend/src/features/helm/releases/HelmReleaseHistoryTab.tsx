@@ -1,7 +1,11 @@
 import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowUturnLeftIcon, CheckCircleIcon, XCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { GetHelmReleaseHistory, RollbackHelmRelease } from 'wailsjs/go/app/App';
+import { CheckCircleIcon, XCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import yaml from 'js-yaml';
+import { ReadNotice, useRelated } from '~/components/shared/inspection/related';
+import { Artifact, ChangeReview } from './ChangeReview';
+import { rendering, maskedValues, maskedNotes } from './manifestReview';
+import { GetHelmReleaseRevision, GetHelmReleaseHistory, RollbackHelmRelease } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { useNotification } from '~/context';
@@ -31,13 +35,13 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
     const { currentContext, lastRefresh, triggerRefresh } = useK8s();
     const { openModal, closeModal } = useUI();
     const { addNotification } = useNotification();
+    const [chosen, choose] = useState<number>();
     const [history, setHistory] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<any>(null);
 
-    // Determine current revision from history (the one with "deployed" status)
-    // Falls back to release.revision if history not loaded yet
-    const currentRevision = history.find((h: any) => h.status?.toLowerCase() === 'deployed')?.revision || release?.revision || 0;
+    // A failed latest revision can be rolled back to its deployed predecessor.
+    const currentRevision = history[0]?.revision || release?.revision || 0;
 
     // Fetch history function
     const fetchHistory = useCallback(async (isCurrent: () => boolean = () => true) => {
@@ -48,7 +52,7 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
         try {
             Logger.info("Fetching Helm release history", { namespace: release.namespace, name: release.name }, 'helm');
             const data = await GetHelmReleaseHistory(release.namespace, release.name);
-            if (isCurrent()) setHistory(data || []);
+            if (isCurrent()) setHistory([...(data || [])].sort((a, b) => b.revision - a.revision));
         } catch (err: any) {
             Logger.error("Failed to fetch Helm release history", err, 'helm');
             if (isCurrent()) setError(err.message || String(err));
@@ -69,7 +73,7 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
         openModal({
             pluginId: 'helm',
             title: `Rollback to Revision ${revision}?`,
-            content: `Are you sure you want to rollback "${release.name}" to revision ${revision}? This will create a new revision.`,
+            content: `Roll back ${currentContext} / ${release.namespace} / ${release.name} to revision ${revision}? Helm will create a new revision and may execute hooks.`,
             confirmText: 'Rollback',
             confirmStyle: 'primary',
             onConfirm: () => {
@@ -96,7 +100,8 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
                             message: `"${release.name}" rolled back to revision ${revision}`
                         });
                         // Refresh history immediately to show new revision
-                        fetchHistory();
+                        choose(undefined);
+                        triggerRefresh();
                     })
                     .catch((err: any) => {
                         Logger.error("Failed to rollback", err, 'helm');
@@ -134,62 +139,77 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
         );
     }
 
-    return (
-        <div className="flex flex-col h-full overflow-hidden">
-            <div className="flex-1 overflow-auto">
-                <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-surface border-b border-border">
-                        <tr className="text-left text-xs text-gray-500 uppercase tracking-wider">
-                            <th className="px-4 py-2 w-24">Revision</th>
-                            <th className="px-4 py-2">Status</th>
-                            <th className="px-4 py-2">Chart</th>
-                            <th className="px-4 py-2">App Version</th>
-                            <th className="px-4 py-2">Updated</th>
-                            <th className="px-4 py-2">Description</th>
-                            <th className="px-4 py-2 w-24"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {history.map((h) => (
-                            <tr
-                                key={h.revision}
-                                className={`border-b border-border/50 hover:bg-white/5 ${h.revision === currentRevision ? 'bg-blue-900/20' : ''}`}
-                            >
-                                <td className="px-4 py-2">
-                                    <span className="font-mono">{h.revision}</span>
-                                    {h.revision === currentRevision && (
-                                        <span className="ml-2 text-xs text-blue-400">(current)</span>
-                                    )}
-                                </td>
-                                <td className="px-4 py-2">
-                                    <div className="flex items-center gap-1.5">
-                                        {getStatusIcon(h.status)}
-                                        <span>{h.status}</span>
-                                    </div>
-                                </td>
-                                <td className="px-4 py-2 font-mono text-xs text-gray-400">{h.chart}</td>
-                                <td className="px-4 py-2 text-gray-400">{h.appVersion || '-'}</td>
-                                <td className="px-4 py-2 text-gray-400">{formatDate(h.updated)}</td>
-                                <td className="px-4 py-2 text-gray-400 max-w-xs truncate" title={h.description}>
-                                    {h.description || '-'}
-                                </td>
-                                <td className="px-4 py-2">
-                                    {canWrite && h.revision !== currentRevision && h.status?.toLowerCase() !== 'failed' && !isStale && (
-                                        <button
-                                            onClick={() => handleRollback(h.revision)}
-                                            className="flex items-center gap-1 px-2 py-1 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-900/30 rounded"
-                                            title={`Rollback to revision ${h.revision}`}
-                                        >
-                                            <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-                                            Rollback
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+    const selected = history.find(h => h.revision === chosen) || history[0];
+    const previous = history.find(h => h.revision < selected.revision);
+    return <div className="helm-revisions">
+        <nav aria-label="Recorded revisions">
+            {history.map(h => <button type="button" key={h.revision}
+                aria-current={h.revision === selected.revision || undefined}
+                onClick={() => choose(h.revision)}>
+                <strong className="flex items-center gap-1">#{h.revision} {getStatusIcon(h.status)} {h.status}</strong>
+                <span>{h.chart} {h.chartVersion}</span>
+                <time>{formatDate(h.updated)}</time>
+            </button>)}
+        </nav>
+        <Revision key={selected.revision} release={release} revision={selected} current={currentRevision}
+            previous={previous?.revision} enabled={!isStale} canWrite={canWrite && !isStale && !loading}
+            refresh={refreshKey} rollback={handleRollback} />
+    </div>;
+}
+
+function Revision({ release, revision, previous, current, enabled, canWrite, refresh, rollback }: any) {
+    const selected = revision.revision;
+    const [tab, select] = useState(revision.status === 'failed' && previous ? 'Compare' : 'Manifest');
+    const rollbackMode = tab === 'Rollback preview';
+    const base = rollbackMode ? current : previous;
+    const diff = tab === 'Compare' || rollbackMode;
+    const load = async (version: number) => {
+        const detail = await GetHelmReleaseRevision(release.namespace, release.name, version);
+        if (detail?.revision !== version || detail.name !== release.name || detail.namespace !== release.namespace) {
+            throw new Error('The returned release does not match the selected revision.');
+        }
+        return detail;
+    };
+    const key = `${release.namespace}/${release.name}/${refresh}/`;
+    const artifact = useRelated<any>(key + selected, enabled, () => load(selected));
+    const other = useRelated<any>(key + base, !!base && diff && enabled && base !== selected, () => load(base));
+    const value = artifact.value;
+    const manifest = React.useMemo(() => rendering(value?.manifest || '', release.namespace), [value, release.namespace]);
+    const hooks = React.useMemo(() => rendering(value?.hooks || '', release.namespace), [value, release.namespace]);
+    const sides = React.useMemo(() => [other.value, value].map(item => rendering(
+        [item?.manifest, item?.hooks].filter(Boolean).join('\n---\n'), release.namespace)), [other.value, value, release.namespace]);
+    const [computed, setComputed] = useState(false);
+    const tabs = ['Manifest', 'Values', 'Notes', 'Hooks', ...(previous ? ['Compare'] : []), ...(current !== selected ? ['Rollback preview'] : [])];
+    return <article>
+        <div className="inspection-line">
+            <h3>Revision {selected} · {revision.chart} {revision.chartVersion}</h3>
+            <span>App {revision.appVersion || '—'}</span><span>{formatDate(revision.updated)}</span>
         </div>
-    );
+        <p className="inspection-message">{maskedNotes(revision.description || '')}</p>
+        <div className="object-tabs">
+            {tabs.map(t => <button aria-pressed={tab === t} key={t} onClick={() => select(t)}>{t}</button>)}
+        </div>
+        <ReadNotice state={artifact} resource={'revision ' + selected} />
+        {diff && <ReadNotice state={other} resource={'revision ' + base} />}
+        {!!value?.unavailable?.length && <p className="inspection-message warning">Unavailable · {value.unavailable.join(', ')}</p>}
+        {value && <>
+            {diff && other.value && <>
+                <div className="inspection-line"><h3>{rollbackMode ? 'Rollback' : 'Compare'} · #{base} → #{selected}</h3></div>
+                {other.value.unavailable?.length > 0 && <p className="inspection-message warning">Incomplete baseline · {other.value.unavailable.join(', ')}</p>}
+                <ChangeReview current={sides[0]} proposed={sides[1]} left={'#' + base} right={'#' + selected} />
+                {rollbackMode && <>
+                    <p className="inspection-message">Helm creates a new revision from this stored release. Review live workloads separately.</p>
+                    <button type="button" className="workspace-control" disabled={!canWrite}
+                        onClick={() => rollback(selected)}>Roll back to #{selected}…</button>
+                </>}
+            </>}
+            {tab === 'Manifest' && <><p className="inspection-message">{manifest.issues.join(' ') || 'Sensitive fields masked'}</p><Artifact value={manifest.text} /></>}
+            {tab === 'Values' && <>
+                <label className="inspection-line"><input type="checkbox" checked={computed} onChange={e => setComputed(e.target.checked)} />Include computed defaults</label>
+                <Artifact value={yaml.dump(maskedValues((computed ? value.computedValues : value.values) || {}))} />
+            </>}
+            {tab === 'Notes' && <Artifact value={maskedNotes(value.notes || '')} />}
+            {tab === 'Hooks' && <><p className="inspection-message">{hooks.issues.join(' ')}</p><Artifact value={hooks.text} /></>}
+        </>}
+    </article>;
 }

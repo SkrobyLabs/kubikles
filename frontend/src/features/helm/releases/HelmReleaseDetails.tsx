@@ -1,3 +1,4 @@
+import './helm.css';
 import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useState, useMemo } from 'react';
 import { LockClosedIcon, ArrowUturnLeftIcon, ArrowPathIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -16,7 +17,7 @@ const TAB_EVENTS = 'events';
 export default function HelmReleaseDetails({ release, tabContext = '', initialTab = TAB_BASIC }: any) {
     const canWrite = usePluginPermission('helm', 'helm.releases.write');
     const { currentContext } = useK8s();
-    const { handleRollback, handleUninstall } = useHelmReleaseActions();
+    const { handleUninstall } = useHelmReleaseActions();
     const [refreshing, setRefreshing] = useState(false);
     const [localRefreshKey, setLocalRefreshKey] = useState(0);
 
@@ -27,12 +28,13 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
         setTimeout(() => setRefreshing(false), 500);
     };
     const [activeTab, setActiveTab] = useState(initialTab);
+    React.useEffect(() => setActiveTab(initialTab), [initialTab]);
 
     // Check if this tab is stale (opened in a different context)
     const isStale = tabContext && tabContext !== currentContext;
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_HISTORY, label: 'History' },
         { id: TAB_VALUES, label: 'Values' },
         { id: TAB_EVENTS, label: 'Events' },
@@ -41,7 +43,7 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
     const renderTabContent = () => {
         switch (activeTab) {
             case TAB_BASIC:
-                return <HelmReleaseInfoTab release={release} />;
+                return <HelmReleaseInfoTab release={release} isStale={isStale} refresh={localRefreshKey} />;
             case TAB_HISTORY:
                 return <HelmReleaseHistoryTab release={release} isStale={isStale} refreshKey={localRefreshKey} />;
             case TAB_VALUES:
@@ -54,7 +56,7 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -65,62 +67,27 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
                 </div>
             )}
 
-            {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {release.namespace}/{release.name}
-                    </div>
-                    {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
-                        {tabs.map((tab) => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
-                                    activeTab === tab.id
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:text-white'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-                    {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
-                        <button
-                            onClick={handleRefresh}
-                            className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors disabled:opacity-50"
-                            title="Refresh"
-                            disabled={isStale || refreshing}
-                        >
-                            <ArrowPathIcon className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-                        </button>
-                        {release.revision > 1 && (
-                            <button
-                                onClick={() => handleRollback(release)}
-                                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                                title="Rollback"
-                                disabled={isStale || !canWrite}
-                            >
-                                <ArrowUturnLeftIcon className="w-4 h-4" />
-                            </button>
-                        )}
-                        <button
-                            onClick={() => handleUninstall(release)}
-                            className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors"
-                            title="Uninstall"
-                            disabled={isStale || !canWrite}
-                        >
-                            <TrashIcon className="w-4 h-4" />
+            <header className="object-heading">
+                <div className="object-heading-content">
+                    <h2 className="object-title">{release.name}
+                        <span className="object-subtitle"><span>Helm release</span>{release.namespace} · #{release.revision} · {release.status}</span>
+                    </h2>
+                    <div className="object-actions">
+                        <button title="Refresh" disabled={!!isStale || refreshing} onClick={handleRefresh}><ArrowPathIcon className="w-4 h-4" /></button>
+                        {release.revision > 1 && <button title="Rollback" disabled={!!isStale || !canWrite}
+                            onClick={() => setActiveTab(TAB_HISTORY)}><ArrowUturnLeftIcon className="w-4 h-4" /></button>}
+                        <button title="Uninstall" disabled={!!isStale || !canWrite} onClick={() => handleUninstall(release)}>
+                            <TrashIcon className="w-4 h-4 inspection-danger" />
                         </button>
                     </div>
                 </div>
-            </div>
+                <nav className="object-tabs">{tabs.map(t =>
+                    <button key={t.id} aria-pressed={activeTab === t.id} onClick={() => setActiveTab(t.id)}>{t.label}</button>
+                )}</nav>
+            </header>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-hidden">
                 {renderTabContent()}
             </div>
         </div>

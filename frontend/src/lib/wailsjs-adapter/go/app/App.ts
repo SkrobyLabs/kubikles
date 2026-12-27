@@ -261,11 +261,13 @@ export function GetEndpointsYaml(...args) { return AppProxy.GetEndpointsYaml(...
 export function GetEventYAML(...args) { return AppProxy.GetEventYAML(...args); }
 export function GetFlowTimeline(...args) { return AppProxy.GetFlowTimeline(...args); }
 export function GetHPAYaml(...args) { return AppProxy.GetHPAYaml(...args); }
+export function GetHelmChartDefaults(...args) { return AppProxy.GetHelmChartDefaults(...args); }
 export function GetHelmChartVersions(...args) { return AppProxy.GetHelmChartVersions(...args); }
 export function GetHelmRelease(...args) { return AppProxy.GetHelmRelease(...args); }
 export function GetHelmReleaseAllValues(...args) { return AppProxy.GetHelmReleaseAllValues(...args); }
 export function GetHelmReleaseHistory(...args) { return AppProxy.GetHelmReleaseHistory(...args); }
 export function GetHelmReleaseResources(...args) { return AppProxy.GetHelmReleaseResources(...args); }
+export function GetHelmReleaseRevision(...args) { return AppProxy.GetHelmReleaseRevision(...args); }
 export function GetHelmReleaseValues(...args) { return AppProxy.GetHelmReleaseValues(...args); }
 export function GetIngressCertificateInfo(...args) { return AppProxy.GetIngressCertificateInfo(...args); }
 export function GetIngressClassYaml(...args) { return AppProxy.GetIngressClassYaml(...args); }

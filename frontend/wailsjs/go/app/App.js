@@ -562,6 +562,10 @@ export function GetHPAYaml(arg1, arg2) {
   return window['go']['app']['App']['GetHPAYaml'](arg1, arg2);
 }
 
+export function GetHelmChartDefaults(arg1) {
+  return window['go']['app']['App']['GetHelmChartDefaults'](arg1);
+}
+
 export function GetHelmChartVersions(arg1, arg2) {
   return window['go']['app']['App']['GetHelmChartVersions'](arg1, arg2);
 }
@@ -580,6 +584,10 @@ export function GetHelmReleaseHistory(arg1, arg2) {
 
 export function GetHelmReleaseResources(arg1, arg2) {
   return window['go']['app']['App']['GetHelmReleaseResources'](arg1, arg2);
+}
+
+export function GetHelmReleaseRevision(arg1, arg2, arg3) {
+  return window['go']['app']['App']['GetHelmReleaseRevision'](arg1, arg2, arg3);
 }
 
 export function GetHelmReleaseValues(arg1, arg2) {
