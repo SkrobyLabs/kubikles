@@ -1,47 +1,33 @@
-import React from 'react';
+import { useEffect, useRef } from 'react';
+import type { Preference, Settings } from './preferences';
 
-export default function ConfigSidebar({ schema, activeSection, onSectionChange, searchResults }: any) {
-    const allSections = Object.keys(schema).sort();
+interface Props {
+    schema: Settings;
+    activeSection: string;
+    onSectionChange: (section: string) => void;
+    searchResults: Record<string, string[]> | null;
+    changes: Preference[];
+}
 
-    // Filter sections if search is active
-    const sections = searchResults
-        ? allSections.filter((s: any) => searchResults[s])
-        : allSections;
-
-    if (sections.length === 0) {
-        return (
-            <nav className="w-36 sm:w-48 shrink-0 border-r border-border p-3 overflow-y-auto">
-                <p className="text-sm text-text-muted px-3 py-2">No matches</p>
-            </nav>
-        );
-    }
-
-    return (
-        <nav className="w-36 sm:w-48 shrink-0 border-r border-border p-3 overflow-y-auto space-y-1">
-            {sections.map((section) => {
-                const meta = schema[section]?._meta;
-                const isActive = section === activeSection;
-                const matches = searchResults?.[section];
-                const matchCount = matches && !matches.includes('*') && matches.length;
-
-                return (
-                    <button
-                        key={section}
-                        aria-current={isActive ? 'page' : undefined}
-                        onClick={() => onSectionChange(section)}
-                        className={`w-full text-left px-3 py-2 rounded text-sm transition-colors ${
-                            isActive
-                                ? 'bg-primary/10 text-primary font-medium'
-                                : 'text-text-muted hover:text-text hover:bg-surface'
-                        }`}
-                    >
-                        <span>{meta?.label || section}</span>
-                        {matchCount && (
-                            <span className="ml-2 text-xs text-primary">({matchCount})</span>
-                        )}
-                    </button>
-                );
-            })}
-        </nav>
-    );
+export default function ConfigSidebar({ schema, activeSection, onSectionChange, searchResults, changes }: Props) {
+    const keys = ['app', 'kubernetes', 'logs', 'ui', 'performance', 'debug', 'plugins', 'ai'];
+    const sections = [...new Set([...keys, ...Object.keys(schema)])].filter(key => schema[key] && (!searchResults || searchResults[key]));
+    const active = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [activeSection]);
+    return <nav className="preference-nav" aria-label="Settings sections">
+        {!sections.length && <p>No matches</p>}
+        {sections.map(section => {
+            const selected = section === activeSection;
+            const matches = searchResults?.[section];
+            const count = matches && !matches.includes('*') ? matches.length : 0;
+            const changed = changes.filter(row => row.section === section).length;
+            return <button key={section} aria-current={selected ? 'page' : undefined}
+                ref={selected ? active : null} onClick={() => onSectionChange(section)}>
+                <span>{schema[section]._meta?.label || section}</span>
+                {count > 0 ? <span>({count})</span> : changed > 0 && <i title={`${changed} modified`}/>}
+            </button>;
+        })}
+    </nav>;
 }

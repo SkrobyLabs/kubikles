@@ -1,3 +1,4 @@
+import StartupContext from '~/components/layout/StartupContext';
 import { clearResourceSnapshots } from '~/utils/resourceSnapshots';
 import { savedNamespaces } from '~/utils/contextTabs';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -345,7 +346,7 @@ const pruneSelectedNamespaces = (selected: string[], available: string[]): strin
     ));
 };
 
-export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?: boolean }> = ({ children, chooseOnLaunch = false }) => {
     const [contexts, setContexts] = useState<string[]>([]);
     const [currentContext, setCurrentContext] = useState<string>('');
     const currentContextRef = useRef<string>(''); // Ref for event handlers to avoid stale closures
@@ -511,6 +512,11 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const sortedList = (list || []).sort((a, b) => a.localeCompare(b));
             setContexts(sortedList);
 
+            if (chooseOnLaunch && !currentContextRef.current && sortedList.length > 0) {
+                setIsConnecting(false);
+                return;
+            }
+
             // Check if there's a saved context preference
             const savedContext = localStorage.getItem('kubikles_last_context');
             Logger.debug("Context restoration check", {
@@ -558,7 +564,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setIsConnecting(false);
         }
         // Note: isConnecting will be cleared by the data loading effect after connection test
-    }, [updateContextAccessTime]);
+    }, [updateContextAccessTime, chooseOnLaunch]);
 
     // Lightweight refresh that only updates if contexts changed (avoids UI flicker)
     const refreshContextsIfChanged = useCallback(async (): Promise<void> => {
@@ -1171,6 +1177,10 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return out as K8sActions;
     }, []);
+
+    if (chooseOnLaunch && !currentContext && contexts.length > 0 && !connectionError) {
+        return <StartupContext contexts={contexts} choose={switchContext} />;
+    }
 
     return (
         <K8sContext.Provider value={value}>

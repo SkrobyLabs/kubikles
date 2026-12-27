@@ -163,11 +163,17 @@ function MainLayout() {
             setZoomLevel(ZOOM_DEFAULT);
         };
 
+        const applySetting = (event: Event) => {
+            const zoom = (event as CustomEvent<number>).detail;
+            if (Number.isFinite(zoom) && zoom >= ZOOM_MIN && zoom <= ZOOM_MAX) setZoomLevel(zoom);
+        };
+        window.addEventListener('zoom:apply', applySetting);
         const cancelZoomIn = EventsOn('zoom:in', handleZoomIn);
         const cancelZoomOut = EventsOn('zoom:out', handleZoomOut);
         const cancelZoomReset = EventsOn('zoom:reset', handleZoomReset);
 
         return () => {
+            window.removeEventListener('zoom:apply', applySetting);
             cancelZoomIn();
             cancelZoomOut();
             cancelZoomReset();
@@ -223,6 +229,7 @@ function MainLayout() {
     // Global Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.target instanceof Element && e.target.closest('dialog.settings-dialog')) return;
             // Cmd+Shift+P / Ctrl+Shift+P - Command Palette
             if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
                 e.preventDefault();
@@ -449,25 +456,29 @@ function MainLayout() {
     );
 }
 
+function Workspace() {
+    const { config } = useConfig();
+    const [chooseOnLaunch] = useState(() => config.app?.startup === 'pick');
+    return <K8sProvider chooseOnLaunch={chooseOnLaunch}>
+        <UIProvider restorePins={config.app?.restorePins === true}>
+            <ContextTabsProvider restore={config.app?.startup === 'tabs'}>
+                <PluginProviders>
+                    <MenuProvider>
+                        <EvidenceProvider><MainLayout /></EvidenceProvider>
+                        <ToastContainer />
+                    </MenuProvider>
+                </PluginProviders>
+            </ContextTabsProvider>
+        </UIProvider>
+    </K8sProvider>;
+}
+
 function App() {
     return (
         <ThemeProvider>
             <DebugProvider>
                 <ConfigProvider>
-                    <NotificationProvider>
-                        <K8sProvider>
-                            <UIProvider>
-                                <ContextTabsProvider>
-                                    <PluginProviders>
-                                        <MenuProvider>
-                                            <EvidenceProvider><MainLayout /></EvidenceProvider>
-                                            <ToastContainer />
-                                        </MenuProvider>
-                                    </PluginProviders>
-                                </ContextTabsProvider>
-                            </UIProvider>
-                        </K8sProvider>
-                    </NotificationProvider>
+                    <NotificationProvider><Workspace /></NotificationProvider>
                 </ConfigProvider>
             </DebugProvider>
         </ThemeProvider>

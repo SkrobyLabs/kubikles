@@ -334,3 +334,10 @@ select.workspace-control { padding-right: 28px; }
 .pod-files table tbody tr:hover { background: var(--workspace-hover); }
 .pod-files table tbody tr:has(:checked) { background: var(--workspace-tint); }
 .pod-files table :is(.text-white, .text-gray-300, .text-gray-400, .text-gray-500) { color: var(--workspace-ink); }
+
+.startup-context { display: grid; place-items: center; height: 100%; background: var(--color-background); color: var(--workspace-ink); }
+.startup-context > section { display: flex; flex-direction: column; gap: 12px; padding: 22px; width: min(560px,90vw); max-height: 85vh; }
+.startup-context h1 { font-size: 19px; font-weight: 600; }
+.startup-context button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; text-align: left; padding: 12px; border-top: 1px solid var(--workspace-rule); overflow-wrap: anywhere; }
+.startup-context button span { color: var(--workspace-muted); }
+.startup-context button:hover { background: var(--workspace-tint); color: var(--color-primary); }

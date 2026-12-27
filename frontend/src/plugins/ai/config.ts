@@ -42,7 +42,7 @@ export const aiSchema: Record<string, any> = {
         type: 'modelSelect',
         label: 'Default model for new chats',
         description: 'AI model and provider used for new chat sessions',
-        default: 'anthropic-api/sonnet'
+        default: aiDefaults.model
     },
     provider: {
         type: 'aiProviderPanel',
@@ -185,13 +185,7 @@ export const aiSchema: Record<string, any> = {
             { value: 'get_resource_dependencies', label: 'Get Resource Dependencies' },
             { value: 'run_command', label: 'Run Command (controlled shell)', warn: true },
         ],
-        default: [
-            'get_pod_logs', 'get_resource_yaml', 'list_resources',
-            'get_events', 'describe_resource', 'list_crds',
-            'list_custom_resources', 'get_custom_resource_yaml',
-            'get_cluster_metrics', 'get_pod_metrics',
-            'get_namespace_summary', 'get_resource_dependencies'
-        ]
+        default: aiDefaults.allowedTools
     },
     commandAllowlist: {
         type: 'checkboxGroup',
@@ -215,14 +209,8 @@ export const aiSchema: Record<string, any> = {
             { value: 'helm search', label: 'helm search' },
             { value: 'helm show', label: 'helm show' },
         ],
-        default: [
-            'kubectl get', 'kubectl describe', 'kubectl logs',
-            'kubectl top', 'kubectl explain', 'kubectl api-resources',
-            'kubectl api-versions', 'kubectl version',
-            'kubectl config get-contexts', 'kubectl config current-context',
-            'helm list', 'helm status', 'helm get',
-            'helm history', 'helm search', 'helm show'
-        ]
+        // The chat request submits an empty set unless prefixes were explicitly chosen.
+        default: []
     }
 };
 

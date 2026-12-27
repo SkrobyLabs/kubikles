@@ -1,5 +1,6 @@
 import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { readStartup, startupPins, startupPinsKey, storeStartup, inspectorPins } from '~/utils/startup';
 import { useK8s } from './K8sContext';
 import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
@@ -127,14 +128,30 @@ export const useUI = (): UIContextValue => {
     return context;
 };
 
-export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { currentContext, connectionError } = useK8s();
+export const UIProvider: React.FC<{ children: React.ReactNode; restorePins?: boolean }> = ({ children, restorePins = false }) => {
+    const { currentContext, contexts, connectionError } = useK8s();
 
     const { available, isActive } = usePluginPages();
     const [requestedView, setActiveView] = useState<string>(() => localStorage.getItem('kubikles_active_view') || 'pods');
     const activeView = available(requestedView) ? requestedView : 'pods';
     const [bottomTabs, setBottomTabs] = useState<BottomTab[]>([]);
     const [activeTabId, setActiveTabId] = useState<string | null>(null);
+    const [savedPins] = useState(() => restorePins ? readStartup(startupPinsKey) : []);
+    const [hydrated, setHydrated] = useState(false);
+    useEffect(() => {
+        if (!currentContext || hydrated) return;
+        const pins = startupPins(savedPins, contexts);
+        if (pins.length) {
+            setBottomTabs(prev => [...pins, ...prev]);
+            setActiveTabId(prev => prev ?? pins[0].id);
+        }
+        setHydrated(true);
+    }, [currentContext, contexts, hydrated, savedPins]);
+
+    useEffect(() => {
+        if (!restorePins) storeStartup(startupPinsKey, []);
+        else if (hydrated && contexts.length) storeStartup(startupPinsKey, inspectorPins(bottomTabs, contexts));
+    }, [bottomTabs, contexts, hydrated, restorePins]);
     const [inspectionRequest, requestInspection] = useState(0);
     const [pendingSearch, setPendingSearch] = useState<string | null>(null);
     const [modal, setModal] = useState<ModalConfig | null>(null);
@@ -310,6 +327,13 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             // Add new tab - use explicit context if provided, otherwise current context
             // (context: null means context-independent, context: undefined means use current)
             const tabContext = 'context' in tab ? tab.context : currentContext;
+            if (linkTarget?.action === 'details') {
+                const restored = prev.find(t => t.id.startsWith('saved-reference/') && t.context === tabContext &&
+                    t.linkTarget?.view === linkTarget.view && t.linkTarget.name === linkTarget.name &&
+                    t.linkTarget.namespace === linkTarget.namespace &&
+                    (!t.resourceMeta?.uid || t.resourceMeta.uid === tab.resourceMeta?.uid));
+                if (restored) return prev.map(t => t === restored ? { ...tab, context: tabContext, pinned: true } : t);
+            }
             return [...prev, { ...tab, context: tabContext }];
         });
         setActiveTabId(tab.id);

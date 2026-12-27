@@ -1,32 +1,26 @@
-import React, { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useConfig } from '~/context';
 import ConfigEditor from './ConfigEditor';
+import './config-editor/settings.css';
 
 export default function ConfigEditorDialog() {
     const { showConfigEditor, closeConfigEditor } = useConfig();
-
+    const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
-        if (!showConfigEditor) return;
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.stopPropagation();
-                closeConfigEditor();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [showConfigEditor, closeConfigEditor]);
+        const el = ref.current;
+        if (!showConfigEditor || !el) return;
+        el.showModal();
+        return () => el.close();
+    }, [showConfigEditor]);
 
     if (!showConfigEditor) return null;
-
     return createPortal(
-        <div className="fixed inset-0 z-[90] flex items-center justify-center" role="dialog" aria-modal="true">
-            <div className="absolute inset-0 bg-black/50" onClick={closeConfigEditor} />
-            <div className="relative bg-surface border border-border rounded-lg shadow-xl w-[1400px] max-w-[90vw] h-[80vh] flex flex-col overflow-hidden">
-                <ConfigEditor />
-            </div>
-        </div>,
+        <dialog ref={ref} role="dialog" className="settings-dialog" aria-label="Settings" aria-modal="true"
+            onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) closeConfigEditor(); }}
+            onClick={event => { if (event.target === event.currentTarget) closeConfigEditor(); }}>
+            <ConfigEditor/>
+        </dialog>,
         document.body
     );
 }

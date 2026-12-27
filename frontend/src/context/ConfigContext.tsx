@@ -18,7 +18,7 @@ interface LogSearchConfig {
 interface LogsConfig {
     lineWrap: boolean;
     showTimestamps: boolean;
-    position: 'start' | 'end';
+    position: 'start' | 'end' | 'all';
     search: LogSearchConfig;
 }
 
@@ -43,7 +43,7 @@ interface KubernetesConfig {
 }
 
 interface MetricsConfig {
-    preferredSource: 'auto' | 'k8s' | 'prometheus';
+    preferredSource: 'auto' | 'k8s' | 'prometheus' | 'victoriametrics';
 }
 
 interface PerformanceConfig {
@@ -64,6 +64,7 @@ interface DebugConfig {
 }
 
 interface AppConfig {
+    app: { startup: 'last' | 'tabs' | 'pick'; restorePins: boolean };
     logs: LogsConfig;
     ui: UIConfig;
     kubernetes: KubernetesConfig;
@@ -109,6 +110,7 @@ const ConfigContext = createContext<ConfigContextValue | undefined>(undefined);
 
 // Default configuration
 const coreDefaults: AppConfig = {
+    app: { startup: 'last', restorePins: false },
     logs: {
         lineWrap: true,
         showTimestamps: false,
@@ -192,6 +194,13 @@ const coreDefaults: AppConfig = {
 // Migrate old config structure to new
 export const migrateConfig = (config: any): AppConfig => {
     const migrated: any = { ...config };
+    if (config.app && typeof config.app === 'object') {
+        migrated.app = { ...config.app };
+        if (!['last', 'tabs', 'pick'].includes(migrated.app.startup)) delete migrated.app.startup;
+        if (typeof migrated.app.restorePins !== 'boolean') delete migrated.app.restorePins;
+    } else {
+        delete migrated.app;
+    }
 
     // Migrate metrics.pollIntervalMs -> kubernetes.metricsPollIntervalMs
     if (config.metrics?.pollIntervalMs !== undefined) {

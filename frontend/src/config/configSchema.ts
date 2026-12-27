@@ -5,6 +5,24 @@ export const configSchema: Record<string, any> = {
     },
     app: {
         _meta: { label: 'App', description: 'Application information and diagnostics' },
+        startup: {
+            type: 'enum',
+            label: 'On startup',
+            description: 'Restore the last cluster and view, reopen all context tabs or choose a cluster before loading resources.',
+            options: [
+                { value: 'last', label: 'Last context' },
+                { value: 'tabs', label: 'Restore context tabs' },
+                { value: 'pick', label: 'Choose a context' },
+            ],
+            default: 'last'
+        },
+        restorePins: {
+            type: 'boolean',
+            label: 'Include pinned inspectors',
+            description: 'Remember resource names, namespaces and identifiers on this desktop. Open each reference to check its live identity.',
+            subtext: 'Shell sessions, log streams, form contents and unsaved edits are never restored.',
+            default: false
+        },
         crashLogPath: {
             type: 'readonly',
             label: 'Crash Log Location',
@@ -338,7 +356,8 @@ export const configSchema: Record<string, any> = {
 
 // Check if a value differs from default
 export const isModified = (schema: any, value: any) => {
-    if (!schema || schema.default === undefined) return false;
+    if (!schema || value === undefined) return false;
+    if (schema.default === undefined) return schema.type === 'sidebarLayout';
     if (Array.isArray(schema.default)) {
         return JSON.stringify([...(value || [])].sort()) !== JSON.stringify([...schema.default].sort());
     }
@@ -411,9 +430,9 @@ export const searchFields = (query: string, schema = configSchema) => {
             if (value.label || value.description) {
                 const label = (value.label || '').toLowerCase();
                 const description = (value.description || '').toLowerCase();
-                const fieldKey = key.toLowerCase();
+                const fieldKey = `${sectionKey}.${prefix}${key}`.toLowerCase();
 
-                if (label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery)) {
+                if (label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery) || (value.subtext || '').toLowerCase().includes(lowerQuery)) {
                     if (!results[sectionKey]) results[sectionKey] = [];
                     results[sectionKey].push(`${prefix}${key}`);
                 }

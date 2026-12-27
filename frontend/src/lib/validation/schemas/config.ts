@@ -102,6 +102,10 @@ const debugConfigSchema = z.object({
  * All fields are optional since we deep-merge with defaults
  */
 export const appConfigSchema = z.object({
+  app: z.object({
+    startup: z.enum(['last', 'tabs', 'pick']).optional(),
+    restorePins: z.boolean().optional(),
+  }).optional(),
   logs: logsConfigSchema.optional(),
   ai: aiConfigSchema.optional(),
   ui: uiConfigSchema.optional(),

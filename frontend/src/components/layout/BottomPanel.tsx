@@ -437,13 +437,19 @@ export default function BottomPanel({
 
 function ReopenRequired({ tab }: { tab: import('~/context/UIContext').BottomTab }) {
     const target = tab.linkTarget;
+    const saved = tab.id.startsWith('saved-reference/');
     return <div className="p-4">
         <h3 className="text-sm font-semibold">Reopen {tab.title}</h3>
-        <p className="inspection-message">The connection was lost. Select this resource in the refreshed list to check its current identity.</p>
+        <p className="inspection-message">{saved
+            ? `Saved reference · ${tab.context} · ${target?.kind} · ${target?.namespace || 'Cluster scope'}`
+            : 'The connection was lost. Select this resource in the refreshed list to check its current identity.'}</p>
+        {saved && <p className="inspection-message">{tab.resourceMeta?.uid
+            ? `Check UID ${tab.resourceMeta.uid} against the live resource before opening.`
+            : 'Only the name was saved. The current object may have been replaced.'}</p>}
         {target && tab.context && <button type="button" className="workspace-control" onClick={() => requestOpenLocal({
             target: 'tab', cluster: { context: tab.context! }, view: target.view,
             namespaces: target.namespace ? [target.namespace] : undefined,
-            resource: { kind: target.kind, namespace: target.namespace, name: target.name }, action: 'details',
+            resource: { kind: target.kind, namespace: target.namespace, name: target.name, uid: tab.resourceMeta?.uid }, action: 'details',
         })}>Open current details</button>}
     </div>;
 }
