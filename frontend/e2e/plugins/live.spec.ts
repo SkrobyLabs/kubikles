@@ -492,7 +492,13 @@ test('adds an isolated local editor to the palette and removes it live', async (
     expect(await page.evaluate(() => localStorage.getItem('kubikles.scratchpad.content'))).toBe('saved-draft');
     await settings(page);
     await panel.getByRole('button', { name: 'Advanced', exact: true }).click();
-    await panel.getByRole('button', { name: 'Rescan' }).click();
+    await panel.getByRole('button', { name: 'Preview rescan' }).click();
+    const scan = panel.getByRole('region', { name: 'Review folder rescan' });
+    await expect(scan).toContainText('1 unchanged');
+    await expect(scan).toContainText('other.yaml');
+    await expect(editor).toContainText('rollout');
+    await scan.getByRole('button', { name: 'Apply rescan' }).click();
+    await expect(scan).toHaveCount(0);
     await expect(panel.getByText(/other.yaml/)).toBeVisible();
     await expect(editor).toContainText('rollout');
     await row.getByRole('button', { name: 'Incident Notes' }).click();
@@ -1286,4 +1292,48 @@ test('traces a task to its provider and cancels a live disable without losing a 
     await expect(panel.getByRole('article')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Clear filters' }).click();
     await expect(panel.getByRole('switch')).toHaveCount(15);
+});
+
+test('previews the entire plugin folder, preserves focus on Back and rejects a stale rescan', async ({ page }) => {
+    const { panel } = await localManager(page);
+    const preview = panel.getByRole('button', { name: 'Preview rescan' });
+    const scan = panel.getByRole('region', { name: 'Review folder rescan' });
+    await page.evaluate(() => {
+        const app = (window as any).go.app.App;
+        const plugin = (name: string, digit: string, active: boolean) => ({
+            id: 'local:' + name, name, active, enabled: active, permissions: { 'storage.draft': active },
+            local: { file: name + '.json', id: name, kind: 'text-editor', revision: digit.repeat(64) },
+        });
+        let attempt = 0;
+        (window as any).appliedScans = [];
+        app.PreviewLocalPluginRescan = () => ({
+            fingerprint: String(++attempt), folder: '/example/Kubikles/plugins', problems: ['unreadable.wasm'],
+            before: [plugin('disappeared', '1', true), plugin('notes', '2', true)],
+            after: [plugin('new-tool', '3', false), plugin('notes', '4', false)],
+        });
+        app.ApplyLocalPluginRescan = (fingerprint: string) => {
+            (window as any).appliedScans.push(fingerprint);
+            if (fingerprint !== '3') throw new Error('The folder changed. Preview the rescan again.');
+            return app.GetPlugins();
+        };
+    });
+    await expect(panel.getByText('/example/Kubikles/plugins')).toBeVisible();
+    await preview.click();
+    await expect(scan).toContainText('3 changed');
+    await expect(scan).toContainText('Temporary text is discarded');
+    await expect(scan).toContainText('Save drafts off');
+    await expect(scan).toContainText('222222222222 → 444444444444');
+    for (const action of ['Added', 'Changed', 'Removed']) await expect(scan.getByText(action, { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeFocused();
+    expect(await page.evaluate(() => (window as any).appliedScans)).toEqual([]);
+    await preview.click();
+    const apply = scan.getByRole('button', { name: 'Apply rescan' });
+    await apply.click();
+    await expect(scan.getByRole('alert')).toContainText('Preview the rescan again');
+    await expect(apply).toBeDisabled();
+    await scan.getByRole('button', { name: 'Preview again' }).click();
+    await apply.click();
+    await expect(panel.getByText('Plugins folder rescanned.')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).appliedScans)).toEqual(['2', '3']);
 });

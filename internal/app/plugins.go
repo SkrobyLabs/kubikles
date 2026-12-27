@@ -279,7 +279,11 @@ func (a *App) GetPlugins() []PluginStatus {
 
 // Called with h.mu held. Never hand out a mutable permission map.
 func (h *pluginHost) snapshot() []PluginStatus {
-	result := slices.Clone(h.statuses)
+	return clonePluginStatuses(h.statuses)
+}
+
+func clonePluginStatuses(statuses []PluginStatus) []PluginStatus {
+	result := slices.Clone(statuses)
 	for i := range result {
 		result[i].Permissions = maps.Clone(result[i].Permissions)
 		if result[i].Local != nil {

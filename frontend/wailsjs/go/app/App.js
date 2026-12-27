@@ -58,6 +58,10 @@ export function CheckBulkTarget(arg1) {
   return window['go']['app']['App']['CheckBulkTarget'](arg1);
 }
 
+export function ApplyLocalPluginRescan(arg1) {
+  return window['go']['app']['App']['ApplyLocalPluginRescan'](arg1);
+}
+
 export function CheckLocalPluginURLUpdate(arg1, arg2) {
   return window['go']['app']['App']['CheckLocalPluginURLUpdate'](arg1, arg2);
 }
@@ -1264,6 +1268,10 @@ export function PreviewLocalPluginFromURL(arg1) {
 
 export function PreviewLocalPluginRelease(arg1, arg2, arg3) {
   return window['go']['app']['App']['PreviewLocalPluginRelease'](arg1, arg2, arg3);
+}
+
+export function PreviewLocalPluginRescan() {
+  return window['go']['app']['App']['PreviewLocalPluginRescan']();
 }
 
 export function PreviewLocalPluginURLAsset(arg1, arg2) {

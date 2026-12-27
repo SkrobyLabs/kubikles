@@ -99,8 +99,10 @@ export function InstallLocalPlugin(...args) { return AppProxy.InstallLocalPlugin
 export function PreviewLocalPluginFromGit(...args) { return AppProxy.PreviewLocalPluginFromGit(...args); }
 export function InstallLocalPluginFromGit(...args) { return AppProxy.InstallLocalPluginFromGit(...args); }
 export function PreviewLocalPluginFromURL(...args) { return AppProxy.PreviewLocalPluginFromURL(...args); }
+export function PreviewLocalPluginRescan(...args) { return AppProxy.PreviewLocalPluginRescan(...args); }
 export function PreviewLocalPluginURLAsset(...args) { return AppProxy.PreviewLocalPluginURLAsset(...args); }
 export function CheckBulkTarget(...args) { return AppProxy.CheckBulkTarget(...args); }
+export function ApplyLocalPluginRescan(...args) { return AppProxy.ApplyLocalPluginRescan(...args); }
 export function CheckLocalPluginURLUpdate(...args) { return AppProxy.CheckLocalPluginURLUpdate(...args); }
 export function InstallLocalPluginFromURL(...args) { return AppProxy.InstallLocalPluginFromURL(...args); }
 export function RunLocalPlugin(...args) { return AppProxy.RunLocalPlugin(...args); }

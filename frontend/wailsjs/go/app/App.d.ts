@@ -41,6 +41,8 @@ export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckBulkTarget(arg1:k8s.BulkTarget):Promise<string>;
 
+export function ApplyLocalPluginRescan(arg1:string):Promise<Array<app.PluginStatus>>;
+
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
 export function CheckManifest(arg1:string,arg2:string):Promise<Array<Record<string, string>>>;
@@ -644,6 +646,8 @@ export function PreviewLocalPluginFromGit():Promise<app.LocalPluginGitReview>;
 export function PreviewLocalPluginFromURL(arg1:string):Promise<app.LocalPluginURLReview>;
 
 export function PreviewLocalPluginRelease(arg1:string,arg2:string,arg3:string):Promise<app.PluginStatus>;
+
+export function PreviewLocalPluginRescan():Promise<app.LocalPluginScan>;
 
 export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 

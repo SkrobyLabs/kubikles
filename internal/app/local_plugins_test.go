@@ -419,3 +419,83 @@ func TestServerHasNoLocalPluginManager(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalPluginReviewRescan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config", "plugins.json")
+	a := localTestHost(t, path, "")
+	const id = "local:incident-notes"
+	empty, err := a.PreviewLocalPluginRescan()
+	if err != nil || empty.Folder == "" || empty.Fingerprint == "" || len(empty.After) != 0 {
+		t.Fatal(empty, err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatal("review created the plugins directory")
+	}
+	notes := pluginExample(t, "incident-notes.json")
+	if _, err := a.InstallLocalPlugin("notes.json", notes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SetPluginEnabled(id, true); err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.PreviewLocalPluginRescan()
+	if err != nil || len(first.Before) != 1 || len(first.After) != 1 || !first.After[0].Active {
+		t.Fatal(first, err)
+	}
+	if _, err := a.SetPluginPermission(id, "storage.draft", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ApplyLocalPluginRescan(first.Fingerprint); err == nil {
+		t.Fatal("accepted stale permission review")
+	}
+	file := filepath.Join(first.Folder, first.After[0].Local.File)
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(file, notes+"\n")
+	write(filepath.Join(first.Folder, "new.yaml"), pluginExample(t, "external/pod-app-label.yaml"))
+	write(filepath.Join(first.Folder, "broken.json"), "{}")
+	changed, err := a.PreviewLocalPluginRescan()
+	if err != nil || len(changed.After) != 2 || len(changed.Problems) != 1 ||
+		changed.After[0].ID != id || changed.After[0].Enabled || changed.After[0].Permissions["storage.draft"] {
+		t.Fatal(changed, err)
+	}
+	changed.Before[0].Permissions["storage.draft"] = false
+	changed.Before[0].Local.Revision = "tampered"
+	write(file, notes+"\n\n")
+	if _, err := a.ApplyLocalPluginRescan(changed.Fingerprint); err == nil {
+		t.Fatal("accepted stale file review")
+	}
+	actual := pluginByID(t, a, id)
+	if !actual.Active || !actual.Permissions["storage.draft"] || actual.Local.Revision != first.Before[0].Local.Revision {
+		t.Fatal("preview affected the running plugin", actual)
+	}
+	valid, err := a.PreviewLocalPluginRescan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.ApplyLocalPluginRescan(valid.Fingerprint)
+	if err != nil || len(list) != 3 || list[1].Enabled || list[1].Permissions["storage.draft"] || list[2].Active {
+		t.Fatal(list, err)
+	}
+	if _, err := a.ApplyLocalPluginRescan(valid.Fingerprint); err == nil {
+		t.Fatal("the review did not notice that the installed set had changed")
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := a.PreviewLocalPluginRescan()
+	if err != nil || len(removed.Before) != 2 || len(removed.After) != 1 || removed.After[0].ID == id {
+		t.Fatal(removed, err)
+	}
+	if list, err := a.ApplyLocalPluginRescan(removed.Fingerprint); err != nil || len(list) != 2 {
+		t.Fatal(list, err)
+	}
+	locked := localTestHost(t, path, "all")
+	if _, err := locked.ApplyLocalPluginRescan(removed.Fingerprint); err == nil {
+		t.Fatal("applied a rescan while locked")
+	}
+}

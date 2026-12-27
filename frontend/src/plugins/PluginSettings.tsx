@@ -313,7 +313,7 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
                 </div>}
             </header>
             {detail === 'advanced' ? <AdvancedPluginSources onCancel={closeDetail} onInstalled={installed}
-                readOnlyReason={manager?.readOnlyReason} onRescan={() => loaded(undefined, 'Plugins folder rescanned.')} />
+                folder={manager?.folder} readOnlyReason={manager?.readOnlyReason} onRescan={() => loaded(undefined, 'Plugins folder rescanned.')} />
                 : detail === 'add' ? <AddPluginPanel onCancel={closeDetail} onInstalled={installed}
                     items={catalog.filter(item => !!item.latest)} manage={loaded} />
                     : detail && <PluginReviewPanel {...('item' in detail ? { release: detail } : { manual: detail })}

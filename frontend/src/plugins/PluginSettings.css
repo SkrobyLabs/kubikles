@@ -440,3 +440,11 @@
 .plugin-identity code { margin-top: 3px; }
 .plugin-access small { font-size: 12px; color: var(--plugin-muted); }
 .plugin-compatible { color: color-mix(in srgb, var(--color-success) 62%, var(--plugin-ink)); }
+
+.plugin-scan-list > li { border-top: 1px solid var(--color-border); padding-top: 10px; display: flex; gap: 10px; align-items: start; }
+.plugin-scan-list > li > div { min-width: 0; }
+.plugin-scan-list .plugin-change { flex: 0 0 90px; justify-content: center; }
+@container (max-width: 480px) {
+    .plugin-scan-list > li { display: block; }
+    .plugin-scan-list .plugin-change { margin-bottom: 5px; }
+}

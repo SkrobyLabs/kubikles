@@ -993,6 +993,7 @@ export namespace app {
 		}
 	}
 	export class LocalPluginManager {
+	    folder: string;
 	    catalog: LocalPluginListing[];
 	    problems: string[];
 	    readOnlyReason: string;
@@ -1003,9 +1004,49 @@ export namespace app {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
 	        this.catalog = this.convertValues(source["catalog"], LocalPluginListing);
 	        this.problems = source["problems"];
 	        this.readOnlyReason = source["readOnlyReason"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+	export class LocalPluginScan {
+	    folder: string;
+	    before: PluginStatus[];
+	    after: PluginStatus[];
+	    problems: string[];
+	    fingerprint: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginScan(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
+	        this.before = this.convertValues(source["before"], PluginStatus);
+	        this.after = this.convertValues(source["after"], PluginStatus);
+	        this.problems = source["problems"];
+	        this.fingerprint = source["fingerprint"];
 	    }
 
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

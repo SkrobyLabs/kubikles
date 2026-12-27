@@ -147,7 +147,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             SetAPIKey: vendor => { credentialStatus.set(vendor, 'configured'); },
             ClearAPIKey: vendor => { credentialStatus.delete(vendor); },
             GetPlugins: () => structuredClone(plugins),
-            GetLocalPluginManager: () => ({ problems, readOnlyReason: '', catalog: catalog.filter(item =>
+            GetLocalPluginManager: () => ({ folder: '/example/Kubikles/plugins', problems, readOnlyReason: '', catalog: catalog.filter(item =>
                 !plugins.find(p => p.id === item.id)?.local?.download).map(item => {
                 const base = [ownership, notes, executable].find(p => p.id === item.id)!;
                 const permissions = Object.keys(base.permissions);
@@ -225,6 +225,17 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 if (id !== executable.id || revision !== executable.local.revision ||
                     !plugins.find(p => p.id === id)?.active || !['Hello World', ''].includes(input)) throw new Error('Invalid run');
                 return input ? 'hello-world' : '';
+            },
+            PreviewLocalPluginRescan: () => ({
+                fingerprint: 'reviewed-plugin-folder', folder: '/example/Kubikles/plugins',
+                before: structuredClone(plugins.filter(p => p.local)),
+                after: structuredClone(plugins.filter(p => p.local)),
+                problems: ['other.yaml — invalid rule'],
+            }),
+            ApplyLocalPluginRescan: fingerprint => {
+                if (fingerprint !== 'reviewed-plugin-folder') throw new Error('Unexpected rescan');
+                problems = ['other.yaml — invalid rule'];
+                return structuredClone(plugins);
             },
             RescanLocalPlugins: () => {
                 problems = ['other.yaml — invalid rule'];

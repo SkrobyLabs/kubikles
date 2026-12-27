@@ -2,6 +2,7 @@ package app
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ type localChoice struct {
 }
 
 type LocalPluginManager struct {
+	Folder         string               `json:"folder"`
 	Catalog        []LocalPluginListing `json:"catalog"`
 	Problems       []string             `json:"problems"`
 	ReadOnlyReason string               `json:"readOnlyReason"`
@@ -192,11 +194,20 @@ func (r *localRegistry) scan(installID string, managed map[string]catalogInstall
 	return plugins, problems, nil
 }
 
-// Reset an explicitly removed ID even if another copy of the same file
-// arrived while the settings panel was open.
-func (h *pluginHost) reloadLocal(a *App, removedID string) {
-	r := h.local
-	h.statuses = h.statuses[:r.bundled]
+// Build a fresh snapshot without touching preferences, running tools or the
+// active registry. Installation and reviewed rescans use the same discovery.
+type localDiscovery struct {
+	plugins  map[string]localPlugin
+	statuses []PluginStatus
+	choices  map[string]localChoice
+	problems []string
+	err      error
+}
+
+func (h *pluginHost) discoverLocal(removedID string) localDiscovery {
+	r := *h.local
+	// Reset an explicitly removed ID even if an identical file arrived while
+	// Settings was open.
 	choices := maps.Clone(h.prefs.Local)
 	delete(choices, removedID)
 	var err error
@@ -215,14 +226,7 @@ func (h *pluginHost) reloadLocal(a *App, removedID string) {
 			delete(choices, id)
 		}
 	}
-	if len(choices) != len(h.prefs.Local) && r.manager.ReadOnlyReason == "" {
-		prefs := h.prefs
-		prefs.Local = choices
-		if err := writePluginPreferences(h.path, prefs); err != nil {
-			r.manager.Problems = append(r.manager.Problems, "Could not forget previous local permissions: "+err.Error())
-		}
-		h.prefs = prefs
-	}
+	statuses := make([]PluginStatus, 0, len(r.plugins))
 	for _, id := range slices.Sorted(maps.Keys(r.plugins)) {
 		status := r.plugins[id].status
 		status.ReadOnlyReason = r.manager.ReadOnlyReason
@@ -241,13 +245,47 @@ func (h *pluginHost) reloadLocal(a *App, removedID string) {
 			}
 		}
 		status.Active = status.Enabled
-		h.statuses = append(h.statuses, status)
+		statuses = append(statuses, status)
 	}
+	return localDiscovery{plugins: r.plugins, statuses: statuses, choices: choices, problems: r.manager.Problems, err: err}
+}
+
+func (h *pluginHost) reloadLocal(a *App, removedID string) {
+	h.useLocal(a, h.discoverLocal(removedID))
+}
+
+func (h *pluginHost) useLocal(a *App, discovered localDiscovery) {
+	r := h.local
+	r.plugins, r.manager.Problems = discovered.plugins, discovered.problems
+	if len(discovered.choices) != len(h.prefs.Local) && r.manager.ReadOnlyReason == "" {
+		prefs := h.prefs
+		prefs.Local = discovered.choices
+		if err := writePluginPreferences(h.path, prefs); err != nil {
+			r.manager.Problems = append(r.manager.Problems, "Could not forget previous local permissions: "+err.Error())
+		}
+		h.prefs = prefs
+	}
+	h.statuses = append(h.statuses[:r.bundled], discovered.statuses...)
 	h.syncLocalPlugins(a)
 }
 
 func (r *localRegistry) isBlocked(p PluginStatus) bool {
 	return r.blocked[p.ID] || r.blocked[p.Local.ID] || r.blocked[strings.ToLower(p.Local.ID)]
+}
+
+func localAvailability(p *PluginStatus, detector bool) {
+	p.UnavailableReason = ""
+	if p.Enabled {
+		switch {
+		case p.Local.Kind == "wasm-tool" && !p.Permissions[localRunPermission]:
+			p.UnavailableReason = "Allow Run WebAssembly to use this tool."
+		case p.Local.Kind == "issue-rule" && !detector:
+			p.UnavailableReason = "Enable Issue Detector to run this rule."
+		case p.Local.Kind == "issue-rule" && !p.Permissions[localLabelPermission]:
+			p.UnavailableReason = "Allow label access to include this rule in scans."
+		}
+	}
+	p.Active = p.Enabled && p.UnavailableReason == ""
 }
 
 func (h *pluginHost) syncLocalPlugins(a *App) {
@@ -260,33 +298,19 @@ func (h *pluginHost) syncLocalPlugins(a *App) {
 	authorized := false
 	for i := h.local.bundled; i < len(h.statuses); i++ {
 		p := &h.statuses[i]
-		if p.Local.Kind == "wasm-tool" {
-			p.UnavailableReason = ""
-			if p.Enabled && !p.Permissions[localRunPermission] {
-				p.UnavailableReason = "Allow Run WebAssembly to use this tool."
-			}
-			p.Active = p.Enabled && p.UnavailableReason == ""
-			if run != nil && p.ID == run.id && p.Local.Revision == run.revision && p.Active {
+		localAvailability(p, a.issueDetector != nil)
+		if !p.Active {
+			continue
+		}
+		switch p.Local.Kind {
+		case "wasm-tool":
+			if run != nil && p.ID == run.id && p.Local.Revision == run.revision {
 				authorized = true
 			}
-			continue
+		case "issue-rule":
+			rules = append(rules, h.local.plugins[p.ID].rule)
+			revisions.WriteString(p.Local.Revision)
 		}
-		if p.Local.Kind != "issue-rule" {
-			continue
-		}
-		p.UnavailableReason = ""
-		if p.Enabled {
-			switch {
-			case a.issueDetector == nil:
-				p.UnavailableReason = "Enable Issue Detector to run this rule."
-			case !p.Permissions[localLabelPermission]:
-				p.UnavailableReason = "Allow label access to include this rule in scans."
-			default:
-				rules = append(rules, h.local.plugins[p.ID].rule)
-				revisions.WriteString(p.Local.Revision)
-			}
-		}
-		p.Active = p.Enabled && p.UnavailableReason == ""
 	}
 	if run != nil && !authorized {
 		run.cancel()
@@ -312,6 +336,7 @@ func (a *App) GetLocalPluginManager() (LocalPluginManager, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	manager := h.local.manager
+	manager.Folder = h.local.dir
 	manager.Problems = slices.Clone(manager.Problems)
 	manager.Catalog = h.catalogListings()
 	if h.local.catalogError != nil {
@@ -331,6 +356,73 @@ func (a *App) OpenLocalPluginFolder() error {
 	}
 	root.Close()
 	return openConfigFolder(h.local.dir)
+}
+
+// LocalPluginScan is a review of the entire folder, including lost or
+// restored managed copies. Only locally installed tools participate.
+type LocalPluginScan struct {
+	Folder      string         `json:"folder"`
+	Before      []PluginStatus `json:"before"`
+	After       []PluginStatus `json:"after"`
+	Problems    []string       `json:"problems"`
+	Fingerprint string         `json:"fingerprint"`
+}
+
+func (h *pluginHost) reviewRescan(a *App) (LocalPluginScan, localDiscovery, error) {
+	d := h.discoverLocal("")
+	if d.err != nil {
+		return LocalPluginScan{}, d, d.err
+	}
+	for i := range d.statuses {
+		localAvailability(&d.statuses[i], a.issueDetector != nil)
+	}
+	review := LocalPluginScan{
+		Folder:   h.local.dir,
+		Before:   clonePluginStatuses(h.statuses[h.local.bundled:]),
+		After:    clonePluginStatuses(d.statuses),
+		Problems: d.problems,
+	}
+	// Status includes the exact file digest, activation, grants and policy.
+	// Canonical map key order and sorted statuses keep repeat scans stable.
+	data, err := json.Marshal(review)
+	if err != nil {
+		return LocalPluginScan{}, d, err
+	}
+	review.Fingerprint = fmt.Sprintf("%x", sha256.Sum256(data))
+	return review, d, nil
+}
+
+func (a *App) PreviewLocalPluginRescan() (LocalPluginScan, error) {
+	h, err := a.localHost()
+	if err != nil {
+		return LocalPluginScan{}, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	review, _, err := h.reviewRescan(a)
+	return review, err
+}
+
+func (a *App) ApplyLocalPluginRescan(fingerprint string) ([]PluginStatus, error) {
+	h, err := a.localHost()
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if reason := h.local.manager.ReadOnlyReason; reason != "" {
+		return nil, errors.New(reason)
+	}
+	review, discovered, err := h.reviewRescan(a)
+	if err != nil {
+		return nil, err
+	}
+	if fingerprint != review.Fingerprint {
+		return nil, errors.New("the folder or plugin preferences changed. Preview the rescan again")
+	}
+	// Activate the exact inspected snapshot. Never run discovery a third time.
+	h.useLocal(a, discovered)
+	return h.snapshot(), nil
 }
 
 func (a *App) RescanLocalPlugins() ([]PluginStatus, error) {
