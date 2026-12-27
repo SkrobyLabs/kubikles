@@ -291,6 +291,7 @@ export default function LogViewer({
         isStale,
         currentContext,
         resolveFreshLogTarget,
+        liveLines: getSafeConfig('logs.liveLines', 50000, (v: number) => Number.isInteger(v) && v >= 1000 && v <= 50000),
         isActive
     });
 

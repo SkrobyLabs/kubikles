@@ -17,6 +17,7 @@ const logSearchConfigSchema = z.object({
 
 // Logs config
 const logsConfigSchema = z.object({
+  liveLines: z.number().int().min(1000).max(50000).optional(),
   lineWrap: z.boolean().optional(),
   showTimestamps: z.boolean().optional(),
   position: z.enum(['start', 'end', 'all']).optional(),

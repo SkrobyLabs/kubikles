@@ -44,6 +44,16 @@ export const configSchema: Record<string, any> = {
     },
     logs: {
         _meta: { label: 'Logs', description: 'Log viewer settings' },
+        liveLines: {
+            type: 'number',
+            label: 'Live line limit',
+            description: 'Target lines kept per newly opened log stream. The oldest lines are trimmed in batches.',
+            subtext: 'Loading all logs or fetching older pages can retain more history.',
+            min: 1000,
+            max: 50000,
+            step: 1000,
+            default: 50000
+        },
         lineWrap: {
             type: 'boolean',
             label: 'Line Wrap',

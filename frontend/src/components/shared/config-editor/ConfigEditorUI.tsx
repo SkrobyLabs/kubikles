@@ -12,6 +12,7 @@ import { useSettingsPlugins } from '~/plugins/config';
 import { searchFields } from '~/config/configSchema';
 import SettingsReset from './SettingsReset';
 import AppPreview from './AppPreview';
+import LogPreview from './LogPreview';
 import DebugPreview from './DebugPreview';
 import { usePreferences } from './usePreferences';
 
@@ -92,7 +93,8 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
     const sectionProps = { config: values, onFieldChange, searchResults, editorTarget: configEditorTarget };
     const noMatches = !!searchResults && Object.keys(searchResults).length === 0;
     const preview = activeSection === 'app' ? <AppPreview/> :
-        activeSection === 'debug' ? <DebugPreview/> : null;
+        activeSection === 'debug' ? <DebugPreview/> :
+        activeSection === 'logs' ? <LogPreview/> : null;
 
     return <div className="settings-workspace">
         <div className="settings-head">

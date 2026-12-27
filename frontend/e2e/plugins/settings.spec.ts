@@ -126,3 +126,31 @@ test('debug settings keep timed capture separate from the footer shortcut and co
     expect(await page.evaluate(() => (window as any).fixtureCalls.SetDebugEnabled.at(-1))).toEqual([false]);
     expect(await page.evaluate(() => localStorage.getItem('kubikles-debug-enabled'))).toBe('false');
 });
+
+test('log settings preview centers the search hit as wrapping, timestamps and context change', async ({ page }) => {
+    await launch(page, 'pods');
+    const dialog = await openSettings(page, 'Logs');
+    const stream = dialog.getByRole('region', { name: 'Sample log results' });
+    await expect(stream.locator('mark')).toHaveText('timeout');
+    await dialog.getByRole('switch', { name: 'Line Wrap' }).uncheck();
+    await dialog.getByRole('switch', { name: 'Show Timestamps' }).check();
+    await expect(stream.getByText('12:08:30')).toBeAttached();
+    const centered = () => stream.evaluate(list => {
+        const rect = list.querySelector('mark')!.getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        return Math.abs((rect.left + rect.right) / 2 - (bounds.left + bounds.right) / 2);
+    });
+    await expect.poll(centered).toBeLessThan(10);
+    await dialog.getByRole('spinbutton', { name: 'Live line limit' }).fill('22000');
+    await expect(dialog.getByText(/22,000 lines per live stream/)).toBeVisible();
+    await dialog.getByRole('spinbutton', { name: 'Context Lines Before' }).fill('4');
+    await expect(stream.locator('time')).toHaveCount(10);
+    await dialog.getByRole('switch', { name: 'Use Regex' }).check();
+    await dialog.getByLabel('Search sample logs').fill('dur[a-z]+');
+    await dialog.getByLabel('Search sample logs').press('Enter');
+    await expect(stream.locator('mark')).toHaveText('duration');
+    await dialog.getByRole('switch', { name: 'Line Wrap' }).check();
+    await expect(stream.locator('mark')).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Reset Live line limit' }).click();
+    await expect(dialog.getByRole('spinbutton', { name: 'Live line limit' })).toHaveValue('50000');
+});

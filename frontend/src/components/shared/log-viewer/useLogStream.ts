@@ -53,8 +53,9 @@ export function useLogStream({
     isStale,
     currentContext,
     resolveFreshLogTarget,
+    liveLines,
     isActive = true
-}: { namespace: any; pod: any; container: any; containers: any; siblingPods: any; podContainerMap: any; showPrevious: any; sinceTime: any; viewMode: any; initialPosition: any; isStale: any; currentContext: any; resolveFreshLogTarget?: any; isActive?: boolean }) {
+}: { namespace: any; pod: any; container: any; containers: any; siblingPods: any; podContainerMap: any; showPrevious: any; sinceTime: any; viewMode: any; initialPosition: any; isStale: any; currentContext: any; resolveFreshLogTarget?: any; liveLines?: number; isActive?: boolean }) {
     const isAllContainers = container === ALL_CONTAINERS;
     const isAllPods = pod === ALL_PODS;
 
@@ -77,7 +78,7 @@ export function useLogStream({
     }, [isAllPods, isAllContainers, siblingPods, podContainerMap, containers, container]);
     // Entries live in a bounded in-place buffer; React only sees immutable snapshots of it.
     const bufferRef = useRef<LogBuffer | null>(null);
-    if (!bufferRef.current) bufferRef.current = new LogBuffer();
+    if (!bufferRef.current) bufferRef.current = new LogBuffer(liveLines);
     const buffer = bufferRef.current;
     const [snapshot, setSnapshot] = useState(() => buffer.snapshot());
     const isActiveRef = useRef(isActive);

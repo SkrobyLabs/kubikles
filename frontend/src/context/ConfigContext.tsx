@@ -16,6 +16,7 @@ interface LogSearchConfig {
 }
 
 interface LogsConfig {
+    liveLines: number;
     lineWrap: boolean;
     showTimestamps: boolean;
     position: 'start' | 'end' | 'all';
@@ -112,6 +113,7 @@ const ConfigContext = createContext<ConfigContextValue | undefined>(undefined);
 const coreDefaults: AppConfig = {
     app: { startup: 'last', restorePins: false },
     logs: {
+        liveLines: 50000,
         lineWrap: true,
         showTimestamps: false,
         position: 'end',

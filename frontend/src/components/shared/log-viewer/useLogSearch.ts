@@ -42,11 +42,13 @@ export function useLogSearch({
     logCount,
     firstId = 0,
     getConfig,
-    getSafeConfig
-}: { logs: any; logCount?: number; firstId?: number; getConfig: any; getSafeConfig: any }) {
+    getSafeConfig,
+    initialSearch = '',
+    shortcuts = true,
+}: { initialSearch?: string; shortcuts?: boolean; logs: any; logCount?: number; firstId?: number; getConfig: any; getSafeConfig: any }) {
     const [showSearch, setShowSearch] = useState(false);
-    const [searchTerm, setSearchTerm] = useState(''); // The actual search term used for filtering
-    const [searchInput, setSearchInput] = useState(''); // The input field value
+    const [searchTerm, setSearchTerm] = useState(initialSearch); // The actual search term used for filtering
+    const [searchInput, setSearchInput] = useState(initialSearch); // The input field value
     const [isRegex, setIsRegex] = useState(() => getSafeConfig('logs.search.useRegex', false, (v: any) => typeof v === 'boolean'));
     const [filterOnly, setFilterOnly] = useState(() => getSafeConfig('logs.search.filterOnly', false, (v: any) => typeof v === 'boolean'));
     const [searchOnEnter, setSearchOnEnter] = useState(() => getSafeConfig('logs.search.searchOnEnter', true, (v: any) => typeof v === 'boolean'));
@@ -210,6 +212,7 @@ export function useLogSearch({
 
     // Keyboard shortcuts
     useEffect(() => {
+        if (!shortcuts) return;
         const handleKeyDown = (e: any) => {
             // Cmd+F / Ctrl+F to open search
             if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
@@ -224,7 +227,7 @@ export function useLogSearch({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [showSearch, openSearch, closeSearch]);
+    }, [showSearch, openSearch, closeSearch, shortcuts]);
 
     return {
         showSearch,
