@@ -105,6 +105,21 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return c.app.CancelMetricsRequest(p0), nil
 	case "CheckAIProvider":
 		return c.app.CheckAIProvider(), nil
+	case "CheckPortForwardBinding":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[int](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.CheckPortForwardBinding(p0, p1, p2)
+		return result, err
 	case "CheckRBACAccess":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -1480,6 +1495,25 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		result, err := c.app.GetFlowTimeline(p0, p1, p2, p3, p4)
+		return result, err
+	case "GetForwardTargetPorts":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetForwardTargetPorts(p0, p1, p2, p3)
 		return result, err
 	case "GetFullContextDetail":
 		p0, err := unmarshalArg[string](args, 0)

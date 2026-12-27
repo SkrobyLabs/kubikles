@@ -54,6 +54,10 @@ export function CheckLocalPluginURLUpdate(arg1, arg2) {
   return window['go']['app']['App']['CheckLocalPluginURLUpdate'](arg1, arg2);
 }
 
+export function CheckPortForwardBinding(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CheckPortForwardBinding'](arg1, arg2, arg3);
+}
+
 export function CheckRBACAccess(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
   return window['go']['app']['App']['CheckRBACAccess'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
@@ -544,6 +548,10 @@ export function GetEventYAML(arg1, arg2) {
 
 export function GetFlowTimeline(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['GetFlowTimeline'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function GetForwardTargetPorts(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['GetForwardTargetPorts'](arg1, arg2, arg3, arg4);
 }
 
 export function GetFullContextDetail(arg1) {

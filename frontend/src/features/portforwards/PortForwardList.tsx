@@ -16,12 +16,15 @@ import { StarIcon as StarIconSolid, PowerIcon as PowerIconSolid, LockClosedIcon 
 import { usePortForwards } from '~/hooks/usePortForwards';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
+import { forwardURL, localEndpoint, hasListener } from '~/utils/forwardAddress';
+import { requestFollowLink } from '~/lib/links/bus';
 import PortForwardDialog from './PortForwardDialog';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
 
 const StatusText = ({ status }: any) => {
     const colors: Record<string, string> = {
         running: 'text-green-400',
+        reconnecting: 'text-yellow-400',
         starting: 'text-yellow-400',
         stopped: 'text-gray-400',
         error: 'text-red-400'
@@ -40,11 +43,11 @@ const ALL_COLUMNS = [
     { key: 'autoStart', label: '', alwaysVisible: true },
     { key: 'keepAlive', label: '', alwaysVisible: true },
     { key: 'label', label: 'Label' },
-    { key: 'context', label: 'Context', contextOnly: true },
+    { key: 'context', label: 'Context', contextOnly: false },
     { key: 'namespace', label: 'Namespace' },
     { key: 'type', label: 'Type' },
     { key: 'resource', label: 'Resource' },
-    { key: 'localPort', label: 'Local Port' },
+    { key: 'localPort', label: 'Local listener' },
     { key: 'remotePort', label: 'Remote Port' },
     { key: 'status', label: 'Status' },
     { key: 'actions', label: '', alwaysVisible: true, isActions: true }
@@ -52,7 +55,9 @@ const ALL_COLUMNS = [
 
 export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, contexts } = useK8s();
-    const { openModal, closeModal, navigateWithSearch } = useUI();
+    const { openModal, closeModal } = useUI();
+    const [failures, setFailures] = useState<Record<string, string>>({});
+    const [pending, setPending] = useState('');
     const [showAllContexts, setShowAllContexts] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editingConfig, setEditingConfig] = useState<any>(null);
@@ -101,31 +106,29 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
         configs,
         loading,
         error,
-        addConfig,
+        refresh,
         updateConfig,
         deleteConfig,
         startForward,
         stopForward,
-        isActive,
         getStatus,
         getError
     } = usePortForwards(contextFilter, isVisible);
 
+    const isActive = useCallback((id: string) => hasListener(getStatus(id)), [getStatus]);
     const handleAdd = useCallback(() => {
         setEditingConfig(null);
         setDialogOpen(true);
     }, []);
 
     const handleViewResource = useCallback((config: any) => {
-        // Navigate to the resource view with a search filter
-        const viewMap = {
-            pod: 'pods',
-            service: 'services'
-        };
-        const view = (viewMap as any)[config.resourceType] || 'pods';
-        const searchTerm = `name:"${config.resourceName}" namespace:"${config.namespace}"`;
-        navigateWithSearch(view, searchTerm);
-    }, [navigateWithSearch]);
+        const service = config.resourceType === 'service';
+        requestFollowLink({
+            target: 'view', cluster: { context: config.context }, view: service ? 'services' : 'pods',
+            namespaces: [config.namespace],
+            resource: { kind: service ? 'Service' : 'Pod', name: config.resourceName, namespace: config.namespace },
+        });
+    }, []);
 
     const handleEditConfig = useCallback((config: any) => {
         setEditingConfig(config);
@@ -154,16 +157,20 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
     }, [deleteConfig, stopForward, isActive, openModal, closeModal]);
 
     const handleToggle = useCallback(async (config: any) => {
+        const stopping = isActive(config.id);
+        setPending(config.id);
+        setFailures(prev => ({ ...prev, [config.id]: '' }));
         try {
-            if (isActive(config.id)) {
-                await stopForward(config.id);
-            } else {
-                await startForward(config.id);
-            }
-        } catch (err: any) {
-            console.error('Failed to toggle port forward:', err);
+            if (stopping) await stopForward(config.id);
+            else await startForward(config.id);
+        } catch (err) {
+            setFailures(prev => ({ ...prev, [config.id]: String(err) }));
+            if (!stopping) handleEditConfig(config);
+        } finally {
+            setPending('');
+            await refresh();
         }
-    }, [isActive, startForward, stopForward]);
+    }, [isActive, startForward, stopForward, handleEditConfig, refresh]);
 
     const handleToggleFavorite = useCallback(async (config: any) => {
         try {
@@ -200,39 +207,8 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
     }, [updateConfig, isActive, startForward]);
 
     const handleOpenBrowser = useCallback((config: any) => {
-        const protocol = config.https ? 'https' : 'http';
-        const url = `${protocol}://localhost:${config.localPort}`;
-        window.open(url, '_blank');
+        BrowserOpenURL(forwardURL(config));
     }, []);
-
-    const handleSave = useCallback(async (config: any) => {
-        try {
-            if (editingConfig) {
-                // Editing existing config
-                await updateConfig(config);
-            } else {
-                // Adding new config
-                const result = await addConfig(config);
-                // Start immediately if requested (startNow is form-only, not persisted)
-                if (config.startNow && result?.id) {
-                    try {
-                        await startForward(result.id);
-                        // Open in browser if requested
-                        if (config.openInBrowser) {
-                            const protocol = config.https ? 'https' : 'http';
-                            BrowserOpenURL(`${protocol}://localhost:${config.localPort}`);
-                        }
-                    } catch (startErr) {
-                        console.error('Failed to start port forward:', startErr);
-                    }
-                }
-            }
-            setDialogOpen(false);
-            setEditingConfig(null);
-        } catch (err: any) {
-            throw err; // Re-throw to let dialog handle it
-        }
-    }, [editingConfig, addConfig, updateConfig, startForward]);
 
     // Filter and sort configs: search filter, then favorites first, then by name
     const filteredAndSortedConfigs = useMemo(() => {
@@ -256,7 +232,8 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                        context.includes(term) ||
                        localPort.includes(term) ||
                        remotePort.includes(term) ||
-                       type.includes(term);
+                       type.includes(term) || localEndpoint(config).includes(term) ||
+                       (failures[config.id] ? 'error' : getStatus(config.id)).includes(term);
             });
         }
 
@@ -267,13 +244,13 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
             const nameB = b.label || b.resourceName;
             return nameA.localeCompare(nameB);
         });
-    }, [configs, searchTerm]);
+    }, [configs, searchTerm, failures, getStatus]);
 
     return (
-        <div className="h-full flex flex-col">
+        <div className="forward-list h-full flex flex-col">
             {/* Header */}
-            <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-surface shrink-0 gap-4 titlebar-drag">
-                <div className="flex items-center gap-4 flex-1">
+            <div className="border-b border-border flex flex-wrap items-center justify-between p-4 bg-surface shrink-0 gap-3">
+                <div className="flex flex-wrap items-center gap-3 flex-1">
                     <h1 className="text-lg font-semibold text-text shrink-0">Port Forwards</h1>
 
                     {/* Search Bar */}
@@ -297,7 +274,7 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                         {searchTerm ? `${filteredAndSortedConfigs.length} of ${configs.length}` : configs.length} {configs.length === 1 ? 'forward' : 'forwards'}
                     </span>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
                         <input
                             type="checkbox"
@@ -394,8 +371,10 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                         </thead>
                         <tbody className="divide-y divide-border">
                             {filteredAndSortedConfigs.map((config) => {
-                                const status = getStatus(config.id);
-                                const configError = getError(config.id);
+                                const live = getStatus(config.id);
+                                const status = failures[config.id] && !hasListener(live) ? 'error' : live;
+                                const active = hasListener(live);
+                                const configError = failures[config.id] || getError(config.id);
                                 const running = status === 'running';
 
                                 return (
@@ -489,7 +468,7 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                                                 case 'localPort':
                                                     return (
                                                         <td key={col.key} className="px-6 py-3 text-sm font-mono">
-                                                            {config.localPort}
+                                                            {localEndpoint(config)}
                                                         </td>
                                                     );
                                                 case 'remotePort':
@@ -516,15 +495,17 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                                                         <td key={col.key} className="px-6 py-3">
                                                             <div className="flex items-center justify-end gap-1">
                                                                 <button
+                                                                    aria-label={`${active ? 'Stop' : status === 'error' ? 'Retry' : 'Start'} ${config.resourceName} · ${localEndpoint(config)}`}
+                                                                    disabled={pending === config.id}
                                                                     onClick={() => handleToggle(config)}
                                                                     className={`p-1.5 rounded transition-colors ${
-                                                                        running
+                                                                        active
                                                                             ? 'text-red-400 hover:bg-red-500/20'
                                                                             : 'text-green-400 hover:bg-green-500/20'
                                                                     }`}
-                                                                    title={running ? 'Stop' : 'Start'}
+                                                                    title={active ? 'Stop' : status === 'error' ? 'Retry' : 'Start'}
                                                                 >
-                                                                    {running ? (
+                                                                    {active ? (
                                                                         <StopIcon className="w-4 h-4" />
                                                                     ) : (
                                                                         <PlayIcon className="w-4 h-4" />
@@ -537,7 +518,7 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                                                                             ? 'text-gray-400 hover:text-white hover:bg-white/10'
                                                                             : 'text-gray-600 cursor-not-allowed'
                                                                     }`}
-                                                                    title={running ? `Open ${config.https ? 'https' : 'http'}://localhost:${config.localPort}` : 'Start to open in browser'}
+                                                                    title={running ? `Open ${forwardURL(config)}` : 'Start to open in browser'}
                                                                     disabled={!running}
                                                                 >
                                                                     <ArrowTopRightOnSquareIcon className="w-4 h-4" />
@@ -579,7 +560,11 @@ export default function PortForwardList({ isVisible }: { isVisible: boolean }) {
                     if (!open) setEditingConfig(null);
                 }}
                 config={editingConfig}
-                onSave={handleSave}
+                failure={editingConfig && (failures[editingConfig.id] || getError(editingConfig.id))}
+                onChanged={() => {
+                    if (editingConfig) setFailures(prev => ({ ...prev, [editingConfig.id]: '' }));
+                    void refresh();
+                }}
                 contexts={contexts}
                 currentContext={currentContext}
             />

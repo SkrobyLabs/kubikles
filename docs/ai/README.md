@@ -324,7 +324,7 @@ kubikles/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
-│   │   └── portforwards/   # Port forward management UI
+│   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards
 │   ├── components/
 │   │   ├── layout/         # Sidebar.tsx, BottomPanel.tsx, AIPanel.tsx,
 │   │   │                   # ContextTabStrip.tsx (context tab strip, shown with two or more context tabs),

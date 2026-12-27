@@ -136,6 +136,7 @@ export function CancelLinkProbes(...args) { return AppProxy.CancelLinkProbes(...
 export function CancelListRequest(...args) { return AppProxy.CancelListRequest(...args); }
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
+export function CheckPortForwardBinding(...args) { return AppProxy.CheckPortForwardBinding(...args); }
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
 export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
 
@@ -237,6 +238,7 @@ export function GetClusterRoleYaml(...args) { return AppProxy.GetClusterRoleYaml
 export function GetConfigMapData(...args) { return AppProxy.GetConfigMapData(...args); }
 export function GetConfigMapYaml(...args) { return AppProxy.GetConfigMapYaml(...args); }
 export function GetContextDetails(...args) { return AppProxy.GetContextDetails(...args); }
+export function GetForwardTargetPorts(...args) { return AppProxy.GetForwardTargetPorts(...args); }
 export function GetFullContextDetail(...args) { return AppProxy.GetFullContextDetail(...args); }
 export function SetMetricsOverlayConfig(...args) { return AppProxy.SetMetricsOverlayConfig(...args); }
 export function UpdateContextDetail(...args) { return AppProxy.UpdateContextDetail(...args); }

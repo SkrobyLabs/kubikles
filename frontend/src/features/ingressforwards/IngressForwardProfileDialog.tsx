@@ -1,3 +1,4 @@
+import { RoutingImpact } from '~/components/shared/inspection/ForwardImpact';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DiscoverIngressForwardProfile } from 'wailsjs/go/app/App';
 import type { IngressForwardProfile, IngressProfileController } from '~/hooks/useIngressForwardProfiles';
@@ -208,7 +209,7 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
         {isWindowsPlatform() ? 'Windows may ask for administrator approval.' : 'Administrator approval may be required.'}</>;
 
     return <dialog ref={dialogRef} aria-labelledby="ingress-profile-title" onCancel={event => { event.preventDefault(); close(); }}
-        className="ingress-editor max-h-[calc(100%-1.75rem)] w-[42rem] max-w-[calc(100%-1.5rem)] flex-col open:flex overflow-hidden rounded-xl border border-border bg-surface p-0 text-gray-200 shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
+        className="ingress-editor max-h-[calc(100%-1.75rem)] w-[47rem] max-w-[calc(100%-1.5rem)] flex-col open:flex overflow-hidden rounded-xl border border-border bg-surface p-0 text-gray-200 shadow-xl backdrop:bg-black/60 [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-primary">
         <form {...textInputSettings} onSubmit={save} onChange={() => setSaveError('')}
             onKeyDown={event => {
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -308,6 +309,8 @@ export default function IngressForwardProfileDialog({ profile, profiles = [], in
                         </details>}
                     </section>
                 </fieldset>
+                {valid && <RoutingImpact draft profile={{ ...draft, domains }} profiles={profiles}
+                    matches={discoveredHosts.length ? included.size : undefined} />}
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-3 py-3 sm:px-5">
                 {saveError || portError || domainError || conflict ?

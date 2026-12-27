@@ -1,4 +1,5 @@
 import { ServiceBackends } from './inspection/Backends';
+import { forwardURL, hasListener } from '~/utils/forwardAddress';
 import React, { useState, useMemo, useCallback } from 'react';
 import { LockClosedIcon, SignalIcon, ClipboardDocumentIcon, CheckIcon, PlayIcon, StopIcon, TrashIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon, ShareIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -169,7 +170,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
         e.stopPropagation();
         const status = getConfigStatus(config.id);
         try {
-            if (status === 'running') {
+            if (hasListener(status)) {
                 await stopForward(config.id);
             } else {
                 await startForward(config.id);
@@ -190,7 +191,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
             onConfirm: async () => {
                 try {
                     const status = getConfigStatus(config.id);
-                    if (status === 'running') {
+                    if (hasListener(status)) {
                         await stopForward(config.id);
                     }
                     await deleteConfig(config.id);
@@ -205,8 +206,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
     // Handle open in browser
     const handleOpenBrowser = useCallback((e: any, config: any) => {
         e.stopPropagation();
-        const protocol = config.https ? 'https' : 'http';
-        BrowserOpenURL(`${protocol}://localhost:${config.localPort}`);
+        BrowserOpenURL(forwardURL(config));
     }, []);
 
     return (
@@ -283,10 +283,10 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                                 <div className="flex items-center border-l border-inherit">
                                                     <button
                                                         onClick={(e) => handleToggleForward(e, config)}
-                                                        className={`p-1 hover:bg-white/10 transition-colors ${isRunning ? 'text-red-400' : 'text-green-400'}`}
-                                                        title={isRunning ? 'Stop' : 'Start'}
+                                                        className={`p-1 hover:bg-white/10 transition-colors ${hasListener(pfStatus) ? 'text-red-400' : 'text-green-400'}`}
+                                                        title={hasListener(pfStatus) ? 'Stop' : 'Start'}
                                                     >
-                                                        {isRunning ? (
+                                                        {hasListener(pfStatus) ? (
                                                             <StopIcon className="w-3.5 h-3.5" />
                                                         ) : (
                                                             <PlayIcon className="w-3.5 h-3.5" />
@@ -295,7 +295,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                                     <button
                                                         onClick={(e) => handleOpenBrowser(e, config)}
                                                         className={`p-1 transition-colors ${isRunning ? 'hover:bg-white/10' : 'opacity-40 cursor-not-allowed'}`}
-                                                        title={isRunning ? `Open ${config.https ? 'https' : 'http'}://localhost:${config.localPort}` : 'Start to open in browser'}
+                                                        title={isRunning ? `Open ${forwardURL(config)}` : 'Start to open in browser'}
                                                         disabled={!isRunning}
                                                     >
                                                         <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />

@@ -164,6 +164,7 @@ export default function LinkController() {
         const offCopy = EventsOn('kubikles-link:copy', () => copy(captureAt(pointedElement())));
         const offOpen = EventsOn('kubikles-link:open', () => openFromClipboard());
         const offHandlers = setLinkHandlers({
+            follow: link => { void follow(link); },
             openFromClipboard: () => openFromClipboard(),
             copyCurrent: () => copy({ kind: 'main', el: document.querySelector(scopeSelector('main')) ?? document.body }),
             copyTab: (tabId, anchor) => copy({ kind: 'tab', el: anchor ?? document.body, tabId }),

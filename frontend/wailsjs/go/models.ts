@@ -66,6 +66,7 @@ export namespace app {
 	    namespace: string;
 	    resourceType: string;
 	    resourceName: string;
+	    localAddress?: string;
 	    localPort: number;
 	    remotePort: number;
 	    label: string;
@@ -88,6 +89,7 @@ export namespace app {
 	        this.namespace = source["namespace"];
 	        this.resourceType = source["resourceType"];
 	        this.resourceName = source["resourceName"];
+	        this.localAddress = source["localAddress"];
 	        this.localPort = source["localPort"];
 	        this.remotePort = source["remotePort"];
 	        this.label = source["label"];

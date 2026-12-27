@@ -39,6 +39,8 @@ export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
+export function CheckPortForwardBinding(arg1:string,arg2:string,arg3:number):Promise<number>;
+
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
 export function CleanupIngressForwardDNS():Promise<void>;
@@ -284,6 +286,8 @@ export function GetEndpointsYaml(arg1:string,arg2:string):Promise<string>;
 export function GetEventYAML(arg1:string,arg2:string):Promise<string>;
 
 export function GetFlowTimeline(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean):Promise<Array<k8s.FlowTimelineEntry>>;
+
+export function GetForwardTargetPorts(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<number>>;
 
 export function GetFullContextDetail(arg1:string):Promise<k8s.FullContextDetail>;
 

@@ -13,7 +13,7 @@ import { app } from 'wailsjs/go/models';
 import { EventsOn, EventsOff } from 'wailsjs/runtime/runtime';
 
 // Port forward event types
-type PortForwardEventType = 'config_added' | 'config_updated' | 'config_removed' | 'started' | 'error' | 'stopped';
+type PortForwardEventType = 'config_added' | 'config_updated' | 'config_removed' | 'started' | 'reconnecting' | 'error' | 'stopped';
 
 // Port forward event structure
 interface PortForwardEvent {
@@ -115,6 +115,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
                 setActiveForwards(prev => prev.filter((af: any) => af.config?.id !== event.configId));
                 break;
             case 'started':
+            case 'reconnecting':
             case 'error':
                 // Update active forwards status
                 setConfigs(currentConfigs => {
@@ -123,7 +124,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
                         if (existing) {
                             return prev.map((af: any) =>
                                 af.config?.id === event.configId
-                                    ? { ...af, status: event.status || af.status, error: event.error || '' } as any
+                                    ? { ...af, config: event.config || af.config, status: event.status || af.status, error: event.error || '' } as any
                                     : af
                             );
                         } else {

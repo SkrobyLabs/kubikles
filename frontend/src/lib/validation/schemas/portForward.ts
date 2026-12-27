@@ -26,6 +26,7 @@ export const portForwardConfigSchema = z.object({
   namespace: requiredStringSchema,
   resourceType: z.enum(['pod', 'service']).default('pod'),
   resourceName: requiredStringSchema,
+  localAddress: z.enum(['127.0.0.1', '::1', 'localhost']).default('127.0.0.1'),
   localPort: portSchema,
   remotePort: portSchema,
   label: optionalStringSchema.default(''),

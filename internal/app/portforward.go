@@ -28,6 +28,7 @@ type PortForwardConfig struct {
 	Namespace    string `json:"namespace"`
 	ResourceType string `json:"resourceType"` // "pod" or "service"
 	ResourceName string `json:"resourceName"`
+	LocalAddress string `json:"localAddress,omitempty"`
 	LocalPort    int    `json:"localPort"`
 	RemotePort   int    `json:"remotePort"`
 	Label        string `json:"label"`     // User-friendly name
@@ -191,6 +192,9 @@ func (m *PortForwardManager) GetActiveForwards() []ActivePortForward {
 
 // AddConfig adds a new port forward configuration
 func (m *PortForwardManager) AddConfig(cfg PortForwardConfig) (*PortForwardConfig, error) {
+	if _, err := listenerAddress(cfg); err != nil {
+		return nil, err
+	}
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 
@@ -223,12 +227,21 @@ func (m *PortForwardManager) AddConfig(cfg PortForwardConfig) (*PortForwardConfi
 
 // UpdateConfig updates an existing configuration
 func (m *PortForwardManager) UpdateConfig(cfg PortForwardConfig) error {
+	address, err := listenerAddress(cfg)
+	if err != nil {
+		return err
+	}
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 
 	existing, exists := m.configs[cfg.ID]
 	if !exists {
 		return fmt.Errorf("config not found: %s", cfg.ID)
+	}
+
+	existingAddress, _ := listenerAddress(*existing)
+	if af := m.active[cfg.ID]; af != nil && af.Status != "error" && (cfg.LocalPort != existing.LocalPort || address != existingAddress) {
+		return fmt.Errorf("stop the active forward before changing its local binding")
 	}
 
 	// If port changed, check if new port is available
@@ -303,14 +316,20 @@ func (m *PortForwardManager) Start(configID string) error {
 		return fmt.Errorf("config not found: %s", configID)
 	}
 
-	// Check if already active
-	if _, isActive := m.active[configID]; isActive {
+	address, err := listenerAddress(*cfg)
+	if err != nil {
+		m.mutex.Unlock()
+		return err
+	}
+	// A terminal error has no forwarding loop left. Retain the failed record
+	// until the user explicitly retries it.
+	if af := m.active[configID]; af != nil && af.Status != "error" {
 		m.mutex.Unlock()
 		return fmt.Errorf("port forward already running for %s", configID)
 	}
 
 	// Check if port is available
-	if !m.isPortAvailable(cfg.LocalPort) {
+	if !loopbackAvailable(address, cfg.LocalPort) {
 		m.mutex.Unlock()
 		return fmt.Errorf("local port %d is not available", cfg.LocalPort)
 	}
@@ -515,14 +534,73 @@ func (m *PortForwardManager) isPortUsedByConfig(port int) bool {
 	return used
 }
 
-// isPortAvailable checks if a port is available on the system
-func (m *PortForwardManager) isPortAvailable(port int) bool {
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+// Preserve the dual-stack behavior of saved forwards. Ingress tunnels always
+// use IPv4 because the local router dials the exact IPv4 loopback address.
+func listenerAddress(cfg PortForwardConfig) (string, error) {
+	if cfg.IngressProfileID != "" {
+		return "127.0.0.1", nil
+	}
+	switch cfg.LocalAddress {
+	case "", "localhost":
+		return "localhost", nil
+	case "127.0.0.1", "::1":
+		return cfg.LocalAddress, nil
+	default:
+		return "", fmt.Errorf("choose a loopback address")
+	}
+}
+
+func loopbackAvailable(address string, port int) bool {
+	if address == "localhost" {
+		address = "127.0.0.1"
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(address, fmt.Sprint(port)))
 	if err != nil {
 		return false
 	}
 	ln.Close()
 	return true
+}
+
+// Suggest an unused loopback port without changing the saved configuration.
+// The final bind at startup is authoritative.
+func (m *PortForwardManager) checkBinding(id, address string, port int) (int, error) {
+	address, err := listenerAddress(PortForwardConfig{LocalAddress: address})
+	if err != nil {
+		return 0, err
+	}
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+	if af := m.active[id]; af != nil && af.Status != "error" && af.Config.LocalPort == port {
+		if bound, _ := listenerAddress(af.Config); bound == address {
+			return port, nil
+		}
+	}
+	if port > 0 && port <= 65535 {
+		if owner, reserved := m.usedPorts[port]; (!reserved || owner == id) && loopbackAvailable(address, port) {
+			return port, nil
+		}
+	}
+	if address == "localhost" {
+		address = "127.0.0.1"
+	}
+	for i := 0; i < 16; i++ {
+		ln, err := net.Listen("tcp", net.JoinHostPort(address, "0"))
+		if err != nil {
+			return 0, fmt.Errorf("loopback listener unavailable on %s: %w", address, err)
+		}
+		suggestion := ln.Addr().(*net.TCPAddr).Port
+		ln.Close()
+		if !m.isPortUsedByConfig(suggestion) && !wellKnownPorts[suggestion] && suggestion != port {
+			return suggestion, nil
+		}
+	}
+	return 0, fmt.Errorf("no free local port found")
+}
+
+// isPortAvailable checks if a port is available on the system
+func (m *PortForwardManager) isPortAvailable(port int) bool {
+	return loopbackAvailable("127.0.0.1", port)
 }
 
 // runWithReconnect wraps runPortForward with automatic reconnection on failure.
@@ -661,12 +739,11 @@ func (m *PortForwardManager) runPortForward(af *ActivePortForward) (bool, error)
 	}()
 	defer cancel()
 
-	addresses := []string{"localhost"}
-	if cfg.IngressProfileID != "" {
-		// The router connects to this exact address. A successful IPv6-only
-		// localhost bind must not be mistaken for a ready ingress backend.
-		addresses = []string{"127.0.0.1"}
+	address, err := listenerAddress(cfg)
+	if err != nil {
+		return false, err
 	}
+	addresses := []string{address}
 	fw, err := portforward.NewOnAddresses(dialer, addresses, ports, ctx.Done(), readyChan, nil, nil)
 	if err != nil {
 		return false, fmt.Errorf("failed to create port forwarder: %w", err)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +12,36 @@ import (
 // ============================================================================
 // PortForwardConfig Tests
 // ============================================================================
+
+func TestPortForwardLoopback(t *testing.T) {
+	for _, tc := range []struct {
+		address string
+		ingress string
+		want    string
+	}{{"", "", "localhost"}, {"localhost", "", "localhost"}, {"127.0.0.1", "", "127.0.0.1"}, {"::1", "", "::1"}, {"::1", "profile", "127.0.0.1"}} {
+		if got, err := listenerAddress(PortForwardConfig{LocalAddress: tc.address, IngressProfileID: tc.ingress}); err != nil || got != tc.want {
+			t.Errorf("address %q, got %q (%v)", tc.address, got, err)
+		}
+	}
+	m := &PortForwardManager{usedPorts: map[int]string{8081: "other"}}
+	for _, bind := range []string{"0.0.0.0", "::", "other"} {
+		if _, err := m.checkBinding("", bind, 80); err == nil {
+			t.Fatalf("accepted %s", bind)
+		}
+	}
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	port := busy.Addr().(*net.TCPAddr).Port
+	for _, in := range []int{port, 8081, 0} {
+		got, err := m.checkBinding("", "127.0.0.1", in)
+		if err != nil || got <= 0 || got == in || got == port || got == 8081 {
+			t.Fatalf("bad suggestion %d for %d: %v", got, in, err)
+		}
+	}
+}
 
 func TestPortForwardConfig_Fields(t *testing.T) {
 	cfg := PortForwardConfig{

@@ -373,7 +373,9 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                     const target = window as any;
                     const calls = (target.fixtureCalls ??= {});
                     (calls[method] ??= []).push(args);
-                    return structuredClone(value.__responses[Math.min(value.__responses.length, calls[method].length) - 1]);
+                    const response = value.__responses[Math.min(value.__responses.length, calls[method].length) - 1];
+                    if (response?.__fail) throw new Error(String(response.__fail));
+                    return structuredClone(response);
                 }
                 if (method === 'GetPodLogs') {
                     const target = window as any;

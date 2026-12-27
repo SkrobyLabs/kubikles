@@ -1,3 +1,4 @@
+import { RoutingImpact } from '~/components/shared/inspection/ForwardImpact';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     ArrowsRightLeftIcon, CheckCircleIcon, ExclamationTriangleIcon, MagnifyingGlassIcon,
@@ -18,7 +19,7 @@ const statusLabels: Record<string, string> = {
 };
 
 function matchesSearch(profile: IngressForwardProfile, term: string) {
-    return !term || [profile.label, profile.context, profile.controller.namespace + '/' + profile.controller.name, ...profile.domains]
+    return !term || [profile.label, profile.context, profile.controller.namespace + '/' + profile.controller.name, ...profile.domains, profile.status, profile.cleanupPending ? 'cleanup pending' : '', String(profile.controller.httpPort), String(profile.controller.httpsPort)]
         .some(value => value.toLowerCase().includes(term));
 }
 
@@ -102,6 +103,10 @@ export default function IngressForwardList() {
             {legacy.isActive && <div className="flex flex-wrap items-center gap-3 rounded border border-border bg-surface p-3 text-sm">
                 <div className="min-w-0 flex-1">
                     <p>Legacy forward in <strong>{legacy.state.context}</strong>. Stop it before starting a wildcard forward.</p>
+                    {legacy.state.hostnames?.length > 0 && <details className="text-xs mt-1">
+                        <summary className="inspection-link cursor-pointer">Managed hosts file entries · {legacy.state.hostnames.length}</summary>
+                        {legacy.state.hostnames.map(host => <div key={host}><code>{host}</code> · remove on stop</div>)}
+                    </details>}
                     {(legacy.error || legacy.state.error) && <p role="alert" className="text-error">{legacy.error?.message || legacy.state.error}</p>}
                 </div>
                 <button className={buttonClass} disabled={legacy.loading || legacy.state.status === 'starting'} onClick={() => act(legacy.stop)}>
@@ -150,7 +155,7 @@ export default function IngressForwardList() {
                     const canCancel = starting && !stopping;
                     const status = stopping ? 'stopping' : starting ? 'starting' : profile.status || 'stopped';
                     const name = profile.label || profile.context;
-                    const domains = term ? [...profile.domains].sort((a, b) => Number(b.includes(term)) - Number(a.includes(term))) : profile.domains;
+                    const domains = term ? [...profile.domains, profile.status, profile.cleanupPending ? 'cleanup pending' : '', String(profile.controller.httpPort), String(profile.controller.httpsPort)].sort((a, b) => Number(b.includes(term)) - Number(a.includes(term))) : profile.domains;
                     const conflict = needsStop ? '' : domainConflict(profile.id, profile.domains, profiles);
                     const statusColor = status === 'running' ? 'text-success' : profile.cleanupPending || status === 'error' ? 'text-error'
                         : status === 'stopped' ? 'text-gray-400' : 'text-warning';
@@ -192,7 +197,13 @@ export default function IngressForwardList() {
                                     onClick={() => { setRemoveError(''); setRemoving(profile); }}><TrashIcon className="h-4 w-4" /></button>
                             </div>
                         </div>
-                        {conflict && <p className="text-sm text-gray-300">{conflict}</p>}
+                        <details open={profile.cleanupPending || !!conflict}>
+                        <summary className="inspection-link cursor-pointer">
+                            {profile.cleanupPending ? 'Review pending DNS cleanup' : conflict ? 'Compare competing listeners' : 'Local routing and DNS'}
+                        </summary>
+                        <RoutingImpact profile={profile} profiles={profiles} />
+                    </details>
+                    {conflict && <p className="text-sm text-gray-300">{conflict}</p>}
                         {profile.error && !starting && !stopping && <div role="alert" className="border-l-2 border-error pl-3 text-sm">
                             {help ? <><p>{help}</p><details className="mt-1 text-xs text-gray-400">
                                 <summary className="cursor-pointer">Technical details</summary>{profile.error}
