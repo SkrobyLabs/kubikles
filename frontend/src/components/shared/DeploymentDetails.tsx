@@ -1,3 +1,4 @@
+import { DeploymentRevisions } from './inspection/Revisions';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -339,6 +340,7 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
                     </button>
                 </DetailSection>
 
+                {!isStale && <DeploymentRevisions deployment={deployment} />}
                 {/* Conditions */}
                 {conditions.length > 0 && (
                     <DetailSection title="Conditions" headerAction={renderSearch('conditions', 'Search conditions...')}>

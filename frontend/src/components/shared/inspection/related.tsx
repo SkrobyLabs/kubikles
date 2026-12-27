@@ -49,3 +49,31 @@ export function Bar({ value, max, label }: { value: number | null | undefined; m
         <span style={{ width: `${Math.min(Math.max(ratio * 100, 0), 100)}%` }} />
     </span>;
 }
+
+// Read filtered objects only when the user opens a grouped inspection.
+// Windowed lists select lightweight identities, then use one LIST per
+// selected namespace. No GET per row or broadening to unselected namespaces.
+export function useListed(
+    view: { selectAllRefs: () => Promise<{ uid: string }[]> } | null | undefined,
+    items: any[] | undefined, namespaces: string[], list: (id: string, namespace: string) => Promise<any[]>,
+) {
+    const local = useRef<{ items: any[]; uids?: Set<string> }>({ items: [] });
+    local.current.items = items || [];
+    const track = React.useCallback((uids: Set<string>) => { local.current.uids = uids; }, []);
+    const read = async () => {
+        if (!view) {
+            const { items, uids } = local.current;
+            return items.filter(item => !uids || uids.has(item.metadata?.uid));
+        }
+        const wanted = new Set((await view.selectAllRefs()).map(ref => ref.uid));
+        const matches: any[] = [];
+        if (!wanted.size) return matches;
+        for (const ns of namespaces.includes('*') ? [''] : namespaces) {
+            for (const item of await list('', ns) || []) {
+                if (wanted.has(item.metadata?.uid)) matches.push(item);
+            }
+        }
+        return matches;
+    };
+    return { track: view ? undefined : track, read };
+}

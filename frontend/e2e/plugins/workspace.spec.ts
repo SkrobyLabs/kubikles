@@ -321,3 +321,51 @@ test('event log jump refuses to follow a replacement pod with an identical name'
     await expect(page.getByText('This name now belongs to another object.')).toBeVisible();
     expect(await page.evaluate(() => (window as any).logReads)).toBeUndefined();
 });
+
+const meta = (name: string, owner?: { kind: string; metadata: { name: string; uid: string } }) => ({
+    name, namespace: 'default', uid: name + '-uid', creationTimestamp: '2026-05-01T00:00:00Z',
+    ownerReferences: owner ? [{ kind: owner.kind, controller: true, name: owner.metadata.name, uid: owner.metadata.uid }] : [],
+});
+const deployment = { kind: 'Deployment', metadata: meta('orders'),
+    spec: { replicas: 2, selector: { matchLabels: { app: 'orders' } }, template: { spec: { containers: [{ name: 'api', image: 'app:v2' }] } } },
+    status: { readyReplicas: 1, updatedReplicas: 2, availableReplicas: 1, replicas: 2 } };
+const replica = (n: number) => ({ kind: 'ReplicaSet', metadata: {
+    ...meta('orders-' + n, deployment), annotations: { 'deployment.kubernetes.io/revision': String(n) } },
+    spec: { replicas: n === 2 ? 2 : 0, template: { spec: { containers: [{ name: 'api', image: 'app:v' + n }] } } },
+    status: { replicas: n === 2 ? 2 : 0, readyReplicas: n === 2 ? 1 : 0 },
+});
+const rollout = { ListDeployments: [deployment], GetDeploymentYaml: JSON.stringify(deployment),
+    ListReplicaSets: [replica(1), replica(2), { ...replica(3), metadata: meta('no-owner') }],
+    ListPods: [{ ...pod('orders-current'), metadata: meta('orders-current', replica(2)) },
+        { ...pod('orders-old'), metadata: meta('orders-old', replica(1)) }] };
+
+test('deployment revisions compare retained templates and only show pods from the selected set', async ({ page }) => {
+    await launch(page, 'deployments', 'desktop', rollout);
+    const list = page.locator('.resource-body');
+    await expect(list).toContainText('Desired');
+    await expect(list).toContainText('Updated');
+    await expect(list).toContainText('Available');
+    await list.locator('tbody tr').first().press('Enter');
+    const table = page.getByRole('table', { name: 'Retained revisions' });
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await table.getByText('Revision 2').click();
+    const diff = page.getByRole('table', { name: 'Changed fields' });
+    await expect(diff).toContainText('spec.containers.api.image');
+    await expect(diff).toContainText('app:v1');
+    await expect(diff).toContainText('app:v2');
+    await expect(page.getByRole('table', { name: 'Related pods' })).toContainText('orders-current');
+    await expect(page.getByRole('table', { name: 'Related pods' })).not.toContainText('orders-old');
+});
+
+test('replica owner groups separate missing controller references from retained sets', async ({ page }) => {
+    await launch(page, 'replicasets', 'desktop', rollout);
+    await expect(page.locator('.resource-body')).toContainText('orders-1');
+    await page.getByRole('button', { name: 'Group by owner' }).click();
+    await expect(page.getByText('2 retained')).toBeVisible();
+    await page.getByText('2 retained').click();
+    await page.getByText('Revision 2').click();
+    await expect(page.getByRole('table', { name: 'Related pods' })).toContainText('orders-current');
+    await page.getByText('Missing controller only').click();
+    await expect(page.locator('.event-group')).toHaveCount(1);
+    await expect(page.locator('.event-group')).toContainText('No controller reference');
+});

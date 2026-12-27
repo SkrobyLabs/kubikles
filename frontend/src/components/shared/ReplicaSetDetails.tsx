@@ -1,3 +1,4 @@
+import { ReplicaEvidence } from './inspection/Revisions';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -291,6 +292,7 @@ export default function ReplicaSetDetails({ replicaSet: initialReplicaSet, tabCo
                 />
             ) : (
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <ReplicaEvidence replicaSet={replicaSet} />}
                 {/* Replica Status */}
                 <DetailSection title="Replicas">
                     <div className="grid grid-cols-4 gap-4 mb-2">

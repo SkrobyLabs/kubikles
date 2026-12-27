@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { Owners } from '~/components/shared/inspection/Revisions';
+import { ListReplicaSets } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -122,9 +126,14 @@ export default function ReplicaSetList({ isVisible }: { isVisible: boolean }) {
         }),
         [crds, navigateWithSearch, handleEditYaml, handleShowDependencies, openBulkDelete, handleViewLogs, startScale]);
 
+    const grouped = useListed(view, replicaSets, selectedNamespaces, ListReplicaSets);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="ReplicaSets by owner" label="Group by owner" scope={selectedNamespaces.join(', ')}>
+                    <Owners read={grouped.read} />
+                </InspectionAction>}
                 title="ReplicaSets"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

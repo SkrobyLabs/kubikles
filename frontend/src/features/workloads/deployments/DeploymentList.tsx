@@ -126,7 +126,7 @@ export default function DeploymentList({ isVisible }: DeploymentListProps) {
         },
         { key: 'ready', label: 'Ready', render: (item: K8sDeployment) => `${item.status?.readyReplicas || 0}/${item.status?.replicas || 0}`, getValue: deploymentSemantics.ready.getValue },
         { key: 'age', label: 'Age', render: (item: K8sDeployment) => formatAge(item.metadata?.creationTimestamp), getValue: deploymentSemantics.age.getValue },
-        // Hidden by default columns
+        // Rollout counts and optional details
         {
             key: 'strategy',
             label: 'Strategy',
@@ -136,22 +136,19 @@ export default function DeploymentList({ isVisible }: DeploymentListProps) {
         },
         {
             key: 'replicas',
-            label: 'Replicas',
-            defaultHidden: true,
+            label: 'Desired',
             render: (item: K8sDeployment) => item.spec?.replicas ?? 1,
             getValue: deploymentSemantics.replicas.getValue,
         },
         {
             key: 'updatedReplicas',
             label: 'Updated',
-            defaultHidden: true,
             render: (item: K8sDeployment) => item.status?.updatedReplicas ?? 0,
             getValue: deploymentSemantics.updatedReplicas.getValue,
         },
         {
             key: 'availableReplicas',
             label: 'Available',
-            defaultHidden: true,
             render: (item: K8sDeployment) => item.status?.availableReplicas ?? 0,
             getValue: deploymentSemantics.availableReplicas.getValue,
         },
