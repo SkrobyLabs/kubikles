@@ -118,6 +118,7 @@ export const SortableHeader = ({ id, disabled, children, className, style, onCli
     return (
         <th
             ref={setNodeRef}
+            data-field={id}
             className={className}
             style={combinedStyle}
             {...attributes}

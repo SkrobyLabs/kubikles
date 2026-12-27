@@ -331,15 +331,15 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
         <div className="flex items-center gap-0.5 bg-surface rounded-md p-0.5 border border-border">
             <button
                 onClick={() => chooseViewMode('list')}
-                className={`p-1.5 rounded transition-colors ${viewMode === 'list' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                title="List view"
+                className={`p-1.5 rounded transition-colors ${viewMode === 'list' ? 'bg-surface-light text-primary' : 'text-gray-500 hover:text-gray-300'}`}
+                title="List view" aria-pressed={viewMode === 'list'}
             >
                 <TableCellsIcon className="h-4 w-4" />
             </button>
             <button
                 onClick={() => chooseViewMode('topology')}
-                className={`p-1.5 rounded transition-colors ${viewMode === 'topology' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                title="Topology view"
+                className={`p-1.5 rounded transition-colors ${viewMode === 'topology' ? 'bg-surface-light text-primary' : 'text-gray-500 hover:text-gray-300'}`}
+                title="Topology view" aria-pressed={viewMode === 'topology'}
             >
                 <Squares2X2Icon className="h-4 w-4" />
             </button>

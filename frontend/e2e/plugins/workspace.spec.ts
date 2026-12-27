@@ -152,12 +152,21 @@ test('pod inspection aligns uneven readings and pins the exact identity and time
 test('node inspection ranks requests separately from usage and shows pressure transitions', async ({ page }) => {
     await launch(page, 'nodes', 'desktop', nodes);
     await page.getByText('worker-1', { exact: true }).first().click();
+    const capacity = page.getByRole('region', { name: 'Capacity and allocation' });
+    await expect(capacity).toContainText('1.6 cores');
+    await expect(capacity).toContainText('520.0 MB');
+    await expect(capacity).toContainText('3.5 cores');
+    await expect(capacity).toContainText('4.0 cores');
+    await expect(page.locator('.object-heading')).toContainText('MemoryPressure');
+    await expect(page.locator('.node-condition').filter({ hasText: 'MemoryPressure' })).toContainText('LowMemory');
+    await expect(page.locator('.inspection-card').first()).toContainText('Kubernetes Metrics API');
     const rows = page.locator('.resident-entry');
     await expect(rows.first()).toContainText('mem-pod');
     await page.getByRole('group', { name: 'Rank pods by' }).getByText('CPU').click();
     await expect(rows.first()).toContainText('cpu-pod');
     await page.getByRole('group', { name: 'Measurement' }).getByText('Usage').click();
     await expect(rows.first()).toContainText('1.5 cores');
+    await expect(page.locator('.inspection-card').first()).not.toContainText('usage unavailable');
     await page.locator('.object-tabs').getByText('Diagnostics').click();
     await expect(page.locator('.metric-pair')).toContainText('Available memory');
     await page.locator('.metric-event-list summary').click();
@@ -703,4 +712,25 @@ test('assistant reviews a redacted excerpt, sends only selected lines and handle
     await panel.getByTitle('Delete conversation').first().click();
     await expect(panel).toContainText('What are you investigating?');
     expect(await page.evaluate(() => (window as any).fixtureCalls.ClearAISession)).toEqual([['mock-session']]);
+});
+
+test('node readings fit beside the inspector and the list returns to the same row after narrowing', async ({ page }) => {
+    await page.setViewportSize({width: 1280, height: 760});
+    await launch(page, 'nodes', 'desktop', nodes);
+    const list = page.locator('.inspection-list');
+    const row = list.locator('tr[data-index]').first();
+    await row.press('Enter');
+    const grid = page.locator('.inspection-workspace');
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    const count = row.locator('.node-pod-count');
+    await expect(count).toHaveText('2 / 80');
+    await expect.poll(() => row.evaluate(el =>
+        el.querySelector('.node-pod-count')!.getBoundingClientRect().right <=
+            el.querySelector('.sticky')!.getBoundingClientRect().left)).toBe(true);
+    const table = page.locator('.node-capacity');
+    await expect.poll(() => table.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.setViewportSize({width: 584, height: 690});
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await grid.getByRole('button', {name: 'Back to Nodes'}).click();
+    await expect(row).toBeFocused();
 });

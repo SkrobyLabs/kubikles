@@ -9,18 +9,29 @@ import PodDetails from '../PodDetails';
 import { useTabActive } from '../log-viewer/TabActiveContext';
 import { Bar, ReadNotice, useRelated } from './related';
 
-export function NodeCapacity({ node, onHistory }: { node: any; onHistory: () => void }) {
+type Feed = Pick<ReturnType<typeof useNodeMetrics>, 'available' | 'loading' | 'error' | 'sourceLabel' | 'source'>;
+
+function usageSource(feed: Feed, sampled: boolean) {
+    if (feed.loading) return 'Reading usage…';
+    if (feed.error) return feed.error;
+    if (!feed.available) return 'Live usage unavailable';
+    const source = feed.sourceLabel || (feed.source === 'k8s' ? 'Kubernetes Metrics API' : feed.source);
+    return [sampled ? 'Live usage' : 'No matching usage samples', source].filter(Boolean).join(' · ');
+}
+
+export function NodeCapacity({ node, stale, onHistory }: { node: any; stale: boolean; onHistory: () => void }) {
     const { currentContext } = useK8s();
     const { openTab } = useUI();
-    const active = useTabActive();
+    const active = useTabActive() && !stale;
     const name = node.metadata?.name;
     const [by, setBy] = useState<'cpu' | 'memory'>('memory');
     const [basis, setBasis] = useState<'requests' | 'usage'>('requests');
     const [all, setAll] = useState(false);
-    const residents = useRelated<any[]>(`node/${name}/${node.metadata?.uid}`, !!name, async () => (await ListPodsForNode(name)) || []);
+    const residents = useRelated<any[]>(`node/${name}/${node.metadata?.uid}`, !!name && !stale, async () => (await ListPodsForNode(name)) || []);
     const live = useNodeMetrics(active);
     const pods = usePodMetrics(active, basis === 'usage');
-    const metric = live.metrics[name];
+    const metric = stale ? undefined : live.metrics[name];
+    const capacity = node.status?.capacity;
     const alloc = node.status?.allocatable;
     const cpu = parseCpuQuantity(alloc?.cpu);
     const memory = parseMemoryQuantity(alloc?.memory);
@@ -41,47 +52,58 @@ export function NodeCapacity({ node, onHistory }: { node: any; onHistory: () => 
     return <section className="inspection-card">
         <div className="inspection-line">
             <h3>Allocatable resources</h3>
-            <button className="inspection-link" onClick={onHistory}>Metrics history</button>
+            {!stale && <button className="inspection-link" onClick={onHistory}>Metrics history</button>}
         </div>
-        <div className="inspection-table">
+        <div className="inspection-table node-capacity" role="region" aria-label="Capacity and allocation" tabIndex={0}>
             <table>
-                <thead><tr><th>Resource</th><th>Usage</th><th>Requested</th><th>Allocatable</th></tr></thead>
+                <thead><tr><th>Resource</th>{!stale && <><th>Usage</th><th>Requested</th></>}<th>Allocatable</th><th>Capacity</th></tr></thead>
                 <tbody>{[
-                    { label: 'CPU', value: metric?.cpuUsage, requests: metric?.cpuRequested, total: cpu, format: formatCpu },
-                    { label: 'Memory', value: metric?.memoryUsage, requests: metric?.memRequested, total: memory, format: formatBytes },
+                    { label: 'CPU', value: metric?.cpuUsage, requests: metric?.cpuRequested, total: cpu,
+                        capacity: capacity?.cpu && parseCpuQuantity(capacity.cpu), format: formatCpu },
+                    { label: 'Memory', value: metric?.memoryUsage, requests: metric?.memRequested, total: memory,
+                        capacity: capacity?.memory && parseMemoryQuantity(capacity.memory), format: formatBytes },
+                    { label: 'Pods', value: metric?.podCount, requests: null, total: Number(alloc?.pods),
+                        capacity: Number(capacity?.pods), format: String },
                 ].map(row => <tr key={row.label}>
-                    <th>{row.label}</th><td>{row.value != null ? row.format(row.value) : '—'} <Bar value={row.value} max={row.total} label={row.label} /></td>
-                    <td>{row.requests == null ? '—' : row.format(row.requests)}</td>
+                    <th scope="row">{row.label}</th>
+                    {!stale && <>
+                        <td>{row.value == null ? '—' : row.format(row.value)}{' '}
+                            {row.value != null && row.total > 0 && <Bar value={row.value} max={row.total} label={row.label} />}</td>
+                        <td>{row.requests == null ? '—' : row.format(row.requests)}</td>
+                    </>}
                     <td>{row.total ? row.format(row.total) : '—'}</td>
+                    <td>{row.capacity ? row.format(row.capacity) : '—'}</td>
                 </tr>)}</tbody>
             </table>
         </div>
-        <p className="inspection-message">{live.sourceLabel || (live.loading ? 'Reading usage…' : live.error || 'Live usage unavailable')}</p>
-        <div className="inspection-line">
-            <h3>Resident pods {residents.value && `· ${ranked.length}`}</h3>
-            <div className="workspace-segment" role="group" aria-label="Rank pods by">
-                <button aria-pressed={by === 'cpu'} onClick={() => setBy('cpu')}>CPU</button>
-                <button aria-pressed={by === 'memory'} onClick={() => setBy('memory')}>Memory</button>
+        {!stale && <>
+            <p className="inspection-message">{usageSource(live, !!metric)}</p>
+            <div className="inspection-line">
+                <h3>Resident pods {residents.value && `· ${ranked.length}`}</h3>
+                <div className="workspace-segment" role="group" aria-label="Rank pods by">
+                    <button aria-pressed={by === 'cpu'} onClick={() => setBy('cpu')}>CPU</button>
+                    <button aria-pressed={by === 'memory'} onClick={() => setBy('memory')}>Memory</button>
+                </div>
+                <div className="workspace-segment" role="group" aria-label="Measurement">
+                    <button aria-pressed={basis === 'requests'} onClick={() => setBasis('requests')}>Requests</button>
+                    <button aria-pressed={basis === 'usage'} onClick={() => setBasis('usage')}>Usage</button>
+                </div>
             </div>
-            <div className="workspace-segment" role="group" aria-label="Measurement">
-                <button aria-pressed={basis === 'requests'} onClick={() => setBasis('requests')}>Requests</button>
-                <button aria-pressed={basis === 'usage'} onClick={() => setBasis('usage')}>Usage</button>
-            </div>
-        </div>
-        <ReadNotice state={residents} resource="resident pods" />
-        {basis === 'usage' && <p className="inspection-message">{pods.sourceLabel || pods.error || (pods.loading ? 'Reading usage…' : 'Live pod usage unavailable')}</p>}
-        {residents.value && !ranked.length && <p className="inspection-message">No active pods on this node.</p>}
-        {ranked.slice(0, all ? undefined : 6).map(({ id, p, value }) =>
-            <button className="resident-entry" key={p.metadata?.uid || id} title={`Open ${id} on ${currentContext}`}
-                onClick={() => openTab({
-                    id: `details-pod-${currentContext}-${id}`, title: p.metadata.name, context: currentContext,
-                    resourceMeta: { kind: 'Pod', namespace: p.metadata.namespace, name: p.metadata.name },
-                    content: <PodDetails pod={p} tabContext={currentContext} />,
-                })}>
-                <span className="truncate">{id}</span>
-                <Bar value={value} max={sortingCPU ? cpu : memory} label={`${basis} of allocatable ${by}`} />
-                <span>{value == null ? '—' : format(value)}</span>
-            </button>)}
-        {ranked.length > 6 && <button className="inspection-link" onClick={() => setAll(!all)}>{all ? 'Show top six' : `Show all ${ranked.length}`}</button>}
+            <ReadNotice state={residents} resource="resident pods" />
+            {basis === 'usage' && <p className="inspection-message">{usageSource(pods, ranked.some(row => row.value != null))}</p>}
+            {residents.value && !ranked.length && <p className="inspection-message">No active pods on this node.</p>}
+            {ranked.slice(0, all ? undefined : 6).map(({ id, p, value }) =>
+                <button className="resident-entry" key={p.metadata?.uid || id} title={`Open ${id} on ${currentContext}`}
+                    onClick={() => openTab({
+                        id: `details-pod-${currentContext}-${id}`, title: p.metadata.name, context: currentContext,
+                        resourceMeta: { kind: 'Pod', namespace: p.metadata.namespace, name: p.metadata.name },
+                        content: <PodDetails pod={p} tabContext={currentContext} />,
+                    })}>
+                    <span className="truncate">{id}</span>
+                    <Bar value={value} max={sortingCPU ? cpu : memory} label={`${basis} of allocatable ${by}`} />
+                    <span>{value == null ? '—' : format(value)}</span>
+                </button>)}
+            {ranked.length > 6 && <button className="inspection-link" onClick={() => setAll(!all)}>{all ? 'Show top six' : `Show all ${ranked.length}`}</button>}
+        </>}
     </section>;
 }

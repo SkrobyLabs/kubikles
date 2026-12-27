@@ -144,3 +144,15 @@
 @container object (max-width: 700px) {
     .access-review { display: block; }
 }
+
+.node-condition { min-width: 0; max-width: 100%; color: var(--workspace-ink); overflow-wrap: anywhere; font-size: 12px; }
+.node-condition strong { font-weight: 550; }
+.node-condition p { margin-block: 5px; }
+.node-condition time { color: var(--workspace-muted); }
+@container object (max-width: 510px) {
+    .node-capacity .inspection-bar { display: none; }
+    .node-capacity :is(th,td) { padding-inline: 4px; }
+}
+.object-title.node-title { flex-basis: 130px; }
+.node-condition .inspection-line:empty { display: none; }
+.node-condition .inspection-line:last-child { margin-bottom: 0; }

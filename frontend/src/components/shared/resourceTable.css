@@ -156,3 +156,16 @@
 .resource-body[data-compact=true] [data-virtuoso-scroller] tr[data-index] > td {
     height: 31px; padding-block: 1px; font-size: 12px;
 }
+
+.node-pod-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.node-pod-count[data-high=true] { color: var(--color-warning); font-weight: 550; }
+/* Leave room for the action column when an inspector opens. Override the
+   inline defaults only until an operator resizes a measurement column. */
+@container resources (max-width: 690px) {
+    .resource-body[data-fit-node-metrics] [data-virtuoso-scroller] :is(th,td):is([data-field=cpu],[data-field=memory],[data-field=pods]) {
+        width: clamp(64px, 33.33cqw - 126px, 100px) !important;
+        min-width: 64px !important;
+        padding-inline: 5px;
+    }
+    .resource-body[data-fit-node-metrics] td[data-field] .node-pod-count { font-size: 12px; }
+}

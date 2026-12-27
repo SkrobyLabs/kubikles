@@ -107,7 +107,7 @@ export default function NodeMemoryDiagnosticsTab({ nodeName, node, isStale }: { 
                 </MetricPair>
                 {node && <details className="my-4">
                     <summary className="cursor-pointer mb-2">Current pod requests and node usage</summary>
-                    <NodeCapacity node={node} onHistory={() => setDetailTab('node', 'metrics')} />
+                    <NodeCapacity node={node} stale={isStale} onHistory={() => setDetailTab('node', 'metrics')} />
                 </details>}
                 {diagnosticsData && <NodeMemoryDiagnostics memory={diagnosticsData.memory} contributors={diagnosticsData.memoryContributors} rangeStartMs={Number(diagnosticsData.rangeStartMs)} rangeEndMs={Number(diagnosticsData.rangeEndMs)} stepMs={Number(diagnosticsData.stepMs)} markers={markerSet} onZoomSelect={handleZoomSelect} />}
             </div>
