@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { GetCRDPrinterColumns } from 'wailsjs/go/app/App';
+import { useRelated } from '~/components/shared/inspection/related';
+import { GetCRDViewInfo } from 'wailsjs/go/app/App';
 
 export interface CRDPrinterColumn {
     name: string;
@@ -10,48 +10,10 @@ export interface CRDPrinterColumn {
     priority?: number;
 }
 
-interface UseCRDPrinterColumnsResult {
-    columns: CRDPrinterColumn[];
-    loading: boolean;
-    error: Error | null;
+type Definition = { served: string[]; storage: string; columns: CRDPrinterColumn[]; namespaced: boolean };
+
+export function useCRDPrinterColumns(group: string, version: string, resource: string, isVisible: boolean) {
+    const read = useRelated<Definition>([group, version, resource].join('/'), isVisible && !!group && !!version && !!resource,
+        () => GetCRDViewInfo(group, version, resource));
+    return { read, columns: read.value?.columns || [], served: read.value?.served || [], storage: read.value?.storage };
 }
-
-/**
- * Hook to fetch additional printer columns for a CRD.
- */
-export const useCRDPrinterColumns = (
-    group: string,
-    resource: string,
-    isVisible: boolean
-): UseCRDPrinterColumnsResult => {
-    const [columns, setColumns] = useState<CRDPrinterColumn[]>([]);
-    const [loading, setLoading] = useState<boolean>(false);
-    const [error, setError] = useState<Error | null>(null);
-
-    useEffect(() => {
-        if (!group || !resource || !isVisible) {
-            return;
-        }
-
-        const fetchColumns = async (): Promise<void> => {
-            setLoading(true);
-            try {
-                // CRD name is typically resource.group (e.g., certificates.cert-manager.io)
-                const crdName = `${resource}.${group}`;
-                const cols = await GetCRDPrinterColumns(crdName);
-                setColumns(cols || []);
-                setError(null);
-            } catch (err: any) {
-                console.error("Failed to fetch CRD printer columns", err);
-                setError(err as Error);
-                setColumns([]);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchColumns();
-    }, [group, resource, isVisible]);
-
-    return { columns, loading, error };
-};

@@ -1,3 +1,4 @@
+import { preferredServedVersion } from '~/utils/servedVersion';
 import { useEffect, useMemo } from 'react';
 import { useK8s } from '../context';
 import { useMenuLayout } from './useMenuLayout';
@@ -78,11 +79,12 @@ export const useCommandPaletteItems = (): UseCommandPaletteItemsResult => {
             const kind = crd.spec?.names?.kind;
             const plural = crd.spec?.names?.plural;
             const versions = crd.spec?.versions || [];
-            const storageVersion = versions.find((v: any) => v.storage)?.name || versions[0]?.name || 'v1';
+            const version = preferredServedVersion(versions);
+            if (!version) continue;
             const namespaced = crd.spec?.scope === 'Namespaced';
 
             if (kind && plural) {
-                const viewId = `cr:${group}:${storageVersion}:${plural}:${kind}:${namespaced}`;
+                const viewId = `cr:${group}:${version}:${plural}:${kind}:${namespaced}`;
                 result.push({
                     id: `cr-${group}-${kind}`,
                     label: kind,

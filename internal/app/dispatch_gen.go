@@ -1204,6 +1204,21 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetCRDPrinterColumns(p0)
 		return result, err
+	case "GetCRDViewInfo":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetCRDViewInfo(p0, p1, p2)
+		return result, err
 	case "GetCRDYaml":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

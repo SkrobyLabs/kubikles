@@ -66,7 +66,7 @@ export function InspectionAction({ title, children, scope = '', label }: {
     })}>{label || title}</button>;
 }
 
-function InspectionPanel({ title, context, scope, children }: {
+export function InspectionPanel({ title, context, scope, children }: {
     title: string; context: string; scope: string; children: React.ReactNode;
 }) {
     const { currentContext } = useK8s();

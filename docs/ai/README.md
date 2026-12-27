@@ -92,7 +92,7 @@ kubikles/
 │   │   ├── apply.go            # ApplyYAML + kindToResource map
 │   │   ├── configmaps.go       # ConfigMaps & Secrets CRUD
 │   │   ├── csi.go              # CSI Drivers & CSI Nodes
-│   │   ├── customresources.go  # CRDs + custom resource CRUD
+│   │   ├── customresources.go, crd_version_test.go # Custom resources and version-specific printer columns
 │   │   ├── daemonsets.go       # DaemonSet operations
 │   │   ├── dependencies.go     # Dependency graph types + GetResourceDependencies/ExpandDependencyNode entry points
 │   │   ├── deps_cache.go       # Request-scoped resourceCache + getters

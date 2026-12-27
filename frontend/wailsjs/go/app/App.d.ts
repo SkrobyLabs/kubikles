@@ -231,6 +231,8 @@ export function GetBulkProbeReport():Promise<Record<string, any>>;
 
 export function GetCRDPrinterColumns(arg1:string):Promise<Array<k8s.PrinterColumn>>;
 
+export function GetCRDViewInfo(arg1:string,arg2:string,arg3:string):Promise<k8s.CRDViewInfo>;
+
 export function GetCRDYaml(arg1:string):Promise<string>;
 
 export function GetCSIDriverYaml(arg1:string):Promise<string>;

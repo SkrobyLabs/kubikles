@@ -188,12 +188,14 @@ func (c *Client) GetCRDPrinterColumns(contextName, crdName string) ([]PrinterCol
 // CRDViewInfo is what a custom resource view needs to know about a CRD: its scope and the
 // printer columns of the requested version.
 type CRDViewInfo struct {
-	Namespaced bool
-	Columns    []PrinterColumn
+	Namespaced bool            `json:"namespaced"`
+	Columns    []PrinterColumn `json:"columns"`
+	Served     []string        `json:"served"`
+	Storage    string          `json:"storage"`
 }
 
 // ResolveCRDView reads the CRD that defines group/resource and returns its scope and the
-// additionalPrinterColumns of version (the first served version when version is not served).
+// additionalPrinterColumns of the requested served version only.
 func (c *Client) ResolveCRDView(contextName, group, version, resource string) (CRDViewInfo, error) {
 	cs, err := c.getApiExtensionsClientForContext(contextName)
 	if err != nil {
@@ -209,25 +211,30 @@ func (c *Client) ResolveCRDView(contextName, group, version, resource string) (C
 	if err != nil {
 		return CRDViewInfo{}, fmt.Errorf("failed to get CRD %s: %w", name, err)
 	}
+	return resolveCRDVersion(crd, version)
+}
+
+func resolveCRDVersion(crd *apiextensionsv1.CustomResourceDefinition, version string) (CRDViewInfo, error) {
 	info := CRDViewInfo{Namespaced: crd.Spec.Scope == apiextensionsv1.NamespaceScoped}
-	pick := -1
-	for i, v := range crd.Spec.Versions {
+	found := false
+	for _, v := range crd.Spec.Versions {
+		if v.Storage {
+			info.Storage = v.Name
+		}
 		if !v.Served {
 			continue
 		}
-		if v.Name == version {
-			pick = i
-			break
+		info.Served = append(info.Served, v.Name)
+		if v.Name != version {
+			continue
 		}
-		if pick < 0 {
-			pick = i
+		found = true
+		for _, col := range v.AdditionalPrinterColumns {
+			info.Columns = append(info.Columns, PrinterColumn{Name: col.Name, Type: col.Type, JSONPath: col.JSONPath, Description: col.Description, Priority: col.Priority})
 		}
 	}
-	if pick >= 0 {
-		for _, col := range crd.Spec.Versions[pick].AdditionalPrinterColumns {
-			info.Columns = append(info.Columns, PrinterColumn{Name: col.Name, Type: col.Type, JSONPath: col.JSONPath,
-				Description: col.Description, Priority: col.Priority})
-		}
+	if !found {
+		return info, fmt.Errorf("version %s is not served by %s", version, crd.Name)
 	}
 	return info, nil
 }

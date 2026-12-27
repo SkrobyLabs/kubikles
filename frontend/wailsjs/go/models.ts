@@ -2275,6 +2275,22 @@ export namespace issuedetector {
 }
 
 export namespace k8s {
+	export class CRDViewInfo {
+	    namespaced: boolean;
+	    columns: PrinterColumn[];
+	    served: string[];
+	    storage: string;
+	    static createFrom(source: any = {}) {
+	        return new CRDViewInfo(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.namespaced = source["namespaced"];
+	        this.columns = source["columns"]?.map((c: any) => PrinterColumn.createFrom(c));
+	        this.served = source["served"];
+	        this.storage = source["storage"];
+	    }
+	}
 	
 	export class ExecEnvVar {
 	    name: string;

@@ -23,6 +23,7 @@ import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
 import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
+import { preferredServedVersion } from '~/utils/servedVersion';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 import SidebarFooter from './SidebarFooter';
 
@@ -126,17 +127,14 @@ export default function Sidebar({
         const groups: Record<string, any[]> = {};
         for (const crd of crds) {
             const group = crd.spec?.group || 'unknown';
-            if (!groups[group]) {
-                groups[group] = [];
-            }
-            // Get storage version
-            const versions = crd.spec?.versions || [];
-            const storageVersion = versions.find((v: any) => v.storage)?.name || versions[0]?.name || 'v1';
+            const version = preferredServedVersion(crd.spec?.versions);
+            if (!version) continue;
+            if (!groups[group]) groups[group] = [];
 
             groups[group].push({
                 kind: crd.spec?.names?.kind,
                 plural: crd.spec?.names?.plural,
-                version: storageVersion,
+                version,
                 namespaced: crd.spec?.scope === 'Namespaced',
                 group: group
             });

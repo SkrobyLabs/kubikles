@@ -229,6 +229,7 @@ export function GetAllPodsLogsBefore(...args) { return AppProxy.GetAllPodsLogsBe
 export function GetAllPodsLogsFromStart(...args) { return AppProxy.GetAllPodsLogsFromStart(...args); }
 export function GetAvailablePort(...args) { return AppProxy.GetAvailablePort(...args); }
 export function GetCRDPrinterColumns(...args) { return AppProxy.GetCRDPrinterColumns(...args); }
+export function GetCRDViewInfo(...args) { return AppProxy.GetCRDViewInfo(...args); }
 export function GetCRDYaml(...args) { return AppProxy.GetCRDYaml(...args); }
 export function GetCSIDriverYaml(...args) { return AppProxy.GetCSIDriverYaml(...args); }
 export function GetCSINodeYaml(...args) { return AppProxy.GetCSINodeYaml(...args); }

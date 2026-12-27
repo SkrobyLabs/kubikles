@@ -25,7 +25,7 @@ interface CRDSpec {
         kind?: string;
         plural?: string;
     };
-    versions?: Array<{ name?: string; storage?: boolean }>;
+    versions?: Array<{ name?: string; storage?: boolean; served?: boolean; deprecated?: boolean }>;
     scope?: string;
 }
 
@@ -1072,6 +1072,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 setCRDsLoading(true);
                 Logger.debug("Fetching CRDs...", undefined, 'k8s');
                 const list: CRD[] = await ListCRDs();
+                if (currentContextRef.current !== currentContext || crdsFetchPromise.current?.context !== currentContext) return [];
                 setCRDs(list || []);
                 crdsRef.current = list || [];
                 crdsLoadedForContext.current = currentContext;
@@ -1080,8 +1081,10 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 Logger.error("Failed to fetch CRDs", err, 'k8s');
                 return [];
             } finally {
-                setCRDsLoading(false);
-                crdsFetchPromise.current = null;
+                if (crdsFetchPromise.current?.context === currentContext) {
+                    setCRDsLoading(false);
+                    crdsFetchPromise.current = null;
+                }
             }
         })();
         crdsFetchPromise.current = { context: currentContext, promise: fetchPromise };

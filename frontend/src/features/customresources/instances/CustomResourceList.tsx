@@ -6,7 +6,8 @@ import MenuBound from '~/components/shared/MenuBound';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import { useCustomResources } from '~/hooks/useCustomResources';
 import { useCRDPrinterColumns } from '~/hooks/useCRDPrinterColumns';
-import { useK8s } from '~/context';
+import { crViewId } from '~/lib/links/kinds';
+import { useK8s, useUI } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
 import { DeleteCustomResource, DeleteCustomResourceWithUID, GetCustomResourceYaml } from 'wailsjs/go/app/App';
@@ -117,7 +118,8 @@ export default function CustomResourceList({ crdInfo, isVisible }: any) {
     });
 
     // Fetch CRD printer columns
-    const { columns: printerColumns } = useCRDPrinterColumns(crdInfo.group, crdInfo.resource, isVisible);
+    const { setActiveView } = useUI();
+    const { columns: printerColumns, read, served, storage } = useCRDPrinterColumns(crdInfo.group, crdInfo.version, crdInfo.resource, isVisible);
 
     // Windowed list when the viewStore setting is on: the backend builds the row schema from the
     // CRD's printer columns. Otherwise (or when it fails) the legacy hook feeds the list.
@@ -244,6 +246,17 @@ export default function CustomResourceList({ crdInfo, isVisible }: any) {
         <>
             <ResourceList loadState={loadState}
                 title={crdInfo.kind}
+                customHeaderActions={<>
+                    <button className="workspace-control" onClick={() => setActiveView('crds')}>Definitions</button>
+                    <label className="text-xs">{crdInfo.group}
+                        <select className="workspace-control ml-2" aria-label="Served version" value={crdInfo.version} onChange={e =>
+                            setActiveView(crViewId({ ...crdInfo, plural: crdInfo.resource, version: e.target.value }))}>
+                            {(served.length ? served : [crdInfo.version]).map(version =>
+                                <option key={version} value={version}>{version}{version === storage ? ' · storage' : ''}</option>)}
+                        </select>
+                    </label>
+                    {read.error && <button className="inspection-link" title={read.error} onClick={read.reload}>Columns unavailable · retry</button>}
+                </>}
                 columns={view ? viewColumns : columns}
                 source={view ?? null}
                 data={view ? NO_DATA : resources}

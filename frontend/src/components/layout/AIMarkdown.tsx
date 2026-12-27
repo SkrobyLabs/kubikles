@@ -40,7 +40,7 @@ export function executeNavLink(href: string, { setActiveView, navigateWithSearch
             // A custom resource tab names its list view; scope follows the namespace, as for details.
             const crView = cr ? crViewId({ group: cr.group, version: cr.version, plural: cr.resource, kind: cr.kind, namespaced: !!namespace }) : undefined;
             const tabId = cr
-                ? `${currentContext}-cr-yaml-${cr.group}-${cr.resource}-${namespace || ''}-${name}`
+                ? `${currentContext}-cr-yaml-${cr.group}-${cr.version}-${cr.resource}-${namespace || ''}-${name}`
                 : `${currentContext}-yaml-${kind}-${namespace || ''}/${name}`;
             openTab({
                 id: tabId,

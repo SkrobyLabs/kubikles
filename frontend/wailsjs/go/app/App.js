@@ -438,6 +438,10 @@ export function GetCRDPrinterColumns(arg1) {
   return window['go']['app']['App']['GetCRDPrinterColumns'](arg1);
 }
 
+export function GetCRDViewInfo(arg1, arg2, arg3) {
+  return window['go']['app']['App']['GetCRDViewInfo'](arg1, arg2, arg3);
+}
+
 export function GetCRDYaml(arg1) {
   return window['go']['app']['App']['GetCRDYaml'](arg1);
 }

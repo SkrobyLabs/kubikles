@@ -1,5 +1,6 @@
 import OperatorActionsDropdown from '~/features/customresources/actions/OperatorActionsDropdown';
 import { useOperatorActions } from '~/features/customresources/actions/useOperatorActions';
+import { Generation } from './inspection/DefinitionBrowser';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { PencilSquareIcon, ShareIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import { ExclamationTriangleIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
@@ -62,7 +63,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
     const annotations = resource.metadata?.annotations || {};
     const ownerReferences = resource.metadata?.ownerReferences || [];
     const status = resource.status || {};
-    const conditions: any[] = status.conditions || [];
+    const conditions: any[] = Array.isArray(status.conditions) ? status.conditions.filter((c: any) => c && typeof c === 'object' && typeof c.type === 'string') : [];
 
     // Subscribe to CRD watcher for real-time updates to this specific resource
     const handleWatcherEvent = useCallback((event: any) => {
@@ -83,8 +84,8 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
     );
     useCompletionPolling(Boolean(name && !isStale), async (isCurrent) => {
         const latest = yaml.load(await GetCustomResourceYaml(crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name));
-        if (latest && isCurrent()) setResource(latest);
-    }, [crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name, resourceContext], true);
+        if (latest && isCurrent() && (!uid || latest.metadata?.uid === uid)) setResource(latest);
+    }, [crdInfo.group, crdInfo.version, crdInfo.resource, namespace, name, resourceContext, uid], true);
 
     const fetchEvents = useCallback(async (isCurrent: () => boolean = () => true) => {
         if (activeTab !== TAB_EVENTS || isStale || !name) return;
@@ -123,7 +124,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
     }, [events]);
 
     const handleEditYaml = () => {
-        const tabId = `${resourceContext}-cr-yaml-${crdInfo.group}-${crdInfo.resource}-${namespace}-${name}`;
+        const tabId = `${resourceContext}-cr-yaml-${crdInfo.group}-${crdInfo.version}-${crdInfo.resource}-${namespace}-${name}`;
         openTab({
             id: tabId,
             context: resourceContext,
@@ -146,7 +147,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
     };
 
     const handleShowDependencies = () => {
-        const tabId = `${resourceContext}-deps-cr-${crdInfo.group}-${crdInfo.resource}-${namespace}-${name}`;
+        const tabId = `${resourceContext}-deps-cr-${crdInfo.group}-${crdInfo.version}-${crdInfo.resource}-${namespace}-${name}`;
         openTab({
             id: tabId,
             context: resourceContext,
@@ -192,6 +193,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
             <div className="object-heading">
                 <div className="object-heading-content">
                     <ObjectTitle kind={crdInfo.kind} name={name} namespace={namespace} />
+                    <span className="object-subtitle">{crdInfo.group}/{crdInfo.version}</span>
                     {/* Tab Toggle */}
                     <div className="object-tabs">
                         {tabs.map((tab) => (
@@ -290,26 +292,26 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
                 </div>
             ) : (
                 <div className="min-h-0 flex-1 overflow-auto p-4">
-                    {/* Status Conditions */}
-                    {conditions.length > 0 && (
-                        <DetailSection title="Status Conditions">
-                            <div className="space-y-2">
-                                {conditions.map((condition: any, idx: number) => (
-                                    <div key={idx} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                                        <div className="flex items-center gap-2">
-                                            <StatusBadge status={condition.type} variant={getConditionVariant(condition)} />
-                                            {condition.reason && (
-                                                <span className="text-xs text-gray-500">({condition.reason})</span>
-                                            )}
-                                            <span className="text-sm text-gray-400">{condition.message}</span>
-                                        </div>
-                                        <span className="text-xs text-gray-500 shrink-0 ml-2" title={condition.lastTransitionTime}>
-                                            {condition.lastTransitionTime ? formatAge(condition.lastTransitionTime) : '-'}
-                                        </span>
-                                    </div>
-                                ))}
+                    {(conditions.length > 0 || status.observedGeneration != null) && (
+                        <section className="inspection-card">
+                            <div className="inspection-line">
+                                <h3>Reported conditions · {conditions.length}</h3>
+                                {status.observedGeneration != null && <Generation current={resource.metadata?.generation} observed={status.observedGeneration} />}
                             </div>
-                        </DetailSection>
+                            {conditions.map((condition, idx) => <details key={condition.type + idx} className="border-t border-border py-2"
+                                open={condition.status !== 'True' || (condition.observedGeneration ?? status.observedGeneration) < resource.metadata?.generation}>
+                                <summary className="inspection-summary">
+                                    <StatusBadge status={condition.type + ' · ' + (condition.status || 'Unknown')} variant={getConditionVariant(condition)} />
+                                    <span className="ml-2">{condition.reason}</span>
+                                    {condition.lastTransitionTime && <span className="ml-2" title={condition.lastTransitionTime}>{formatAge(condition.lastTransitionTime)} ago</span>}
+                                </summary>
+                                <p className="inspection-message">
+                                    <Generation current={resource.metadata?.generation} observed={condition.observedGeneration ?? status.observedGeneration} />
+                                    {condition.observedGeneration == null && status.observedGeneration != null && ' · from resource status'}
+                                </p>
+                                <p className="text-xs">{condition.message}</p>
+                            </details>)}
+                        </section>
                     )}
 
                     {/* Details */}
