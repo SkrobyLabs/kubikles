@@ -16,7 +16,7 @@ import { useUI } from '~/context';
 import { useNotification } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
-import { ForceHelmReleaseStatus, UninstallHelmRelease, GetHelmReleaseValues } from 'wailsjs/go/app/App';
+import { ForceHelmReleaseStatus, UninstallHelmRelease, GetHelmReleaseValues, SaveYamlBackup } from 'wailsjs/go/app/App';
 
 const formatAge = (timestamp: any) => {
     if (!timestamp) return '-';
@@ -88,7 +88,6 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
 
     // Custom export for Helm releases - includes chart info in YAML header
     const handleExportYaml = useCallback(async (items: any[], { onProgress, signal }: any = {}) => {
-        const { SaveYamlBackup } = await import('../../../../wailsjs/go/app/App');
         const entries = [];
         for (let i = 0; i < items.length; i++) {
             if (signal?.aborted) break;

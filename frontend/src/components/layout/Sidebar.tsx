@@ -11,7 +11,6 @@ import {
     MagnifyingGlassIcon,
     XMarkIcon,
 } from '@heroicons/react/24/outline';
-import ContextManager from './ContextManager';
 import { useConfig, useK8s, useNotification } from '~/context';
 import { useMenuLayout } from '~/hooks/useMenuLayout';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
@@ -19,13 +18,15 @@ import { useDebugLogs } from '~/hooks/useDebugLogs';
 import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
-import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
 import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
 import { preferredServedVersion } from '~/utils/servedVersion';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 import SidebarFooter from './SidebarFooter';
+
+const ContextManager = React.lazy(() => import('./ContextManager'));
+const DebugClusterPanel = React.lazy(() => import('./DebugClusterPanel'));
 
 interface VersionInfo {
     version?: string;
@@ -300,7 +301,9 @@ export default function Sidebar({
 
             {/* Debug Cluster Config (dev builds only, debug-cluster context only) */}
             {debugClusterEnabled && currentContext === 'debug-cluster' && (
-                <DebugClusterPanel />
+                <React.Suspense fallback={null}>
+                    <DebugClusterPanel />
+                </React.Suspense>
             )}
 
             {/* Navigation */}
@@ -489,10 +492,12 @@ export default function Sidebar({
             />
 
             {showContextManager && (
-                <ContextManager
-                    onClose={() => setShowContextManager(false)}
-                    onContextsChanged={() => onContextSelectorOpen?.()}
-                />
+                <React.Suspense fallback={<span role="status" className="sr-only">Opening contexts…</span>}>
+                    <ContextManager
+                        onClose={() => setShowContextManager(false)}
+                        onContextsChanged={() => onContextSelectorOpen?.()}
+                    />
+                </React.Suspense>
             )}
         </div>
     );

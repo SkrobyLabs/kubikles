@@ -4,8 +4,9 @@ import { useK8s, useUI } from '~/context';
 import type { FrozenList } from '~/context/MainListContext';
 import { diagnosticText, failureStage } from '~/utils/diagnosticText';
 import { viewLabel } from '~/lib/links/kinds';
-import ContextManager from '../layout/ContextManager';
 import { utcTime } from '../layout/Evidence';
+
+const ContextManager = React.lazy(() => import('../layout/ContextManager'));
 
 interface Props {
     error: { title: string; raw: string; message: string; suggestion?: string; at?: number };
@@ -78,6 +79,8 @@ export default function ConnectionError({ error, onRetry, isRetrying, snapshot }
                 <p className="inspection-message">Reconnect to refresh the list. Open a current object to resume actions.</p>
             </section>
         </div>
-        {manager && <ContextManager onClose={() => setManager(false)} onContextsChanged={refreshContextsIfChanged}/>}
+        {manager && <React.Suspense fallback={<span role="status">Opening contexts…</span>}>
+            <ContextManager onClose={() => setManager(false)} onContextsChanged={refreshContextsIfChanged} />
+        </React.Suspense>}
     </section>;
 }

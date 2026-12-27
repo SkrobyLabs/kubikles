@@ -1,6 +1,7 @@
-import { useCallback, useRef } from 'react';
+import { lazy, Suspense, useCallback, useRef } from 'react';
 import { useUI } from '../context';
-import PerformancePanel from '../components/shared/PerformancePanel';
+
+const PerformancePanel = lazy(() => import('../components/shared/PerformancePanel'));
 
 const TAB_ID = 'performance-panel';
 
@@ -26,7 +27,9 @@ export const usePerformancePanel = (): {
             id: TAB_ID,
             title: 'Performance',
             context: null, // Context-independent
-            content: <PerformancePanel />,
+            content: <Suspense fallback={<p className="inspection-message" role="status">Loading performance…</p>}>
+                <PerformancePanel />
+            </Suspense>,
         });
     }, [openTab]);
 
