@@ -72,7 +72,7 @@ export const usePodActions = (): any => {
             actionLabel: 'Logs',
             keepAlive: true,
             content: <LogViewer namespace={namespace} pod={podName} containers={containers} siblingPods={siblingPods} podContainerMap={podContainerMap} ownerName={ownerName} podCreationTime={podCreationTime} podUID={podUID} tabContext={currentContext} />,
-            resourceMeta: { kind: 'Pod', name: podName, namespace },
+            resourceMeta: { kind: 'Pod', name: podName, namespace, uid: podUID },
         });
     };
 
@@ -131,7 +131,7 @@ export const usePodActions = (): any => {
             actionLabel: 'Shell',
             keepAlive: true,
             content: (
-                <PodShellTab
+                <PodShellTab key={pod.metadata?.uid} podUID={pod.metadata?.uid}
                     namespace={namespace!}
                     pod={podName!}
                     containers={containers}
@@ -139,7 +139,7 @@ export const usePodActions = (): any => {
                     linkIntent={linkIntent}
                 />
             ),
-            resourceMeta: { kind: 'Pod', name: podName, namespace },
+            resourceMeta: { kind: 'Pod', name: podName, namespace, uid: pod.metadata?.uid },
         });
         Logger.info("Shell opened successfully", { namespace, pod: podName }, 'k8s');
     };
@@ -177,7 +177,7 @@ export const usePodActions = (): any => {
                     </React.Suspense>
                 </PluginBoundary>
             ),
-            resourceMeta: { kind: 'Pod', name: podName, namespace },
+            resourceMeta: { kind: 'Pod', name: podName, namespace, uid: pod.metadata?.uid },
         });
     };
 

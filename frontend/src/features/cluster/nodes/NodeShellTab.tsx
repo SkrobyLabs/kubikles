@@ -1,12 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LazyTerminal as Terminal } from '~/components/lazy';
-import {
-    CreateNodeDebugPod,
-    DeletePod,
-    ListPods
-} from 'wailsjs/go/app/App';
-import { useConfig } from '~/context';
-import Logger from '~/utils/Logger';
+import { CreateNodeDebugPod, CleanupNodeDebugPod, CheckShellTarget } from 'wailsjs/go/app/App';
+import { useConfig, useK8s, useNotification } from '~/context';
+import type { app } from 'wailsjs/go/models';
+import { diagnosticText } from '~/utils/diagnosticText';
 
 // Preset debug images
 const PRESET_IMAGES = [
@@ -15,193 +12,146 @@ const PRESET_IMAGES = [
     { name: 'Netshoot', image: 'nicolaka/netshoot:latest', description: 'Network debugging tools' },
 ];
 
-// Helper to wait for a pod to be running
-const waitForPodRunning = async (namespace: any, podName: any, timeoutMs = 60000, pollIntervalMs = 1000) => {
-    const startTime = Date.now();
+type Helper = app.NodeDebugPodResult;
+type Stage = 'choose' | 'review' | 'creating' | 'waiting' | 'connected' | 'removing' | 'cleanup' | 'closed';
+type Props = { nodeName: string; context: string; uid: string };
 
-    while (Date.now() - startTime < timeoutMs) {
-        try {
-            const pods = await ListPods('', namespace);
-            const pod = pods.find((p: any) => p.metadata.name === podName);
-
-            if (pod) {
-                const phase = pod.status?.phase;
-                if (phase === 'Running') {
-                    return true;
-                }
-                if (phase === 'Failed' || phase === 'Succeeded') {
-                    throw new Error(`Pod entered ${phase} state`);
-                }
-            }
-        } catch (err: any) {
-            Logger.warn("Error checking pod status", err, 'terminal');
-        }
-
-        await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-    }
-
-    throw new Error('Timeout waiting for pod to be running');
-};
-
-const NodeShellTab = ({ nodeName, context }: any) => {
+export default function NodeShellTab({ nodeName, context, uid }: Props) {
     const { getConfig } = useConfig();
-    const defaultImage = getConfig('kubernetes.nodeDebugImage') || 'alpine:latest';
+    const { currentContext, connectionError, isConnecting } = useK8s();
+    const { addNotification } = useNotification();
+    const [image, setImage] = useState(() => String(getConfig('kubernetes.nodeDebugImage') || 'alpine:latest'));
+    const [stage, setStage] = useState<Stage>('choose');
+    const [error, setError] = useState('');
+    const [state, setState] = useState('');
+    const [pod, setPod] = useState<Helper | null>(null);
+    const helper = useRef<Helper | null>(null);
+    const mounted = useRef(false);
+    const pending = useRef(false);
+    const generation = useRef(0);
+    const stale = !uid || currentContext !== context || isConnecting || !!connectionError;
 
-    const [state, setState] = useState('selecting'); // selecting, loading, connected, error
-    const [selectedImage, setSelectedImage] = useState(defaultImage);
-    const [customImage, setCustomImage] = useState('');
-    const [debugPodInfo, setDebugPodInfo] = useState<any>(null);
-    const [error, setError] = useState<any>(null);
-    const debugPodInfoRef = useRef<any>(null);
-
-    const handleConnect = async () => {
-        const imageToUse = customImage.trim() || selectedImage;
-        setState('loading');
-
+    // An unmounted tab can still receive a late creation result. Retain the
+    // original UID and context for cleanup, even after the operator switches.
+    async function remove(target: Helper) {
+        if (pending.current) return;
+        pending.current = true;
+        if (mounted.current) setStage('removing');
         try {
-            Logger.info("Creating debug pod for node shell", { node: nodeName, image: imageToUse }, 'terminal');
-            const podInfo = await CreateNodeDebugPod(nodeName, imageToUse);
-            debugPodInfoRef.current = podInfo;
-            setDebugPodInfo(podInfo);
-            Logger.info("Debug pod created", { podName: podInfo.podName, namespace: podInfo.namespace }, 'terminal');
-
-            Logger.info("Waiting for debug pod to be running...", undefined, 'terminal');
-            await waitForPodRunning(podInfo.namespace, podInfo.podName);
-            Logger.info("Debug pod is running", undefined, 'terminal');
-
-            setState('connected');
-            Logger.info("Shell opened successfully", { node: nodeName }, 'terminal');
-        } catch (err: any) {
-            Logger.error("Failed to open shell on node", err, 'terminal');
-            setError(String(err));
-            setState('error');
-
-            // Cleanup debug pod if it was created
-            if (debugPodInfoRef.current) {
-                try {
-                    await DeletePod(debugPodInfoRef.current.namespace, debugPodInfoRef.current.podName);
-                } catch (cleanupErr) {
-                    Logger.warn("Failed to cleanup debug pod after error", cleanupErr, 'terminal');
-                }
+            await CleanupNodeDebugPod(context, target.podName, target.uid);
+            helper.current = null;
+            if (mounted.current) setStage('closed');
+        } catch (reason) {
+            const message = diagnosticText(String(reason));
+            if (mounted.current) {
+                setError(message);
+                setStage('cleanup');
+            } else {
+                addNotification({ title: 'Node helper cleanup failed', type: 'error', duration: 0,
+                    message: `${context} / ${target.namespace} / ${target.podName} · ${message}`,
+                    action: { label: 'Retry cleanup', onClick: () => void remove(target) } });
             }
+        } finally { pending.current = false; }
+    }
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            generation.current++;
+            if (helper.current) void remove(helper.current);
+        };
+    }, []);
+    useEffect(() => {
+        if (stale && (stage === 'waiting' || stage === 'creating')) {
+            generation.current++;
+            setError('Context changed during setup. Review the target again.');
+            if (helper.current) void remove(helper.current);
+            else setStage('removing');
         }
-    };
+    }, [stale, stage]);
 
-    const handleTerminalClose = async () => {
-        if (debugPodInfoRef.current) {
-            try {
-                Logger.info("Cleaning up debug pod", { podName: debugPodInfoRef.current.podName }, 'terminal');
-                await DeletePod(debugPodInfoRef.current.namespace, debugPodInfoRef.current.podName);
-                Logger.info("Debug pod deleted successfully", undefined, 'terminal');
-            } catch (err: any) {
-                Logger.warn("Failed to cleanup debug pod", err, 'terminal');
+    async function connect() {
+        if (stale || stage !== 'review' || helper.current || !image.trim()) return;
+        const run = ++generation.current;
+        setStage('creating');
+        setError('');
+        setState('');
+        try {
+            const target = await CreateNodeDebugPod(context, nodeName, uid, image.trim());
+            helper.current = target;
+            if (mounted.current) setPod(target);
+            if (run !== generation.current) { await remove(target); return; }
+            setStage('waiting');
+            const start = Date.now();
+            while (run === generation.current && Date.now() - start < 60000) {
+                const phase = await CheckShellTarget(context, target.namespace, target.podName, target.uid, 'shell');
+                if (generation.current !== run) return;
+                setState(phase);
+                if (phase === 'Running') { setStage('connected'); return; }
+                if (/^(Failed|Succeeded|Terminated)/.test(phase)) throw new Error('Helper stopped · ' + phase);
+                await new Promise(resolve => setTimeout(resolve, 1000));
             }
+            if (generation.current === run) throw new Error('Helper did not start within 60 seconds');
+        } catch (reason) {
+            if (generation.current !== run) {
+                if (mounted.current && !helper.current) setStage('closed');
+                return;
+            }
+            setError(diagnosticText(String(reason)));
+            if (helper.current) await remove(helper.current);
+            else setStage('closed');
         }
-    };
-
-    const handlePresetClick = (image: any) => {
-        setSelectedImage(image);
-        setCustomImage('');
-    };
-
-    if (state === 'selecting') {
-        return (
-            <div className="h-full w-full bg-background overflow-auto">
-                <div className="max-w-md w-full p-6 mx-auto">
-                    <h3 className="text-lg font-medium text-foreground mb-4">Select Debug Image</h3>
-                    <p className="text-sm text-muted-foreground mb-4">
-                        Choose a container image for the debug pod on <span className="font-medium text-foreground">{nodeName}</span>
-                    </p>
-
-                    {/* Preset images */}
-                    <div className="flex flex-wrap gap-2 mb-4">
-                        {PRESET_IMAGES.map((preset) => (
-                            <button
-                                key={preset.image}
-                                onClick={() => handlePresetClick(preset.image)}
-                                className={`px-3 py-2 rounded-md text-sm transition-colors ${
-                                    selectedImage === preset.image && !customImage
-                                        ? 'bg-blue-600 text-white'
-                                        : 'bg-muted hover:bg-muted/80 text-foreground'
-                                }`}
-                                title={preset.description}
-                            >
-                                {preset.name}
-                            </button>
-                        ))}
-                    </div>
-
-                    {/* Custom image input */}
-                    <div className="mb-4">
-                        <label className="block text-sm text-muted-foreground mb-2">
-                            Or enter custom image:
-                        </label>
-                        <input
-                            autoComplete="off"
-                            autoCorrect="off"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                            type="text"
-                            value={customImage}
-                            onChange={(e: any) => setCustomImage(e.target.value)}
-                            placeholder="e.g., ubuntu:22.04"
-                            className="w-full px-3 py-2 bg-background border border-border rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
-                    </div>
-
-                    {/* Selected image display */}
-                    <div className="mb-4 p-2 bg-muted rounded-md">
-                        <span className="text-sm text-muted-foreground">Image: </span>
-                        <span className="text-sm font-mono text-foreground">
-                            {customImage.trim() || selectedImage}
-                        </span>
-                    </div>
-
-                    {/* Connect button */}
-                    <button
-                        onClick={handleConnect}
-                        className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors font-medium"
-                    >
-                        Connect
-                    </button>
-                </div>
-            </div>
-        );
+    }
+    function disconnect(reason?: string) {
+        generation.current++;
+        if (reason) setError(diagnosticText(reason));
+        if (helper.current) void remove(helper.current);
     }
 
-    if (state === 'loading') {
-        return (
-            <div className="h-full w-full bg-background flex items-center justify-center">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-4"></div>
-                    <p className="text-gray-400">Scheduling debug pod on {nodeName}...</p>
-                    <p className="text-gray-500 text-sm mt-1">Image: {customImage.trim() || selectedImage}</p>
+    return <div className="host-session flex flex-col h-full">
+        <div className="session-target">
+            <span><strong>Privileged host shell</strong> · {context} / {nodeName}</span>
+            {stage !== 'choose' && <code className="break-all">{image}</code>}
+            {pod && <span>{pod.namespace} / {pod.podName}</span>}
+        </div>
+        {stage === 'connected' && pod ? <div className="min-h-0 flex-1">
+            <Terminal namespace={pod.namespace} pod={pod.podName} podUID={pod.uid} context={context} container="shell"
+                command="nsenter" onDisconnect={() => disconnect()} onEnd={(reason?: string) => disconnect(reason ?? 'Process exited')}/>
+        </div> : <div className="min-h-0 flex-1 overflow-auto">
+            <div className="max-w-2xl mx-auto p-4 space-y-3">
+                {error && <p role="alert" className="inspection-message warning select-text">{error}</p>}
+                {stage === 'choose' && <>
+                    <h3 className="font-semibold">Choose a helper image</h3>
+                    <div className="inspection-line">
+                        {PRESET_IMAGES.map(preset => <button key={preset.name} className="workspace-control" aria-pressed={image === preset.image}
+                            title={preset.description} onClick={() => setImage(preset.image)}>{preset.name}</button>)}
+                    </div>
+                    <label className="grid gap-1">Image or custom reference
+                        <input className="data-field" autoComplete="off" spellCheck={false} value={image} onChange={e => setImage(e.target.value)}/>
+                    </label>
+                    <button className="workspace-control primary" disabled={stale || !image.trim()} onClick={() => setStage('review')}>Review host access</button>
+                </>}
+                {stage === 'review' && <>
+                    <p className="inspection-message warning">This creates a privileged helper in default. It shares the node’s process, network and IPC namespaces. Commands run on the host.</p>
+                    <p>Node UID <code>{uid}</code> · Disconnect or close the tab to request helper deletion.</p>
+                    <div className="inspection-line">
+                        <button className="workspace-control" onClick={() => setStage('choose')}>Change image</button>
+                        <button className="workspace-control primary" disabled={stale} onClick={connect}>Create helper and connect</button>
+                    </div>
+                </>}
+                <div role="status" className="inspection-line">
+                    {stage === 'creating' && 'Creating helper…'}
+                    {stage === 'waiting' && <>Scheduling helper · {state || 'Checking readiness…'}
+                        <button className="workspace-control" onClick={() => disconnect()}>Cancel and clean up</button></>}
+                    {stage === 'removing' && 'Requesting helper deletion…'}
+                    {stage === 'cleanup' && <>Cleanup incomplete
+                        <button className="workspace-control" onClick={() => { if (pod) { setError(''); void remove(pod); } }}>Retry cleanup</button></>}
+                    {stage === 'closed' && <>
+                        {pod ? 'Helper deletion accepted' : 'Session closed'}
+                        <button className="workspace-control" onClick={() => { setError(''); setPod(null); setStage('choose'); }}>Back to target</button>
+                    </>}
                 </div>
             </div>
-        );
-    }
-
-    if (state === 'error') {
-        return (
-            <div className="h-full w-full bg-background flex items-center justify-center">
-                <div className="text-center select-text">
-                    <p className="text-red-400 mb-2">Failed to open shell</p>
-                    <p className="text-gray-500 text-sm">{error}</p>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <Terminal
-            namespace={debugPodInfo?.namespace}
-            pod={debugPodInfo?.podName}
-            container="shell"
-            context={context}
-            command="nsenter"
-            onClose={handleTerminalClose}
-        />
-    );
-};
-
-export default NodeShellTab;
+        </div>}
+    </div>;
+}

@@ -49,7 +49,11 @@ export function CheckPortForwardBinding(arg1:string,arg2:string,arg3:number):Pro
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
+export function CheckShellTarget(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
+
 export function CleanupIngressForwardDNS():Promise<void>;
+
+export function CleanupNodeDebugPod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ClearAISession(arg1:string):Promise<string>;
 
@@ -69,7 +73,7 @@ export function ConfirmDialog(arg1:string,arg2:string):Promise<boolean>;
 
 export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
 
-export function CreateNodeDebugPod(arg1:string,arg2:string):Promise<app.NodeDebugPodResult>;
+export function CreateNodeDebugPod(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.NodeDebugPodResult>;
 
 export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 

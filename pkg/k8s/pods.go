@@ -389,3 +389,45 @@ func (c *Client) UpdatePodYaml(namespace, name, content string) error {
 	_, err = cs.CoreV1().Pods(namespace).Update(ctx, &pod, metav1.UpdateOptions{})
 	return err
 }
+
+func (c *Client) PodContainerState(contextName, namespace, name, uid, container string) (string, error) {
+	if !usableUID(uid) || container == "" || namespace == "" || name == "" {
+		return "", fmt.Errorf("missing pod identity or container")
+	}
+	cs, err := c.getClientForContext(contextName)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := c.contextWithTimeout()
+	defer cancel()
+	pod, err := cs.CoreV1().Pods(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return "", err
+	}
+	if string(pod.UID) != uid {
+		return "", fmt.Errorf("pod %s/%s was replaced. Reopen it from the list", namespace, name)
+	}
+	if pod.DeletionTimestamp != nil {
+		return "", fmt.Errorf("pod is terminating")
+	}
+	if pod.Status.Phase == v1.PodFailed || pod.Status.Phase == v1.PodSucceeded {
+		return string(pod.Status.Phase), nil
+	}
+	for _, statuses := range [][]v1.ContainerStatus{pod.Status.ContainerStatuses, pod.Status.InitContainerStatuses, pod.Status.EphemeralContainerStatuses} {
+		for _, status := range statuses {
+			if status.Name != container {
+				continue
+			}
+			if status.State.Running != nil {
+				return "Running", nil
+			}
+			if status.State.Terminated != nil {
+				return "Terminated " + status.State.Terminated.Reason, nil
+			}
+			if status.State.Waiting != nil {
+				return "Waiting " + status.State.Waiting.Reason, nil
+			}
+		}
+	}
+	return "Pending", nil
+}

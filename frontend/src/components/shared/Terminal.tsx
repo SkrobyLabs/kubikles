@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from 'xterm';
 import { FitAddon } from 'xterm-addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { StartTerminalSession, SendTerminalInput, ResizeTerminal, CloseTerminalSession } from 'wailsjs/go/app/App';
+import { useK8s } from '~/context';
+import { useTabActive } from './log-viewer/TabActiveContext';
+import { CheckShellTarget, StartTerminalSession, SendTerminalInput, ResizeTerminal, CloseTerminalSession } from 'wailsjs/go/app/App';
 import { createDedupedSizeSender, createFitScheduler } from '~/utils/terminalResize';
 import 'xterm/css/xterm.css';
 
@@ -21,31 +23,76 @@ const getThemeColors = () => {
     };
 };
 
-const Terminal = ({ namespace, pod, container, context, command, onClose }: { namespace: any; pod: any; container: any; context: any; command: any; onClose: any }) => {
+type Props = {
+    namespace: string; pod: string; podUID: string; container: string; context: string;
+    command?: string; onEnd?: (error?: string) => void; onDisconnect: () => void;
+};
+
+const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, onDisconnect }: Props) => {
     const terminalRef = useRef<HTMLDivElement>(null);
-    const xtermRef = useRef<any>(null);
-    const sessionIdRef = useRef<any>(null);
+    const xtermRef = useRef<XTerm | null>(null);
+    const sessionIdRef = useRef<string | null>(null);
     const fitAddonRef = useRef<any>(null);
     const webglAddonRef = useRef<any>(null);
-    const onCloseRef = useRef(onClose);
-    const cleanupTimeoutRef = useRef<any>(null);
+    const { currentContext, connectionError, isConnecting } = useK8s();
+    const active = useTabActive();
+    const stale = currentContext !== context || !!connectionError || isConnecting;
+    const [status, setStatus] = useState<'Starting' | 'Connected' | 'Exited' | 'Failed'>('Starting');
+    const [blocked, setBlocked] = useState('');
+    const [checking, setChecking] = useState(false);
+    const generation = useRef(0);
+    const enabled = useRef(false);
+    const end = useRef(onEnd);
+    end.current = onEnd;
+    const connected = status === 'Connected';
+    const canInput = active && connected && !stale && !blocked && !checking;
 
-    // Keep onClose ref up to date without triggering effect re-runs
-    useEffect(() => {
-        onCloseRef.current = onClose;
-    }, [onClose]);
+    useLayoutEffect(() => {
+        enabled.current = canInput;
+        if (xtermRef.current) xtermRef.current.options.disableStdin = !canInput;
+        if (canInput) xtermRef.current?.focus();
+    }, [canInput]);
 
-    useEffect(() => {
-        // Cancel any pending cleanup from React Strict Mode double-invocation
-        if (cleanupTimeoutRef.current) {
-            clearTimeout(cleanupTimeoutRef.current);
-            cleanupTimeoutRef.current = null;
+    // A retained shell never changes context. Block input across connection
+    // changes and check the actual pod when a hidden tab becomes visible again.
+    async function verify(resume = false) {
+        const version = ++generation.current;
+        if (resume) setChecking(true);
+        try {
+            const state = await CheckShellTarget(context, namespace, pod, podUID, container);
+            if (version !== generation.current) return;
+            if (state !== 'Running') setBlocked('Container is ' + (state || 'unavailable'));
+            else if (resume) setBlocked('');
+        } catch (error) {
+            if (version === generation.current) setBlocked(String(error));
+        } finally {
+            if (version === generation.current && resume) setChecking(false);
         }
+    }
+    useLayoutEffect(() => {
+        if (stale) setBlocked('Context or connection changed');
+        if (!active || !connected || stale) {
+            setChecking(false);
+            return;
+        }
+        let disposed = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const poll = async (immediate = false) => {
+            if (disposed) return;
+            if (!blocked) await verify(immediate);
+            if (!disposed) timer = setTimeout(() => void poll(), 10000);
+        };
+        if (!blocked) void poll(true);
+        return () => { disposed = true; clearTimeout(timer); generation.current++; };
+    }, [active, stale, connected, blocked, context, namespace, pod, podUID, container]);
 
+    useEffect(() => {
+        let disposed = false;
         // Initialize xterm with theme colors
         const themeColors = getThemeColors();
         const term = new XTerm({
             cursorBlink: true,
+            disableStdin: true,
             theme: themeColors,
             fontSize: 14,
             fontFamily: 'Menlo, Monaco, "Ubuntu Mono", "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace',
@@ -120,9 +167,19 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
         // Start terminal session via Wails
         // Pass clientId for server mode session cleanup on disconnect
         const clientId = getClientId() || '';
-        StartTerminalSession({ namespace, pod, container, context, command, clientId })
+        queueMicrotask(() => {
+            if (disposed) return;
+            if (!podUID || stale) {
+                setStatus('Failed');
+                setBlocked('Target identity unavailable. Reopen from the list.');
+                end.current?.('Target identity unavailable');
+                return;
+            }
+            StartTerminalSession({ namespace, pod, podUID, container, context, command: command ?? '', clientId })
             .then((sessionId: any) => {
+                if (disposed) { void CloseTerminalSession(sessionId); return; }
                 sessionIdRef.current = sessionId;
+                setStatus('Connected');
                 term.write('\r\n\x1b[32mConnected to terminal...\x1b[0m\r\n');
 
                 // Send initial resize after connection
@@ -132,8 +189,12 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
                 }, 150));
             })
             .catch((err: any) => {
+                if (disposed) return;
+                setStatus('Failed');
+                end.current?.(String(err));
                 term.write(`\r\n\x1b[31mFailed to start terminal: ${err}\x1b[0m\r\n`);
             });
+        });
 
         // Listen for terminal output events
         const handleTerminalOutput = (event: any) => {
@@ -142,10 +203,13 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
             if (event.done) {
                 term.write('\r\n\x1b[33mProcess exited. Terminal disconnected.\x1b[0m\r\n');
                 sessionIdRef.current = null;
+                setStatus('Exited');
+                end.current?.();
                 return;
             }
 
             if (event.error) {
+                setBlocked('Stream interrupted');
                 term.write(`\r\n\x1b[31mError: ${event.error}\x1b[0m\r\n`);
                 return;
             }
@@ -170,8 +234,10 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
 
         // Send input to terminal
         term.onData((data) => {
-            if (sessionIdRef.current) {
-                SendTerminalInput(sessionIdRef.current, data);
+            if (sessionIdRef.current && enabled.current && isShown()) {
+                SendTerminalInput(sessionIdRef.current, data).catch((err: unknown) => {
+                    if (!disposed) setBlocked(String(err));
+                });
             }
         });
 
@@ -187,6 +253,9 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
 
         // Cleanup
         return () => {
+            disposed = true;
+            enabled.current = false;
+            xtermRef.current = null;
             window.removeEventListener('resize', syncGeometry);
             resizeObserver.disconnect();
             intersectionObserver.disconnect();
@@ -204,20 +273,18 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
             detachWebgl();
             term.dispose();
 
-            // Delay onClose to handle React Strict Mode double-invocation
-            // If the effect re-runs (strict mode), this timeout will be cancelled
-            if (onCloseRef.current) {
-                cleanupTimeoutRef.current = setTimeout(() => {
-                    if (onCloseRef.current) {
-                        onCloseRef.current();
-                    }
-                }, 100);
-            }
         };
-    }, [namespace, pod, container, context, command]);
+    }, [namespace, pod, podUID, container, context, command]);
 
     return (
-        <div className="h-full w-full bg-background p-2 overflow-hidden relative">
+        <div className="h-full w-full bg-background overflow-hidden relative flex flex-col">
+            <div className="session-target">
+                <span title={podUID}>{context} / {namespace} / <strong>{pod}</strong> / {container}</span>
+                <span role="status">{status}{connected && blocked ? ' · Input suspended' : checking ? ' · Checking identity…' : ''}</span>
+                {blocked && connected && <button className="workspace-control" disabled={checking || stale} onClick={() => void verify(true)}>Verify and resume</button>}
+                <button className="workspace-control" onClick={onDisconnect}>{connected || status === 'Starting' ? 'Disconnect' : 'Back to target'}</button>
+            </div>
+            {blocked && <div className="inspection-message warning px-3 py-1" role="alert">{blocked}</div>}
             <style>{`
                 .xterm { cursor: text; position: relative; user-select: none; -ms-user-select: none; -webkit-user-select: none; }
                 .xterm.focus, .xterm:focus { outline: none; }
@@ -234,7 +301,7 @@ const Terminal = ({ namespace, pod, container, context, command, onClose }: { na
             `}</style>
             <div
                 ref={terminalRef}
-                className="h-full w-full"
+                className="min-h-0 flex-1 m-2 overflow-hidden"
             />
         </div>
     );

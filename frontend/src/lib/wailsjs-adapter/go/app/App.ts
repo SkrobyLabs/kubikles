@@ -119,6 +119,7 @@ export function StartIngressForwardProfile(...args) { return AppProxy.StartIngre
 export function StopIngressForwardProfile(...args) { return AppProxy.StopIngressForwardProfile(...args); }
 export function RemoveIngressForwardProfile(...args) { return AppProxy.RemoveIngressForwardProfile(...args); }
 export function DiscoverIngressForwardProfile(...args) { return AppProxy.DiscoverIngressForwardProfile(...args); }
+export function CheckShellTarget(...args) { return AppProxy.CheckShellTarget(...args); }
 export function CleanupIngressForwardDNS(...args) { return AppProxy.CleanupIngressForwardDNS(...args); }
 
 // Export each function individually for tree-shaking compatibility
@@ -144,6 +145,7 @@ export function CheckPortForwardBinding(...args) { return AppProxy.CheckPortForw
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
 export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
 
+export function CleanupNodeDebugPod(...args) { return AppProxy.CleanupNodeDebugPod(...args); }
 export function ClearAISession(...args) { return AppProxy.ClearAISession(...args); }
 export function ClearAPIKey(...args) { return AppProxy.ClearAPIKey(...args); }
 export function ClearPrometheusConfig(...args) { return AppProxy.ClearPrometheusConfig(...args); }

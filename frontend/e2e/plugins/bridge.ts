@@ -399,7 +399,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
             OnFileDropOff: () => { files.drop = undefined; },
             EventsOnMultiple: (event: string, callback: unknown) => {
-                if (['watcher-status', 'watcher-error'].includes(event)) {
+                if (['watcher-status', 'watcher-error', 'terminal:output'].includes(event)) {
                     if (!signals.has(event)) signals.set(event, new Set());
                     const set = signals.get(event)!;
                     const fn = callback as (payload: unknown) => void;

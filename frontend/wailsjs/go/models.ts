@@ -1260,6 +1260,7 @@ export namespace app {
 	    }
 	}
 	export class NodeDebugPodResult {
+	    uid: string;
 	    podName: string;
 	    namespace: string;
 	
@@ -1269,6 +1270,7 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uid = source["uid"];
 	        this.podName = source["podName"];
 	        this.namespace = source["namespace"];
 	    }
@@ -4789,6 +4791,7 @@ export namespace store {
 export namespace terminal {
 	
 	export class SessionOptions {
+	    podUID?: string;
 	    namespace: string;
 	    pod: string;
 	    container: string;
@@ -4803,6 +4806,7 @@ export namespace terminal {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.namespace = source["namespace"];
+	        this.podUID = source["podUID"];
 	        this.pod = source["pod"];
 	        this.container = source["container"];
 	        this.context = source["context"];

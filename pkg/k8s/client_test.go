@@ -1323,3 +1323,24 @@ func TestSetNodeSchedulable(t *testing.T) {
 		t.Error("SetNodeSchedulable(true) should set Unschedulable to false")
 	}
 }
+
+func TestSessionTargetIdentity(t *testing.T) {
+	client := newTestClient(
+		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker", UID: "node2"}},
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "api", Namespace: "shop", UID: "pod2"}, Status: corev1.PodStatus{
+			InitContainerStatuses: []corev1.ContainerStatus{{Name: "setup", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "Completed"}}}},
+			ContainerStatuses:     []corev1.ContainerStatus{{Name: "server", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}},
+		}})
+	if _, err := client.CreateNodeDebugPod("test-context", "worker", "node1", ""); err == nil || !strings.Contains(err.Error(), "replaced") {
+		t.Fatalf("wrong node accepted: %v", err)
+	}
+	if _, err := client.PodContainerState("test-context", "shop", "api", "pod1", "server"); err == nil || !strings.Contains(err.Error(), "replaced") {
+		t.Fatalf("wrong pod accepted: %v", err)
+	}
+	for name, want := range map[string]string{"server": "Running", "setup": "Terminated Completed", "missing": "Pending"} {
+		got, err := client.PodContainerState("test-context", "shop", "api", "pod2", name)
+		if got != want || err != nil {
+			t.Errorf("%s: %s %v", name, got, err)
+		}
+	}
+}

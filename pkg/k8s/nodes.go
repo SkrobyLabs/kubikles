@@ -119,7 +119,7 @@ func (c *Client) SetNodeSchedulable(contextName, name string, schedulable bool) 
 	return nil
 }
 
-func (c *Client) CreateNodeDebugPod(contextName, nodeName, image string) (*v1.Pod, error) {
+func (c *Client) CreateNodeDebugPod(contextName, nodeName, uid, image string) (*v1.Pod, error) {
 	cs, err := c.getClientForContext(contextName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get client for context %s: %w", contextName, err)
@@ -132,6 +132,16 @@ func (c *Client) CreateNodeDebugPod(contextName, nodeName, image string) (*v1.Po
 		image = "alpine:latest"
 	}
 
+	if !usableUID(uid) {
+		return nil, fmt.Errorf("missing node identity")
+	}
+	node, err := cs.CoreV1().Nodes().Get(ctx, nodeName, metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if string(node.UID) != uid || node.DeletionTimestamp != nil {
+		return nil, fmt.Errorf("node was replaced or is terminating. Reopen it from the list")
+	}
 	privileged := true
 	debugPod := &v1.Pod{
 		ObjectMeta: metav1.ObjectMeta{

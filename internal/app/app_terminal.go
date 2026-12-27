@@ -17,6 +17,15 @@ func (a *App) StartTerminalSession(opts terminal.SessionOptions) (string, error)
 	if a.terminalManager == nil {
 		return "", fmt.Errorf("terminal manager not initialized")
 	}
+	if opts.PodUID != "" {
+		state, err := a.CheckShellTarget(opts.Context, opts.Namespace, opts.Pod, opts.PodUID, opts.Container)
+		if err != nil {
+			return "", err
+		}
+		if state != "Running" {
+			return "", fmt.Errorf("container is %s", state)
+		}
+	}
 	if a.k8sClient != nil {
 		opts.KubeconfigPaths = a.k8sClient.KubeconfigPaths()
 	}
@@ -87,3 +96,11 @@ func (a *App) CloseTerminalSession(sessionID string) error {
 // Certificates: see app_certificates.go
 
 // Diagnostics: see app_diagnostics.go
+
+// CheckShellTarget verifies identity without exposing the manifest to the UI.
+func (a *App) CheckShellTarget(contextName, namespace, pod, uid, container string) (string, error) {
+	if a.k8sClient == nil || contextName == "" || a.GetCurrentContext() != contextName {
+		return "", fmt.Errorf("active context changed")
+	}
+	return a.k8sClient.PodContainerState(contextName, namespace, pod, uid, container)
+}

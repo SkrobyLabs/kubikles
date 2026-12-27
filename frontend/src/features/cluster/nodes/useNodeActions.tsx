@@ -62,8 +62,9 @@ export const useNodeActions = (refetch?: () => void): any => {
             icon: ServerIcon,
             actionLabel: 'Shell',
             keepAlive: true,
-            content: <NodeShellTab nodeName={nodeName} context={currentContext} />,
-            resourceMeta: { kind: 'Node', name: nodeName },
+            context: currentContext,
+            content: <NodeShellTab key={node.metadata.uid} uid={node.metadata.uid ?? ''} nodeName={nodeName} context={currentContext} />,
+            resourceMeta: { kind: 'Node', name: nodeName, uid: node.metadata.uid },
         });
     }, [currentContext, openTab]);
 

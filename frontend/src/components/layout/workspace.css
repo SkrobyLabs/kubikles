@@ -314,3 +314,12 @@ select.workspace-control { padding-right: 28px; }
 }
 .simulation h3 { font-size: 13px; font-weight: 600; }
 .simulation .draft-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(138px,1fr)); gap: 12px; margin: 8px 0 12px; }
+
+.session-target {
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 12px;
+    background: var(--color-surface); border-bottom: 1px solid var(--workspace-rule); font-size: 12px;
+}
+.session-target > span:first-child { margin-right: auto; overflow-wrap: anywhere; }
+.session-target .workspace-control { min-height: 26px; padding: 3px 8px; }
+.host-session { border-left: 3px solid #db902a; }
+.host-session > .session-target { background: color-mix(in srgb, #db902a 11%, var(--color-surface)); }

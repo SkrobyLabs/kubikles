@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"strings"
 
 	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
@@ -108,22 +110,38 @@ func (a *App) SetNodeSchedulable(name string, schedulable bool) error {
 
 // NodeDebugPodResult contains the result of creating a debug pod for node shell access
 type NodeDebugPodResult struct {
+	UID       string `json:"uid"`
 	PodName   string `json:"podName"`
 	Namespace string `json:"namespace"`
 }
 
-func (a *App) CreateNodeDebugPod(nodeName, image string) (*NodeDebugPodResult, error) {
-	currentContext := a.GetCurrentContext()
+func (a *App) CreateNodeDebugPod(currentContext, nodeName, uid, image string) (*NodeDebugPodResult, error) {
+	if currentContext == "" || currentContext != a.GetCurrentContext() {
+		return nil, fmt.Errorf("active context changed")
+	}
 	debug.LogK8s("CreateNodeDebugPod called", map[string]interface{}{"context": currentContext, "nodeName": nodeName, "image": image})
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")
 	}
-	pod, err := a.k8sClient.CreateNodeDebugPod(currentContext, nodeName, image)
+	pod, err := a.k8sClient.CreateNodeDebugPod(currentContext, nodeName, uid, image)
 	if err != nil {
 		return nil, err
 	}
 	return &NodeDebugPodResult{
 		PodName:   pod.Name,
+		UID:       string(pod.UID),
 		Namespace: pod.Namespace,
 	}, nil
+}
+
+// CleanupNodeDebugPod is bound to the original helper even after switching contexts.
+func (a *App) CleanupNodeDebugPod(contextName, name, uid string) error {
+	if a.k8sClient == nil || contextName == "" || !strings.HasPrefix(name, "node-shell-") || uid == "" || strings.Contains(uid, "/") {
+		return fmt.Errorf("missing helper identity")
+	}
+	err := a.k8sClient.DeleteObjectChecked(contextName, "Pod", "default", name, uid)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }

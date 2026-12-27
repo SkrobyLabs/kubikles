@@ -109,6 +109,7 @@ export default function NodeActionsMenu({
         <>
             <button
                 ref={buttonRef}
+                aria-label={`Actions for ${node.metadata?.name}`} aria-expanded={isOpen}
                 onClick={toggleMenu}
                 className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
             >

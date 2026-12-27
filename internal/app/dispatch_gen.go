@@ -179,8 +179,45 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.CheckRBACAccess(p0, p1, p2, p3, p4, p5, p6, p7)
 		return result, err
+	case "CheckShellTarget":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		p4, err := unmarshalArg[string](args, 4)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.CheckShellTarget(p0, p1, p2, p3, p4)
+		return result, err
 	case "CleanupIngressForwardDNS":
 		return nil, c.app.CleanupIngressForwardDNS()
+	case "CleanupNodeDebugPod":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.CleanupNodeDebugPod(p0, p1, p2)
 	case "ClearAISession":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -241,7 +278,15 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.app.CreateNodeDebugPod(p0, p1)
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.CreateNodeDebugPod(p0, p1, p2, p3)
 		return result, err
 	case "CreatePodDirectory":
 		p0, err := unmarshalArg[string](args, 0)

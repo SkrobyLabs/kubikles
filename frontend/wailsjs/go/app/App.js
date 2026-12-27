@@ -74,8 +74,16 @@ export function CheckRBACAccess(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) 
   return window['go']['app']['App']['CheckRBACAccess'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
 
+export function CheckShellTarget(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['CheckShellTarget'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function CleanupIngressForwardDNS() {
   return window['go']['app']['App']['CleanupIngressForwardDNS']();
+}
+
+export function CleanupNodeDebugPod(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CleanupNodeDebugPod'](arg1, arg2, arg3);
 }
 
 export function ClearAISession(arg1) {
@@ -114,8 +122,8 @@ export function CreateCompanionInvitation() {
   return window['go']['app']['App']['CreateCompanionInvitation']();
 }
 
-export function CreateNodeDebugPod(arg1, arg2) {
-  return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2);
+export function CreateNodeDebugPod(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2, arg3, arg4);
 }
 
 export function CreatePodDirectory(arg1, arg2, arg3, arg4) {

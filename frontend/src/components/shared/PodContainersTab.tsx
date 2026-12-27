@@ -6,7 +6,7 @@ import { usePortForwards } from '~/hooks/usePortForwards';
 import { useUI } from '~/context';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
 import PodPortForwardDialog from './PodPortForwardDialog';
-import { LazyTerminal as Terminal } from '../lazy';
+import PodShellTab from '~/features/workloads/pods/PodShellTab';
 import EnvVarSection from './EnvVarDisplay';
 
 // Copy button component
@@ -266,14 +266,14 @@ export default function PodContainersTab({ pod, isStale }: any) {
             actionLabel: 'Shell',
             keepAlive: true,
             content: (
-                <Terminal
+                <PodShellTab key={pod.metadata?.uid} fixed podUID={pod.metadata?.uid}
                     namespace={pod.metadata?.namespace}
                     pod={pod.metadata?.name}
-                    container={containerName}
+                    containers={[containerName]}
                     context={currentContext}
                 />
             ),
-            resourceMeta: { kind: 'Pod', name: pod.metadata?.name, namespace: pod.metadata?.namespace },
+            resourceMeta: { kind: 'Pod', name: pod.metadata?.name, namespace: pod.metadata?.namespace, uid: pod.metadata?.uid },
             linkTarget: { kind: 'Pod', view: 'pods', action: 'shell', namespace: pod.metadata?.namespace, name: pod.metadata?.name, container: containerName },
         });
     }, [currentContext, pod.metadata?.namespace, pod.metadata?.name, openTab]);
