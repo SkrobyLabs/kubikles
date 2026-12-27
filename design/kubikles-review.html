@@ -4318,6 +4318,692 @@ details[open] > summary {
     line-height: 1.4;
   }
 }
+/* The selected proposal gives the table and the inspector independent scroll areas. */
+.prototools .focus-tool {
+  padding-inline: 8px;
+  font-weight: 500;
+}
+.fullscreen .inventory-view .statusstrip {
+  padding-right: 120px;
+}
+.fullscreen:has(.inventory-view) .exitfocus {
+  right: 8px;
+  bottom: 2px;
+  padding: 4px 8px;
+  box-shadow: none;
+}
+.inventory-view .togglemenu {
+  display: inline-flex;
+  order: -1;
+  width: 40px;
+  flex: none;
+}
+.inventory-view .brand {
+  width: calc(var(--side) - 40px);
+  padding-left: 2px;
+}
+@container display (min-width:1200px) and (max-width:1339px) {
+  .inventory-view {
+    --side: 170px;
+    --gap: 16px;
+  }
+}
+@container display (min-width:1200px) {
+  .inventory-view.nav-hidden .side {
+    display: none;
+  }
+}
+@container display (min-width:981px) and (max-width:1199px) {
+  .inventory-view:not(.reveal) .side {
+    display: none;
+  }
+  .inventory-view .side {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 193px;
+    box-shadow: 12px 0 50px #10254440;
+  }
+}
+.resource-title {
+  min-height: 60px;
+  gap: 11px;
+  padding-block: 10px;
+  flex-wrap: wrap;
+  container: resource-title / inline-size;
+}
+.resource-title h1 {
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  font-size: 20px;
+  line-height: 1.35;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.resource-title .nscontrol {
+  padding-left: 15px;
+  border-left: 1px solid var(--line);
+  margin-left: 3px;
+}
+.resource-title .identity {
+  padding-left: 5px;
+  border: none;
+}
+@container resource-title (max-width:1060px) {
+  .resource-title .identity {
+    display: none;
+  }
+}
+.resource-title .resource-actions {
+  padding: 0 3px 0 12px;
+  border-left: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.layout-picker {
+  gap: 1px;
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  background: var(--muted);
+  border-radius: 7px;
+}
+.layout-picker button {
+  width: 31px;
+  height: 26px;
+  color: var(--dim);
+  border-radius: 4px;
+}
+.layout-picker button[hidden] {
+  display: none;
+}
+.layout-picker button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px #172c542e;
+  color: var(--primary);
+}
+.canvas > .resource-space {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--surface);
+}
+.resource-space .collection {
+  container: collection / inline-size;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.collection .listtools {
+  padding: 12px var(--gap);
+}
+.collection .listviewport {
+  min-height: 0;
+}
+.collection .inline-ns {
+  display: none;
+}
+.collection .tablefilter {
+  width: clamp(160px, 40cqw, 410px);
+}
+.resource-space .dock {
+  container: evidence / inline-size;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 var(--detail-size);
+}
+.resource-space[data-layout='list'] .dock,
+.resource-space[data-layout='details'] .collection,
+.resource-space[data-layout='details'] :is(.divider, .maximize, .close-inspector),
+.resource-space:not([data-layout='details']) :is(.detail-navigation, .restore),
+.resource-space[data-split=''] .restore {
+  display: none;
+}
+.resource-space[data-layout='details'] .dock {
+  border: 0;
+  box-shadow: none;
+  flex: 1;
+}
+.detail-navigation {
+  font-size: 12px;
+  color: var(--dim);
+  padding: 6px var(--gap);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.resource-space[data-layout='bottom'] {
+  flex-direction: column;
+}
+.resource-space[data-layout='right'] .dock {
+  border-top: 0;
+  border-left: 1px solid var(--edge);
+  box-shadow: -4px 0 12px #10254b06;
+}
+.resource-space[data-layout='right'] .divider {
+  inset: 0 auto 0 -6px;
+  width: 11px;
+  height: 100%;
+  cursor: ew-resize;
+}
+.resource-space[data-layout='right'] .divider:after {
+  width: 3px;
+  height: 52px;
+}
+.resource-space .divider:is(:hover, :focus-visible, :active) {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  outline: none;
+}
+.resource-space .divider:is(:focus-visible, :active):after {
+  background: var(--primary);
+}
+.dockbar {
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.dockbar .dockhead {
+  min-height: 56px;
+  padding: 12px 15px 8px var(--gap);
+}
+.dockbar .inspectname {
+  font-size: 14.5px;
+}
+.dockbar .inspectname strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dockbar .detail-actions {
+  gap: 3px;
+  flex: none;
+}
+.dockbar .dockcontrols {
+  border: 0;
+}
+.dockbar .docktabs {
+  gap: 17px;
+}
+.dockbar .docktabs button {
+  min-height: 34px;
+  padding-inline: 1px;
+  font-size: 12.5px;
+}
+.resource-space .dockbody {
+  padding: 20px var(--gap);
+  overscroll-behavior: contain;
+}
+.resource-space .summaryevidence p {
+  font-size: 13px;
+}
+.resource-space .overviewgrid > div {
+  gap: 12px;
+}
+.resource-space .overviewgrid .spark {
+  height: 74px;
+}
+.resource-space .logs {
+  max-height: none;
+  border-radius: 7px;
+}
+.resource-space .manifest-preview {
+  align-items: flex-start;
+}
+.resource-space .minicode {
+  min-width: 0;
+  padding: 14px;
+  line-height: 1.65;
+  background: var(--bg);
+  border-radius: 7px;
+}
+.node-usage {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  margin: 4px 0;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.node-usage > div {
+  flex: 1;
+  gap: 6px;
+}
+.node-usage .between {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.node-usage strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+.node-usage .meter {
+  width: 100%;
+  height: 5px;
+}
+.record-properties {
+  display: none;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+[data-layout='details'] .record-properties {
+  display: block;
+}
+.record-properties .kv {
+  margin-top: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 16px 32px;
+}
+.record-properties .kv > div {
+  flex-direction: column;
+  gap: 4px;
+}
+.record-properties dd {
+  text-align: left;
+  max-width: 100%;
+  font-size: 13px;
+}
+.record-properties dd .row {
+  justify-content: flex-start;
+}
+
+@container evidence (max-width:760px) {
+  .dockbar .dockhead {
+    align-items: flex-start;
+  }
+  .dockbar .inspectname {
+    min-height: 28px;
+  }
+  .dockbar .inspectname .tag {
+    display: none;
+  }
+  .dockbar .docktabs {
+    gap: 14px;
+  }
+  .dockbar .dockcontrols > .row {
+    gap: 1px;
+  }
+  .resource-space .overviewgrid,
+  .resource-space .overviewgrid:has(.chartpreview) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .resource-space .overviewgrid > div + div {
+    padding: 18px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .resource-space .overviewgrid .chartpreview + .stack {
+    display: flex;
+  }
+  .resource-space .bargroup {
+    font-size: 12.5px;
+  }
+  .resource-space .bargroup .meter {
+    width: 41%;
+  }
+  .resource-space .manifest-preview {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+  .resource-space .manifest-preview .btn {
+    align-self: flex-start;
+  }
+  .resource-space .simple :is(th, td) {
+    padding: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .resource-space .logline {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 2px 12px;
+  }
+  .resource-space .logline .message {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}
+@container evidence (max-width:406px) {
+  .dockbar .docktabs {
+    gap: 10px;
+  }
+  .dockbar .dockcontrols {
+    padding-inline: 14px;
+  }
+  .dockbar .docktabs button {
+    font-size: 12px;
+  }
+}
+@container evidence (min-width:540px) {
+  [data-layout='details'] .dockbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 0 var(--gap);
+  }
+  [data-layout='details'] .detail-navigation {
+    display: contents;
+  }
+  [data-layout='details'] .detail-navigation > .row {
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+  }
+  [data-layout='details'] .dockhead {
+    grid-area: 1/2;
+    padding-block: 6px;
+  }
+  [data-layout='details'] .dockcontrols {
+    grid-column: 1/-1;
+    padding: 0;
+  }
+}
+@container evidence (min-width:900px) {
+  [data-layout='bottom'] .dockbar {
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+  [data-layout='bottom'] .dockhead {
+    min-height: 50px;
+    padding-block: 6px;
+  }
+  [data-layout='bottom'] .dockcontrols {
+    flex: 1;
+    padding-right: 128px;
+  }
+  [data-layout='bottom'] .docktabs button {
+    min-height: 50px;
+  }
+  [data-layout='bottom'] .detail-actions {
+    position: absolute;
+    right: var(--gap);
+  }
+  [data-layout='bottom'] .dockbody {
+    padding-block: 14px;
+  }
+  [data-layout='bottom'] .node-usage {
+    display: none;
+  }
+  [data-layout='bottom'] .overviewgrid .spark {
+    height: 48px;
+  }
+}
+@container collection (max-width:1060px) {
+  .collection .inventory .optional {
+    display: none;
+  }
+  .collection .inventory :is(th, td):not(.mark, .morecell) {
+    padding-inline: 8px;
+  }
+}
+@container collection (max-width:915px) {
+  .collection .inventory .sort:not(.sorted) .ic {
+    display: none;
+  }
+  .collection .inventory :is(th, td):not(.mark, .morecell) {
+    padding-inline: 7px;
+  }
+  .collection .metriccell .meter {
+    width: 24px;
+  }
+}
+@container collection (max-width:832px) {
+  .collection .inventory .metriccell .meter {
+    display: none;
+  }
+  .collection .inventory .numrow .strips {
+    display: none;
+  }
+}
+@container collection (max-width:780px) {
+  .collection .inventory {
+    --gap: 12px;
+  }
+  .collection .inventory :is(th, td):not(.mark, .morecell) {
+    padding-inline: 5px;
+  }
+  .collection .tablefilter {
+    flex: 1;
+  }
+  .collection .inventory .objectname > span {
+    max-width: 210px;
+  }
+}
+@container collection (max-width:747px) {
+  [data-kind='pods'] .collection [data-col='7'] {
+    display: none;
+  }
+}
+@container collection (max-width:705px) {
+  [data-kind='nodes'] .collection [data-col='11'] {
+    display: none;
+  }
+  .collection .inventory .namespace-column {
+    display: none;
+  }
+  .collection .inline-ns {
+    display: block;
+    color: var(--dim);
+    padding-left: 16px;
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .collection .rowtitle:has(.inline-ns) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding-block: 4px;
+  }
+}
+@container collection (max-width:655px) {
+  .collection .inventory :is(td, .rowtitle, .spacevalue) {
+    font-size: 12px;
+  }
+  .collection .inventory td:not(.fixedname, .morecell, .mark) {
+    white-space: normal;
+  }
+}
+@container collection (max-width:600px) {
+  .collection .listtools {
+    padding-block: 9px;
+  }
+  .collection .inventory [data-col]:not(.fixedname, .priority, .secondary) {
+    display: none;
+  }
+  .collection .inventory :is(td, th).fixedname {
+    width: 49%;
+    text-align: left;
+    padding-left: 12px;
+  }
+  .collection .inventory .rowtitle {
+    text-align: left;
+    padding-block: 5px;
+  }
+  .collection .inventory .objectname > span {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .collection .inventory td {
+    overflow-wrap: anywhere;
+  }
+  .collection .inventory .morecell {
+    width: 1%;
+  }
+  .collection .inventory .tag {
+    white-space: nowrap;
+  }
+}
+@container collection (max-width:465px) {
+  .collection .inventory .secondary {
+    display: none;
+  }
+  .collection .inventory :is(td, th).fixedname {
+    width: 55%;
+  }
+}
+@container display (max-width:1080px) {
+  .resource-title {
+    gap: 8px;
+  }
+}
+@container display (max-width:900px) {
+  .resource-title {
+    min-height: 50px;
+    padding-block: 8px;
+  }
+  .resource-title h1 {
+    font-size: 18px;
+  }
+  .resource-title .nscontrol {
+    padding-left: 9px;
+  }
+  .resource-title .resource-actions {
+    padding-left: 7px;
+  }
+  .resource-title .btn {
+    font-size: 11.5px;
+    padding-inline: 8px;
+  }
+}
+@container display (max-width:720px) {
+  .inventory-view .brand {
+    width: 36px;
+    padding: 0;
+  }
+  .resource-title {
+    gap: 6px;
+  }
+  .resource-title .nscontrol {
+    order: 3;
+  }
+  .resource-title .resource-actions {
+    order: 4;
+    margin-left: auto;
+    border: 0;
+    padding: 0;
+  }
+  .resource-title .layout-picker {
+    order: 2;
+  }
+  .resource-title::after {
+    content: '';
+    order: 2;
+    width: 100%;
+    height: 0;
+  }
+}
+@container display (max-width:470px) {
+  .inventory-view .brand {
+    display: none;
+  }
+  .resource-title h1 {
+    font-size: 16px;
+    flex: 1 1 110px;
+  }
+  .resource-title .nscontrol {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-size: 11px;
+  }
+  .resource-title .nscontrol select {
+    font-size: 11px;
+  }
+  .resource-title .resource-actions {
+    gap: 4px;
+  }
+  .resource-title .btn {
+    padding-inline: 7px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .resource-title .btn .ic {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  #studio:has(.inventory-view) .studiohead {
+    min-height: 44px;
+    padding-block: 3px;
+  }
+  #studio:has(.inventory-view) .studiofoot {
+    min-height: 35px;
+    padding-block: 2px;
+  }
+  #studio:has(.inventory-view) .studiofoot .decision {
+    display: none;
+  }
+  #studio:has(.inventory-view) .morewhy {
+    font-size: 12px;
+  }
+  .prototools .ib.focus-tool {
+    display: inline-flex;
+  }
+  .inventory-view {
+    overflow-y: auto;
+  }
+  .inventory-view .clusterbar {
+    height: 36px;
+  }
+  .inventory-view .appinner {
+    min-height: 230px;
+  }
+  .inventory-view .workarea {
+    min-height: 210px;
+  }
+  .inventory-view :is(.listviewport, .dockbody) {
+    overscroll-behavior: auto;
+  }
+  .inventory-view .resource-title {
+    min-height: 42px;
+    padding-block: 5px;
+  }
+  .inventory-view .statusstrip {
+    min-height: 22px;
+  }
+  .inventory-view .listtools {
+    padding-block: 6px;
+  }
+  .inventory-view .dockhead {
+    min-height: 38px;
+    padding-block: 5px;
+  }
+  .inventory-view .dockbody {
+    padding-block: 12px;
+  }
+  .inventory-view .collection .inventory td {
+    height: min(34px, var(--rowh));
+  }
+}
+@media (max-height: 550px) and (min-width: 520px) and (max-width: 720px) {
+  #studio:has(.inventory-view) .studiohead {
+    flex-wrap: nowrap;
+  }
+  #studio:has(.inventory-view) .switches {
+    order: 0;
+    width: auto;
+  }
+  #studio:has(.inventory-view) .switches .variant {
+    min-width: 30px;
+  }
+  #studio:has(.inventory-view) .variant span:not(.letter) {
+    display: none;
+  }
+  .inventory-view .resource-title::after {
+    display: none;
+  }
+  .inventory-view .resource-title :is(.nscontrol, .resource-actions, .layout-picker) {
+    order: 0;
+  }
+  .inventory-view .resource-actions .btn {
+    font-size: 0;
+    gap: 0;
+    width: 32px;
+    padding: 0;
+  }
+}
 </style>
 </head>
 <body>
@@ -6665,7 +7351,7 @@ const CHOICES = {
   summary:
     'Hold the selected resource in place while tracing its relationships and comparing available evidence at one time.',
   shell:
-    'Ink-blue cluster tabs, a fixed namespace and identity strip and a narrow grouped sidebar frame ivory tables. Cobalt brackets follow the selected object by UID. Label warnings amber, failures red and unknowns hatched gray. Slash filters. Enter opens a resizable bottom inspector with numbered, pinnable tabs. A shared cursor aligns timestamped evidence with source and age visible. Escape restores row focus.',
+    'The page title shares a row with namespace, identity and freshness. Select a resource to inspect it beside the table on wide screens or on its own on small screens. Move details below the list for long log lines, or expand either view. Drag the divider to resize and double-click to reset. Slash filters the list. Enter inspects a row. Escape restores the previous layout and row focus.',
   flow: 'Filter restarting pods, pin the previous container log and mark its last timestamp. Follow the node link, compare available memory samples at that minute, then return to the same pod row to check readiness.',
   criteria: [
     'Time to actionable evidence',
@@ -6697,7 +7383,7 @@ const CHOICES = {
     nodes: [
       'A',
       'C',
-      'Group nodes by zone with Ready, pressure and allocatable columns. Expand pressure to rank resident pods by memory request.',
+      'Compare node health by zone. Select a node to inspect memory pressure beside the list, or expand either view.',
       'Zone patterns reveal shared trouble while requested memory helps explain scheduling constraints.',
     ],
     namespaces: [
@@ -7438,12 +8124,15 @@ function getNotes() {
   }
 }
 const S = {
-  id: 'metrics-overview',
+  id: 'nodes',
   v: 'F',
   vs: 'A',
   compare: false,
   full: false,
   dark: storage.get('.theme') === 'dark',
+  split: storage.get('.split') === 'bottom' ? 'bottom' : 'right',
+  splitSizes: { right: Number(storage.get('.right')), bottom: Number(storage.get('.bottom')) },
+  hideNav: false,
   dense: false,
   rail: false,
   ctx: 0,
@@ -8737,13 +9426,48 @@ function listTable(v, spec, list, selected) {
     if (v === 'A') ix = [0, 9, 3, 4, 8, 2]
     if (v === 'B') ix = [0, 2, 3, 4, 5, 6]
   }
-  if (S.id === 'nodes') ix = [0, 10, 1, 2, 3, 4, 5, 11]
-  if (S.id === 'helmreleases') ix = [0, 1, 2, 12, 3, 4, 5, 6]
+  if (S.id === 'nodes') ix = [0, 10, 1, 2, 3, 4, 5, 11].filter((i) => !u.hide.includes(i))
+  if (S.id === 'helmreleases') ix = [0, 1, 2, 12, 3, 4, 5, 6].filter((i) => !u.hide.includes(i))
   const label = (i) => headings[i] || { 8: 'Node', 9: 'Owner', 10: 'Zone', 11: 'Allocatable', 12: 'Workload' }[i]
+  const ns = headings.indexOf('Namespace')
+  const inlineNs = v === 'F' && ix.includes(ns)
+  // One or two useful signals stay beside the full name on a phone. The rest
+  // are in the expanded overview, including fields hidden on the desktop.
+  const signals = [
+    'Status',
+    'Condition',
+    'Phase',
+    'Last result',
+    'Reason',
+    'Allowed',
+    'Ready',
+    'Backends',
+    'TLS',
+    'Renewed',
+    'Keys',
+    'Policy',
+    'Bindings',
+    'Memory',
+    'Capacity',
+    'Replicas',
+    'Claims',
+    'Drivers',
+    'Routes',
+    'Count',
+    'Last sync',
+    'Kind',
+    'Restarts',
+  ]
+  const fields = ix.filter((i) => i && i !== ns && i < headings.length)
+  const [primary, secondary] = [
+    ...new Set([...signals.map((h) => fields.find((i) => label(i) === h)).filter(Boolean), ...fields]),
+  ]
+  const column = (i) =>
+    `data-col="${i}" class="${i === 0 ? 'fixedname' : i === 8 ? 'optional' : i === ns ? 'namespace-column' : i === primary ? 'priority' : i === secondary ? 'secondary' : ''}"`
   const header = ix
     .map(
-      (i, n) =>
-        `<th class="${n === 0 ? 'fixedname' : ''} ${i === 8 ? 'optional' : ''}" ${u.sort === i ? 'aria-sort="' + (u.asc ? 'ascending' : 'descending') + '"' : ''}>${i >= headings.length ? e(label(i)) : button(e(label(i)) + ico(u.sort === i ? (u.asc ? 'ArrowUp' : 'ArrowDown') : 'ArrowsUpDown', 12), 'sort|' + i, 'sort ' + (u.sort === i ? 'sorted' : ''))}</th>`
+      (i) =>
+        `<th ${column(i)} ${u.sort === i ? 'aria-sort="' + (u.asc ? 'ascending' : 'descending') + '"' : ''}>${i >= headings.length ? e(label(i)) : button(e(label(i)) + ico(u.sort === i ? (u.asc ? 'ArrowUp' : 'ArrowDown') : 'ArrowsUpDown', 12), 'sort|' + i, 'sort ' + (u.sort === i ? 'sorted' : ''))}</th>`
     )
     .join('')
   const checker = (flag, cmd, name) =>
@@ -8774,7 +9498,8 @@ function listTable(v, spec, list, selected) {
                         ? '2/3'
                         : 'Ready'
           const c = cell(val[i], label(i), r, i, v)
-          return `<td class="${n === 0 ? 'fixedname' : ''} ${i === 8 ? 'optional' : ''}">${n === 0 ? button(c, 'select|' + r.i, 'rowtitle', r.name, 'aria-expanded="' + chosen + '"') : c}</td>`
+          const scope = n === 0 && inlineNs ? `<span class="inline-ns">${e(val[ns])}</span>` : ''
+          return `<td ${column(i)}>${n === 0 ? button(c + scope, 'select|' + r.i, 'rowtitle', r.name, 'aria-expanded="' + chosen + '"') : c}</td>`
         })
         .join('')
       let extra = ''
@@ -8835,6 +9560,12 @@ function resources(v) {
         'bulkbanner'
       )
     : ''
+  if (v === 'F') {
+    return `<div class="resource-space" data-kind="${S.id}">
+      <div class="collection">${tools}${bulk}${listTable(v, spec, list, selected)}</div>
+      ${u.open && selected ? inspector(spec, selected, v) : ''}
+    </div>`
+  }
   return `<div class="listlayout">${heading(page().name, listActions(spec), list.length)}${tools}${bulk}
  ${v === 'A' ? relationTable(spec, list, selected) : listTable(v, spec, list, selected)}
  ${u.open && selected ? inspector(spec, selected, v) : split(row('<b>' + list.length + '</b> shown · ' + spec.rows.length + ' in sample', 'hint'), row(ico('CursorArrowRays', 14) + 'Select a row to inspect', 'hint'), 'listend')}
@@ -8846,21 +9577,25 @@ function inspector(spec, r, v) {
     listTabs = ['Overview', S.id === 'pods' ? 'Logs' : 'Related', 'Events', 'YAML'],
     open = listTabs.includes(u.tab) ? u.tab : listTabs[0]
   const isPod = S.id === 'pods'
+  const adaptive = v === 'F'
   const tools =
     ib('Bookmark', 'pin|' + S.id, 'Pin selected object', '', 15) +
-    ib('ArrowsPointingOut', 'expand', 'Open full details', '', 15) +
-    ib('XMark', 'collapse', 'Close inspector (Esc)', '', 16)
+    (adaptive
+      ? ib('ArrowsPointingOut', 'layout|details', 'Expand details', 'maximize', 16) +
+        ib('ArrowsPointingIn', 'layout|restore', 'Restore split view', 'restore', 16)
+      : ib('ArrowsPointingOut', 'expand', 'Open full details', '', 15)) +
+    ib('XMark', 'collapse', 'Close inspector (Esc)', 'close-inspector', 16)
   const head = split(
     row(
       ico(symbol(S.id), 16) + '<strong class="ellip">' + e(r.name) + '</strong>' + tag(spec.kind, 'info'),
       'inspectname'
     ),
-    row(tools),
+    row(tools, 'detail-actions'),
     'dockhead'
   )
   const tabBar = split(
     tabs(
-      listTabs.map((a, i) => [a, i + 1 + '  ' + a]),
+      listTabs.map((a, i) => [a, adaptive ? a : i + 1 + '  ' + a]),
       open,
       'tab',
       'docktabs'
@@ -8874,14 +9609,20 @@ function inspector(spec, r, v) {
     ),
     'dockcontrols'
   )
+  const node = adaptive && S.id === 'nodes'
   const links = spec.links
     .slice(0, 3)
+    .filter((link) => !node || link !== 'node-topology')
     .map((link, i) =>
-      jump(link, isPod && i === 1 && r.i === 0 ? 'Previous logs' : undefined, i === 0 ? 'small' : 'small ghost')
+      jump(
+        link,
+        node && i === 1 ? 'Memory diagnostics' : isPod && i === 1 && r.i === 0 ? 'Previous logs' : undefined,
+        i === 0 ? 'small' : 'small ghost'
+      )
     )
     .join('')
   let body = ''
-  if (open === 'Logs') body = sampleLogs(true)
+  if (open === 'Logs') body = sampleLogs(!adaptive)
   else if (open === 'Events')
     body = simpleTable(
       ['Last seen', 'Reason', 'Message'],
@@ -8893,15 +9634,63 @@ function inspector(spec, r, v) {
   else if (open === 'YAML')
     body = split(
       '<pre class="minicode">' + e(resourceYaml(spec, r)) + '</pre>',
-      jump('yaml-editor', 'Open editor', 'small')
+      jump('yaml-editor', 'Open editor', 'small'),
+      'manifest-preview'
     )
   else if (open === 'Related') body = actions(spec.links.map((link) => jump(link)).join(''))
-  else
+  else {
+    const label = node ? 'Node condition' : isPod && r.i === 0 ? 'Last exit · 14:31:34' : 'Current observation'
+    const status = node ? tag(r.cells[1], r.sev) : isPod && r.i === 0 ? tag('Exit 137', 'bad') : ''
     body = `<div class="overviewgrid"><div class="summaryevidence">
- ${row(eyebrow(isPod && r.i === 0 ? 'Last exit · 14:31:34' : 'Current observation') + (isPod && r.i === 0 ? tag('Exit 137', 'bad') : ''))}
- <p>${e(evidence(r))}</p>${actions(links)}</div>
+ ${row(eyebrow(label) + status)}
+ ${node && r.i !== 0 ? '' : '<p>' + e(evidence(r)) + '</p>'}${node ? nodeUsage(r) : ''}${actions(links)}</div>
  ${inlineEvidence(spec, r, v)}</div>`
+    if (adaptive) {
+      // Expanding replaces the table, so carry its fields into the overview.
+      const fields = node
+        ? [
+            ['Zone', e('eu-' + r.name.split('-')[2])],
+            ['Pool', e(r.cells[2])],
+            ['Age', e(r.cells[6])],
+            ['Allocatable', '8 CPU · 16 GiB'],
+          ]
+        : spec.headings.slice(1).map((h, i) => [h, cell(r.cells[i + 1], h, r, i + 1, v)])
+      if (!node || r.i === 0)
+        body += `<section class="record-properties">${eyebrow(spec.kind + ' properties')}${keyval(fields)}</section>`
+    }
+  }
+  if (adaptive) {
+    const rows = tableRows(),
+      index = rows.findIndex((item) => item.i === r.i)
+    const navigation = split(
+      btn('Back to list', 'collapse', 'ArrowLeft', 'small ghost'),
+      row(
+        ib('ChevronUp', 'moveRow|-1', 'Previous resource', '', 16, index ? '' : 'disabled') +
+          `<span>${index + 1} of ${rows.length}</span>` +
+          ib('ChevronDown', 'moveRow|1', 'Next resource', '', 16, index + 1 < rows.length ? '' : 'disabled')
+      ),
+      'detail-navigation'
+    )
+    return `<section class="dock" aria-label="${e(r.name)} details">
+      <div class="divider" data-resize="true" tabindex="0" role="separator" aria-label="Resize inspector" title="Drag to resize · Double-click to reset"></div>
+      <div class="dockbar">${navigation}${head}${tabBar}</div>
+      <div class="dockbody" data-mem="${v}details-${r.i}-${open}">${body}</div>
+    </section>`
+  }
   return `<section class="dock" style="--dock:${u.dock || 242}px"><div class="divider" data-resize="true" tabindex="0" role="separator" aria-label="Resize inspector" aria-orientation="horizontal" aria-valuenow="${u.dock || 242}" aria-valuemin="164" aria-valuemax="580"></div>${head}${tabBar}<div data-mem="${v}details" class="dockbody">${body}</div></section>`
+}
+function nodeUsage(r) {
+  const [, , , pods, cpu, memory] = r.cells
+  const [running, capacity] = pods.split('/').map(Number)
+  const readings = [['Pods', pods, (running / capacity) * 100, 'blue']]
+  if (sourceAllowed(S.liveSource))
+    readings.unshift(
+      ['CPU', cpu, parseFloat(cpu), 'blue'],
+      ['Memory', memory, parseFloat(memory), parseFloat(memory) > 89 ? 'bad' : 'teal']
+    )
+  return `<div class="node-usage">${readings
+    .map(([name, value, n, color]) => stack(split(e(name), '<strong>' + e(value) + '</strong>') + meter(n, color)))
+    .join('')}</div>`
 }
 function inlineEvidence(spec, r, v) {
   const cells = r.cells
@@ -8932,10 +9721,17 @@ function inlineEvidence(spec, r, v) {
     return pairs(spec.headings.slice(1, 5).map((h, i) => [h, cells[i + 1]]))
   switch (S.id) {
     case 'nodes':
+      if (v === 'F' && r.i !== 0)
+        return pairs([
+          ['Zone', 'eu-' + r.name.split('-')[2]],
+          ['Pool', cells[2]],
+          ['Allocatable', '8 CPU · 16 GiB'],
+          ['Age', cells[6]],
+        ])
       return bars('Resident pods · memory request', [
-        ['orders-db-0 · 4 GiB', 86],
-        ['cache-2 · 2 GiB', 46],
-        ['catalog · 512 MiB', 22],
+        ['orders-db-0 · 4 GiB', 100],
+        ['cache-2 · 2 GiB', 50],
+        ['catalog · 512 MiB', 12.5],
       ])
     case 'namespaces':
       return pairs([
@@ -12840,18 +13636,48 @@ function clusterBar(v) {
  <div class="barend">${ib('CommandLine', 'palette', 'Command palette (⌘ K)', '', 17) + ib('Bell', 'go|notifications', 'Notifications', 'attention', 17) + button('JS', 'identity', 'profile', 'Jules Shaw · On-call operator')}</div>
  </header>`
 }
-function scopeStrip(v) {
+// The layout controls stay in the shared header even when either pane fills the workspace.
+function layoutPicker(count) {
+  const modes = [
+    ['list', 'List only', '<path d="M7 8h.2M7 12h.2M7 16h.2M10 8h7M10 12h7M10 16h7"/>'],
+    [
+      'right',
+      'Details on the right',
+      '<path d="M14 4v16"/><path fill="currentColor" stroke="none" opacity=".25" d="M14 4h7v16h-7z"/>',
+    ],
+    [
+      'bottom',
+      'Details below the list',
+      '<path d="M3 13h18"/><path fill="currentColor" stroke="none" opacity=".25" d="M3 13h18v7H3z"/>',
+    ],
+    ['details', 'Details only', '<path d="M7 10V8h3m4 0h3v2m0 4v2h-3m-4 0H7v-2"/>'],
+  ]
+  return `<div class="layout-picker" role="group" aria-label="Resource layout">${modes
+    .map(([mode, title, path]) =>
+      button(
+        `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.4"/>${path}</svg>`,
+        'layout|' + mode,
+        '',
+        title,
+        !count && mode !== 'list' ? 'disabled' : ''
+      )
+    )
+    .join('')}</div>`
+}
+function scopeStrip(v, count = null) {
   const all = isList() && !sets[S.id].headings.includes('Namespace') && !['custom-instances'].includes(S.id)
   const c = current()
-  return `<div class="scopebar">
- ${button(ico('ServerStack', 14) + e(c) + ico('ChevronDown', 12), 'go|context-manager', 'scopelink', 'Current context')}
- <span class="slash">/</span>${all ? row(ico('GlobeAlt', 14) + 'Cluster scope', 'nscontrol') : row(ico('Folder', 14) + select('ns', scopes, namespace(), 'Active namespace'), 'nscontrol')}
+  const title = count !== null
+  return `<div class="scopebar ${title ? 'resource-title' : ''}">
+ ${title ? `<h1>${e(page().name)}<span class="count">${count}</span></h1>` : button(ico('ServerStack', 14) + e(c) + ico('ChevronDown', 12), 'go|context-manager', 'scopelink', 'Current context') + '<span class="slash">/</span>'}
+ ${all ? row(ico('GlobeAlt', 14) + 'Cluster scope', 'nscontrol') : row(ico('Folder', 14) + select('ns', scopes, namespace(), 'Active namespace'), 'nscontrol')}
  <div class="identity">${ico('User', 13)} jules@ops</div>
  <div class="grow"></div>
  ${v === 'D' && S.cursor ? tag(S.cursor, 'info') : ''}
  ${S.pins.some((x) => x.ctx === S.ctx) ? button(ico('Bookmark', 13) + S.pins.filter((x) => x.ctx === S.ctx).length, 'pins', 'pincount', 'Show pinned evidence') : ''}
  ${row(dot(S.state === 'Live' && !S.paused ? 'ok' : S.state === 'Denied' ? 'bad' : 'warn') + (S.paused ? 'Paused' : S.state === 'Stale' ? 'Stale · 7m' : S.state === 'Live' ? 'Live · ' + S.sampled : e(S.state)), 'fresh')}
- ${ib('ArrowPath', 'refresh', 'Refresh sample data', '', 14)}</div>`
+ ${ib('ArrowPath', 'refresh', 'Refresh sample data', '', 14)}
+ ${title ? row(listActions(sets[S.id]), 'resource-actions') + layoutPicker(count) : ''}</div>`
 }
 function heading(title, tools = '', detail = '', icon = '') {
   return `<div class="pageheading">${stack(`<div class="crumbs">${icon ? ico(icon, 15) : ''}${e(page().group)}<span>/</span>${e(current())}</div><h1>${e(title)}${detail ? '<span class="count">' + e(detail) + '</span>' : ''}</h1>`, 'headtitle')}${actions(tools)}</div>`
@@ -12918,12 +13744,14 @@ function statusStrip(v) {
 }
 function surface(v, second = false) {
   const hideData = usesSnapshot() && ['Empty', 'Denied'].includes(S.state)
+  const inventory = v === 'F' && isList() && !hideData
   const dark = S.dark !== (v === 'C')
   const cl =
     'app scheme-' +
     v +
     (dark ? ' dark' : '') +
     (S.dense ? ' dense' : '') +
+    (inventory ? ' inventory-view' + (S.hideNav ? ' nav-hidden' : '') : '') +
     (S.rail ? ' reveal' : '') +
     (isPhone() ? ' mobileproto' : '')
   if (previewing()) return `<div class="${cl} previewapp">${mobilePreview(v)}</div>`
@@ -12956,9 +13784,9 @@ function surface(v, second = false) {
             )
           ))
     : bodyFor(v)
-  return `<div class="${cl}">${clusterBar(v)}
+  return `<div class="${cl}" ${inventory ? 'data-mem="resourceFrame"' : ''}>${clusterBar(v)}
  <div class="appinner">${appNavigation(v)}
- <div class="work">${scopeStrip(v)}${variantExtras(v)}<div class="workarea">
+ <div class="work">${scopeStrip(v, inventory ? tableRows().length : null)}${variantExtras(v)}<div class="workarea">
  <div class="canvas" data-mem="${v}canvas">${stateNotice}${content}</div>
  ${['C', 'B'].includes(v) && !hideData ? viewPanel(v) : ''}
  </div>${pinsBar(v)}${statusStrip(v)}</div></div></div>`
@@ -13112,16 +13940,138 @@ function studioFoot() {
   return `<footer class="studiofoot">${caption(S.v)}
  <div class="prototools">${hasStates ? select('state', ['Live', 'Stale', 'Denied', 'Empty'], S.state, 'Preview sample data state', 'stateselect') : '<span class="offline">Offline sample</span>'}
  ${ib(S.dark ? 'Sun' : 'Moon', 'theme', S.dark ? 'Use light theme' : 'Use dark theme', 'reviewicon')}
- ${ib('ArrowsPointingOut', 'focus', 'Focus on the app (F)', 'reviewicon')}</div></footer>`
+ ${isList() && S.v === 'F' ? button(ico('ArrowsPointingOut', 15) + 'Focus' + kbd('F'), 'focus', 'ib focus-tool', 'Focus on the app (F)') : ib('ArrowsPointingOut', 'focus', 'Focus on the app (F)', 'reviewicon')}</div></footer>`
 }
 function pane(v, second = false) {
   const compare = S.compare && !S.full
   return `<section class="pane ${compare ? 'compare' : ''}" aria-label="${e(modeName(v))}" data-v="${v}">${compare ? caption(v, second, true) : ''}${surface(v, second)}</section>`
 }
+
+// Measure the actual pane. Comparing two proposals, pinning evidence and hiding the
+// sidebar all change the usable space without necessarily resizing the window.
+const canSplitRight = (space) => space.clientWidth >= 1000
+const canSplitBelow = (space) => space.clientWidth >= 610 && space.clientHeight >= 440
+function splitBounds(space) {
+  const side = space.dataset.layout === 'right'
+  const length = side ? space.clientWidth : space.clientHeight
+  const min = side ? 356 : 196
+  const max = side ? length - 620 : length - 216
+  const initial = side ? Math.min(552, Math.max(376, length * 0.32)) : Math.min(390, length * 0.43)
+  return { length, min, max, initial }
+}
+function sizeInspector(space, pixels) {
+  const mode = space.dataset.layout
+  const { length, min, max, initial } = splitBounds(space)
+  const fraction = S.splitSizes[mode]
+  const wanted = pixels ?? (fraction > 0 && fraction < 1 ? length * fraction : initial)
+  const size = Math.round(Math.max(min, Math.min(max, wanted)))
+  if (pixels !== undefined) S.splitSizes[mode] = size / length
+  space.style.setProperty('--detail-size', size + 'px')
+  const handle = $('.divider', space)
+  handle.setAttribute('aria-orientation', mode === 'right' ? 'vertical' : 'horizontal')
+  handle.setAttribute('aria-valuemin', min)
+  handle.setAttribute('aria-valuemax', max)
+  handle.setAttribute('aria-valuenow', size)
+  handle.setAttribute('aria-valuetext', size + ' pixels ' + (mode === 'right' ? 'wide' : 'high'))
+}
+function arrangeResources(space) {
+  const side = canSplitRight(space),
+    below = canSplitBelow(space)
+  const split =
+    S.split === 'bottom' && below ? 'bottom' : side ? 'right' : below && space.clientHeight >= 620 ? 'bottom' : ''
+  const u = ui()
+  const mode = !$('.dock', space) ? 'list' : u.maximized ? 'details' : split || (u.inspected ? 'details' : 'list')
+  const old = space.dataset.layout
+  const view = $('.listviewport', space)
+  if (mode === 'details' && old && old !== 'details') u.listOffset = [view.scrollTop, view.scrollLeft]
+  space.dataset.layout = mode
+  space.dataset.split = split
+  const controls = $('.layout-picker', space.closest('.work'))
+  for (const b of $$('button', controls)) {
+    const layout = b.dataset.do.split('|')[1]
+    // Keep the header width stable if wrapping it changes the available height.
+    b.hidden = (layout === 'right' && !side) || (layout === 'bottom' && space.clientWidth < 610)
+    if (layout === 'bottom') {
+      b.disabled = !below || !$('.rowtitle', space)
+      b.title = below ? 'Details below the list' : 'Increase window height to show details below the list'
+    }
+    b.setAttribute('aria-pressed', String(layout === mode))
+  }
+  if (mode === 'right' || mode === 'bottom') sizeInspector(space)
+  const selected = $('.current .rowtitle, .cursorrow .rowtitle', space)
+  if (selected) {
+    selected.setAttribute('aria-expanded', String(mode !== 'list'))
+    selected.closest('tr').className = mode === 'list' ? 'cursorrow' : 'current'
+  }
+  if (old === 'details' && mode !== old) restoreList(space)
+}
+function restoreList(space) {
+  const view = $('.listviewport', space)
+  const [top, left] = ui().listOffset || [0, 0]
+  view.scrollTop = top
+  view.scrollLeft = left
+  keepRowVisible(space)
+}
+const layoutObserver = new ResizeObserver((entries) => {
+  for (const { target } of entries) if (target.isConnected) arrangeResources(target)
+})
+function setLayout(mode) {
+  const u = ui(),
+    space = $('.resource-space')
+  if (!space) return
+  if (mode === 'right' || mode === 'bottom') {
+    S.split = mode
+    storage.set('.split', mode)
+  }
+  const view = $('.listviewport', space)
+  if (mode === 'details' && view.clientHeight) u.listOffset = [view.scrollTop, view.scrollLeft]
+  u.maximized = mode === 'details'
+  u.inspected = u.open = mode !== 'list'
+  paint()
+  const next = $('.resource-space')
+  if (mode === 'details') {
+    $('.docktabs .active', next)?.focus({ preventScroll: true })
+  } else {
+    if (space.dataset.layout === 'details') restoreList(next)
+    else keepRowVisible(next)
+    $('.current .rowtitle, .cursorrow .rowtitle', next)?.focus({ preventScroll: true })
+  }
+}
+
+// A wider log view wraps fewer lines, so a pixel offset can land on a different
+// event. Keep the first visible line, even if the larger view fits the whole log.
+const readings = new WeakMap()
+function readingPosition(body) {
+  if (!body) return
+  const saved = readings.get(body)
+  if (saved && saved.actual === body.scrollTop) return saved.position
+  if (!body.scrollTop) return
+  const top = body.getBoundingClientRect().top
+  const line = $$('.logline', body).find((el) => el.getBoundingClientRect().bottom > top)
+  return {
+    id: body.dataset.mem,
+    top: body.scrollTop,
+    line: line?.dataset.do,
+    offset: line ? (top - line.getBoundingClientRect().top) / line.offsetHeight : 0,
+  }
+}
+function resumeReading(body, position) {
+  if (!position || body?.dataset.mem !== position.id) return
+  const line = position.line && $$('.logline', body).find((el) => el.dataset.do === position.line)
+  body.scrollTop = line
+    ? body.scrollTop +
+      line.getBoundingClientRect().top -
+      body.getBoundingClientRect().top +
+      position.offset * line.offsetHeight
+    : position.top
+  readings.set(body, { actual: body.scrollTop, position })
+}
 function paint(retain = true) {
   const root = $('#studio'),
     scroll = retain ? $$('[data-mem]', root).map((el) => [el.dataset.mem, el.scrollTop, el.scrollLeft]) : []
   const old = document.activeElement
+  const reading = retain && readingPosition($('.resource-space .dockbody', root))
+  layoutObserver.disconnect()
   const target = retain && root.contains(old) ? old : null
   const focused = target?.dataset.input ?? target?.dataset.do ?? target?.dataset.pick
   const loc = target?.closest('.pane')?.dataset.v
@@ -13140,6 +14090,11 @@ function paint(retain = true) {
         ? ''
         : studioFoot())
   if (previewing()) sizePreview()
+  const space = $('.resource-space', root)
+  if (space) {
+    arrangeResources(space)
+    layoutObserver.observe(space)
+  }
   for (const el of $$('[data-mem]', root)) {
     const match = scroll.find((a) => a[0] === el.dataset.mem)
     if (match) {
@@ -13147,6 +14102,7 @@ function paint(retain = true) {
       el.scrollLeft = match[2]
     }
   }
+  if (space) resumeReading($('.dockbody', space), reading)
   if (S.state === 'Stale')
     for (const b of $$('[data-write],[data-do^="simulate|"],[data-do="recheck"],[data-do="phoneScale"]', root)) {
       b.title = 'Refresh the stale sample before confirming this change'
@@ -13400,6 +14356,7 @@ function keyHelp() {
     ['/', 'Filter the current table'],
     ['↑  ↓', 'Select a row'],
     ['Enter', 'Open row details'],
+    ['←  →  /  ↑  ↓', 'Resize a focused divider. Enter resets its size.'],
     ['Esc', 'Close dialog, inspector or focus mode'],
   ]
   return inset(keyval(list.map(([k, v]) => [v, kbd(k)])), 'keyhelp')
@@ -14401,18 +15358,31 @@ document.addEventListener('change', (ev) => {
     return
   }
 })
-function setRow(n, expand = true) {
-  ui().i = n
-  ui().open = expand
-  if (S.id === 'pods') choosePod(sets.pods.rows[n])
-  paint()
-  $$('.listviewport tr[data-row="' + n + '"],.relationviewport [data-row="' + n + '"]').forEach((t) => {
+function keepRowVisible(root = document) {
+  const n = ui().i
+  $$('.listviewport tr[data-row="' + n + '"],.relationviewport [data-row="' + n + '"]', root).forEach((t) => {
     const view = t.closest('.listviewport,.relationviewport'),
       r = t.getBoundingClientRect(),
       p = view.getBoundingClientRect()
+    if (!view.clientHeight) return
     if (r.top < p.top + 34) view.scrollTop += r.top - (p.top + 34)
     if (r.bottom > p.bottom) view.scrollTop += r.bottom - p.bottom + 1
   })
+}
+function setRow(n, expand = true) {
+  const u = ui(),
+    view = $('.resource-space .listviewport')
+  const rowFocus = document.activeElement.closest('.resource-space .rowtitle')
+  if (view?.clientHeight) u.listOffset = [view.scrollTop, view.scrollLeft]
+  u.i = n
+  u.inspected = u.open = expand
+  if (S.id === 'pods') choosePod(sets.pods.rows[n])
+  paint()
+  keepRowVisible()
+  const full = $('.resource-space[data-layout="details"]')
+  if (full && !full.contains(document.activeElement)) $('.docktabs .active', full)?.focus({ preventScroll: true })
+  if (!full && rowFocus)
+    $('.resource-space .current .rowtitle, .resource-space .cursorrow .rowtitle')?.focus({ preventScroll: true })
 }
 function setContext(index) {
   if (index !== S.ctx) {
@@ -14592,7 +15562,10 @@ function control(cmd, el) {
       paint()
       return
     case 'rail':
-      S.rail = !S.rail
+      if (el?.closest('.inventory-view') && el.closest('.pane').clientWidth > 1199) {
+        S.rail = false
+        S.hideNav = !S.hideNav
+      } else S.rail = !S.rail
       paint()
       return
     case 'group':
@@ -14639,6 +15612,15 @@ function control(cmd, el) {
     case 'select':
       setRow(+a)
       return
+    case 'moveRow': {
+      const rows = tableRows()
+      const next = rows[rows.findIndex((r) => r.i === u.i) + Number(a)]
+      if (next) setRow(next.i)
+      return
+    }
+    case 'layout':
+      setLayout(a)
+      return
     case 'resource':
       {
         const spec = sets[a],
@@ -14659,6 +15641,11 @@ function control(cmd, el) {
       paint()
       return
     case 'collapse':
+      if ($('.resource-space') && (!el || el.closest('.resource-space'))) {
+        setLayout('list')
+        return
+      }
+      u.maximized = false
       u.open = false
       paint()
       $('.cursorrow .rowtitle,.relitem.current')?.focus({ preventScroll: true })
@@ -14834,7 +15821,12 @@ document.addEventListener('keydown', (ev) => {
       paint()
       return
     }
-    if (isList() && ui().open) {
+    const space = $('.resource-space')
+    if (space?.dataset.layout === 'details' && space.dataset.split) {
+      setLayout('restore')
+      return
+    }
+    if (isList() && ui().open && space?.dataset.layout !== 'list') {
       control('collapse')
       return
     }
@@ -14867,6 +15859,22 @@ document.addEventListener('keydown', (ev) => {
     return
   }
   if (edit || ev.ctrlKey || ev.altKey || ev.metaKey) return
+  const space = ev.target.closest('.resource-space')
+  if (ev.target.dataset.resize && space) {
+    const mode = space.dataset.layout
+    const axis = mode === 'right' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+    if (k.startsWith('Arrow') || ['Home', 'End', 'Enter'].includes(k)) {
+      ev.preventDefault()
+      if (k === 'Enter') resetSplit(space)
+      else if (axis.includes(k) || k === 'Home' || k === 'End') {
+        const { min, max } = splitBounds(space)
+        const size = Number(ev.target.getAttribute('aria-valuenow'))
+        sizeInspector(space, k === 'Home' ? min : k === 'End' ? max : size + (k === axis[0] ? 24 : -24))
+        saveSplit(space)
+      }
+    }
+    return
+  }
   if (ev.target.dataset.resize && ['ArrowUp', 'ArrowDown'].includes(k)) {
     ev.preventDefault()
     ui().dock = Math.max(164, Math.min(580, (ui().dock || 242) + (k === 'ArrowUp' ? 20 : -20)))
@@ -14881,6 +15889,7 @@ document.addEventListener('keydown', (ev) => {
   }
   if (k === '/' && $('.app [data-input="filter"]')) {
     ev.preventDefault()
+    if ($('.resource-space[data-layout="details"]')) setLayout('list')
     $('.app [data-input="filter"]').focus()
     return
   }
@@ -14890,7 +15899,8 @@ document.addEventListener('keydown', (ev) => {
     if (k === 'Enter' && ev.target.closest('button:not(.rowtitle,.relitem)')) return
     ev.preventDefault()
     const n = rows.findIndex((r) => r.i === ui().i) + (k === 'Enter' ? 0 : k === 'ArrowDown' ? 1 : -1)
-    setRow(rows[Math.min(rows.length - 1, Math.max(0, n))].i, k === 'Enter' || ui().open)
+    const open = ui().open && $('.resource-space')?.dataset.layout !== 'list'
+    setRow(rows[Math.min(rows.length - 1, Math.max(0, n))].i, k === 'Enter' || open)
     return
   }
   if ('12345'.includes(k)) {
@@ -14912,9 +15922,35 @@ window.addEventListener('popstate', () => {
   parseLocation()
   paint(false)
 })
+function saveSplit(space) {
+  const mode = space.dataset.layout
+  storage.set('.' + mode, String(S.splitSizes[mode]))
+  keepRowVisible(space)
+}
+function resetSplit(space) {
+  S.splitSizes[space.dataset.layout] = 0
+  sizeInspector(space)
+  saveSplit(space)
+}
+document.addEventListener('dblclick', (ev) => {
+  const handle = ev.target.closest('.resource-space [data-resize]')
+  if (handle) resetSplit(handle.closest('.resource-space'))
+})
 document.addEventListener('pointerdown', (ev) => {
   const el = ev.target.closest('[data-resize]')
-  if (!el) return
+  if (!el || ev.button !== 0) return
+  const space = el.closest('.resource-space')
+  if (space) {
+    const axis = space.dataset.layout === 'right' ? 'clientX' : 'clientY'
+    const start = Number(el.getAttribute('aria-valuenow'))
+    el.setPointerCapture(ev.pointerId)
+    el.onpointermove = (e) => sizeInspector(space, start + ev[axis] - e[axis])
+    el.onlostpointercapture = () => {
+      el.onpointermove = null
+      saveSplit(space)
+    }
+    return
+  }
   const start = el.parentElement.getBoundingClientRect().height,
     y = ev.clientY
   el.setPointerCapture(ev.pointerId)
