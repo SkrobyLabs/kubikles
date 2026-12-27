@@ -131,3 +131,12 @@
 .preference-ticks { position: relative; min-height: 17px; background: var(--workspace-tint); margin-top: 4px; overflow: hidden; }
 .preference-ticks i { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--color-primary); }
 .preference-example > .inspection-link { margin: 0 0 0 auto; }
+.preference-sample-table { border: 1px solid var(--workspace-rule); border-radius: 6px; margin-top: 12px; overflow: hidden; }
+.preference-sample-table > * { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; min-height: 39px; padding: 4px 10px; text-align: left; }
+.preference-sample-table > div { background: var(--color-surface-light); color: var(--workspace-muted); min-height: 31px; }
+.preference-sample-table button { border-top: 1px solid var(--workspace-rule); }
+.preference-sample-table button:focus-visible { outline-offset: -2px; }
+.preference-sample-table button[aria-pressed=true] { background: var(--workspace-tint); box-shadow: inset 3px 0 var(--color-primary); }
+.preference-sample-table button[aria-pressed=true] span:first-child, .preference-terminal span { color: var(--color-primary); }
+.preference-sample-table[data-compact=true] button { min-height: 31px; font-size: 12px; }
+.preference-preview .preference-terminal { font-size: 14px; background: var(--color-background); border: 1px solid var(--workspace-rule); }

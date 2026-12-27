@@ -1735,7 +1735,7 @@ export default function ResourceList({
                 />
 
                 {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
-                <div className="resource-body relative min-h-0 flex-1 overflow-hidden">
+                <div className="resource-body relative min-h-0 flex-1 overflow-hidden" data-compact={getConfig('ui.compactRows') === true || undefined}>
                     {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-500">
                             {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}

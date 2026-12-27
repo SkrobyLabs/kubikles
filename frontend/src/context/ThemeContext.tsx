@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
 import { app } from 'wailsjs/go/models';
@@ -145,7 +145,11 @@ const loadFontPreferences = (): FontPreferences => {
     try {
         const saved = localStorage.getItem(FONT_STORAGE_KEY);
         if (saved) {
-            return JSON.parse(saved) as FontPreferences;
+            const fonts = JSON.parse(saved);
+            return {
+                ui: UI_FONTS.find(f => f.id === fonts.ui)?.id ?? 'inter',
+                mono: MONO_FONTS.find(f => f.id === fonts.mono)?.id ?? 'jetbrains',
+            };
         }
     } catch (e: any) {
         console.error('Failed to load font preferences:', e);
@@ -167,20 +171,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [themes, setThemes] = useState<ThemeList>([]);
     const [loading, setLoading] = useState<boolean>(true);
 
-    // Font preferences
-    const [uiFont, setUiFontState] = useState<string>('inter');
-    const [monoFont, setMonoFontState] = useState<string>('jetbrains');
+    const [fonts, updateFonts] = useState(loadFontPreferences);
+    const { ui: uiFont, mono: monoFont } = fonts;
+    const setUiFont = useCallback((ui: string) => updateFonts(prev => ({ ...prev, ui })), []);
+    const setMonoFont = useCallback((mono: string) => updateFonts(prev => ({ ...prev, mono })), []);
+    useLayoutEffect(() => {
+        applyFonts(uiFont, monoFont);
+        saveFontPreferences(uiFont, monoFont);
+    }, [uiFont, monoFont]);
 
-    // Load initial theme, fonts, and theme list
     useEffect(() => {
         const loadInitialTheme = async () => {
             try {
-                // Load font preferences first
-                const fontPrefs = loadFontPreferences();
-                setUiFontState(fontPrefs.ui);
-                setMonoFontState(fontPrefs.mono);
-                applyFonts(fontPrefs.ui, fontPrefs.mono);
-
                 const [theme, themeList] = await Promise.all([
                     GetCurrentTheme(),
                     GetThemes()
@@ -245,20 +247,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             console.error('Failed to refresh themes:', err);
         }
     }, []);
-
-    // Set UI font
-    const setUiFont = useCallback((fontId: string) => {
-        setUiFontState(fontId);
-        applyFonts(fontId, monoFont);
-        saveFontPreferences(fontId, monoFont);
-    }, [monoFont]);
-
-    // Set monospace font
-    const setMonoFont = useCallback((fontId: string) => {
-        setMonoFontState(fontId);
-        applyFonts(uiFont, fontId);
-        saveFontPreferences(uiFont, fontId);
-    }, [uiFont]);
 
     const value: ThemeContextValue = useMemo(() => ({
         currentTheme,

@@ -12,6 +12,7 @@ import { useSettingsPlugins } from '~/plugins/config';
 import { searchFields } from '~/config/configSchema';
 import SettingsReset from './SettingsReset';
 import PerformancePreview from './PerformancePreview';
+import AppearancePreview from './AppearancePreview';
 import AppPreview from './AppPreview';
 import LogPreview from './LogPreview';
 import DebugPreview from './DebugPreview';
@@ -96,7 +97,11 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
     const preview = activeSection === 'app' ? <AppPreview/> :
         activeSection === 'debug' ? <DebugPreview/> :
         activeSection === 'logs' ? <LogPreview/> :
-        activeSection === 'performance' ? <PerformancePreview/> : null;
+        activeSection === 'performance' ? <PerformancePreview/> :
+        activeSection === 'ui' ? <AppearancePreview zoom={values.ui.zoomLevel} editMenu={() => {
+            clearSearch();
+            requestAnimationFrame(() => document.querySelector('[data-setting="ui.sidebar.layout"]')?.scrollIntoView({ block: 'start' }));
+        }}/> : null;
 
     return <div className="settings-workspace">
         <div className="settings-head">

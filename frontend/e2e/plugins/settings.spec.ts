@@ -183,3 +183,57 @@ test('performance settings distinguish requested lists from backend support, tim
     await page.locator('.app-performance').getByText('Tuning').click();
     await expect(dialog.getByRole('spinbutton', { name: 'Poll Interval' })).toHaveValue('500');
 });
+
+const dark = { id: 'default-dark', name: 'Default Dark', type: 'dark', colors: {} };
+const light = {
+    id: 'default-light', name: 'Default Light', type: 'light',
+    colors: { primary: '#3554bf', background: '#f6f8fc', surface: '#ffffff', surfaceLight: '#eef2f9',
+        text: '#182137', textMuted: '#526178', border: '#d8deea', success: '#146a57', warning: '#885315', error: '#b63535' },
+};
+
+test('appearance applies compact resource rows, both fonts, installed themes and keyboard zoom', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { GetCurrentTheme: dark, GetThemes: [dark, light], SetTheme: { __responses: [null] } });
+    const row = page.locator('.resource-body tr[data-index] td').first();
+    await expect(row).toBeVisible();
+    const oldHeight = await row.evaluate(el => el.clientHeight);
+    const dialog = await openSettings(page, 'Appearance');
+    await dialog.getByRole('switch', { name: 'Compact rows' }).check();
+    await expect.poll(() => row.evaluate(el => el.clientHeight)).toBeLessThan(oldHeight);
+    const preview = dialog.locator('.preference-preview');
+    await preview.getByText('Unknown').click();
+    await expect(preview.getByRole('button', { name: /Unknown/ })).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByLabel('Theme', { exact: true }).selectOption('default-light');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.SetTheme[0][0])).toEqual('default-light');
+    await page.evaluate(theme => (window as any).emitFixture('theme:changed', theme), light);
+    await expect(preview).toContainText('Default Light');
+    await dialog.getByLabel('UI Font', { exact: true }).selectOption('system');
+    await dialog.getByLabel('Monospace Font', { exact: true }).selectOption('menlo');
+    await expect(preview.locator('.preference-terminal')).toHaveCSS('font-family', /Menlo/);
+    await dialog.getByRole('button', { name: 'Increase Zoom Level' }).click();
+    await expect(preview).toContainText('105%');
+    await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+    const reset = page.getByRole('dialog', { name: 'Reset to defaults' });
+    await expect(reset.getByRole('row')).toHaveCount(6);
+    await reset.getByText('Reset all settings').click();
+    await page.evaluate(theme => (window as any).emitFixture('theme:changed', theme), dark);
+    await expect(dialog.getByText('0 overrides')).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kubikles-fonts')!))).toEqual({ ui: 'inter', mono: 'jetbrains' });
+    await expect.poll(() => row.evaluate(el => el.clientHeight)).toBe(oldHeight);
+});
+
+test('settings keep essential controls on screen at both zoom limits', async ({ page }) => {
+    await page.setViewportSize({ width: 1260, height: 730 });
+    await launch(page, 'pods');
+    const dialog = await openSettings(page, 'Appearance');
+    const zoom = dialog.getByLabel('Zoom Level', { exact: true });
+    for (const value of [2, 0.5, 1]) {
+        await zoom.fill(String(value));
+        await zoom.press('Enter');
+        await expect(dialog.locator('.preference-preview')).toContainText(String(value * 100) + '%');
+        await expect(dialog.getByRole('button', { name: 'Close Settings' })).toBeInViewport();
+        expect(await dialog.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.width <= innerWidth + 1 && box.height <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+        })).toBeTruthy();
+    }
+});

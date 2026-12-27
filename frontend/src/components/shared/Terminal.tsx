@@ -4,13 +4,14 @@ import { FitAddon } from 'xterm-addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { useK8s } from '~/context';
+import { useK8s, useTheme } from '~/context';
 import { useTabActive } from './log-viewer/TabActiveContext';
 import { CheckShellTarget, StartTerminalSession, SendTerminalInput, ResizeTerminal, CloseTerminalSession } from 'wailsjs/go/app/App';
 import { createDedupedSizeSender, createFitScheduler } from '~/utils/terminalResize';
 import 'xterm/css/xterm.css';
 
 // Get theme colors from CSS variables
+const terminalFont = () => getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace';
 const getThemeColors = () => {
     const root = document.documentElement;
     const getVar = (name: string, fallback: string) => getComputedStyle(root).getPropertyValue(name).trim() || fallback;
@@ -36,6 +37,17 @@ const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, 
     const webglAddonRef = useRef<any>(null);
     const { currentContext, connectionError, isConnecting } = useK8s();
     const active = useTabActive();
+    const { currentTheme, monoFont } = useTheme();
+    const [verified, setVerified] = useState(false);
+    useEffect(() => {
+        const term = xtermRef.current;
+        if (!term) return;
+        term.options.theme = getThemeColors();
+        term.options.fontFamily = terminalFont();
+        void document.fonts.ready.then(() => {
+            if (term === xtermRef.current && terminalRef.current?.clientWidth) fitAddonRef.current?.fit();
+        });
+    }, [currentTheme, monoFont]);
     const stale = currentContext !== context || !!connectionError || isConnecting;
     const [status, setStatus] = useState<'Starting' | 'Connected' | 'Exited' | 'Failed'>('Starting');
     const [blocked, setBlocked] = useState('');
@@ -45,7 +57,7 @@ const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, 
     const end = useRef(onEnd);
     end.current = onEnd;
     const connected = status === 'Connected';
-    const canInput = active && connected && !stale && !blocked && !checking;
+    const canInput = active && connected && verified && !stale && !blocked && !checking;
 
     useLayoutEffect(() => {
         enabled.current = canInput;
@@ -61,6 +73,7 @@ const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, 
         try {
             const state = await CheckShellTarget(context, namespace, pod, podUID, container);
             if (version !== generation.current) return;
+            setVerified(state === 'Running');
             if (state !== 'Running') setBlocked('Container is ' + (state || 'unavailable'));
             else if (resume) setBlocked('');
         } catch (error) {
@@ -72,6 +85,7 @@ const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, 
     useLayoutEffect(() => {
         if (stale) setBlocked('Context or connection changed');
         if (!active || !connected || stale) {
+            setVerified(false);
             setChecking(false);
             return;
         }
@@ -95,7 +109,7 @@ const Terminal = ({ namespace, pod, podUID, container, context, command, onEnd, 
             disableStdin: true,
             theme: themeColors,
             fontSize: 14,
-            fontFamily: 'Menlo, Monaco, "Ubuntu Mono", "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace',
+            fontFamily: terminalFont(),
         });
 
         const fitAddon = new FitAddon();

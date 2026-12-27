@@ -24,6 +24,7 @@ interface LogsConfig {
 }
 
 interface UIConfig {
+    compactRows: boolean;
     searchDebounceMs: number;
     copyFeedbackMs: number;
     scrollZoomEnabled: boolean;
@@ -127,6 +128,7 @@ const coreDefaults: AppConfig = {
         }
     },
     ui: {
+        compactRows: false,
         // Debounce delay for resource list search (ms)
         searchDebounceMs: 150,
         // How long "Copied!" feedback shows (ms)

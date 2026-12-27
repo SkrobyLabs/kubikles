@@ -259,7 +259,13 @@ export const configSchema: Record<string, any> = {
         }
     },
     ui: {
-        _meta: { label: 'UI', description: 'User interface settings' },
+        _meta: { label: 'Appearance', description: 'Workspace colors, scale and text' },
+        compactRows: {
+            type: 'boolean',
+            label: 'Compact rows',
+            description: 'Fit more objects in resource lists. Cells with multiple lines can still grow.',
+            default: false
+        },
         theme: {
             type: 'enum',
             label: 'Theme',

@@ -58,6 +58,7 @@ const sidebarConfigSchema = z.object({
 
 // UI config
 const uiConfigSchema = z.object({
+  compactRows: z.boolean().optional(),
   searchDebounceMs: z.number().int().min(0).max(1000).optional(),
   copyFeedbackMs: z.number().int().min(500).max(5000).optional(),
   scrollZoomEnabled: z.boolean().optional(),
