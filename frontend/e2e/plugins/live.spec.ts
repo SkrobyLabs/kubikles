@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { catalog, launch } from './bridge';
+import { catalog, launch, nextControl } from './bridge';
 
 async function settings(page: Page) {
     const more = page.getByRole('button', { name: 'More', exact: true });
@@ -359,8 +359,7 @@ test('explains invalid files and cancels local plugin review without installing'
 });
 
 test('keeps folder actions and source selection inside the current Settings search', async ({ page, browserName }) => {
-    // Option-Tab includes buttons in macOS WebKit with default keyboard settings.
-    const next = () => page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+    const next = () => nextControl(page, browserName);
     await launch(page, 'pods');
     await settings(page);
     await page.keyboard.press('Control+f');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch } from './bridge';
+import { launch, nextControl } from './bridge';
 
 const meta = (name: string, namespace = 'default') => ({ name, namespace, uid: name + '-uid', resourceVersion: '12', creationTimestamp: '2026-05-01T00:00:00Z' });
 const clickRow = async (page: Page, name: string) => {
@@ -139,7 +139,7 @@ test('the last list time is stable across filtering and sorting and available in
     await expect(time).toHaveAttribute('datetime', /Z$/);
 });
 
-test('the context strip follows the configured identity with keyboard switching and never reads credentials', async ({ page }) => {
+test('the context strip follows the configured identity with keyboard switching and never reads credentials', async ({ page, browserName }) => {
     await page.addInitScript(() => {
         localStorage.setItem('kubikles_settings', JSON.stringify({ app: { startup: 'tabs' } }));
         localStorage.setItem('kubikles.workspace.contextTabs', JSON.stringify([
@@ -158,10 +158,25 @@ test('the context strip follows the configured identity with keyboard switching 
     await tabs.getByRole('tab', { name: 'example' }).press('End');
     await expect(account).toHaveAttribute('title', 'Kubeconfig identity · on-call');
     await expect(tabs.getByRole('tab', { name: 'backup' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await nextControl(page, browserName);
     await expect(page.getByRole('button', { name: 'Close backup' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(tabs.getByRole('tab')).toHaveCount(1);
     await expect(account).toHaveAttribute('title', 'Kubeconfig identity · ops');
     expect(await page.evaluate(() => (window as any).fixtureCalls?.GetFullContextDetail)).toBeUndefined();
+});
+
+test('refresh menu changes polling mode with either a pointer or keyboard and keeps list context', async ({ page }) => {
+    await launch(page, 'pods');
+    const mode = page.getByRole('button', { name: /Resource refresh mode/ });
+    await mode.click();
+    await page.getByRole('menuitemradio', { name: '30s', exact: true }).click();
+    await expect(mode).toHaveAccessibleName('Resource refresh mode: Refresh every 30 seconds');
+    await expect(mode).toBeFocused();
+    await mode.press('ArrowDown');
+    await expect(page.getByRole('menuitemradio', { name: '30s', exact: true })).toBeFocused();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(mode).toHaveAccessibleName('Resource refresh mode: Watcher');
+    await expect(page.locator('.inspection-list tbody')).toContainText('example-pod');
 });

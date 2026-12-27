@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch } from './bridge';
+import { launch, nextControl } from './bridge';
 
 test('inspector keeps the same pod, filter and tab when resizing, expanding and returning', async ({ page }) => {
     await launch(page, 'pods');
@@ -757,7 +757,7 @@ test('row actions keep focus in the open menu, scroll to the last action and ret
     await expect(menu).toHaveCount(0);
 });
 
-test('keyboard operators can sort, select a named row and switch inspector tabs independently', async ({ page }) => {
+test('keyboard operators can sort, select a named row and switch inspector tabs independently', async ({ page, browserName }) => {
     await launch(page, 'pods');
     const grid = page.locator('.inspection-workspace');
     const name = grid.getByRole('button', { name: 'Sort by Name', exact: true });
@@ -783,7 +783,7 @@ test('keyboard operators can sort, select a named row and switch inspector tabs 
     await expect(first).toHaveAttribute('aria-selected', 'true');
     await first.press('End');
     await expect(second).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('Tab');
+    await nextControl(page, browserName);
     await expect(grid.getByRole('button', { name: 'Close second-pod' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(second).toHaveCount(0);

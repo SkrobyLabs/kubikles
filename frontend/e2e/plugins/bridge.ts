@@ -1,6 +1,11 @@
 import { type Page } from '@playwright/test';
 import releaseIndex from '../../../examples/plugins/catalog.json' with { type: 'json' };
 
+// Option-Tab includes buttons in macOS WebKit with default keyboard settings.
+export function nextControl(page: Page, browserName: string) {
+    return page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+}
+
 // The bridge simulates the original three tools and two releases. Additional
 // shipped versions are exercised by the host's catalog validation tests.
 export const catalog = releaseIndex

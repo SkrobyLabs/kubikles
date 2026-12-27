@@ -126,10 +126,14 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
                         aria-label={name} aria-checked={enabled}
                         aria-describedby={uid + '-status ' + uid + '-info'}
                         disabled={!canToggle} aria-disabled={!!saving || !canToggle}
-                        onKeyDown={moveSwitch} onClick={() => {
+                        onKeyDown={moveSwitch} onClick={event => {
                             if (saving) return;
-                            if (enabled && active && plugin.live && effect) setReviewImpact(true);
-                            else void save();
+                            if (enabled && active && plugin.live && effect) {
+                                // WebKit doesn't focus buttons on a pointer click. Give the
+                                // modal an explicit return target before showing the review.
+                                event.currentTarget.focus({ preventScroll: true });
+                                setReviewImpact(true);
+                            } else void save();
                         }} />
                 </div>
             </div>
