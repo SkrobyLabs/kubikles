@@ -46,6 +46,8 @@ import {
     sortItems,
 } from './resourceListPipeline';
 
+const SavedViewComparison = React.lazy(() => import('./SavedViewComparison'));
+
 // Heartbeat for time-dependent cells (age) now that rows are memoised.
 const ROW_CLOCK_MS = 5000;
 // After the list has loaded, how long it waits for the row a Kubikles link points at (a watch
@@ -285,7 +287,7 @@ export default function ResourceList({
         const carriers = new Set<string>(hidden);
         return columnsProp.filter((col: any) => !carriers.has(col.key));
     }, [columnsProp, viewPinnedColumns, viewCarrierColumns, source]);
-    const { pendingSearch, consumePendingSearch } = useUI();
+    const { pendingSearch, consumePendingSearch, openTab } = useUI();
     // Kubikles links: only the list of the main view takes link requests.
     const mainList = useContext(MainListContext);
     const linkView = mainList?.view;
@@ -402,6 +404,15 @@ export default function ResourceList({
         }
     }, [columnOrder, resourceType]);
 
+    const [savedColumnWidths, setSavedColumnWidths] = useState(() => {
+        if (!resourceType) return {};
+        try {
+            const saved = localStorage.getItem(`kubikles_colwidths_${resourceType}`);
+            return saved ? JSON.parse(saved) : {};
+        } catch {
+            return {};
+        }
+    });
     // Get current view config for saving (defined after columnFilters state)
     const getCurrentViewConfig = useCallback(() => {
         // Serialize columnFilters — convert Sets to arrays for JSON storage
@@ -417,12 +428,13 @@ export default function ResourceList({
             query: searchInput,
             namespace: currentNamespace,
             hiddenColumns: Array.from(hiddenColumns),
-            sortConfig,
+            sortConfig: sortConfig.key ? { key: sortConfig.key, direction: sortConfig.direction === 'desc' ? 'desc' as const : 'asc' as const } : null,
             columnFilters: serializedFilters,
             columnOrder: columnOrder.length > 0 ? columnOrder : undefined,
-            resourceType,
+            columnWidths: savedColumnWidths,
+            resourceType: resourceType || undefined,
         };
-    }, [searchInput, currentNamespace, hiddenColumns, sortConfig, columnFilters, columnOrder, resourceType]);
+    }, [searchInput, currentNamespace, hiddenColumns, sortConfig, columnFilters, columnOrder, resourceType, savedColumnWidths]);
 
     // Load a saved view (or reset to defaults if viewId is null)
     const handleLoadView = useCallback((viewId: string | null) => {
@@ -465,6 +477,7 @@ export default function ResourceList({
             setColumnFilters({});
         }
         setColumnOrder(view.columnOrder || []);
+        if (view.columnWidths) setSavedColumnWidths(view.columnWidths);
         if (view.namespace && onNamespaceChange) {
             onNamespaceChange(view.namespace);
         }
@@ -489,6 +502,7 @@ export default function ResourceList({
             sortConfig: config.sortConfig,
             columnFilters: serializedFilters,
             columnOrder: config.columnOrder,
+            columnWidths: config.columnWidths,
         });
     }, [updateView]);
 
@@ -517,15 +531,6 @@ export default function ResourceList({
     }, [resourceType, getDefaultView, handleLoadView]);
 
     // Column resizing state (user-saved widths)
-    const [savedColumnWidths, setSavedColumnWidths] = useState(() => {
-        if (!resourceType) return {};
-        try {
-            const saved = localStorage.getItem(`kubikles_colwidths_${resourceType}`);
-            return saved ? JSON.parse(saved) : {};
-        } catch {
-            return {};
-        }
-    });
     const resizingRef = useRef<ResizeState | null>(null);
 
     // Track data length to know when to recalculate widths
@@ -1073,6 +1078,7 @@ export default function ResourceList({
 
             const savedOrder = view.columnOrder || [];
             if (JSON.stringify(savedOrder) !== JSON.stringify(columnOrder)) return true;
+            if (view.columnWidths && JSON.stringify(view.columnWidths) !== JSON.stringify(savedColumnWidths)) return true;
 
             const currentFilters: Record<string, any> = {};
             for (const [key, filter] of Object.entries(columnFilters)) {
@@ -1097,7 +1103,7 @@ export default function ResourceList({
         if (hiddenColumns.size !== defaultHiddenColumns.size || [...defaultHiddenColumns].some(k => !hiddenColumns.has(k))) return true;
 
         return false;
-    }, [activeViewId, loadView, searchInput, currentNamespace, sortConfig, defaultSortConfig, hiddenColumns, defaultHiddenColumns, columnOrder, columnFilters]);
+    }, [activeViewId, loadView, searchInput, currentNamespace, sortConfig, defaultSortConfig, hiddenColumns, defaultHiddenColumns, columnOrder, columnFilters, savedColumnWidths]);
 
     // Select-type columns whose funnel icon is worth showing. Only visible columns are
     // considered, and columns with predefined values (status, type, ...) are always usable,
@@ -1630,6 +1636,23 @@ export default function ResourceList({
                                 onDuplicate={duplicateView}
                                 onSetDefault={setDefaultView}
                                 getCurrentConfig={getCurrentViewConfig}
+                                columns={columns}
+                                namespaces={showNamespaceSelector ? namespaces : undefined}
+                                namespaced={showNamespaceSelector}
+                                onCompare={mainList && !customBody ? (view: SavedView) => {
+                                    const spec = source?.spec() ?? null;
+                                    openTab({
+                                        id: `saved-view-${linkContext}-${view.id}`,
+                                        title: view.name,
+                                        context: linkContext,
+                                        actionLabel: 'Compare',
+                                        content: <React.Suspense fallback={<p className="p-4">Opening view…</p>}>
+                                            <SavedViewComparison view={view} columns={columns} data={data} spec={spec}
+                                                context={linkContext || ''} namespaced={showNamespaceSelector}
+                                                currentScope={currentNamespace} openedAt={Date.now()} />
+                                        </React.Suspense>,
+                                    });
+                                } : undefined}
                             />
                         )}
 

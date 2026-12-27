@@ -30,6 +30,7 @@ export interface SavedView {
     sortConfig: SortConfig | null;
     columnFilters: ColumnFilters;
     columnOrder?: string[];
+    columnWidths?: Record<string, number>;
     createdAt: number;
     isDefault?: boolean;
 }
@@ -44,6 +45,7 @@ export interface ViewConfig {
     sortConfig?: SortConfig | null;
     columnFilters?: ColumnFilters;
     columnOrder?: string[];
+    columnWidths?: Record<string, number>;
     resourceType?: string;
 }
 
@@ -136,6 +138,7 @@ export function useSavedViews(resourceType: string | null = null): UseSavedViews
             sortConfig: config.sortConfig || null,
             columnFilters: config.columnFilters || {},
             columnOrder: config.columnOrder,
+            columnWidths: config.columnWidths,
             createdAt: Date.now(),
         };
 

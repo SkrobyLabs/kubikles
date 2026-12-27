@@ -1647,3 +1647,32 @@ test('column preview, keyboard order, width and visibility agree with the render
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
 });
+
+test('a saved comparison keeps its search separate and previews inaccessible scope', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('kubikles_savedviews', JSON.stringify([
+            { id: 'missing', name: 'Restricted', namespace: ['not-listed'], query: 'api', resourceType: 'pods', hiddenColumns: [], columnFilters: {} },
+        ]));
+    });
+    await launch(page, 'pods');
+    const search = page.getByLabel('Filter Pods', { exact: true });
+    await search.fill('example-pod');
+    const views = page.getByRole('button', { name: 'Saved views', exact: true });
+    await views.click();
+    const dialog = page.getByRole('dialog', { name: 'Saved views' });
+    await expect(dialog).toContainText('not-listed is missing');
+    await dialog.getByText('Save current view', { exact: false }).click();
+    await dialog.getByLabel('View name').fill('Example only');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Example only' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close saved views' }).click();
+    await search.fill('second-pod');
+    await views.click();
+    await dialog.getByRole('button', { name: 'Example only' }).click();
+    await dialog.getByRole('button', { name: 'Compare beside list' }).click();
+    const comparison = page.locator('.comparison-sheet');
+    await expect(comparison).toContainText('example-pod');
+    await expect(comparison).not.toContainText('second-pod');
+    await expect(search).toHaveValue('second-pod');
+    await expect(page.locator('.resource-body tbody')).toContainText('second-pod');
+});
