@@ -1,5 +1,5 @@
 import React from 'react';
-import { converter, normalizeAnsiCodes, stripAnsiCodes, highlightMatchesInHtml } from './logUtils';
+import { converter, normalizeAnsiCodes, stripAnsiCodes, highlightMatchesInHtml, parseLogPrefix } from './logUtils';
 
 // Contrasting colors for pod/container name prefixes (designed for dark backgrounds)
 const PREFIX_COLORS = [
@@ -27,37 +27,6 @@ const getColorForName = (name: any) => {
     return PREFIX_COLORS[Math.abs(hash) % PREFIX_COLORS.length];
 };
 
-// Parse prefix from content: [podName/containerName] or [containerName] or [podName]
-// Only match valid K8s resource names (lowercase alphanumeric, hyphens, dots) with optional /container suffix.
-// This avoids matching application-level log prefixes like [INFO], [Microsoft.Hosting.Lifetime], or timestamps.
-const parseLogPrefix = (content: any) => {
-    const match = content.match(/^\[([a-z0-9][a-z0-9\-.]*(\/[a-z0-9][a-z0-9\-.]*)?)\]\s*/);
-    if (match) {
-        const prefixContent = match[1];
-        const slashIndex = prefixContent.indexOf('/');
-
-        if (slashIndex !== -1) {
-            // Format: [podName/containerName]
-            return {
-                type: 'pod-container',
-                podName: prefixContent.slice(0, slashIndex),
-                containerName: prefixContent.slice(slashIndex + 1),
-                fullPrefix: prefixContent,
-                rest: content.slice(match[0].length)
-            };
-        } else {
-            // Format: [name] - could be either pod or container depending on context
-            return {
-                type: 'single',
-                name: prefixContent,
-                fullPrefix: prefixContent,
-                rest: content.slice(match[0].length)
-            };
-        }
-    }
-    return null;
-};
-
 // Rendering an entry is a pure function of (entry, parsePrefixes): the converter is not
 // created with stream:true, so no colour state leaks between lines. Cache the result per
 // entry object so re-renders (scroll, toggles, row recycling) skip the regex and ANSI work.
@@ -79,7 +48,7 @@ const getRenderedLine = (entry: any, parsePrefixes: boolean): RenderedLine => {
     return rendered;
 };
 
-function SkipIndicator({ count }: { count: number }) {
+export function SkipIndicator({ count }: { count: number }) {
     return (
         <div className="flex items-center justify-center py-1 text-gray-500 text-xs italic select-none">
             <span className="px-2 bg-gray-800/50 rounded">
@@ -100,6 +69,9 @@ interface LogLineProps {
     lineId?: number;
     /** Whether the line matches the search. Falls back to entry.isMatch. */
     isMatch?: boolean;
+    selected?: boolean;
+    gutter?: React.ReactNode;
+    snapshotPrefix?: React.ReactNode;
 }
 
 // Search props only matter to matching lines, so a term change must not re-render the rest.
@@ -109,6 +81,9 @@ const logLinePropsEqual = (prev: LogLineProps, next: LogLineProps) => {
         || prev.wrapLines !== next.wrapLines
         || prev.parsePrefixes !== next.parsePrefixes
         || prev.lineId !== next.lineId
+        || prev.selected !== next.selected
+        || prev.gutter !== next.gutter
+        || prev.snapshotPrefix !== next.snapshotPrefix
         || prev.isMatch !== next.isMatch) return false;
     const matched = next.isMatch ?? next.entry.isMatch;
     if (matched && (prev.searchTerm !== next.searchTerm || prev.searchRegex !== next.searchRegex)) return false;
@@ -127,7 +102,10 @@ export const LogLine = React.memo(function LogLine({
     wrapLines,
     parsePrefixes,
     lineId,
-    isMatch
+    isMatch,
+    selected,
+    gutter,
+    snapshotPrefix,
 }: LogLineProps) {
     // Skip indicator (for filtered view)
     if (entry.isSkipIndicator) return <SkipIndicator count={entry.skippedCount} />;
@@ -171,14 +149,15 @@ export const LogLine = React.memo(function LogLine({
     return (
         <div
             data-log-idx={lineId ?? entry.originalIndex}
-            className={`flex ${matched ? 'bg-yellow-500/10' : ''} ${wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}
+            className={`flex ${selected ? 'bg-primary/20' : matched ? 'bg-yellow-500/10' : ''} ${wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}
         >
+            {gutter}
             {showTimestamps && entry.timestamp && (
                 <span className="text-gray-500 select-none mr-2 shrink-0">
                     {entry.timestamp}
                 </span>
             )}
-            {renderPrefix()}
+            {snapshotPrefix ?? renderPrefix()}
             <span data-log-content="" dangerouslySetInnerHTML={{ __html: htmlContent }} />
         </div>
     );

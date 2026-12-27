@@ -21,6 +21,8 @@ export interface LogBufferSnapshot {
     entries: any[];
     count: number;
     firstId: number;
+    /** Changes on replacement, stays stable across appends, trims and prepends. */
+    generation: number;
     /** Lines dropped from the head by the live cap and not re-loaded since. */
     trimmedTotal: number;
 }
@@ -30,6 +32,7 @@ export class LogBuffer {
     firstId = INITIAL_FIRST_ID;
     trimmedTotal = 0;
     lastTimestamp = '';
+    private generation = 0;
     private baseCap: number;
     private cap: number;
 
@@ -63,6 +66,7 @@ export class LogBuffer {
 
     /** Replace everything (fresh fetch, jump, clear). Resets ids and the cap. */
     replace(entries: any[]) {
+        this.generation++;
         this.entries = entries;
         this.firstId = INITIAL_FIRST_ID;
         this.trimmedTotal = 0;
@@ -152,6 +156,7 @@ export class LogBuffer {
     }
 
     snapshot(): LogBufferSnapshot {
-        return { entries: this.entries, count: this.entries.length, firstId: this.firstId, trimmedTotal: this.trimmedTotal };
+        return { entries: this.entries, count: this.entries.length, firstId: this.firstId,
+            generation: this.generation, trimmedTotal: this.trimmedTotal };
     }
 }

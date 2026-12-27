@@ -4,7 +4,13 @@ import { GetMultiPodLogs, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
 import Tooltip from '~/components/shared/Tooltip';
-import { converter, normalizeAnsiCodes, stripAnsiCodes } from '~/components/shared/log-viewer/logUtils';
+import { LogDisplayControls, LogFieldFilter } from '~/components/shared/log-viewer/LogDisplayControls';
+import { LogGrid } from '~/components/shared/log-viewer/LogGrid';
+import { LogInspector } from '~/components/shared/log-viewer/LogInspector';
+import { LogRow } from '~/components/shared/log-viewer/LogRow';
+import { matchesLog } from '~/components/shared/log-viewer/structuredLogs';
+import { useLogDisplay } from '~/components/shared/log-viewer/useLogDisplay';
+import { useLogSelection } from '~/components/shared/log-viewer/useLogSelection';
 import {
     MagnifyingGlassIcon,
     ArrowPathIcon,
@@ -40,36 +46,6 @@ function formatTimestamp(timestamp: any) {
         fractionalSecondDigits: 3,
         hour12: false
     } as any);
-}
-
-function LogLine({ entry, showPodName = true, showTimestamp = true }: { entry: any; showPodName?: boolean; showTimestamp?: boolean }) {
-    // Convert ANSI codes to HTML for colored output
-    const htmlMessage = useMemo(() => {
-        const normalized = normalizeAnsiCodes(entry.message || '');
-        return converter.toHtml(normalized);
-    }, [entry.message]);
-
-    return (
-        <div className="flex font-mono text-xs hover:bg-surface-light px-2 py-0.5">
-            {showTimestamp && (
-                <span className="text-gray-500 mr-3 flex-shrink-0">
-                    {formatTimestamp(entry.timestamp)}
-                </span>
-            )}
-            {showPodName && (
-                <span
-                    className="mr-3 flex-shrink-0 font-medium"
-                    style={{ color: entry.color }}
-                >
-                    [{entry.podName}/{entry.container}]
-                </span>
-            )}
-            <span
-                className="text-text whitespace-pre-wrap break-all"
-                dangerouslySetInnerHTML={{ __html: htmlMessage }}
-            />
-        </div>
-    );
 }
 
 export default function MultiLogViewer({
@@ -109,9 +85,19 @@ export default function MultiLogViewer({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [showTimestamps, setShowTimestamps] = useState(true);
     const [showPodNames, setShowPodNames] = useState(true);
     const [filterPod, setFilterPod] = useState('');
+
+    const region = useRef<HTMLDivElement>(null);
+    const request = useRef(0);
+    useEffect(() => {
+        // A response started on the previous cluster must never populate this context.
+        request.current++;
+        setEntries([]);
+        setFilterPod('');
+        setError(null);
+        setLoading(false);
+    }, [currentContext]);
 
     // Compute effective namespace for API calls
     // '*' means all namespaces (fetch with empty string), otherwise use the selected namespace(s)
@@ -152,9 +138,11 @@ export default function MultiLogViewer({
         const hasInitialLabels = initialLabelSelector && Object.keys(initialLabelSelector).length > 0;
 
         if (hasInitialPods || hasInitialLabels) {
-            autoFetchDone.current = true;
             // Small delay to let the component state settle, then trigger fetch
+            const id = ++request.current;
             const timer = setTimeout(() => {
+                if (id !== request.current) return;
+                autoFetchDone.current = true;
                 // Inline fetch logic to avoid circular dependency
                 const doFetch = async () => {
                     setLoading(true);
@@ -171,12 +159,13 @@ export default function MultiLogViewer({
                             tailLines,
                             sinceSeconds
                         );
-                        setEntries(result || []);
+                        if (id === request.current) setEntries(result || []);
                     } catch (err: any) {
+                        if (id !== request.current) return;
                         setError(err.message || 'Failed to fetch logs');
                         setEntries([]);
                     } finally {
-                        setLoading(false);
+                        if (id === request.current) setLoading(false);
                     }
                 };
                 doFetch();
@@ -200,6 +189,7 @@ export default function MultiLogViewer({
 
     // Fetch logs
     const fetchLogs = useCallback(async () => {
+        const id = ++request.current;
         setLoading(true);
         setError(null);
 
@@ -260,6 +250,7 @@ export default function MultiLogViewer({
                 );
             }
 
+            if (id !== request.current) return;
             setEntries(result || []);
 
             // Auto-scroll to bottom
@@ -272,10 +263,11 @@ export default function MultiLogViewer({
                 }, 100);
             }
         } catch (err: any) {
+            if (id !== request.current) return;
             setError(err.message || 'Failed to fetch logs');
             setEntries([]);
         } finally {
-            setLoading(false);
+            if (id === request.current) setLoading(false);
         }
     }, [effectiveNamespace, isAllNamespaces, selectorMode, labelSelector, selectedPods, container, tailLines, sinceSeconds, parseLabelSelector, availablePods]);
 
@@ -286,25 +278,33 @@ export default function MultiLogViewer({
         return Array.from(pods).sort();
     }, [entries]);
 
-    // Filter entries
-    const filteredEntries = useMemo(() => {
-        return entries.filter((entry: any) => {
-            if (filterPod && entry.podName !== filterPod) return false;
-            if (searchQuery) {
-                const query = searchQuery.toLowerCase();
-                // Strip ANSI codes before searching so matches work across color boundaries
-                const plainMessage = stripAnsiCodes(entry.message || '').toLowerCase();
-                if (!plainMessage.includes(query)) return false;
-            }
-            return true;
-        });
-    }, [entries, filterPod, searchQuery]);
+    const sources = useMemo(() => ({ allPods: true, allContainers: true }), [currentContext]);
+    const logs = useMemo(() => entries.map((e, index) => ({
+        content: e.message || '', timestamp: e.timestamp, podName: e.podName,
+        container: e.container, color: e.color, index,
+    })), [entries]);
+    const display = useLogDisplay({
+        context: currentContext || '', sources, entries: logs, count: logs.length, firstId: 0,
+        defaultWrap: true, defaultTime: true,
+    });
+    const { view, fieldFilter } = display;
+    const regex = useMemo(() => searchQuery
+        ? new RegExp(searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null, [searchQuery]);
+    const filteredEntries = useMemo(() => logs.filter(entry => {
+        if (filterPod && entry.podName !== filterPod) return false;
+        if (fieldFilter && view.read(entry).fields.get(fieldFilter.key) !== fieldFilter.value) return false;
+        return !regex || matchesLog(entry, regex, view.read, searchQuery);
+    }), [logs, filterPod, fieldFilter, regex, view.read, searchQuery]);
+    const highlight = useLogSelection(region, view, {
+        displayCount: filteredEntries.length,
+        getRow: i => ({ entry: filteredEntries[i], originalIndex: filteredEntries[i]?.index }),
+    }, filteredEntries);
 
     // Download logs
     const downloadLogs = useCallback(() => {
         const content = filteredEntries.map((e: any) => {
             const ts = new Date(e.timestamp).toISOString();
-            return `${ts} [${e.podName}/${e.container}] ${e.message}`;
+            return `${ts} [${e.podName}/${e.container}] ${e.content}`;
         }).join('\n');
 
         const blob = new Blob([content], { type: 'text/plain' });
@@ -482,8 +482,8 @@ export default function MultiLogViewer({
 
             {/* Toolbar */}
             {entries.length > 0 && (
-                <div className="flex-shrink-0 p-2 border-b border-border bg-surface flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
+                <div className="flex-shrink-0 p-2 border-b border-border bg-surface flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 max-w-full overflow-x-auto whitespace-nowrap">
                         <span className="text-xs text-gray-400">
                             {filteredEntries.length} / {entries.length} lines
                         </span>
@@ -510,7 +510,8 @@ export default function MultiLogViewer({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <LogDisplayControls display={display} />
                         <div className="relative">
                             <MagnifyingGlassIcon className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                             <input
@@ -528,13 +529,17 @@ export default function MultiLogViewer({
                         <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
                             <input
                                 type="checkbox"
-                                checked={showTimestamps}
-                                onChange={(e: any) => setShowTimestamps(e.target.checked)}
+                                checked={view.showTime}
+                                onChange={() => display.toggleColumn('@time')}
                                 className="rounded bg-surface border-border"
                             />
                             Timestamps
                         </label>
                         <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
+                            <input type="checkbox" checked={view.wrap} onChange={display.toggleWrap} />
+                            Wrap lines
+                        </label>
+                        {view.mode === 'raw' && <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={showPodNames}
@@ -542,7 +547,7 @@ export default function MultiLogViewer({
                                 className="rounded bg-surface border-border"
                             />
                             Pod Names
-                        </label>
+                        </label>}
                         <Tooltip content="Scroll to top">
                             <button
                                 onClick={() => virtuosoRef.current?.scrollToIndex({ index: 0 })}
@@ -553,7 +558,7 @@ export default function MultiLogViewer({
                         </Tooltip>
                         <Tooltip content="Scroll to bottom">
                             <button
-                                onClick={() => virtuosoRef.current?.scrollToIndex({ index: filteredEntries.length - 1 })}
+                                onClick={() => virtuosoRef.current?.scrollToIndex({ index: 'LAST', align: 'end' })}
                                 className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
                                 <ChevronDoubleDownIcon className="h-4 w-4" />
@@ -572,35 +577,47 @@ export default function MultiLogViewer({
             )}
 
             {/* Log Content */}
-            <div className="flex-1 min-h-0 overflow-hidden bg-background">
-                {loading ? (
-                    <div className="flex items-center justify-center h-32">
-                        <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
-                    </div>
-                ) : entries.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <DocumentTextIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>Select pods and fetch logs to view them here</p>
-                    </div>
-                ) : filteredEntries.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <MagnifyingGlassIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>No logs match your filter</p>
-                    </div>
-                ) : (
-                    <Virtuoso
-                        ref={virtuosoRef}
-                        data={filteredEntries}
-                        itemContent={(index, entry) => (
-                            <LogLine
-                                entry={entry}
-                                showPodName={showPodNames}
-                                showTimestamp={showTimestamps}
+            <LogFieldFilter display={display} />
+            <div className="flex flex-col flex-1 min-h-0">
+                <LogGrid display={display} list={virtuosoRef}>
+                    <div ref={region} data-log-region data-selectable-region tabIndex={-1} className="flex-1 min-h-0 overflow-hidden bg-background font-mono text-xs">
+                        {loading ? (
+                            <div className="flex items-center justify-center h-32">
+                                <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
+                            </div>
+                        ) : entries.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-32 text-gray-500">
+                                <DocumentTextIcon className="h-12 w-12 mb-2 opacity-50" />
+                                <p>Select pods and fetch logs to view them here</p>
+                            </div>
+                        ) : filteredEntries.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-32 text-gray-500">
+                                <MagnifyingGlassIcon className="h-12 w-12 mb-2 opacity-50" />
+                                <p>No logs match your filter</p>
+                            </div>
+                        ) : (
+                            <Virtuoso
+                                ref={virtuosoRef}
+                                data={filteredEntries}
+                                itemsRendered={highlight}
+                                itemContent={(_, entry) => (
+                                    <LogRow entry={entry} id={entry.index} view={view} inspect={display.inspect}
+                                        selected={display.selected?.entry === entry} regex={regex}
+                                        snapshotPrefix={view.mode === 'raw' && (
+                                            <>
+                                                {view.showTime && <span className="text-gray-500 mr-3 shrink-0">{formatTimestamp(entry.timestamp)}</span>}
+                                                {showPodNames && <span className="mr-3 shrink-0 font-medium" style={{ color: entry.color }}>
+                                                    [{entry.podName}/{entry.container}]
+                                                </span>}
+                                            </>
+                                        )} />
+                                )}
+                                style={{ height: '100%' }}
                             />
                         )}
-                        style={{ height: '100%' }}
-                    />
-                )}
+                    </div>
+                </LogGrid>
+                <LogInspector display={display} regex={regex} />
             </div>
         </div>
     );

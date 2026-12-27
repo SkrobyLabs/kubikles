@@ -30,7 +30,7 @@ import { formatAge } from '~/utils/formatting';
 import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
 import { ALL_PODS } from '~/components/shared/log-viewer';
-import { getLogContainerNames } from '~/components/shared/log-viewer/logTarget';
+import { getLogContainerNames, getLogWorkload } from '~/components/shared/log-viewer/logTarget';
 import { useLinkOpener } from '~/lib/links/openers';
 import { viewForKind } from '~/lib/links/kinds';
 
@@ -255,7 +255,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
         }
         podContainerMap[pod.metadata.name] = containers;
 
-        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp);
+        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp, getLogWorkload(pod));
     }, [openLogs]);
 
     // The Logs action of a windowed row and of a Kubikles link: siblings are listed at open time.

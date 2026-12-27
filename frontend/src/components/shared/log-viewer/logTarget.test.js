@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getLogContainerNames, resolveLogTargetFromPods } from './logTarget';
+import { getLogContainerNames, getLogWorkload, resolveLogTargetFromPods } from './logTarget';
 
 const pod = ({ name, phase = 'Running', initState, appState, deleting = false }) => ({
     metadata: {
@@ -23,6 +23,21 @@ const pod = ({ name, phase = 'Running', initState, appState, deleting = false })
 });
 
 describe('log target resolution', () => {
+    it('shares a stable layout across replicas and rollouts without guessing from a name alone', () => {
+        const app = pod({ name: 'shop-42-x33' });
+        expect(getLogWorkload(app)).toBe('');
+        app.metadata.ownerReferences = [{ kind: 'ReplicaSet', name: 'shop-42', controller: true }];
+        expect(getLogWorkload(app)).toBe('shop-42');
+        app.metadata.labels = { 'pod-template-hash': '42' };
+        expect(getLogWorkload(app)).toBe('shop');
+        expect(resolveLogTargetFromPods('default', [app], 'shop-42')).toMatchObject({
+            ownerName: 'shop-42', layoutWorkload: 'shop',
+        });
+        expect(getLogWorkload(app, 'explicit')).toBe('explicit');
+        app.metadata.ownerReferences[0].kind = 'StatefulSet';
+        expect(getLogWorkload(app)).toBe('shop-42');
+    });
+
     it('orders running app containers before completed init containers', () => {
         const result = getLogContainerNames(pod({
             name: 'workload-1',

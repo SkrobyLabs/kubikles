@@ -44,9 +44,15 @@ export const toRFC3339 = (str: any) => {
     return normalized;
 };
 
-/**
- * Log entry structure: { timestamp: string, content: string, source: 'initial'|'before'|'after'|'stream' }
- */
+/** Only merged streams have a Kubikles [pod/container], [pod] or [container] prefix. */
+export function parseLogPrefix(content: string) {
+    const match = /^\[([a-z0-9][a-z0-9.-]*)(?:\/([a-z0-9][a-z0-9.-]*))?\](?: |$)/.exec(content);
+    if (!match) return null;
+    const rest = content.slice(match[0].length);
+    return match[2]
+        ? { type: 'pod-container' as const, podName: match[1], containerName: match[2], rest }
+        : { type: 'single' as const, name: match[1], rest };
+}
 
 /**
  * Parse a raw log string (with timestamps) into structured log entries.
@@ -59,10 +65,10 @@ export const parseLogLines = (rawLogs: any, source: any) => {
     return rawLogs.split('\n')
         .filter((line: any) => line.trim())
         .map((line: any) => {
-            // Match K8s timestamp format: 2024-11-26T14:30:00.123456789Z
-            const match = line.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)\s*(.*)/);
+            // Remove only the transport separator. Indentation belongs to the payload.
+            const match = line.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)(?: |$)/);
             if (match) {
-                return { timestamp: match[1], content: match[2], source };
+                return { timestamp: match[1], content: line.slice(match[0].length), source };
             }
             // Line without timestamp (shouldn't happen if we always fetch with timestamps)
             return { timestamp: '', content: line, source };

@@ -28,16 +28,22 @@ import SearchSelect from '../SearchSelect';
 import Tooltip from '../Tooltip';
 
 import { useLogStream, ALL_CONTAINERS, ALL_PODS } from './useLogStream';
+import { LogDisplayControls, LogFieldFilter } from './LogDisplayControls';
+import { LogGrid } from './LogGrid';
+import { LogInspector } from './LogInspector';
+import { LogRow } from './LogRow';
+import { useLogDisplay } from './useLogDisplay';
+import { useLogSelection } from './useLogSelection';
 import { useLogSearch } from './useLogSearch';
 import { isListCovered, isListShown, watchListReady } from './listReady';
-import { LogLine, Spinner } from './LogLine';
+import { SkipIndicator, Spinner } from './LogLine';
 import { useTabActive } from './TabActiveContext';
 import { createFollowPin, followKeyDirection } from './followPin';
 import { EventsOn } from 'wailsjs/runtime/runtime';
-import { requestFrameOrTimeout } from '~/utils/frame';
+import { requestFrameOrTimeout, type FrameHandle } from '~/utils/frame';
 import { TimePickerModal } from './TimePickerModal';
 import LogClock from './LogClock';
-import { logsToVisibleString, logsToDebugString, stripAnsiCodes } from './logUtils';
+import { logsToVisibleString, logsToDebugString } from './logUtils';
 import { GetAllContainersLogsAll, GetAllPodsLogsAll } from 'wailsjs/go/app/App';
 
 // Virtuoso header/footer are module-level so they keep their identity across renders
@@ -86,18 +92,22 @@ const LOG_LIST_COMPONENTS = { Header: LogListHeader, Footer: LogListFooter };
 const LOG_LIST_STYLE = { height: '100%' };
 const LOG_LIST_VIEWPORT = { top: 0, bottom: 0 };
 
+const EMPTY_NAMES: string[] = [];
+const EMPTY_CONTAINERS: Record<string, string[]> = {};
+
 export default function LogViewer({
     namespace: initialNamespace,
     pod: initialPod,
-    containers: initialContainers = [],
-    siblingPods: initialSiblingPods = [],
-    podContainerMap: initialPodContainerMap = {},
+    containers: initialContainers = EMPTY_NAMES,
+    siblingPods: initialSiblingPods = EMPTY_NAMES,
+    podContainerMap: initialPodContainerMap = EMPTY_CONTAINERS,
     ownerName: initialOwnerName = '',
+    layoutWorkload,
     podCreationTime: initialPodCreationTime = '',
     resolveFreshPods,
     tabContext = '',
     isActive: isActiveProp
-}: { namespace: any; pod: any; containers?: any; siblingPods?: any; podContainerMap?: any; ownerName?: any; podCreationTime?: any; resolveFreshPods?: any; tabContext?: any; isActive?: boolean }) {
+}: { namespace: any; pod: any; containers?: any; siblingPods?: any; podContainerMap?: any; ownerName?: any; layoutWorkload?: string; podCreationTime?: any; resolveFreshPods?: any; tabContext?: any; isActive?: boolean }) {
     const tabActive = useTabActive();
     const isActive = isActiveProp ?? tabActive;
     const { currentContext, connectionMode, lastRefresh } = useK8s();
@@ -185,8 +195,6 @@ export default function LogViewer({
         container: selectedContainer && selectedContainer !== ALL_CONTAINERS ? selectedContainer : undefined,
         pod: selectedPod && selectedPod !== ALL_PODS ? selectedPod : undefined,
     });
-    const [wrapLines, setWrapLines] = useState(() => getSafeConfig('logs.lineWrap', true, (v: any) => typeof v === 'boolean'));
-    const [showTimestamps, setShowTimestamps] = useState(() => getSafeConfig('logs.showTimestamps', false, (v: any) => typeof v === 'boolean'));
     const [showPrevious, setShowPrevious] = useState(false);
     const [showTimeModal, setShowTimeModal] = useState(false);
     const [sinceTime, setSinceTime] = useState('');
@@ -202,19 +210,6 @@ export default function LogViewer({
     const logsContainerRef = useRef<HTMLDivElement>(null);
     const isAtBottomRef = useRef(true);
     const followPinRef = useRef(createFollowPin());
-    // Tracks the underlying-buffer position of the current selection so copy
-    // can synthesize text from stream.logs even after Virtuoso unmounts lines.
-    const selectionStateRef = useRef<{
-        anchor: { idx: number; offset: number } | null;
-        focus: { idx: number; offset: number } | null;
-    }>({ anchor: null, focus: null });
-    // True while a mouse button is held. Browser selectionchange events that
-    // fire outside of this window (e.g. scroll-driven node detach/reattach)
-    // are ignored so they cannot clobber the frozen selection state.
-    const isMouseDownRef = useRef(false);
-    // Whether any selection overlay divs are currently in the DOM, so the common
-    // no-selection case (every streamed batch) can skip the DOM walk entirely.
-    const hasOverlaysRef = useRef(false);
 
     // Check if this tab is stale
     const isStale = tabContext && tabContext !== currentContext;
@@ -286,17 +281,41 @@ export default function LogViewer({
         isActive
     });
 
-    // Search hook
+    const sources = useMemo(() => ({
+        pod: selectedPod,
+        container: selectedContainer,
+        allPods: selectedPod === ALL_PODS,
+        allContainers: selectedContainer === ALL_CONTAINERS,
+        podContainerMap,
+    }), [selectedPod, selectedContainer, podContainerMap]);
+    const display = useLogDisplay({
+        context: tabContext || currentContext || '',
+        namespace, workload: layoutWorkload ?? ownerName, sources,
+        entries: stream.logs, count: stream.logCount,
+        firstId: stream.firstItemIndex, generation: stream.generation,
+        defaultWrap: getSafeConfig('logs.lineWrap', true, (v: unknown) => typeof v === 'boolean'),
+        defaultTime: getSafeConfig('logs.showTimestamps', false, (v: unknown) => typeof v === 'boolean'),
+    });
+    const { view, inspect, selected, fieldFilter } = display;
+    const { wrap: wrapLines, showTime: showTimestamps } = view;
     const search = useLogSearch({
         logs: stream.logs,
         logCount: stream.logCount,
         firstId: stream.firstItemIndex,
-        getConfig,
-        getSafeConfig
+        read: view.read, fieldFilter, isActive,
+        getConfig, getSafeConfig,
     });
+    const selectionScope = useMemo(() => ({}), [
+        stream.generation, fieldFilter, search.displayIsDerived, search.searchRegex,
+        search.contextLinesBefore, search.contextLinesAfter,
+    ]);
+    const applySelectionHighlight = useLogSelection(logsContainerRef, view, search, selectionScope);
 
     // Auto-follow is active when in 'end' mode with no custom time filter
     const isFollowing = viewMode === 'end' && !sinceTime && !showPrevious && autoFollow && !isStale && !stream.isAllLoaded;
+
+    // Keep collecting lines while the inspector holds the current reading position.
+    const followTail = isFollowing && !selected;
 
     // Manage streaming based on follow state
     useEffect(() => {
@@ -341,267 +360,6 @@ export default function LogViewer({
         if (!isStale && namespace && selectedPod) stream.fetchLogs({ refreshTarget: true });
     }, [lastRefresh, isStale, namespace, selectedPod, stream.fetchLogs]);
 
-    // Paint a precise selection overlay on each mounted line within the
-    // recorded buffer range. Native ::selection is hidden via CSS because
-    // Virtuoso recycles DOM nodes, making the browser's selection rectangle
-    // slide to whichever content currently occupies those nodes. We rebuild
-    // a DOM Range against the live content span and lay <div>s over each
-    // client rect, so wrap/scroll/recycling all stay visually correct.
-    const applySelectionHighlight = useCallback(() => {
-        const container = logsContainerRef.current;
-        if (!container) return;
-        const a = selectionStateRef.current.anchor;
-        const f = selectionStateRef.current.focus;
-        const hasSelection = !!a && !!f && !(a.idx === f.idx && a.offset === f.offset);
-        if (!hasSelection && !hasOverlaysRef.current) return;
-
-        container.querySelectorAll('.log-selection-overlay').forEach(el => el.remove());
-        hasOverlaysRef.current = false;
-        if (!hasSelection || !a || !f) return;
-
-        const forward = a.idx < f.idx || (a.idx === f.idx && a.offset <= f.offset);
-        const start = forward ? a : f;
-        const end = forward ? f : a;
-
-        const rangeForChars = (root: HTMLElement, from: number, to: number): Range | null => {
-            const range = document.createRange();
-            let counted = 0;
-            let startSet = false;
-            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-            let node: Node | null;
-            while ((node = walker.nextNode())) {
-                const len = (node.textContent ?? '').length;
-                const next = counted + len;
-                if (!startSet && from <= next) {
-                    range.setStart(node, Math.max(0, from - counted));
-                    startSet = true;
-                }
-                if (startSet && to <= next) {
-                    range.setEnd(node, Math.max(0, to - counted));
-                    return range;
-                }
-                counted = next;
-            }
-            if (startSet) {
-                range.setEnd(root, root.childNodes.length);
-                return range;
-            }
-            return null;
-        };
-
-        container.querySelectorAll<HTMLElement>('[data-log-idx]').forEach(lineEl => {
-            const idx = parseInt(lineEl.dataset.logIdx as string, 10);
-            if (idx < start.idx || idx > end.idx) return;
-            const contentSpan = lineEl.querySelector('[data-log-content]') as HTMLElement | null;
-            if (!contentSpan) return;
-            const lineLen = contentSpan.textContent?.length ?? 0;
-            const fromChar = idx === start.idx ? start.offset : 0;
-            const toChar = idx === end.idx ? end.offset : lineLen;
-            if (toChar <= fromChar) return;
-            const range = rangeForChars(contentSpan, fromChar, toChar);
-            if (!range) return;
-            const rects = range.getClientRects();
-            const lineRect = lineEl.getBoundingClientRect();
-            for (let i = 0; i < rects.length; i++) {
-                const rect = rects[i];
-                if (rect.width === 0 || rect.height === 0) continue;
-                const overlay = document.createElement('div');
-                overlay.className = 'log-selection-overlay';
-                overlay.style.left = (rect.left - lineRect.left) + 'px';
-                overlay.style.top = (rect.top - lineRect.top) + 'px';
-                overlay.style.width = rect.width + 'px';
-                overlay.style.height = rect.height + 'px';
-                lineEl.appendChild(overlay);
-                hasOverlaysRef.current = true;
-            }
-        });
-    }, []);
-
-    // Re-apply the selection overlay whenever Virtuoso swaps content into a
-    // recycled line div. itemsRendered runs in a useEffect (after paint), so a
-    // stale overlay would flash for a frame; MutationObserver fires in a
-    // microtask before the next paint, eliminating the flash. We filter our
-    // own overlay add/remove mutations to avoid feedback loops.
-    useEffect(() => {
-        const container = logsContainerRef.current;
-        if (!container) return;
-        let rafId: number | null = null;
-        const schedule = () => {
-            if (rafId !== null) return;
-            rafId = requestAnimationFrame(() => {
-                rafId = null;
-                applySelectionHighlight();
-            });
-        };
-        const isOurOverlayMutation = (m: MutationRecord) => {
-            if (m.type !== 'childList') return false;
-            const onlyOverlay = (nodes: NodeList) => {
-                for (let i = 0; i < nodes.length; i++) {
-                    const n = nodes[i];
-                    if (!(n instanceof Element) || !n.classList.contains('log-selection-overlay')) return false;
-                }
-                return true;
-            };
-            return onlyOverlay(m.addedNodes) && onlyOverlay(m.removedNodes);
-        };
-        const observer = new MutationObserver((mutations) => {
-            // Nothing to repaint without a selection or stale overlays: skip the scan.
-            if (!hasOverlaysRef.current && !(selectionStateRef.current.anchor && selectionStateRef.current.focus)) return;
-            for (const m of mutations) {
-                if (isOurOverlayMutation(m)) continue;
-                schedule();
-                return;
-            }
-        });
-        observer.observe(container, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['data-log-idx']
-        });
-        return () => {
-            observer.disconnect();
-            if (rafId !== null) cancelAnimationFrame(rafId);
-        };
-    }, [applySelectionHighlight]);
-
-    // Track the underlying-buffer position of the current selection. Virtuoso
-    // unmounts off-screen lines, so a native copy would only include text that
-    // happens to be in the DOM. We record (idx, offset) into stream.logs on
-    // every selectionchange (skipping ends whose line is no longer mounted) and
-    // synthesize the copy text from the buffer below.
-    useEffect(() => {
-        const findLogLine = (node: Node | null): HTMLElement | null => {
-            let el: HTMLElement | null = node && node.nodeType === 1
-                ? (node as HTMLElement)
-                : node?.parentElement ?? null;
-            const container = logsContainerRef.current;
-            while (el && el !== document.body) {
-                if (el.dataset && el.dataset.logIdx !== undefined) return el;
-                if (container && el === container) return null;
-                el = el.parentElement;
-            }
-            return null;
-        };
-
-        const computeOffset = (lineEl: HTMLElement, container: Node, offset: number) => {
-            const span = lineEl.querySelector('[data-log-content]');
-            if (!span) return 0;
-            try {
-                const range = document.createRange();
-                range.setStart(span, 0);
-                range.setEnd(container, offset);
-                return range.toString().length;
-            } catch {
-                return 0;
-            }
-        };
-
-        const handleSelectionChange = () => {
-            const sel = document.getSelection();
-            if (!sel || sel.rangeCount === 0) return;
-
-            // Freeze the selection state once the user releases the mouse —
-            // any subsequent selectionchange is browser-driven (scroll detaches
-            // nodes, browser collapses/re-anchors the range) and would corrupt
-            // our recorded position. Allow the first update though, so we can
-            // pick up the initial selection.
-            const hasState = !!(selectionStateRef.current.anchor || selectionStateRef.current.focus);
-            if (!isMouseDownRef.current && hasState) return;
-
-            const anchorLineEl = findLogLine(sel.anchorNode);
-            const focusLineEl = findLogLine(sel.focusNode);
-
-            if (anchorLineEl) {
-                selectionStateRef.current.anchor = {
-                    idx: parseInt(anchorLineEl.dataset.logIdx as string, 10),
-                    offset: computeOffset(anchorLineEl, sel.anchorNode!, sel.anchorOffset)
-                };
-            }
-            if (focusLineEl) {
-                selectionStateRef.current.focus = {
-                    idx: parseInt(focusLineEl.dataset.logIdx as string, 10),
-                    offset: computeOffset(focusLineEl, sel.focusNode!, sel.focusOffset)
-                };
-            }
-            applySelectionHighlight();
-        };
-
-        const handleMouseDown = (e: MouseEvent) => {
-            isMouseDownRef.current = true;
-            // Click without shift inside our container starts a new selection;
-            // clear stored state so the freeze gate doesn't suppress the first
-            // selectionchange of the new interaction.
-            const target = e.target as Node | null;
-            if (logsContainerRef.current?.contains(target) && !e.shiftKey) {
-                selectionStateRef.current = { anchor: null, focus: null };
-            }
-        };
-        const handleMouseUp = () => { isMouseDownRef.current = false; };
-
-        document.addEventListener('selectionchange', handleSelectionChange);
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('mouseup', handleMouseUp);
-        return () => {
-            document.removeEventListener('selectionchange', handleSelectionChange);
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [applySelectionHighlight]);
-
-    // Intercept copy so we pull text from stream.logs (the full underlying
-    // buffer) rather than the partial DOM, using the offsets recorded above.
-    useEffect(() => {
-        const handleCopy = (e: ClipboardEvent) => {
-            const sel = document.getSelection();
-            if (!sel || sel.rangeCount === 0) return;
-            const container = logsContainerRef.current;
-            if (!container) return;
-            const inContainer = container.contains(sel.anchorNode) || container.contains(sel.focusNode);
-            if (!inContainer) return;
-
-            const state = selectionStateRef.current;
-            if (!state.anchor || !state.focus) return;
-
-            const a = state.anchor;
-            const f = state.focus;
-            const forward = a.idx < f.idx || (a.idx === f.idx && a.offset <= f.offset);
-            const start = forward ? a : f;
-            const end = forward ? f : a;
-            if (start.idx === end.idx && start.offset === end.offset) return;
-
-            const parsePrefixesNow = selectedPod === ALL_PODS || selectedContainer === ALL_CONTAINERS;
-            const prefixRe = /^\[([a-z0-9][a-z0-9\-.]*(\/[a-z0-9][a-z0-9\-.]*)?)\]\s*/;
-            const parts: string[] = [];
-            for (let i = start.idx; i <= end.idx; i++) {
-                // Ids are stable across head trimming; lines trimmed away are copied as blanks.
-                const entry = stream.getEntryById(i);
-                if (!entry) { parts.push(''); continue; }
-                let content: string = entry.content || '';
-                if (parsePrefixesNow) {
-                    const m = content.match(prefixRe);
-                    if (m) content = content.slice(m[0].length);
-                }
-                let text = stripAnsiCodes(content);
-                if (i === start.idx && i === end.idx) {
-                    text = text.slice(start.offset, end.offset);
-                } else if (i === start.idx) {
-                    text = text.slice(start.offset);
-                } else if (i === end.idx) {
-                    text = text.slice(0, end.offset);
-                }
-                parts.push(text);
-            }
-
-            e.clipboardData?.setData('text/plain', parts.join('\n'));
-            e.preventDefault();
-        };
-
-        document.addEventListener('copy', handleCopy);
-        return () => document.removeEventListener('copy', handleCopy);
-    }, [stream.getEntryById, selectedPod, selectedContainer]);
-
-
     // Virtuoso callbacks
     const handleAtBottomStateChange = useCallback((atBottom: any) => {
         isAtBottomRef.current = atBottom;
@@ -620,13 +378,6 @@ export default function LogViewer({
         if (stream.isAllLoaded || !stream.hasMoreAfter || isFollowing) return;
         stream.loadNewerLogs();
     }, [stream.isAllLoaded, stream.hasMoreAfter, isFollowing, stream.loadNewerLogs]);
-
-    const followOutput = useCallback((isAtBottom: any) => {
-        // 'smooth' restarts its animation on every append and lags behind a fast stream.
-        // The pin, not the list's at-bottom flag, decides: a burst of lines makes that flag false.
-        if (isFollowing && (isAtBottom || followPinRef.current.isPinned())) return 'auto';
-        return false;
-    }, [isFollowing]);
 
     // Scroll helpers
     const scrollToTop = useCallback(() => {
@@ -752,13 +503,13 @@ export default function LogViewer({
         }
     };
 
-    const downloadVisibleLogs = async () => {
+    const downloadLoadedLogs = async () => {
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
         const filename = `${selectedPod}-${timestamp}.log`;
         try {
             await SavePodLogs(logsToVisibleString(stream.getEntries(), showTimestamps), filename);
         } catch (err: any) {
-            console.error('Failed to save visible logs:', err);
+            console.error('Failed to save loaded logs:', err);
         }
     };
 
@@ -772,29 +523,16 @@ export default function LogViewer({
         }
     };
 
-    // Render log item
-    const parsePrefixes = selectedPod === ALL_PODS || selectedContainer === ALL_CONTAINERS;
-
     const getDisplayRow = search.getRow;
     const renderLogItem = useCallback((index: number) => {
         const row = getDisplayRow(index);
         if (!row) return null;
-
-        // Row wrappers are throwaway; LogLine receives the stable entry plus primitives,
-        // so React.memo skips every line whose own inputs did not change.
+        if (row.isSkipIndicator) return <SkipIndicator count={row.skippedCount!} />;
         return (
-            <LogLine
-                entry={row.isSkipIndicator ? row : row.entry}
-                lineId={row.originalIndex}
-                isMatch={row.isMatch}
-                showTimestamps={showTimestamps}
-                searchTerm={search.searchTerm}
-                searchRegex={search.searchRegex}
-                wrapLines={wrapLines}
-                parsePrefixes={parsePrefixes}
-            />
+            <LogRow entry={row.entry} id={row.originalIndex!} view={view} inspect={inspect}
+                selected={selected?.entry === row.entry} regex={row.isMatch ? search.searchRegex : null} />
         );
-    }, [getDisplayRow, showTimestamps, search.searchTerm, search.searchRegex, wrapLines, parsePrefixes]);
+    }, [getDisplayRow, view, inspect, selected, search.searchRegex]);
 
     const listContext = useMemo<LogListContext>(() => ({
         loadingBefore: stream.loadingBefore,
@@ -840,7 +578,9 @@ export default function LogViewer({
                 (virtuosoRef as any).current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
             }
         };
-        const onDown = () => pin.setHeld(true);
+        const onDown = (e: PointerEvent) => {
+            if (!(e.target as Element)?.closest('button')) pin.setHeld(true);
+        };
         const onUp = () => pin.setHeld(false);
         let lastTop = -1;
         const onScroll = (e: Event) => {
@@ -873,34 +613,58 @@ export default function LogViewer({
         };
     }, []);
 
-    // While following and pinned, land on the true end after every change to the list. The list's
-    // own follow only fires when the count grows and can stop short of the end when lines wrap or
-    // arrive in bursts; it does not fire at all once the buffer is full and trims as it appends.
-    useEffect(() => {
-        if (!isFollowing || !isActive || !followPinRef.current.isPinned()) return;
-        const handle = requestFrameOrTimeout(() => {
+    // Rows and history headers may finish measuring after the first scroll, especially when
+    // returning to a hidden tab. Coalesce new measurements and batches into one pin per frame.
+    const pinFrame = useRef<FrameHandle | null>(null);
+    const schedulePin = useCallback(() => {
+        if (pinFrame.current || !followTail || !isActive || !followPinRef.current.isPinned()) return;
+        pinFrame.current = requestFrameOrTimeout(() => {
+            pinFrame.current = null;
             if (!followPinRef.current.isPinned()) return;
-            (virtuosoRef as any).current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
+            // scrollToIndex retries as heights settle, even after the user has unpinned.
+            // Use the measured end once. A new measurement schedules its own guarded pin.
+            const scroller = logsContainerRef.current?.querySelector<HTMLElement>('[data-virtuoso-scroller]');
+            if (scroller && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight) {
+                scroller.scrollTop = scroller.scrollHeight;
+            }
         });
-        return () => handle.cancel();
-    }, [isFollowing, isActive, stream.logCount, stream.firstItemIndex, search.displayCount]);
+    }, [followTail, isActive]);
+    // Virtuoso's built-in followOutput scrolls on viewport shrink even when its callback
+    // returns false. Handle resizing here too, so opening Details never jumps to the tail.
+    useEffect(() => {
+        const observer = new ResizeObserver(schedulePin);
+        const container = logsContainerRef.current;
+        if (container) observer.observe(container);
+        return () => {
+            observer.disconnect();
+            pinFrame.current?.cancel();
+            pinFrame.current = null;
+        };
+    }, [schedulePin]);
+    const onListHeight = useCallback((height: number) => {
+        // WebKit clamps scrollTop if recycling temporarily removes the entire visible
+        // range. Keep the last measured extent until Virtuoso publishes the next one.
+        logsContainerRef.current?.style.setProperty('--log-height', `${height}px`);
+        schedulePin();
+    }, [schedulePin]);
+    // Trimming can move the tail without changing the count or measured height.
+    useEffect(schedulePin, [schedulePin, view, stream.logCount, stream.firstItemIndex, search.displayCount]);
 
     // Returning to a tab that was hidden: its scroller lost layout, so re-pin to the end when following.
     const wasActiveRef = useRef(isActive);
     useEffect(() => {
         const wasActive = wasActiveRef.current;
         wasActiveRef.current = isActive;
-        if (!isActive || wasActive) return;
-        // A user who scrolled away before leaving the tab stays where they were.
-        if (!((isFollowing && followPinRef.current.isPinned()) || isAtBottomRef.current)) return;
+        // Active followers are handled by schedulePin. Leave readers in history alone.
+        if (!isActive || wasActive || isFollowing || selected || !isAtBottomRef.current) return;
         const frame = requestAnimationFrame(() => {
             (virtuosoRef as any).current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
         });
         return () => cancelAnimationFrame(frame);
-    }, [isActive, isFollowing]);
+    }, [isActive, isFollowing, selected]);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="log-viewer flex flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -940,11 +704,11 @@ export default function LogViewer({
             )}
 
             {/* Header Bar */}
-            <div className="flex flex-wrap items-center gap-y-2 justify-between px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2">
+            <div className="log-toolbar flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 border-b border-border bg-surface shrink-0">
+                <div className="log-targets flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-[1.3]">
                         <span className="text-xs text-gray-500">Pod:</span>
-                        <div className="w-64">
+                        <div className="min-w-0 flex-1">
                             <SearchSelect
                                 options={siblingPods.length > 1
                                     ? [ALL_PODS, ...siblingPods]
@@ -959,9 +723,9 @@ export default function LogViewer({
                         </div>
                     </div>
                     {currentContainers.length > 0 && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
                             <span className="text-xs text-gray-500">Container:</span>
-                            <div className="w-48">
+                            <div className="min-w-0 flex-1">
                                 <SearchSelect
                                     options={currentContainers.length > 1
                                         ? [ALL_CONTAINERS, ...currentContainers]
@@ -977,10 +741,12 @@ export default function LogViewer({
                         </div>
                     )}
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="log-controls flex flex-wrap items-center gap-1">
+                    <LogDisplayControls display={display} />
                     {/* Search Toggle */}
                     <Tooltip content={search.showSearch ? 'Close search' : 'Search (⌘F)'}>
                         <button
+                            aria-label="Search logs"
                             onClick={() => search.showSearch ? search.closeSearch() : search.openSearch()}
                             className={`p-1.5 rounded transition-colors ${search.showSearch ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
@@ -993,7 +759,8 @@ export default function LogViewer({
                     {/* Wrap Lines Toggle */}
                     <Tooltip content={wrapLines ? 'Disable line wrap' : 'Enable line wrap'}>
                         <button
-                            onClick={() => setWrapLines(!wrapLines)}
+                            aria-label="Wrap lines" aria-pressed={wrapLines}
+                            onClick={display.toggleWrap}
                             className={`p-1.5 rounded transition-colors ${wrapLines ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <Bars3BottomLeftIcon className="w-4 h-4" />
@@ -1003,7 +770,8 @@ export default function LogViewer({
                     {/* Timestamps Toggle */}
                     <Tooltip content={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}>
                         <button
-                            onClick={() => setShowTimestamps(!showTimestamps)}
+                            aria-label="Show timestamps" aria-pressed={showTimestamps}
+                            onClick={() => display.toggleColumn('@time')}
                             className={`p-1.5 rounded transition-colors ${showTimestamps ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
                             <ClockIcon className="w-4 h-4" />
@@ -1013,6 +781,7 @@ export default function LogViewer({
                     {/* Previous Container Logs Toggle */}
                     <Tooltip content={showPrevious ? 'Showing previous container logs' : 'Show previous container logs'}>
                         <button
+                            aria-label="Show previous container logs" aria-pressed={showPrevious}
                             onClick={() => setShowPrevious(!showPrevious)}
                             disabled={!!stream.fetchError}
                             className={`p-1.5 rounded transition-colors disabled:opacity-50 ${showPrevious ? 'bg-amber-500/20 text-amber-400' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -1097,10 +866,11 @@ export default function LogViewer({
                         </Tooltip>
                     )}
 
-                    {/* Download visible logs */}
-                    <Tooltip content="Download visible logs">
+                    {/* Download loaded logs */}
+                    <Tooltip content="Download loaded logs">
                         <button
-                            onClick={downloadVisibleLogs}
+                            aria-label="Download loaded logs"
+                            onClick={downloadLoadedLogs}
                             disabled={stream.logCount === 0}
                             className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -1126,8 +896,8 @@ export default function LogViewer({
 
             {/* Search Bar */}
             {search.showSearch && (
-                <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-surface shrink-0">
-                    <div className="relative flex-1 max-w-md">
+                <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border bg-surface shrink-0">
+                    <div className="relative flex-1 min-w-36 max-w-md">
                         <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
                         <input
                             autoCapitalize="off"
@@ -1189,6 +959,7 @@ export default function LogViewer({
                     {/* Filter Only Toggle */}
                     <Tooltip content={search.filterOnly ? 'Showing only matching lines' : 'Show only matching lines'}>
                         <button
+                            aria-label="Only matching lines" aria-pressed={search.filterOnly}
                             onClick={() => search.setFilterOnly(!search.filterOnly)}
                             className={`p-1.5 rounded transition-colors ${search.filterOnly ? 'bg-primary/20 text-primary' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
                         >
@@ -1258,62 +1029,68 @@ export default function LogViewer({
             )}
 
             {/* Logs Content */}
-            <div ref={logsContainerRef} className="relative flex-1 overflow-hidden text-gray-300 font-mono text-xs" data-selectable-region data-log-region tabIndex={-1}>
-                {stream.loading || stream.loadingAll ? (
-                    <div className="flex flex-col items-center justify-center h-full">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                        {stream.loadingAll && (
-                            <span className="mt-3 text-gray-500 text-sm">Loading all logs...</span>
-                        )}
-                    </div>
-                ) : stream.logCount === 0 ? (
-                    <div className="flex items-center justify-center h-full">
-                        {showPrevious ? (
-                            <span className="text-amber-400">No previous container logs available.</span>
+            <LogFieldFilter display={display} />
+            <div className="flex flex-col flex-1 min-h-0">
+                <LogGrid display={display} list={virtuosoRef} pinned={followTail && followPinRef.current.isPinned()}>
+                    <div ref={logsContainerRef} className="relative flex-1 overflow-hidden text-gray-300 font-mono text-xs" data-selectable-region data-log-region tabIndex={-1}>
+                        {stream.loading || stream.loadingAll ? (
+                            <div className="flex flex-col items-center justify-center h-full">
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                                {stream.loadingAll && (
+                                    <span className="mt-3 text-gray-500 text-sm">Loading all logs...</span>
+                                )}
+                            </div>
+                        ) : stream.logCount === 0 ? (
+                            <div className="flex items-center justify-center h-full">
+                                {showPrevious ? (
+                                    <span className="text-amber-400">No previous container logs available.</span>
+                                ) : (
+                                    <span className="text-gray-500">No logs available.</span>
+                                )}
+                            </div>
+                        ) : (search.displayCount === 0 || (search.searchRegex && search.matchCount === 0 && !stream.isAllLoaded)) ? (
+                            <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                                <span className="mb-3">No matches found in loaded logs</span>
+                                {!stream.isAllLoaded && <button
+                                    onClick={handleLoadAll}
+                                    className="px-4 py-2 text-sm bg-primary/20 text-primary rounded hover:bg-primary/30 transition-colors"
+                                >
+                                    Load all logs and search
+                                </button>}
+                            </div>
                         ) : (
-                            <span className="text-gray-500">No logs available.</span>
+                            <Virtuoso
+                                key={listKey}
+                                ref={virtuosoRef}
+                                style={LOG_LIST_STYLE}
+                                className={view.mode === 'raw' ? 'px-2' : ''}
+                                totalCount={search.displayCount}
+                                firstItemIndex={listFirstIndex}
+                                initialTopMostItemIndex={viewMode === 'start' ? 0 : Math.max(0, search.displayCount - 1)}
+                                itemContent={(index) => renderLogItem(index - listFirstIndex)}
+                                totalListHeightChanged={onListHeight}
+                                atBottomStateChange={handleAtBottomStateChange}
+                                startReached={handleStartReached}
+                                endReached={handleEndReached}
+                                overscan={200}
+                                increaseViewportBy={LOG_LIST_VIEWPORT}
+                                itemsRendered={applySelectionHighlight}
+                                context={listContext}
+                                components={LOG_LIST_COMPONENTS}
+                            />
+                        )}
+                        {listCovered && !stream.loading && !stream.loadingAll && (
+                            <div
+                                data-testid="log-list-cover"
+                                className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background"
+                            >
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                                <span className="mt-3 text-gray-500 text-sm">{search.searchTerm ? 'Searching logs...' : 'Loading logs...'}</span>
+                            </div>
                         )}
                     </div>
-                ) : search.searchTerm && search.matchCount === 0 && !stream.isAllLoaded ? (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                        <span className="mb-3">No matches found in loaded logs</span>
-                        <button
-                            onClick={handleLoadAll}
-                            className="px-4 py-2 text-sm bg-primary/20 text-primary rounded hover:bg-primary/30 transition-colors"
-                        >
-                            Load all logs and search
-                        </button>
-                    </div>
-                ) : (
-                    <Virtuoso
-                        key={listKey}
-                        ref={virtuosoRef}
-                        style={LOG_LIST_STYLE}
-                        className="px-4"
-                        totalCount={search.displayCount}
-                        firstItemIndex={listFirstIndex}
-                        initialTopMostItemIndex={viewMode === 'start' ? 0 : Math.max(0, search.displayCount - 1)}
-                        itemContent={(index) => renderLogItem(index - listFirstIndex)}
-                        followOutput={followOutput}
-                        atBottomStateChange={handleAtBottomStateChange}
-                        startReached={handleStartReached}
-                        endReached={handleEndReached}
-                        overscan={200}
-                        increaseViewportBy={LOG_LIST_VIEWPORT}
-                        itemsRendered={applySelectionHighlight}
-                        context={listContext}
-                        components={LOG_LIST_COMPONENTS}
-                    />
-                )}
-                {listCovered && !stream.loading && !stream.loadingAll && (
-                    <div
-                        data-testid="log-list-cover"
-                        className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background"
-                    >
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                        <span className="mt-3 text-gray-500 text-sm">{search.searchTerm ? 'Searching logs...' : 'Loading logs...'}</span>
-                    </div>
-                )}
+                </LogGrid>
+                <LogInspector display={display} regex={search.searchRegex} />
             </div>
 
             {/* Time Picker Modal */}
