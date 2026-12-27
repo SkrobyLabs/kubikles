@@ -285,3 +285,15 @@ select.workspace-control { padding-right: 28px; }
     .command-body aside { max-height:19vh; padding:8px 14px; }
     .command-body p { margin-top:4px; }
 }
+
+.workspace-dialog.create-draft {
+    width: min(1050px, 96vw); height: min(944px, 92dvh); max-height: none; overflow: auto;
+}
+.create-draft .draft-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px,100%), 1fr)); gap: 12px; padding: 12px 16px; }
+.draft-fields label { font-size: 12px; color: var(--workspace-muted); display: grid; gap: 4px; min-width: 0; }
+.draft-fields :is(select,input) { width: 100%; min-width: 0; }
+.draft-target { padding: 8px 16px; background: var(--workspace-tint); display: flex; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.draft-target strong { margin-right: auto; }
+.draft-errors { display: grid; gap: 4px; margin: 8px 14px; max-height: 15vh; overflow-y: auto; flex: none; }
+.draft-errors button { text-align: left; color: var(--color-error, #c53d46); overflow-wrap: anywhere; }
+.create-draft > div:has(> section) { min-height: 170px; }

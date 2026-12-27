@@ -105,6 +105,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return c.app.CancelMetricsRequest(p0), nil
 	case "CheckAIProvider":
 		return c.app.CheckAIProvider(), nil
+	case "CheckManifest":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.CheckManifest(p0, p1)
+		return result, err
 	case "CheckPortForwardBinding":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -237,6 +248,16 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.CreatePodDirectory(p0, p1, p2, p3)
+	case "CreateResourceYAML":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.CreateResourceYAML(p0, p1)
 	case "DeleteCRD":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

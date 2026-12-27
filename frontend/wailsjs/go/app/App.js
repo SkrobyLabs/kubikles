@@ -54,6 +54,10 @@ export function CheckLocalPluginURLUpdate(arg1, arg2) {
   return window['go']['app']['App']['CheckLocalPluginURLUpdate'](arg1, arg2);
 }
 
+export function CheckManifest(arg1, arg2) {
+  return window['go']['app']['App']['CheckManifest'](arg1, arg2);
+}
+
 export function CheckPortForwardBinding(arg1, arg2, arg3) {
   return window['go']['app']['App']['CheckPortForwardBinding'](arg1, arg2, arg3);
 }
@@ -108,6 +112,10 @@ export function CreateNodeDebugPod(arg1, arg2) {
 
 export function CreatePodDirectory(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['CreatePodDirectory'](arg1, arg2, arg3, arg4);
+}
+
+export function CreateResourceYAML(arg1, arg2) {
+  return window['go']['app']['App']['CreateResourceYAML'](arg1, arg2);
 }
 
 export function DeleteCRD(arg1) {

@@ -1,7 +1,9 @@
 package k8s
 
 import (
+	"errors"
 	"fmt"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -50,6 +52,27 @@ var kindToResource = map[string]string{
 
 // ApplyYAML creates a resource from YAML content using the dynamic client
 func (c *Client) ApplyYAML(contextName, yamlContent string) error {
+	return c.createYAML(contextName, yamlContent, metav1.CreateOptions{})
+}
+
+// ReviewYAML submits the same object and destination as Create. Never fall back
+// to a write on servers which reject dry-run or strict validation.
+func (c *Client) ReviewYAML(contextName, content string) ([]map[string]string, error) {
+	err := c.createYAML(contextName, content, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}, FieldValidation: metav1.FieldValidationStrict})
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		if details := status.Status().Details; details != nil && len(details.Causes) > 0 {
+			issues := make([]map[string]string, 0, len(details.Causes))
+			for _, cause := range details.Causes {
+				issues = append(issues, map[string]string{"field": cause.Field, "reason": string(cause.Type), "message": cause.Message})
+			}
+			return issues, nil
+		}
+	}
+	return nil, err
+}
+
+func (c *Client) createYAML(contextName, yamlContent string, opts metav1.CreateOptions) error {
 	dc, err := c.getDynamicClientForContext(contextName)
 	if err != nil {
 		return fmt.Errorf("failed to get dynamic client: %w", err)
@@ -99,20 +122,14 @@ func (c *Client) ApplyYAML(contextName, yamlContent string) error {
 
 	// Create the resource
 	if namespace != "" {
-		_, err = dc.Resource(gvr).Namespace(namespace).Create(ctx, unstructuredObj, metav1.CreateOptions{})
+		_, err = dc.Resource(gvr).Namespace(namespace).Create(ctx, unstructuredObj, opts)
 	} else {
-		_, err = dc.Resource(gvr).Create(ctx, unstructuredObj, metav1.CreateOptions{})
+		_, err = dc.Resource(gvr).Create(ctx, unstructuredObj, opts)
 	}
 
 	if err != nil {
-		return fmt.Errorf("failed to create %s: %w", kind, err)
+		return fmt.Errorf("%s: %w", kind, err)
 	}
 
 	return nil
 }
-
-// ============================================================================
-// Prometheus Integration
-// ============================================================================
-
-// PrometheusInfo contains detected Prometheus endpoint information

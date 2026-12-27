@@ -1,185 +1,167 @@
-import React, { useState, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
-import { XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { ApplyYAML } from 'wailsjs/go/app/App';
-import { useNotification } from '~/context';
+import { XMarkIcon } from '@heroicons/react/24/outline';
+import { CheckManifest, CreateResourceYAML } from 'wailsjs/go/app/App';
+import { useK8s, useNotification, useTheme } from '~/context';
+import { BUILTIN_KINDS } from '~/lib/links/kinds';
+import { resourceTemplates } from '~/lib/resourceTemplates';
+import { inspectManifest, type Issue } from '~/lib/manifest';
+import { diagnosticText } from '~/utils/diagnosticText';
 
-/**
- * CreateResourceModal - Modal for creating new Kubernetes resources from YAML
- *
- * @param {Object} props
- * @param {boolean} props.isOpen - Whether the modal is open
- * @param {Function} props.onClose - Called when modal is closed
- * @param {Function} props.onSuccess - Called after successful creation (for refresh)
- * @param {string} props.title - Modal title (e.g., "Create Pod")
- * @param {string} props.template - Initial YAML template
- */
-export default function CreateResourceModal({
-    isOpen,
-    onClose,
-    onSuccess,
-    title = 'Create Resource',
-    template = '',
-}: any) {
+const templates = BUILTIN_KINDS.filter(place => Object.prototype.hasOwnProperty.call(resourceTemplates, place.view))
+    .sort((a,b) => a.kind.localeCompare(b.kind));
+type Props = { isOpen: boolean; onClose: () => void; onSuccess: () => void; view: string; namespace: string };
+
+export default function CreateResourceModal(props: Props) {
+    return props.isOpen ? <CreateDraft {...props}/> : null;
+}
+
+function CreateDraft({ view, namespace, onClose, onSuccess }: Props) {
+    const { currentContext, namespaces } = useK8s();
     const { addNotification } = useNotification();
-    const [content, setContent] = useState(template);
-    const [error, setError] = useState<any>(null);
-    const [creating, setCreating] = useState(false);
-    const editorRef = useRef<any>(null);
+    const { currentTheme } = useTheme();
+    const [context] = useState(currentContext);
+    const [startNamespace] = useState(namespace && namespace !== '*' ? namespace : 'default');
+    const [initial, setInitial] = useState(() => Object.prototype.hasOwnProperty.call(resourceTemplates, view) ? resourceTemplates[view](startNamespace) : '');
+    const [content, setContent] = useState(initial);
+    const [replacement, setReplacement] = useState<string | null>(null);
+    const [review, setReview] = useState(false);
+    const [busy, setBusy] = useState<'check' | 'create' | null>(null);
+    const [checked, setChecked] = useState(false);
+    const [issues, setIssues] = useState<Issue[]>([]);
+    const dialog = useRef<HTMLDialogElement>(null);
+    const editor = useRef<any>(null);
+    const shortcut = useRef<() => void>(() => {});
+    const draft = useMemo(() => inspectManifest(content), [content]);
+    const { kind, name, prefix, namespace: ns, scope, apiVersion } = draft;
+    const stale = !context || currentContext !== context;
+    const disabled = stale || !!busy || draft.issues.length > 0 || replacement !== null;
+    const locked = !!busy || review || replacement !== null;
+    const target = [context, ns || (scope === false ? 'Cluster scope' : 'No namespace'), kind, name || (prefix && prefix + '…')].filter(Boolean).join(' / ');
+    const secret = kind === 'Secret';
+    const visible = draft.issues.length ? draft.issues : issues;
 
-    // Reset state when modal opens with new template
-    React.useEffect(() => {
-        if (isOpen) {
-            setContent(template);
-            setError(null);
-            setCreating(false);
-        }
-    }, [isOpen, template]);
-
-    const handleEditorDidMount = useCallback((editor: any, monaco: any) => {
-        editorRef.current = editor;
-
-        editor.updateOptions({
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            fontSize: 13,
-            lineNumbers: 'on',
-            folding: true,
-            renderWhitespace: 'selection',
-            wordWrap: 'off',
-        });
-
-        // Focus the editor
-        setTimeout(() => editor.focus(), 100);
-
-        // Add Cmd+Enter / Ctrl+Enter to submit
-        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-            handleCreate();
-        });
+    useEffect(() => {
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
     }, []);
 
-    const handleCreate = async () => {
-        if (creating) return;
-
-        setCreating(true);
-        setError(null);
-
+    function edit(next: string) {
+        if (content === next) return;
+        setChecked(false);
+        setIssues([]);
+        setReview(false);
+        setContent(next);
+    }
+    function replace(id: string) {
+        const next = id ? resourceTemplates[id](ns || startNamespace) : '';
+        edit(next);
+        setInitial(next);
+        setReplacement(null);
+    }
+    function locate(issue: Issue) {
+        const lineNumber = issue.line ?? draft.lineFor(issue.field || '');
+        editor.current?.setPosition({ lineNumber, column: 1 });
+        editor.current?.revealLineInCenter(lineNumber);
+        editor.current?.focus();
+    }
+    async function submit(action: 'check' | 'create') {
+        if (disabled || (action === 'create' && !review)) return;
+        setBusy(action);
+        setChecked(false);
+        setIssues([]);
         try {
-            await ApplyYAML(content);
-            addNotification({
-                type: 'success',
-                title: 'Resource created',
-                message: 'The resource was created successfully',
-            });
-            onSuccess?.();
-            onClose();
-        } catch (err: any) {
-            const errMessage = err?.message || String(err);
-            setError(errMessage);
-        } finally {
-            setCreating(false);
-        }
+            if (action === 'check') {
+                const errors = await CheckManifest(context, content) ?? [];
+                setIssues(errors.map((cause: Record<string, string>) => ({
+                    field: cause.field, message: secret ? cause.reason || 'Invalid secret field' : diagnosticText(cause.message || cause.reason),
+                })));
+                setChecked(!errors.length);
+            } else {
+                await CreateResourceYAML(context, content);
+                addNotification({ type: 'success', title: 'Resource created', message: target });
+                onSuccess();
+                onClose();
+            }
+        } catch (error) {
+            setReview(false);
+            const message = diagnosticText(error instanceof Error ? error.message : String(error));
+            setIssues([{ message: secret ? 'Secret request rejected. Check permissions, existing names and data encoding.' : message }]);
+        } finally { setBusy(null); }
+    }
+    shortcut.current = () => {
+        if (disabled) return;
+        if (!review) setReview(true);
+        else void submit('create');
     };
 
-    const handleBackdropClick = useCallback((e: any) => {
-        if (e.target === e.currentTarget && !creating) {
-            onClose();
-        }
-    }, [creating, onClose]);
-
-    const handleKeyDown = useCallback((e: any) => {
-        if (e.key === 'Escape' && !creating) {
-            onClose();
-        }
-    }, [creating, onClose]);
-
-    React.useEffect(() => {
-        if (isOpen) {
-            window.addEventListener('keydown', handleKeyDown);
-            return () => window.removeEventListener('keydown', handleKeyDown);
-        }
-    }, [isOpen, handleKeyDown]);
-
-    if (!isOpen) return null;
-
-    return createPortal(
-        <div
-            className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
-            role="dialog"
-            aria-modal="true"
-            onClick={handleBackdropClick}
-        >
-            <div
-                className="bg-surface border border-border rounded-lg shadow-2xl w-full max-w-3xl h-[70vh] flex flex-col overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-                    <h2 className="text-lg font-semibold text-text">{title}</h2>
-                    <button
-                        onClick={onClose}
-                        disabled={creating}
-                        className="p-1 hover:bg-white/10 rounded transition-colors disabled:opacity-50"
-                    >
-                        <XMarkIcon className="h-5 w-5 text-gray-400" />
-                    </button>
-                </div>
-
-                {/* Error Banner */}
-                {error && (
-                    <div className="flex items-start gap-2 px-4 py-3 bg-red-500/20 border-b border-red-500/50 text-red-400 shrink-0">
-                        <ExclamationTriangleIcon className="h-5 w-5 shrink-0 mt-0.5" />
-                        <div className="text-sm flex-1">
-                            <div className="font-medium">Failed to create resource</div>
-                            <div className="text-red-300/80 mt-1 whitespace-pre-wrap break-words">{error}</div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Editor */}
-                <div className="flex-1 overflow-hidden">
-                    <Editor
-                        height="100%"
-                        defaultLanguage="yaml"
-                        value={content}
-                        onChange={(value: any) => setContent(value || '')}
-                        onMount={handleEditorDidMount}
-                        theme="vs-dark"
-                        options={{
-                            automaticLayout: true,
-                            scrollbar: {
-                                vertical: 'auto',
-                                horizontal: 'auto',
-                            },
-                        }}
-                    />
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
-                    <div className="text-xs text-gray-500">
-                        <kbd className="px-1.5 py-0.5 bg-background rounded border border-border">Cmd+Enter</kbd> to create
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={onClose}
-                            disabled={creating}
-                            className="px-4 py-1.5 text-sm text-gray-300 hover:text-text hover:bg-white/10 rounded transition-colors disabled:opacity-50"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            onClick={handleCreate}
-                            disabled={creating}
-                            className="px-4 py-1.5 text-sm bg-primary hover:bg-primary/90 text-white rounded transition-colors disabled:opacity-50"
-                        >
-                            {creating ? 'Creating...' : 'Create'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>,
-        document.body
-    );
+    return <dialog ref={dialog} className="workspace-dialog create-draft" aria-label="Create resource"
+        onKeyDownCapture={event => {
+            if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) shortcut.current();
+        }}
+        onCancel={event => { event.preventDefault(); if (!busy) review ? setReview(false) : onClose(); }}>
+        <header>
+            <h2>{review ? 'Confirm creation' : 'Create resource'}</h2>
+            <span>{apiVersion}</span>
+            <button disabled={!!busy} onClick={onClose} aria-label="Close draft"><XMarkIcon/></button>
+        </header>
+        <div className="draft-fields">
+            <label>Template
+                <select aria-label="Resource template" className="workspace-control" disabled={locked}
+                    value={templates.find(t => t.kind === kind)?.view ?? ''}
+                    onChange={event => content !== initial ? setReplacement(event.target.value) : replace(event.target.value)}>
+                    <option value="">Custom YAML</option>
+                    {templates.map(t => <option key={t.view} value={t.view}>{t.kind}</option>)}
+                </select>
+            </label>
+            <label>Name
+                <input className="workspace-filter" aria-label="Resource name" value={name} placeholder={prefix ? prefix + '…' : 'Name'}
+                    disabled={locked || !draft.editable} onChange={e => edit(draft.setIdentity('name', e.target.value))}/>
+            </label>
+            <label>Namespace
+                <input className="workspace-filter" list="draft-namespaces" aria-label="Destination namespace" value={ns}
+                    placeholder={scope === false ? 'Cluster scope' : 'Namespace'}
+                    disabled={locked || !draft.editable || (scope === false && !ns)} onChange={e => edit(draft.setIdentity('namespace', e.target.value))}/>
+                <datalist id="draft-namespaces">{namespaces.filter(n => n !== '*').map(n => <option key={n}>{n}</option>)}</datalist>
+            </label>
+        </div>
+        <div className="draft-target" role="status"><strong>{target}</strong>
+            {checked && <span className="inspection-good">Server dry run passed</span>}
+            {stale && <span className="inspection-danger">Context changed. Reopen in the intended context.</span>}
+        </div>
+        {replacement !== null && <div className="inspection-line px-4 pb-2">
+            Replace this draft and discard edits?
+            <button onClick={() => setReplacement(null)}>Keep draft</button>
+            <button onClick={() => replace(replacement)}>Replace draft</button>
+        </div>}
+        {!!visible.length && <div className="draft-errors" role="alert">
+            {visible.map((issue, i) => <button key={i} disabled={!!busy} onClick={() => locate(issue)}>
+                <strong>Line {issue.line ?? draft.lineFor(issue.field || '')} {issue.field}</strong> · {issue.message}
+            </button>)}
+        </div>}
+        <div className="min-h-0 flex-1 overflow-hidden">
+            <Editor height="100%" defaultLanguage="yaml" value={content}
+                theme={currentTheme?.type === 'light' ? 'light' : 'vs-dark'}
+                onChange={value => { if (!locked) edit(value ?? ''); }}
+                onMount={instance => {
+                    editor.current = instance;
+                    instance.focus();
+                }}
+                options={{ minimap: { enabled: false }, automaticLayout: true, readOnly: locked,
+                    fontSize: 13, scrollBeyondLastLine: false, lineNumbers: 'on', folding: true, renderWhitespace: 'selection' }}/>
+        </div>
+        <footer className="flex-wrap">
+            <span>{review ? 'Creates one object at the destination above.' : '⌘ / Ctrl + Enter to review'}</span>
+            <button onClick={onClose} disabled={!!busy}>Cancel</button>
+            {review ? <button disabled={!!busy} onClick={() => setReview(false)}>Edit draft</button>
+                : <button disabled={disabled} onClick={() => void submit('check')}>{busy === 'check' ? 'Checking…' : 'Server dry run'}</button>}
+            <button className="workspace-primary" disabled={disabled} onClick={() => shortcut.current()}>
+                {review ? busy === 'create' ? 'Creating…' : 'Create' : 'Review creation'}
+            </button>
+        </footer>
+    </dialog>;
 }

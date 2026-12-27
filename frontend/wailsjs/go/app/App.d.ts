@@ -39,6 +39,8 @@ export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
+export function CheckManifest(arg1:string,arg2:string):Promise<Array<Record<string, string>>>;
+
 export function CheckPortForwardBinding(arg1:string,arg2:string,arg3:number):Promise<number>;
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
@@ -66,6 +68,8 @@ export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
 export function CreateNodeDebugPod(arg1:string,arg2:string):Promise<app.NodeDebugPodResult>;
 
 export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+
+export function CreateResourceYAML(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteCRD(arg1:string):Promise<void>;
 

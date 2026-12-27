@@ -137,6 +137,7 @@ export function CancelLinkProbes(...args) { return AppProxy.CancelLinkProbes(...
 export function CancelListRequest(...args) { return AppProxy.CancelListRequest(...args); }
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
+export function CheckManifest(...args) { return AppProxy.CheckManifest(...args); }
 export function CheckPortForwardBinding(...args) { return AppProxy.CheckPortForwardBinding(...args); }
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
 export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
@@ -153,6 +154,7 @@ export function ExportCompanionTrust(...args) { return AppProxy.ExportCompanionT
 export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod(...args); }
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
+export function CreateResourceYAML(...args) { return AppProxy.CreateResourceYAML(...args); }
 export function DeleteCRD(...args) { return AppProxy.DeleteCRD(...args); }
 export function DeleteCRDWithUID(...args) { return AppProxy.DeleteCRDWithUID(...args); }
 export function DeleteCSIDriver(...args) { return AppProxy.DeleteCSIDriver(...args); }
