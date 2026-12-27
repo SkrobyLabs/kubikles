@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logQueries, mergeLogBatch } from './sourceLogs';
+import { logQueries, mergeLogBatch, sourceLevel } from './sourceLogs';
 
 describe('multi-pod sources', () => {
     it('keeps same-named pods separate and checks scope before reading', () => {
@@ -16,4 +16,15 @@ describe('multi-pod sources', () => {
         expect(mergeLogBatch([row], batch)).toEqual([earlier, row, row]);
         expect(mergeLogBatch([earlier, row, row], batch, 2)).toEqual([row, row]);
     });
+});
+
+it('isolates explicit log levels without matching words inside the message', () => {
+    expect(sourceLevel('2026-05-15T12:01:02.445Z [WARN] slow handler')).toBe('Warning');
+    expect(sourceLevel('time=2026-05-15T12:01:02.445Z level=error msg="dropped"')).toBe('Error');
+    expect(sourceLevel('{"level":"INFO","message":"error count is zero"}')).toBe('Info');
+    expect(sourceLevel('{"severityText":"TRACE"}')).toBe('Debug');
+    expect(sourceLevel('{"message":"Warning","level":"critical"}')).toBe('Error');
+    expect(sourceLevel('no error level=warn')).toBe('Unspecified');
+    expect(sourceLevel('{"broken":')).toBe('Unspecified');
+    expect(sourceLevel('[ErrorCount] 0')).toBe('Unspecified');
 });

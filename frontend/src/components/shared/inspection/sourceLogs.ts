@@ -11,6 +11,32 @@ export interface SourceLine {
 export const sourcePod = (line: SourceLine) => [line.namespace, line.podName].filter(Boolean).join('/');
 export const sourceName = (line: SourceLine) => [sourcePod(line), line.container].filter(Boolean).join('/');
 
+export const sourceLevels = ['Error', 'Warning', 'Info', 'Debug', 'Unspecified'] as const;
+
+// Only accept explicit levels. A sentence containing "no error" does not
+// identify its own severity. Unknown formats stay available as Unspecified.
+export function sourceLevel(plain: string): typeof sourceLevels[number] {
+    const line = plain.trimStart();
+    let level: unknown;
+    if (line.startsWith('{')) {
+        try {
+            const fields = JSON.parse(line);
+            level = fields.level ?? fields.severity ?? fields.severityText;
+        } catch { return 'Unspecified'; }
+    } else {
+        const head = line.replace(/^\d{4}-\d\d-\d\d[T ][\d:.+-]+Z?\s+/, '');
+        level = /^(?:\[)?(fatal|panic|critical|error|warn(?:ing)?|info|debug|trace)(?=$|[\s\]:])/i.exec(head)?.[1]
+            ?? /^(?:time(?:stamp)?=\S+\s+)?(?:level|severity)=["']?([a-z]+)["']?(?=\s|$)/i.exec(head)?.[1];
+    }
+    switch (typeof level === 'string' ? level.toLowerCase() : '') {
+        case 'fatal': case 'panic': case 'critical': case 'error': return 'Error';
+        case 'warn': case 'warning': return 'Warning';
+        case 'info': return 'Info';
+        case 'debug': case 'trace': return 'Debug';
+        default: return 'Unspecified';
+    }
+}
+
 // k8s timestamps can have sub-millisecond precision. Use that precision to
 // order lines from different containers which arrived in the same millisecond.
 function byTime(a: SourceLine, b: SourceLine) {

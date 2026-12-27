@@ -172,3 +172,47 @@ test('embedded browser preserves an active page through listener refresh and sup
         await new Promise<void>(resolve => server.close(() => resolve()));
     }
 });
+
+test('merged logs preserve full source identity, explicit levels and exact evidence across equal timestamps', async ({ page }) => {
+    const podName = 'orders-worker-reconcile-77cc7f9c97-5fnlb';
+    const timestamp = '2026-08-01T05:45:12.387442Z';
+    const line = { namespace: 'default', podName, container: 'api', timestamp, message: 'WARN retrying payment', color: '#3B82F6' };
+    await launch(page, 'multi-log-viewer', 'desktop', { GetMultiPodLogs: [
+        line, { ...line, container: 'worker', message: '{"level":"info","message":"no error"}' },
+        { ...line, message: 'queued payment' },
+    ] });
+    await page.getByRole('button', { name: 'Label Selector' }).click();
+    await page.getByPlaceholder('app=nginx').fill('app=orders');
+    await page.getByRole('button', { name: 'Fetch Logs' }).click();
+    const rows = page.locator('.log-line');
+    const warning = rows.filter({ hasText: 'retrying payment' });
+    const source = warning.locator('.log-source span');
+    await expect(source).toHaveText('default/' + podName + '/api');
+    await expect.poll(() => source.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const stamp = warning.getByRole('button', { name: /Mark log time/ });
+    await expect(stamp).toHaveText('05:45:12.387');
+    await stamp.click();
+    await expect(rows.locator('button[aria-pressed=true]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Pin line', exact: true }).click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText(timestamp + ' WARN retrying payment');
+    await expect(evidence).not.toContainText('no error');
+    await evidence.getByRole('button', { name: 'Close evidence' }).click();
+    const level = page.getByLabel('Log level', { exact: true });
+    await level.selectOption('Warning');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('retrying payment');
+    await level.selectOption('Info');
+    await expect(rows).toContainText('no error');
+    await level.selectOption('Unspecified');
+    await expect(rows).toContainText('queued payment');
+    await level.selectOption('Error');
+    await expect(page.getByText('No logs match your filter')).toBeVisible();
+    for (const name of ['Scroll to top', 'Scroll to bottom', 'Download logs']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+    }
+    await level.selectOption('');
+    await expect(rows).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Download logs', exact: true })).toBeEnabled();
+});

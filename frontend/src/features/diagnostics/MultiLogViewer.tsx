@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import './diagnostics.css';
-import { useEvidence } from '~/components/layout/Evidence';
+import { PinObservation, type Observation, useEvidence } from '~/components/layout/Evidence';
 import { useTabActive } from '~/components/shared/log-viewer/TabActiveContext';
-import { type SourceLine, logQueries, mergeLogBatch, sourceName, sourcePod } from '~/components/shared/inspection/sourceLogs';
+import { type SourceLine, logQueries, mergeLogBatch, sourceLevel, sourceLevels, sourceName, sourcePod } from '~/components/shared/inspection/sourceLogs';
 import { Virtuoso } from 'react-virtuoso';
 import { GetMultiPodLogs, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
@@ -20,6 +20,8 @@ import {
     ChevronDoubleUpIcon
 } from '@heroicons/react/24/outline';
 
+const sourcePalette = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1'];
+
 const TAIL_OPTIONS = [
     { value: 50, label: '50' },
     { value: 100, label: '100' },
@@ -35,38 +37,32 @@ const SINCE_OPTIONS = [
     { value: 3600, label: '1 hour' }
 ];
 
-function formatTimestamp(timestamp: any) {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        fractionalSecondDigits: 3,
-        hour12: false
-    } as any);
+function formatTimestamp(timestamp: number) {
+    return new Date(timestamp).toISOString().slice(11, 23);
 }
 
-function LogLine({ entry, showPodName = true, showTimestamp = true }: { entry: any; showPodName?: boolean; showTimestamp?: boolean }) {
+function LogLine({ entry, color, marked, onMark, showPodName = true, showTimestamp = true }: {
+    entry: SourceLine; color?: string; marked: boolean; onMark: (entry: SourceLine) => void;
+    showPodName?: boolean; showTimestamp?: boolean;
+}) {
     // Convert ANSI codes to HTML for colored output
     const htmlMessage = useMemo(() => {
         const normalized = normalizeAnsiCodes(entry.message || '');
         return converter.toHtml(normalized);
     }, [entry.message]);
 
-    const { currentContext } = useK8s();
-    const { mark, reference } = useEvidence();
-    const at = Date.parse(entry.timestamp);
-    const marked = reference?.at === at && reference?.context === currentContext;
+    const at = Date.parse(entry.timestamp || '');
     return (
         <div className={`log-line flex items-baseline font-mono text-xs hover:bg-surface-light px-3 py-1 ${marked ? 'bg-surface-light' : ''}`}>
             {showTimestamp && <button type="button" className="inspection-link mr-3 flex-shrink-0" disabled={!Number.isFinite(at)}
-                title="Mark log time" onClick={() => mark({ context: currentContext || '', namespace: entry.namespace, kind: 'Pod',
-                    name: entry.podName, container: entry.container, source: 'Multi-Pod Logs', at, text: 'Log timestamp' })}>
+                title={`Mark log time · ${entry.timestamp || 'No timestamp'}`}
+                aria-label={`Mark log time for ${sourceName(entry)} · ${entry.timestamp || 'No timestamp'}`}
+                aria-pressed={marked} onClick={() => onMark(entry)}>
                 {Number.isFinite(at) ? formatTimestamp(at) : 'No timestamp'}
             </button>}
             {showPodName && <span className="log-source" title={sourceName(entry)}>
-                <i style={{ background: entry.color || 'var(--color-primary)' }} />
-                <span>{sourcePod(entry)}</span> / <span>{entry.container}</span>
+                <i style={{ background: color }} />
+                <span>{sourceName(entry)}</span>
             </span>}
             <span className="log-body text-text whitespace-pre-wrap break-all" dangerouslySetInnerHTML={{ __html: htmlMessage }} />
         </div>
@@ -113,6 +109,19 @@ export default function MultiLogViewer({
     const [showTimestamps, setShowTimestamps] = useState(true);
     const [showPodNames, setShowPodNames] = useState(true);
     const [filterPod, setFilterPod] = useState('');
+    const [level, setLevel] = useState('');
+    const [selection, setSelection] = useState<{ entry: SourceLine; observation: Observation } | null>(null);
+    const focused = selection?.observation;
+    const { mark } = useEvidence();
+    const selectTime = (entry: SourceLine) => {
+        if (!currentContext || !entry.timestamp) return;
+        const observation = {
+            context: currentContext, namespace: entry.namespace, kind: 'Pod', name: entry.podName, container: entry.container,
+            source: 'Multi-Pod Logs', at: Date.parse(entry.timestamp), text: entry.timestamp + ' ' + stripAnsiCodes(entry.message || ''),
+        };
+        setSelection({ entry, observation });
+        mark({ ...observation, text: 'Log timestamp' });
+    };
 
     const [podReadError, setPodReadError] = useState('');
     const [notices, setNotices] = useState<SourceLine[]>([]);
@@ -190,6 +199,7 @@ export default function MultiLogViewer({
         setEntries([]);
         setNotices([]);
         setFilterPod('');
+        setSelection(null);
         setError(null);
         setFetched(false);
         setLoading(false);
@@ -214,26 +224,31 @@ export default function MultiLogViewer({
         };
     }, [following, active, loadBatch]);
 
-    // Get unique pods for filter dropdown
-    const uniquePods = useMemo(() => {
-        const pods = new Set<any>();
-        entries.forEach((e: any) => pods.add(sourcePod(e)));
-        return Array.from(pods).sort();
+    // The filter and the gutter must agree even when the backend returns
+    // sources in a different order from the sorted filter list.
+    const podColors = useMemo(() => {
+        const colors = new Map<string, string>();
+        for (const line of entries) {
+            const pod = sourcePod(line);
+            if (!colors.has(pod)) colors.set(pod, line.color || sourcePalette[colors.size % sourcePalette.length]);
+        }
+        return new Map([...colors].sort(([a], [b]) => a.localeCompare(b)));
     }, [entries]);
 
     // Filter entries
     const filteredEntries = useMemo(() => {
-        return entries.filter((entry: any) => {
+        const query = searchQuery.toLowerCase();
+        return entries.filter(entry => {
             if (filterPod && sourcePod(entry) !== filterPod) return false;
-            if (searchQuery) {
-                const query = searchQuery.toLowerCase();
+            if (searchQuery || level) {
                 // Strip ANSI codes before searching so matches work across color boundaries
-                const plainMessage = stripAnsiCodes(entry.message || '').toLowerCase();
-                if (!plainMessage.includes(query)) return false;
+                const plainMessage = stripAnsiCodes(entry.message || '');
+                if (!plainMessage.toLowerCase().includes(query)) return false;
+                if (level && sourceLevel(plainMessage) !== level) return false;
             }
             return true;
         });
-    }, [entries, filterPod, searchQuery]);
+    }, [entries, filterPod, searchQuery, level]);
 
     // Download logs
     const downloadLogs = useCallback(() => {
@@ -264,6 +279,7 @@ export default function MultiLogViewer({
                     </h1><span className="text-xs text-gray-400">{currentContext}</span>
                     {onClose && (
                         <button
+                            aria-label="Close Multi-Pod Logs"
                             onClick={onClose}
                             className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                         >
@@ -275,6 +291,7 @@ export default function MultiLogViewer({
                 {/* Selector Mode Toggle */}
                 <div className="flex gap-2 mb-3">
                     <button
+                        aria-pressed={selectorMode === 'pods'}
                         onClick={() => setSelectorMode('pods')}
                         className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
                             selectorMode === 'pods'
@@ -286,6 +303,7 @@ export default function MultiLogViewer({
                         Select Pods
                     </button>
                     <button
+                        aria-pressed={selectorMode === 'label'}
                         onClick={() => setSelectorMode('label')}
                         className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
                             selectorMode === 'label'
@@ -410,7 +428,7 @@ export default function MultiLogViewer({
                         {following ? 'Pause all' : 'Follow · 3s'}
                     </button>
                     {fetched && <span className="text-xs text-gray-400">
-                        {following ? 'Polling every 3s · Latest 10,000 lines' : 'Snapshot'} · {formatTimestamp(lastRead)}
+                        {following ? 'Polling every 3s · Latest 10,000 lines' : 'Snapshot'} · {formatTimestamp(lastRead)} UTC
                     </span>}
                 </div>
             </div>
@@ -438,20 +456,17 @@ export default function MultiLogViewer({
                         </span>
                         <div className="flex max-w-full overflow-x-auto items-center gap-2">
                             <span className="text-xs text-gray-400">Pods</span>
-                            {uniquePods.map((pod: any, idx: number) => (
+                            {Array.from(podColors, ([pod, color]) => (
                                 <button
                                     key={pod}
+                                    aria-pressed={filterPod === pod}
                                     onClick={() => setFilterPod(filterPod === pod ? '' : pod)}
                                     className={`text-xs px-2 py-0.5 rounded transition-colors ${
                                         filterPod === pod
                                             ? 'bg-primary text-white'
                                             : 'bg-surface-light hover:bg-white/10 text-gray-300'
                                     }`}
-                                    style={{
-                                        borderLeft: `3px solid ${
-                                            ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1'][idx % 10]
-                                        }`
-                                    }}
+                                    style={{ borderLeft: `3px solid ${color}` }}
                                 >
                                     {pod}
                                 </button>
@@ -460,6 +475,11 @@ export default function MultiLogViewer({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
+                        <select className="workspace-control" aria-label="Log level" value={level} onChange={event => setLevel(event.target.value)}
+                            title="Levels come from a line prefix or reported field. Other formats are Unspecified.">
+                            <option value="">All levels</option>
+                            {sourceLevels.map(name => <option key={name}>{name}</option>)}
+                        </select>
                         <div className="relative">
                             <MagnifyingGlassIcon className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                             <input
@@ -467,6 +487,7 @@ export default function MultiLogViewer({
                                 autoCapitalize="off"
                                 spellCheck={false}
                                 type="text"
+                                aria-label="Filter merged logs"
                                 value={searchQuery}
                                 onChange={(e: any) => setSearchQuery(e.target.value)}
                                 placeholder="Filter..."
@@ -494,6 +515,7 @@ export default function MultiLogViewer({
                         </label>
                         <Tooltip content="Scroll to top">
                             <button
+                                aria-label="Scroll to top" disabled={!filteredEntries.length}
                                 onClick={() => virtuosoRef.current?.scrollToIndex({ index: 0 })}
                                 className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
@@ -502,6 +524,7 @@ export default function MultiLogViewer({
                         </Tooltip>
                         <Tooltip content="Scroll to bottom">
                             <button
+                                aria-label="Scroll to bottom" disabled={!filteredEntries.length}
                                 onClick={() => virtuosoRef.current?.scrollToIndex({ index: filteredEntries.length - 1 })}
                                 className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
@@ -510,6 +533,7 @@ export default function MultiLogViewer({
                         </Tooltip>
                         <Tooltip content="Download logs">
                             <button
+                                aria-label="Download logs" disabled={!filteredEntries.length}
                                 onClick={downloadLogs}
                                 className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
@@ -519,6 +543,13 @@ export default function MultiLogViewer({
                     </div>
                 </div>
             )}
+
+            {focused && focused.context === currentContext && <div className="diagnostic-tools bg-surface">
+                <b className="break-all">{[focused.namespace, focused.name, focused.container].filter(Boolean).join('/')}</b>
+                <span className="font-mono truncate flex-1 min-w-24" title={focused.text}>{focused.text}</span>
+                <PinObservation value={focused} label="Pin line" />
+                <button className="inspection-link" onClick={() => setSelection(null)}>Dismiss</button>
+            </div>}
 
             {/* Log Content */}
             <div className="diagnostic-content bg-background">
@@ -545,6 +576,9 @@ export default function MultiLogViewer({
                         itemContent={(index, entry) => (
                             <LogLine
                                 entry={entry}
+                                color={podColors.get(sourcePod(entry))}
+                                marked={entry === selection?.entry}
+                                onMark={selectTime}
                                 showPodName={showPodNames}
                                 showTimestamp={showTimestamps}
                             />
