@@ -149,7 +149,10 @@ export function IssueDetectorProvider({ children }: { children: React.ReactNode 
 
         try {
             const scanResult = await RunIssueScan(namespaces, categories, disabled, includeClusterWide);
-            if (generation === scanGeneration.current) setResult(scanResult);
+            if (generation === scanGeneration.current) setResult({
+                ...scanResult, completedAt: Date.now(),
+                scope: { namespaces, categories, disabled, clusterWide: includeClusterWide },
+            });
         } catch (err: any) {
             if (generation !== scanGeneration.current) return;
             setError(err?.message || String(err));

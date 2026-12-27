@@ -64,3 +64,23 @@ test('comparison keeps each identity, aligns additions and navigates change bloc
     await page.getByLabel('Include server-managed fields and status').check();
     await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.DiffResources.at(-1)[8])).toEqual(['metadata.annotations.kubectl.kubernetes.io/last-applied-configuration']);
 });
+
+test('scan ranks affected objects and distinguishes skipped rules from clean findings', async ({ page }) => {
+    const finding = (name: string, ruleID: string) => ({ ruleID, ruleName: ruleID + ' pressure', category: 'workloads',
+        severity: 'critical', description: 'Memory is high', resource: { kind: 'Pod', namespace: 'default', name } });
+    await launch(page, 'issue-detector', 'desktop', { GetPodYaml: JSON.stringify({ kind: 'Pod', metadata: meta('example-pod'), spec: { containers: [] }, status: { phase: 'Running' } }), RunIssueScan: { findings: [
+        finding('example-pod', 'SMALL'), finding('example-pod', 'WIDE'), finding('other', 'WIDE') ],
+        rulesRun: 2, durationMs: 1300, resourcesFetched: { pods: 4 }, skippedRules: { READ1: 'nodes unavailable' },
+        errors: ['failed to fetch nodes: forbidden'] } });
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await expect(page.getByRole('button', { name: /pressure/ }).first()).toContainText('WIDE');
+    await page.getByText(/Scan coverage · 1 skipped/).click();
+    await expect(page.getByText(/nodes unavailable/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check list access' })).toBeVisible();
+    await page.getByRole('button', { name: /WIDE pressure/ }).click();
+    await page.getByRole('button', { name: /pod\/example-pod/ }).click();
+    await page.getByRole('button', { name: 'Pin finding' }).click();
+    await expect(page.getByRole('button', { name: 'Pinned', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Inspect example-pod' }).click();
+    await expect(page.locator('.object-heading')).toContainText('example-pod');
+});

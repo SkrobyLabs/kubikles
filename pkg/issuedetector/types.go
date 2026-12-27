@@ -51,11 +51,12 @@ type ScanRequest struct {
 
 // ScanResult is the output of a scan.
 type ScanResult struct {
-	Findings         []Finding      `json:"findings"`
-	RulesRun         int            `json:"rulesRun"`
-	ResourcesFetched map[string]int `json:"resourcesFetched"`
-	DurationMs       int64          `json:"durationMs"`
-	Errors           []string       `json:"errors,omitempty"`
+	Findings         []Finding         `json:"findings"`
+	RulesRun         int               `json:"rulesRun"`
+	ResourcesFetched map[string]int    `json:"resourcesFetched"`
+	DurationMs       int64             `json:"durationMs"`
+	Errors           []string          `json:"errors,omitempty"`
+	SkippedRules     map[string]string `json:"skippedRules,omitempty"`
 }
 
 // ScanProgress reports scan progress to the frontend.

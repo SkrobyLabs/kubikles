@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -154,10 +155,14 @@ func (e *ScanEngine) RunScan(ctx context.Context, client *k8s.Client, req ScanRe
 		return nil, fmt.Errorf("resource fetch failed: %w", err)
 	}
 
+	// A missing cache key means the read failed or was deliberately excluded.
+	// An empty typed slice means the read succeeded with zero objects.
 	// 4. Build resource counts
 	resCounts := make(map[string]int)
 	for _, k := range kinds {
-		resCounts[k] = cache.ResourceCount(k)
+		if _, ok := cache.data[k]; ok {
+			resCounts[k] = cache.ResourceCount(k)
+		}
 	}
 
 	// 5. Evaluate rules
@@ -168,6 +173,7 @@ func (e *ScanEngine) RunScan(ctx context.Context, client *k8s.Client, req ScanRe
 	})
 
 	var findings []Finding
+	skipped := map[string]string{}
 	var scanErrors []string
 	scanErrors = append(scanErrors, cache.Errors()...)
 
@@ -185,8 +191,13 @@ func (e *ScanEngine) RunScan(ctx context.Context, client *k8s.Client, req ScanRe
 			Percent:     pct,
 		})
 
+		if reason := unavailableInputs(r.RequiredResources(), resCounts, req.ClusterWide); reason != "" {
+			skipped[r.ID()] = reason
+			continue
+		}
 		result, err := r.Evaluate(ctx, cache)
 		if err != nil {
+			skipped[r.ID()] = "Evaluation failed"
 			log.Printf("[IssueDetector] Rule %s error: %v", r.ID(), err)
 			scanErrors = append(scanErrors, fmt.Sprintf("rule %s: %v", r.ID(), err))
 			continue
@@ -212,11 +223,27 @@ func (e *ScanEngine) RunScan(ctx context.Context, client *k8s.Client, req ScanRe
 
 	return &ScanResult{
 		Findings:         findings,
-		RulesRun:         len(activeRules),
+		RulesRun:         len(activeRules) - len(skipped),
+		SkippedRules:     skipped,
 		ResourcesFetched: resCounts,
 		DurationMs:       time.Since(start).Milliseconds(),
 		Errors:           scanErrors,
 	}, nil
+}
+
+func unavailableInputs(required []string, counts map[string]int, clusterWide bool) string {
+	var missing []string
+	for _, kind := range required {
+		if _, ok := counts[kind]; ok {
+			continue
+		}
+		if !clusterWide && isClusterScoped(kind) {
+			missing = append(missing, kind+" outside scan scope")
+		} else {
+			missing = append(missing, kind+" unavailable")
+		}
+	}
+	return strings.Join(missing, ", ")
 }
 
 func (e *ScanEngine) emitProgress(p ScanProgress) {

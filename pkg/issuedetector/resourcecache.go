@@ -523,7 +523,7 @@ func (rc *ResourceCache) fetchNamespaced(
 	for _, ns := range rc.namespaces {
 		result, err := fetch(ctx, ns)
 		if err != nil {
-			return err
+			return fmt.Errorf("namespace %s: %w", ns, err)
 		}
 		results = append(results, result)
 	}

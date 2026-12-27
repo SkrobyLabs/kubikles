@@ -2237,6 +2237,7 @@ export namespace issuedetector {
 	    findings: Finding[];
 	    rulesRun: number;
 	    resourcesFetched: Record<string, number>;
+	    skippedRules?: Record<string, string>;
 	    durationMs: number;
 	    errors?: string[];
 	
@@ -2249,6 +2250,7 @@ export namespace issuedetector {
 	        this.findings = this.convertValues(source["findings"], Finding);
 	        this.rulesRun = source["rulesRun"];
 	        this.resourcesFetched = source["resourcesFetched"];
+	        this.skippedRules = source["skippedRules"];
 	        this.durationMs = source["durationMs"];
 	        this.errors = source["errors"];
 	    }
