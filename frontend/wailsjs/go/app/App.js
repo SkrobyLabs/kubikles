@@ -1658,6 +1658,10 @@ export function SwitchContext(arg1) {
   return window['go']['app']['App']['SwitchContext'](arg1);
 }
 
+export function TestAIProvider(arg1, arg2) {
+  return window['go']['app']['App']['TestAIProvider'](arg1, arg2);
+}
+
 export function TestConnection(arg1) {
   return window['go']['app']['App']['TestConnection'](arg1);
 }

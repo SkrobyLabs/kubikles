@@ -490,3 +490,103 @@ test('Kubernetes settings review file precedence, preserve the session and find 
     await expect(panel).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Metrics settings', exact: true })).toBeVisible();
 });
+
+const aiFixtures = {
+    CheckAIProvider: { available: true, provider: 'Cloud A', status: 'Ready' },
+    GetAIProviders: [
+        { id: 'anthropic-api', vendor: 'claude', accessMode: 'api', name: 'Cloud A', available: true, status: 'Ready', endpoint: 'https://example.test/api' },
+        { id: 'openai-api', vendor: 'openai', accessMode: 'api', name: 'Cloud B', available: true, status: 'Ready', endpoint: 'https://api.example.test/v1' },
+        { id: 'anthropic-bedrock', vendor: 'claude', accessMode: 'bedrock', name: 'Bedrock', available: true, status: 'AWS profile' },
+        { id: 'anthropic-vertex', vendor: 'claude', accessMode: 'vertex', name: 'Vertex', available: false, status: 'Missing project' },
+        { id: 'gemini-cli', vendor: 'gemini', accessMode: 'cli', name: 'Local', available: true, status: 'CLI found', cliArgs: ['--approval-mode', 'plan'] },
+    ],
+    GetAIModels: [
+        { value: 'anthropic-api/sonnet', label: 'Fixture model', provider: 'anthropic-api' },
+        { value: 'openai-api/first', label: 'Model B', provider: 'openai-api' },
+        { value: 'gemini-cli/g1', label: 'Local model', provider: 'gemini-cli' },
+    ],
+    StartAISession: { __responses: ['mock-session'] }, SendAIMessage: { __responses: [true] },
+};
+
+test('AI provider setup tests the selected endpoint and model before changing new chats', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { ...aiFixtures,
+        TestAIProvider: { __responses: [
+            { provider: 'openai-api', available: false, status: 'Model catalog returned HTTP 403.' },
+            { provider: 'openai-api', available: true, status: 'Catalog responded.' },
+        ] },
+    });
+    const panel = await openSettings(page, 'AI');
+    const select = panel.getByLabel('AI provider', { exact: true });
+    await expect(panel.getByText('Environment variable · managed externally')).toBeVisible();
+    await expect(panel.getByText('Replace key')).toHaveCount(0);
+    await select.selectOption('openai-api');
+    await expect(panel.getByText('https://api.example.test/v1')).toBeVisible();
+    const apply = panel.getByText('Use as default for new chats');
+    await expect(apply).toBeDisabled();
+    await panel.getByText('Custom model', { exact: true }).click();
+    await panel.getByLabel('Custom model identifier').fill('team/model-x');
+    await panel.getByText('Use identifier').click();
+    const test = panel.getByText('Test connection', { exact: true });
+    await test.click();
+    await expect(panel.getByText(/Model catalog returned/)).toBeVisible();
+    await expect(apply).toBeDisabled();
+    await test.click();
+    await expect(panel.getByText('Catalog responded.')).toBeVisible();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(panel.locator('[data-setting="ai.model"]')).toContainText('openai-api/team/model-x');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.TestAIProvider)).toEqual([
+        ['openai-api','team/model-x'], ['openai-api','team/model-x'],
+    ]);
+    expect(await page.evaluate(() => (window as any).fixtureCalls.SendAIMessage)).toBeUndefined();
+    await panel.getByText('Replace key').click();
+    const key = panel.getByLabel('OpenAI API Key', { exact: true });
+    await key.fill('simulated-value');
+    await key.press('Escape');
+    await expect(panel).toBeVisible();
+    await panel.getByText('Replace key').click();
+    await expect(key).toHaveValue('');
+    await key.fill('simulated-value');
+    await panel.getByText('Save key').click();
+    await expect(panel.getByText('Catalog responded.')).toHaveCount(0);
+    await panel.getByText('Clear key').click();
+    await panel.getByText('Confirm removal').click();
+    await expect(panel.getByText('No key saved')).toBeVisible();
+    await select.selectOption('gemini-cli');
+    await panel.getByLabel('Approval mode').selectOption('plan');
+    await panel.getByText('Managed CLI flags').click();
+    await expect(panel.locator('details code')).toContainText('--approval-mode');
+    await select.selectOption('anthropic-bedrock');
+    await expect(panel.getByLabel('Profile', { exact: true })).toBeVisible();
+    await select.selectOption('anthropic-vertex');
+    await expect(panel.getByLabel('Google Cloud Project', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+    const raw = await settingsDraft(page, 'json');
+    expect(raw).not.toContain('simulated-value');
+    expect(JSON.parse(raw).ai).toMatchObject({ model: 'openai-api/team/model-x', geminiApprovalMode: 'plan' });
+});
+
+test('AI provider restrictions narrow all desktop grants in the actual reviewed chat', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', aiFixtures);
+    const panel = await openSettings(page, 'AI');
+    await panel.getByLabel('Allow get_events for anthropic-api').uncheck();
+    await panel.getByRole('checkbox', { name: /Run Command \(controlled shell\)/ }).check();
+    await panel.getByRole('checkbox', { name: 'helm list', exact: true }).check();
+    await panel.getByLabel('Allow run_command for anthropic-api').uncheck();
+    await panel.getByLabel('External MCP tool').fill('mcp__fixture__read');
+    await panel.getByText('Add tool', { exact: true }).click();
+    await panel.getByLabel('AI provider', { exact: true }).selectOption('openai-api');
+    await expect(panel.getByLabel('Allow get_events for openai-api')).toBeChecked();
+    await panel.getByRole('button', { name: 'Close Settings' }).click();
+    await page.getByRole('button', { name: 'AI Assistant', exact: true }).click();
+    await page.getByLabel('Ask about Kubernetes').fill('What is the current view?');
+    await page.locator('.ai-panel').getByRole('button', { name: 'Review' }).click();
+    const review = page.getByRole('dialog', { name: 'Review prompt' });
+    await review.getByRole('button', { name: 'Send' }).click();
+    const [request] = await page.evaluate(() => (window as any).fixtureCalls.SendAIMessage);
+    expect(request[4]).toContain('mcp__kubikles__get_resource_yaml');
+    expect(request[4]).toContain('mcp__fixture__read');
+    expect(request[4]).not.toContain('mcp__kubikles__get_events');
+    expect(request[4]).not.toContain('mcp__kubikles__run_command');
+    expect(request[5]).toEqual([]);
+});

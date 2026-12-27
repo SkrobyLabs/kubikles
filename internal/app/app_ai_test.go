@@ -275,3 +275,20 @@ users:
 		t.Fatal("no request")
 	}
 }
+
+func TestAIProviderCheckIsScopedAndFresh(t *testing.T) {
+	a, calls := newModelTestApp(t, "openai-api", "gemini-api")
+	current := a.aiManager.ProviderName()
+	for i := 0; i < 2; i++ {
+		result := a.TestAIProvider("gemini-api", "sonnet")
+		if result.Provider != "gemini-api" || !result.Available {
+			t.Fatalf("unexpected result %+v", result)
+		}
+	}
+	if calls["openai-api"].Load() != 0 || calls["gemini-api"].Load() != 2 || a.aiManager.ProviderName() != current {
+		t.Fatal("test queried other providers, used the cache or changed the active provider")
+	}
+	if a.TestAIProvider("unknown", "auto").Available || (&App{}).TestAIProvider("gemini-api", "auto").Available {
+		t.Fatal("unavailable provider passed")
+	}
+}

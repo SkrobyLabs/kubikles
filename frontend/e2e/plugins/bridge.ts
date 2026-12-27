@@ -141,7 +141,11 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 live: { sourceID: 'prom', manual: false }, history: { sourceID: selectedMetrics ? 'pinned' : 'prom', manual: !!selectedMetrics } };
         }
         let problems: string[] = [];
+        const credentialStatus = new Map<string, string>([['anthropic', 'env'], ['openai', 'configured']]);
         const app: Record<string, (...args: any[]) => unknown> = {
+            GetAPIKeyStatus: vendor => credentialStatus.get(vendor) ?? 'not_set',
+            SetAPIKey: vendor => { credentialStatus.set(vendor, 'configured'); },
+            ClearAPIKey: vendor => { credentialStatus.delete(vendor); },
             GetPlugins: () => structuredClone(plugins),
             GetLocalPluginManager: () => ({ problems, readOnlyReason: '', catalog: catalog.filter(item =>
                 !plugins.find(p => p.id === item.id)?.local?.download).map(item => {

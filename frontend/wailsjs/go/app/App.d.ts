@@ -841,6 +841,8 @@ export function SuspendCronJob(arg1:string,arg2:string,arg3:boolean):Promise<voi
 
 export function SwitchContext(arg1:string):Promise<void>;
 
+export function TestAIProvider(arg1:string,arg2:string):Promise<app.AIProviderStatus>;
+
 export function TestConnection(arg1:number):Promise<void>;
 
 export function TestContextDraft(arg1:string,arg2:k8s.ContextUpdateRequest):Promise<Record<string,string>>;

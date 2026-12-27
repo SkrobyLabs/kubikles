@@ -232,7 +232,10 @@ export function recoverConfig(input: Record<string, unknown>) {
             if (section === 'ai') next.ai = { allowedTools: [], commandAllowlist: [] };
             else delete next[section];
         } else if (next[section]) {
-            if (section === 'ai' && (field === 'allowedTools' || field === 'commandAllowlist')) next.ai[field] = [];
+            if (section === 'ai' && field === 'providerBlockedTools') {
+                delete next.ai.providerBlockedTools;
+                next.ai.allowedTools = [];
+            } else if (section === 'ai' && (field === 'allowedTools' || field === 'commandAllowlist')) next.ai[field] = [];
             else delete next[section][field];
         }
     }

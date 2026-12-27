@@ -1,130 +1,80 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { GetAPIKeyStatus, SetAPIKey, ClearAPIKey } from '~/lib/wailsjs-adapter/go/app/App';
 
 interface Props {
-    /** Vendor ID used by the key bindings: anthropic, openai, gemini or deepseek. */
     vendor: string;
     label: string;
     description?: string;
     placeholder?: string;
-    /** Called after the key is saved or cleared. */
     onStatusChange?: () => void;
 }
 
 export default function ApiKeyField({ vendor, label, description, placeholder, onStatusChange }: Props) {
-    const [status, setStatus] = useState<string>('');
-    const [inputValue, setInputValue] = useState('');
-    const [isEditing, setIsEditing] = useState(false);
-    const [saving, setSaving] = useState(false);
-
-    const loadStatus = useCallback(() => {
-        GetAPIKeyStatus(vendor).then(setStatus).catch(() => setStatus('not_set'));
-    }, [vendor]);
-
+    const [status, show] = useState('');
+    const [input, change] = useState('');
+    const [action, choose] = useState<'edit' | 'remove'>();
+    const [busy, pending] = useState(false);
+    const [problem, warn] = useState('');
+    const [revision, refresh] = useState(0);
     useEffect(() => {
-        loadStatus();
-    }, [loadStatus]);
+        let current = true;
+        show('');
+        GetAPIKeyStatus(vendor).then((value: string) => { if (current) show(value || 'not_set'); })
+            .catch(() => { if (current) show('error'); });
+        return () => { current = false; };
+    }, [vendor, revision]);
 
-    const handleSave = async () => {
-        const trimmed = inputValue.trim();
-        if (!trimmed) return;
-        setSaving(true);
+    function cancel() {
+        choose(undefined);
+        change('');
+        warn('');
+    }
+    async function commit() {
+        if (busy || !action || (action === 'edit' && !input.trim())) return;
+        pending(true);
         try {
-            await SetAPIKey(vendor, trimmed);
-            setInputValue('');
-            setIsEditing(false);
-            loadStatus();
+            if (action === 'edit') await SetAPIKey(vendor, input.trim());
+            else await ClearAPIKey(vendor);
+            cancel();
+            refresh(n => n + 1);
             onStatusChange?.();
-        } catch (err) {
-            console.error(`Failed to save ${vendor} API key:`, err);
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    const handleClear = async () => {
-        try {
-            await ClearAPIKey(vendor);
-            loadStatus();
-            onStatusChange?.();
-        } catch (err) {
-            console.error(`Failed to clear ${vendor} API key:`, err);
-        }
-    };
-
-    const statusLabel = status === 'env'
-        ? 'Set via environment variable'
-        : status === 'configured'
-            ? 'Configured'
-            : 'Not configured';
-
-    const statusColor = status === 'not_set'
-        ? 'text-yellow-500'
-        : 'text-green-500';
-
-    return (
-        <div className="py-2">
-            <div className="text-sm font-medium text-text mb-1">{label}</div>
-            {description && (
-                <p className="text-xs text-text-muted mb-2">{description}</p>
-            )}
-            <div className="flex items-center gap-3">
-                <span className={`text-xs font-medium ${statusColor}`}>
-                    {statusLabel}
-                </span>
-                {status === 'env' ? (
-                    <span className="text-xs text-text-muted">(managed externally)</span>
-                ) : isEditing ? (
-                    <div className="flex items-center gap-1.5">
-                        <input
-                            autoComplete="off"
-                            autoCorrect="off"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                            type="password"
-                            value={inputValue}
-                            onChange={e => setInputValue(e.target.value)}
-                            onKeyDown={e => {
-                                if (e.key === 'Enter') handleSave();
-                                if (e.key === 'Escape') { setIsEditing(false); setInputValue(''); }
-                            }}
-                            placeholder={placeholder}
-                            className="px-2 py-1 text-sm bg-background border border-border rounded text-text focus:outline-none focus:border-primary w-64"
-                            autoFocus
-                        />
-                        <button
-                            onClick={handleSave}
-                            disabled={!inputValue.trim() || saving}
-                            className="px-2 py-1 text-xs bg-primary text-white rounded disabled:opacity-40"
-                        >
-                            {saving ? '...' : 'Save'}
-                        </button>
-                        <button
-                            onClick={() => { setIsEditing(false); setInputValue(''); }}
-                            className="px-2 py-1 text-xs text-text-muted hover:text-text"
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                ) : (
-                    <div className="flex items-center gap-1.5">
-                        <button
-                            onClick={() => setIsEditing(true)}
-                            className="px-2 py-1 text-xs text-primary hover:text-primary/80"
-                        >
-                            {status === 'configured' ? 'Change' : 'Set Key'}
-                        </button>
-                        {status === 'configured' && (
-                            <button
-                                onClick={handleClear}
-                                className="px-2 py-1 text-xs text-red-400 hover:text-red-300"
-                            >
-                                Clear
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
+        } catch {
+            warn('Could not update the saved key. Check local credential storage and try again.');
+        } finally { pending(false); }
+    }
+    return <div className="provider-key">
+        <strong>{label}</strong>
+        <p>{description}</p>
+        <div className="inspection-line" data-escape-scope={action ? true : undefined}
+            onKeyDown={e => {
+                if (action && e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!busy) cancel();
+                }
+            }}>
+            {!status ? <span>Checking credentials…</span> :
+                status === 'env' ? <span>Environment variable · managed externally</span> :
+                status === 'error' ? <>
+                    <span role="alert">Credential status unavailable</span>
+                    <button className="inspection-link" onClick={() => refresh(n => n + 1)}>Retry</button>
+                </> : action ? <>
+                    {action === 'edit' ?
+                        <input data-form-type="other" className="workspace-filter" type="password" autoFocus autoComplete="new-password"
+                            aria-label={label} spellCheck={false} value={input} placeholder={placeholder} disabled={busy}
+                            onChange={e => change(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void commit(); } }}/> :
+                        <span>Remove this saved key from this desktop?</span>}
+                    <button className="workspace-control" disabled={busy} onClick={cancel}>Cancel</button>
+                    <button className="workspace-control" disabled={busy || (action === 'edit' && !input.trim())} onClick={commit}>
+                        {action === 'remove' ? 'Confirm removal' : 'Save key'}
+                    </button>
+                </> : <>
+                    <span>{status === 'configured' ? 'Saved on this desktop' : 'No key saved'}</span>
+                    <button className="inspection-link" onClick={() => choose('edit')}>{status === 'configured' ? 'Replace key' : 'Set key'}</button>
+                    {status === 'configured' && <button className="inspection-link" onClick={() => choose('remove')}>Clear key</button>}
+                </>}
         </div>
-    );
+        {problem && <p role="alert">{problem}</p>}
+    </div>;
 }

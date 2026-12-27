@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { ChevronDownIcon } from '@heroicons/react/24/outline';
-import { GetAIProviders, GetAIModels, SetVertexConfig, SetAIBedrockConfig } from '~/lib/wailsjs-adapter/go/app/App';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { restrictedTools, toolsForProvider, type ProviderBlocks } from '~/plugins/ai/providerAccess';
+import { diagnosticText } from '~/utils/diagnosticText';
+import { GetAIProviders, GetAIModels, TestAIProvider, SetVertexConfig, SetAIBedrockConfig } from '~/lib/wailsjs-adapter/go/app/App';
 import { isModified } from '~/config/configSchema';
 import ConfigField from './fields/ConfigField';
 import ConfigFieldGroup from './ConfigFieldGroup';
@@ -33,259 +34,200 @@ interface Props {
 // The fields save on every keystroke and each status check can do a credential lookup.
 const CONFIG_REFRESH_DELAY_MS = 800;
 
-function StatusDot({ available }: { available: boolean }) {
-    return (
-        <span
-            className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${available ? 'bg-green-500' : 'bg-yellow-500'}`}
-            title={available ? 'Configured' : 'Not configured'}
-        />
-    );
+function Probe({ provider, id, model, current, apply, sync }: {
+    provider?: AIProviderInfo;
+    id: string;
+    model: string;
+    current: boolean;
+    apply: () => void;
+    sync: () => Promise<void>;
+}) {
+    const [busy, wait] = useState(false);
+    const [result, report] = useState<{ available: boolean; status: string }>();
+    const [acknowledged, acknowledge] = useState(false);
+    const local = provider?.accessMode === 'cli';
+    async function test() {
+        wait(true);
+        report(undefined);
+        acknowledge(false);
+        try {
+            await sync();
+            const response = await TestAIProvider(id, model);
+            if (!response || response.provider !== id) throw Error();
+            report(response);
+        } catch { report({ available: false, status: 'Provider check unavailable. Retry after checking the desktop connection.' }); }
+        finally { wait(false); }
+    }
+    return <div className="provider-probe">
+        <p>{local ? 'Runs the local CLI with --version. Login stays with the CLI.' :
+            provider?.accessMode === 'vertex' ? 'Reads the selected project location using Google Cloud credentials.' :
+            'Requests the current model catalog using this provider’s credentials.'} No message or cluster data is sent.</p>
+        <div className="inspection-line">
+            <button className="workspace-control" disabled={busy || !provider} onClick={test}>
+                {busy ? 'Testing…' : local ? 'Test CLI' : 'Test connection'}
+            </button>
+            {!current && <button className="workspace-control primary" disabled={!model || busy || (!result?.available && !acknowledged)}
+                onClick={apply}>Use as default for new chats</button>}
+            {current && <span>Default for new chats</span>}
+        </div>
+        {result && <p role="status" className={result.available ? 'inspection-good' : 'inspection-warning'}>
+            {diagnosticText(result.status)}
+        </p>}
+        {result && !result.available && provider?.available && !current && <label>
+            <input type="checkbox" checked={acknowledged} onChange={e => acknowledge(e.target.checked)}/>
+            I understand the check failed and want to use this selection anyway.
+        </label>}
+    </div>;
 }
 
-function ProviderDropdown({ providers, selected, onSelect }: { providers: AIProviderInfo[]; selected: string; onSelect: (id: string) => void }) {
-    const [isOpen, setIsOpen] = useState(false);
-    const wrapperRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    const groups = useMemo(() => groupProvidersByVendor(providers), [providers]);
-    const current = providers.find(p => p.id === selected);
-
-    return (
-        <div className="relative inline-block" ref={wrapperRef}>
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-surface border border-border rounded text-text hover:border-primary focus:outline-none focus:border-primary min-w-[260px]"
-            >
-                <span className="flex items-center gap-2 truncate">
-                    {current && <StatusDot available={current.available} />}
-                    {current ? `${vendorLabel(current.vendor)} · ${accessModeLabel(current.accessMode)}` : (selected || 'Select provider')}
-                </span>
-                <ChevronDownIcon className={`h-4 w-4 text-gray-400 transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {isOpen && (
-                <div className="absolute left-0 z-50 mt-1 min-w-full bg-surface border border-border rounded shadow-lg py-1 max-h-[360px] overflow-y-auto">
-                    {groups.map(group => (
-                        <div key={group.vendor}>
-                            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-                                {vendorLabel(group.vendor)}
-                            </div>
-                            {group.providers.map(p => (
-                                <button
-                                    key={p.id}
-                                    onClick={() => {
-                                        onSelect(p.id);
-                                        setIsOpen(false);
-                                    }}
-                                    title={p.status}
-                                    className={`w-full flex items-center gap-2 text-left px-3 py-1.5 pl-6 text-sm hover:bg-primary/10 whitespace-nowrap ${
-                                        p.id === selected ? 'text-primary font-medium' : 'text-text'
-                                    }`}
-                                >
-                                    <StatusDot available={p.available} />
-                                    <span>{accessModeLabel(p.accessMode)}</span>
-                                    <span className="text-xs text-text-muted">{p.id}</span>
-                                </button>
-                            ))}
-                        </div>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
+function ProviderAccess({ id, allowed, blocks, labels, update }: {
+    id: string;
+    allowed: string[];
+    blocks?: ProviderBlocks;
+    labels: { value: string; label: string }[];
+    update: (next: ProviderBlocks) => void;
+}) {
+    const enabled = toolsForProvider(allowed, blocks, id);
+    const excluded = restrictedTools(blocks, id);
+    const limit = (next: string[]) => {
+        const result = { ...blocks };
+        if (next.length) result[id] = next;
+        else delete result[id];
+        update(result);
+    };
+    return <aside data-setting="ai.providerBlockedTools" className="provider-access">
+        <h4>Data and tools · {enabled.length} of {allowed.length}</h4>
+        <p>Restrict this provider’s access to desktop grants. The message preview still includes the context you choose to send.</p>
+        {allowed.map(name => <label key={name}>
+            <input type="checkbox" aria-label={'Allow ' + name + ' for ' + id} checked={enabled.includes(name)}
+                onChange={e => limit(e.target.checked ? excluded.filter(t => t.replace(/^mcp__kubikles__/, '') !== name.replace(/^mcp__kubikles__/, '')) : [...excluded, name])}/>
+            <span>{labels.find(entry => entry.value === name)?.label ?? name}</span>
+        </label>)}
+        {!enabled.length && <p>No tools enabled for this provider.</p>}
+        {excluded.length > 0 && <button className="inspection-link" onClick={() => limit([])}>Inherit desktop grants</button>}
+        <p>Manage desktop tools, external MCP names and command prefixes below. Provider support varies.</p>
+    </aside>;
 }
 
 export default function AIProviderSettings({ schema, sectionSchema, config, onFieldChange, targetProvider, targetKey, searchProviders = [] }: Props) {
     const [providers, setProviders] = useState<AIProviderInfo[]>([]);
     const [models, setModels] = useState<AIModelOption[]>([]);
-    const [loaded, setLoaded] = useState(false);
-    const aiModel: string = config?.ai?.model ?? '';
-    const providerModels: Record<string, string> = config?.ai?.providerModels ?? {};
-    const [selected, setSelected] = useState<string>(() => {
-        if (targetProvider) return targetProvider;
-        const fromModel = providerOfModel(aiModel);
-        return searchProviders.length > 0 && !searchProviders.includes(fromModel) ? searchProviders[0] : fromModel;
-    });
+    const [notice, warn] = useState('');
+    const [loading, pending] = useState(true);
+    const [revision, renew] = useState(0);
+    const ai = config.ai ?? {};
+    const aiModel: string = ai.model ?? '';
+    const providerModels: Record<string, string> = ai.providerModels ?? {};
+    const [selected, select] = useState(() => targetProvider || searchProviders[0] || providerOfModel(aiModel));
+    const request = useRef(0);
 
-    const refreshProviders = useCallback(() => {
-        return GetAIProviders()
-            .then((result: AIProviderInfo[]) => setProviders(result || []))
-            .catch((err: any) => console.error('Failed to load AI providers:', err));
+    const refresh = useCallback(() => {
+        const seq = ++request.current;
+        pending(true);
+        warn('');
+        void GetAIProviders().then((results: AIProviderInfo[]) => {
+            if (seq === request.current) setProviders(results ?? []);
+        }).catch(() => { if (seq === request.current) warn('Unable to read provider status.'); })
+            .finally(() => { if (seq === request.current) pending(false); });
+        void GetAIModels().then((results: AIModelOption[]) => {
+            if (seq === request.current) setModels(results ?? []);
+        }).catch(() => { if (seq === request.current) warn('Unable to load models. Enter an identifier or retry.'); });
     }, []);
-
+    useEffect(() => { refresh(); return () => { request.current++; }; }, [refresh]);
+    useEffect(() => { if (targetProvider) select(targetProvider); }, [targetProvider, targetKey]);
     useEffect(() => {
-        Promise.all([
-            refreshProviders(),
-            GetAIModels().then((result: AIModelOption[]) => setModels(result || [])).catch(() => {}),
-        ]).finally(() => setLoaded(true));
-    }, [refreshProviders]);
-
-    // Deep link: select the requested provider (again on every openConfigEditor call)
-    useEffect(() => {
-        if (targetProvider) setSelected(targetProvider);
-    }, [targetProvider, targetKey]);
-
-    // Search: show a provider whose fields match when the selected one has none
-    const searchKey = searchProviders.join(',');
-    useEffect(() => {
-        if (searchProviders.length > 0 && !searchProviders.includes(selected)) {
-            setSelected(searchProviders[0]);
-        }
-    }, [searchKey]);
-
-    // An unknown provider (for example a custom ai.model prefix) falls back to the first listed one
-    useEffect(() => {
-        if (loaded && providers.length > 0 && !providers.some(p => p.id === selected)) {
-            setSelected(groupProvidersByVendor(providers)[0].providers[0].id);
-        }
-    }, [loaded, providers, selected]);
-
-    // After a Vertex AI or Amazon Bedrock change, apply it to the backend and refresh the status.
-    // The panel syncs the values itself so the refresh never races the app-wide sync effects.
-    const vertexProject: string = config?.ai?.vertex?.project ?? '';
-    const vertexRegion: string = config?.ai?.vertex?.region ?? '';
-    const bedrockRegion: string = config?.ai?.bedrock?.region ?? '';
-    const bedrockProfile: string = config?.ai?.bedrock?.profile ?? '';
-    const configInitRef = useRef(true);
-    useEffect(() => {
-        if (configInitRef.current) {
-            configInitRef.current = false;
-            return;
-        }
-        let cancelled = false;
-        const timer = setTimeout(() => {
-            Promise.all([
-                SetVertexConfig(vertexProject, vertexRegion),
-                SetAIBedrockConfig(bedrockRegion, bedrockProfile),
-            ])
-                .catch((err: any) => console.error('Failed to apply AI provider settings:', err))
-                .then(() => { if (!cancelled) refreshProviders(); });
-        }, CONFIG_REFRESH_DELAY_MS);
-        return () => { cancelled = true; clearTimeout(timer); };
-    }, [vertexProject, vertexRegion, bedrockRegion, bedrockProfile, refreshProviders]);
-
+        if (searchProviders.length && !searchProviders.includes(selected)) select(searchProviders[0]);
+    }, [searchProviders.join(',')]);
     const provider = providers.find(p => p.id === selected);
-    const defaultModel = providerDefaultModel(selected, providerModels, models);
-    const compoundDefault = defaultModel ? `${selected}/${defaultModel}` : '';
-    const isChatDefault = compoundDefault !== '' && compoundDefault === aiModel;
+    useEffect(() => {
+        if (providers.length && !provider) select(groupProvidersByVendor(providers)[0].providers[0].id);
+    }, [provider, providers]);
 
-    const setProviderModel = (model: string) => {
-        onFieldChange('ai.providerModels', { ...providerModels, [selected]: model });
+    const project = ai.vertex?.project ?? '';
+    const vertexRegion = ai.vertex?.region ?? '';
+    const bedrockRegion = ai.bedrock?.region ?? '';
+    const profile = ai.bedrock?.profile ?? '';
+    const sync = useCallback(async () => {
+        await Promise.all([SetVertexConfig(project, vertexRegion), SetAIBedrockConfig(bedrockRegion, profile)]);
+    }, [project, vertexRegion, bedrockRegion, profile]);
+    const initial = useRef(sync);
+    useEffect(() => {
+        if (sync === initial.current) return;
+        let active = true;
+        const timer = setTimeout(() => {
+            sync().then(() => { if (active) refresh(); }).catch(() => {
+                if (active) warn('Unable to apply the cloud settings. Check the desktop connection.');
+            });
+        }, CONFIG_REFRESH_DELAY_MS);
+        return () => { active = false; clearTimeout(timer); };
+    }, [sync, refresh]);
+
+    const preferred = providerDefaultModel(selected, providerModels, models);
+    const qualified = preferred ? selected + '/' + preferred : '';
+    const setPreferred = (model: string) => {
+        const next = { ...providerModels };
+        if (model) next[selected] = model;
+        else delete next[selected];
+        onFieldChange('ai.providerModels', next);
     };
+    const key = JSON.stringify([selected, preferred, revision, project, vertexRegion, bedrockRegion, profile]);
+    const fields = Object.entries(sectionSchema).filter(([name, field]: [string, any]) =>
+        name !== '_meta' && (field.providers || field._meta?.providers || []).includes(selected));
 
-    // Configuration fields and groups of the selected provider only
-    const providerFields = Object.entries(sectionSchema).filter(([key, fieldSchema]: [string, any]) =>
-        key !== '_meta' && (fieldSchema.providers || fieldSchema._meta?.providers || []).includes(selected));
-
-    return (
-        <div className="py-2 space-y-3">
-            <div>
-                <div className="text-sm font-medium text-text mb-1">{schema.label}</div>
-                {schema.description && (
-                    <p className="text-xs text-text-muted mb-2">{schema.description}</p>
-                )}
-                <ProviderDropdown providers={providers} selected={selected} onSelect={setSelected} />
-            </div>
-
-            <div className="border border-border rounded-lg p-4 space-y-3" data-testid="ai-provider-panel">
-                <div>
-                    <h4 className="text-sm font-semibold text-text">
-                        {provider ? `${vendorLabel(provider.vendor)} · ${accessModeLabel(provider.accessMode)}` : selected}
-                    </h4>
-                    {provider && (
-                        <div className="mt-1 flex items-start gap-2 text-xs">
-                            <span className="flex items-center gap-1.5 flex-shrink-0">
-                                <StatusDot available={provider.available} />
-                                <span className={`font-medium ${provider.available ? 'text-green-500' : 'text-yellow-500'}`}>
-                                    {provider.available ? 'Configured' : 'Not configured'}
-                                </span>
-                            </span>
-                            {provider.status && <span className="text-text-muted">{provider.status}</span>}
-                        </div>
-                    )}
-                </div>
-
-                {providerFields.map(([key, fieldSchema]: [string, any]) => {
-                    if (fieldSchema._meta?.isNested) {
-                        return (
-                            <ConfigFieldGroup
-                                key={key}
-                                title={fieldSchema._meta.label || key}
-                                fields={fieldSchema}
-                                basePath={`ai.${key}`}
-                                config={config}
-                                onFieldChange={onFieldChange}
-                            />
-                        );
-                    }
-                    if (fieldSchema.type === 'apiKey') {
-                        return (
-                            <ApiKeyField
-                                key={key}
-                                vendor={fieldSchema.vendor}
-                                label={fieldSchema.label}
-                                description={fieldSchema.description}
-                                placeholder={fieldSchema.placeholder}
-                                onStatusChange={refreshProviders}
-                            />
-                        );
-                    }
-                    const path = `ai.${key}`;
-                    const value = config?.ai?.[key] ?? fieldSchema.default;
-                    return (
-                        <ConfigField
-                            key={key}
-                            schema={fieldSchema}
-                            value={value}
-                            onChange={(val: any) => onFieldChange(path, val)}
-                            isModified={isModified(fieldSchema, value)}
-                            asyncValue={undefined}
-                            onAction={() => {}}
-                        />
-                    );
-                })}
-
-                {provider?.cliArgs?.length ? (
-                    <details className="text-xs text-text-muted">
-                        <summary className="cursor-pointer hover:text-text">Managed CLI flags</summary>
-                        <p className="my-2">Kubikles sets these arguments for each message. Placeholders depend on the model, context and enabled tools. The option above applies separately.</p>
-                        <code className="block whitespace-pre-wrap break-all rounded bg-background p-2 text-text">
-                            {provider.cliArgs.map(arg => arg === '' ? '""' : arg).join(' ')}
-                        </code>
-                    </details>
-                ) : null}
-
-                <ModelSelectField
-                    label="Default model for this provider"
-                    description="Model used when this provider is chosen"
-                    value={defaultModel}
-                    onChange={setProviderModel}
-                    isModified={Boolean(providerModels[selected])}
-                    provider={selected}
-                    models={models}
-                />
-
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => onFieldChange('ai.model', compoundDefault)}
-                        disabled={!compoundDefault || isChatDefault}
-                        className="px-3 py-1.5 text-xs font-medium bg-primary text-white rounded hover:bg-primary/80 disabled:opacity-40 disabled:cursor-default"
-                    >
-                        Use as default for new chats
-                    </button>
-                    {isChatDefault && (
-                        <span className="text-xs text-text-muted">This is the default for new chats</span>
-                    )}
-                </div>
-            </div>
+    return <section className="provider-panel" data-testid="ai-provider-panel">
+        <div className="inspection-line" data-setting="ai.model">
+            <strong>Default model for new chats</strong>
+            <code>{aiModel || 'Automatic'}</code>
+            {aiModel && selected !== providerOfModel(aiModel) && <button className="inspection-link"
+                onClick={() => select(providerOfModel(aiModel))}>Show default provider</button>}
         </div>
-    );
+        <div className="provider-select">
+            <label>{schema.label}
+                <select aria-label="AI provider" value={selected} className="workspace-control" onChange={e => select(e.target.value)}>
+                    {!providers.length && <option value={selected}>{loading ? 'Checking providers…' : 'No providers available'}</option>}
+                    {groupProvidersByVendor(providers).map(group => <optgroup key={group.vendor} label={vendorLabel(group.vendor)}>
+                        {group.providers.map(item => <option key={item.id} value={item.id}>
+                            {vendorLabel(item.vendor)} · {accessModeLabel(item.accessMode)} · {item.available ? 'Configured' : 'Setup needed'}
+                        </option>)}
+                    </optgroup>)}
+                </select>
+            </label>
+            <button className="inspection-link" disabled={loading} onClick={() => { renew(n => n + 1); refresh(); }}>Refresh status</button>
+        </div>
+        {notice && <p role="alert">{notice}</p>}
+        <div className="provider-columns">
+            <div>
+                {provider && <div className="provider-identity">
+                    <strong>{provider.name}</strong>
+                    <span className={provider.available ? 'inspection-good' : 'inspection-warning'}>
+                        {provider.available ? 'Configured' : 'Setup needed'}</span>
+                    <code>{diagnosticText(provider.endpoint || provider.name)}</code>
+                    <p>{diagnosticText(provider.status || '')}</p>
+                </div>}
+                {fields.map(([name, field]: [string, any]) => {
+                    const path = 'ai.' + name;
+                    if (field._meta?.isNested) return <ConfigFieldGroup key={name} title={field._meta.label || name}
+                        fields={field} basePath={path} config={config} onFieldChange={onFieldChange}/>;
+                    if (field.type === 'apiKey') return <ApiKeyField key={name} vendor={field.vendor} label={field.label}
+                        description={field.description} placeholder={field.placeholder}
+                        onStatusChange={() => { renew(n => n + 1); refresh(); }}/>;
+                    const value = ai[name] ?? field.default;
+                    return <ConfigField key={name} path={path} schema={field} value={value}
+                        onChange={next => onFieldChange(path, next)} isModified={isModified(field, value)}/>;
+                })}
+                {!!provider?.cliArgs?.length && <details>
+                    <summary>Managed CLI flags</summary>
+                    <p>Kubikles supplies these arguments for each message. The values depend on the context, tools and model.</p>
+                    <code>{provider.cliArgs.map(arg => arg || '""').join(' ')}</code>
+                </details>}
+                <ModelSelectField key={selected} label="Default model for this provider" value={preferred}
+                    onChange={setPreferred} isModified={!!providerModels[selected]} provider={selected} models={models}/>
+                <Probe key={key} provider={provider} id={selected} model={preferred} current={qualified !== '' && qualified === aiModel}
+                    sync={sync} apply={() => onFieldChange('ai.model', qualified)}/>
+            </div>
+            <ProviderAccess id={selected} allowed={ai.allowedTools ?? []} blocks={ai.providerBlockedTools}
+                labels={sectionSchema.allowedTools?.options ?? []} update={next => onFieldChange('ai.providerBlockedTools', next)}/>
+        </div>
+        <h4>Desktop settings for all providers</h4>
+    </section>;
 }

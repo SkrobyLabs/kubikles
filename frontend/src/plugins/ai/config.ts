@@ -7,6 +7,7 @@ interface AIConfig {
     model: string;
     // Default model per provider: provider registry key -> model name (without the provider prefix)
     providerModels?: Record<string, string>;
+    providerBlockedTools?: Record<string, string[]>;
     codexEffort?: string;
     claudeEffort?: string;
     geminiApprovalMode?: string;
@@ -43,6 +44,12 @@ export const aiSchema: Record<string, any> = {
         label: 'Default model for new chats',
         description: 'AI model and provider used for new chat sessions',
         default: aiDefaults.model
+    },
+    providerBlockedTools: {
+        type: 'hidden',
+        label: 'Provider tool restrictions',
+        description: 'Exclude specific tools and data types for an individual provider.',
+        default: {},
     },
     providerModels: {
         type: 'hidden',
@@ -175,7 +182,7 @@ export const aiSchema: Record<string, any> = {
     allowedTools: {
         type: 'checkboxGroup',
         label: 'Allowed Tools',
-        description: 'Tools the AI can use. Cluster read tools are enabled by default. Dangerous tools (Bash, WebSearch) are disabled by default. Add external MCP tool names in the input below.',
+        description: 'Set desktop grants. Individual providers can use a smaller selection. External MCP tools also require provider support.',
         options: [
             { value: 'get_pod_logs', label: 'Get Pod Logs' },
             { value: 'get_resource_yaml', label: 'Get Resource YAML' },
@@ -196,7 +203,7 @@ export const aiSchema: Record<string, any> = {
     commandAllowlist: {
         type: 'checkboxGroup',
         label: 'Command Allowlist',
-        description: 'Command prefixes the run_command tool is allowed to execute. Only commands starting with these prefixes will run. Add custom prefixes in the input below.',
+        description: 'These prefixes apply only when Run Command is enabled. Review custom entries before adding them.',
         options: [
             { value: 'kubectl get', label: 'kubectl get' },
             { value: 'kubectl describe', label: 'kubectl describe' },

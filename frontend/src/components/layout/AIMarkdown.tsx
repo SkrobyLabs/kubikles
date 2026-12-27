@@ -1,5 +1,7 @@
 import React, { useCallback } from 'react';
 import { ArrowTopRightOnSquareIcon, CubeIcon } from '@heroicons/react/24/outline';
+import { useAIChat } from '~/context/AIChatContext';
+import { toolsForProvider } from '~/plugins/ai/providerAccess';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { useConfig } from '~/context';
@@ -135,6 +137,7 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
 // Inline toggle button for allowing/disallowing a tool mentioned in AI chat
 function ToolMention({ toolName }: { toolName: string }) {
     const { getConfig, setConfig } = useConfig();
+    const { chatProviderId } = useAIChat();
     // Normalize to short name for storage (kubikles tools use short names)
     const shortName = toolName.startsWith('mcp__kubikles__')
         ? toolName.slice('mcp__kubikles__'.length)
@@ -144,6 +147,9 @@ function ToolMention({ toolName }: { toolName: string }) {
         ? shortName : toolName;
     const allowedTools = getConfig('ai.allowedTools') || [];
     const isAllowed = allowedTools.includes(shortName);
+    if (toolsForProvider([shortName], getConfig('ai.providerBlockedTools'), chatProviderId).length === 0) {
+        return <span><code>{displayName}</code> · Restricted for this provider</span>;
+    }
 
     const toggle = (e: React.MouseEvent) => {
         e.stopPropagation();

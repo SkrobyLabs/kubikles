@@ -4049,6 +4049,16 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 			return nil, err
 		}
 		return nil, c.app.SwitchContext(p0)
+	case "TestAIProvider":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return c.app.TestAIProvider(p0, p1), nil
 	case "TestConnection":
 		p0, err := unmarshalArg[int](args, 0)
 		if err != nil {

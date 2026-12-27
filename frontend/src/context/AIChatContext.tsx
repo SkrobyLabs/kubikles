@@ -11,6 +11,7 @@ import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
 import { MessageBlock, ToolEventPayload, appendText, applyToolEvent, finalizeBlocks } from '../utils/aiChatBlocks';
 import type { AIProviderInfo } from '../components/shared/config-editor/aiProviderUtils';
+import { providerTools } from '~/plugins/ai/providerAccess';
 import { type AIChatModelOption, DEFAULT_CHAT_MODEL, chatProviderId as resolveChatProviderId, qualifiedChatModel } from '../components/layout/aiChatModel';
 
 // ===========================
@@ -482,7 +483,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         ];
         // Add safety clause when dangerous CLI tools are enabled
         const dangerousTools = ['Bash', 'Write', 'Edit'];
-        const allowedToolsForSafety = (getConfig('ai.allowedTools') as string[] | undefined) || [];
+        const allowedToolsForSafety = providerTools(getConfig, chatProviderId);
         parts.push("Enabled tools: " + (allowedToolsForSafety.join(", ") || "none") +
             ". Match short names to the registered Kubikles MCP tools, including any provider prefix. If an enabled tool fails, report the actual error. Do not ask the user to enable it again.");
         const hasDangerousTools = dangerousTools.some((t: any) => allowedToolsForSafety.includes(t));
@@ -514,7 +515,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             parts.push(`Selected namespaces: ${selectedNamespaces.join(', ')}.`);
         }
         return parts.join(' ');
-    }, [currentContext, selectedNamespaces, getConfig, pages]);
+    }, [currentContext, selectedNamespaces, getConfig, pages, chatProviderId]);
 
     // Build context string describing what the user is currently looking at
     const buildMessageContext = useCallback(() => {
@@ -563,14 +564,14 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             if (['deployment', 'statefulset', 'daemonset'].includes(kind)) toolSet.add('get_pod_metrics');
             if (['namespace'].includes(kind)) toolSet.add('get_namespace_summary');
         }
-        const enabled = new Set<string>(getConfig('ai.allowedTools') || []);
+        const enabled = new Set(providerTools(getConfig, chatProviderId));
         const relevant = [...toolSet].filter(name => enabled.has(name) || enabled.has(`mcp__kubikles__${name}`));
         if (relevant.length > 0) {
             lines.push(`Relevant tools for this view: ${relevant.join(', ')}`);
         }
 
         return lines.length > 0 ? lines.join('. ') : '';
-    }, [activeView, bottomTabs, activeTabId, getConfig, currentContext]);
+    }, [activeView, bottomTabs, activeTabId, getConfig, currentContext, chatProviderId]);
 
     const previewMessage = useCallback((text: string): AIRequestPreview => {
         const model = qualifiedChatModel(chatModel, chatProviderId);
@@ -582,11 +583,12 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         // CLI built-in tools (Bash, WebSearch, etc.) pass through as-is
         // Short names without __ get the mcp__kubikles__ prefix
         const cliBuiltinTools = new Set(['Bash', 'WebSearch', 'Read', 'Write', 'Edit', 'Glob', 'Grep']);
-        const allowedTools = ((getConfig('ai.allowedTools') as string[] | undefined) || [])
+        const allowedTools = providerTools(getConfig, chatProviderId)
             .map((t: any) => t.includes('__') || cliBuiltinTools.has(t) ? t : `mcp__kubikles__${t}`);
 
         // Read command allowlist for run_command tool
-        const allowedCommands = (getConfig('ai.commandAllowlist') as string[] | undefined) || [];
+        const allowedCommands = allowedTools.includes('mcp__kubikles__run_command')
+            ? (getConfig('ai.commandAllowlist') as string[] | undefined) || [] : [];
 
         const timeoutSeconds = ((getConfig('ai.requestTimeout') as number | undefined) || 10) * 60;
 

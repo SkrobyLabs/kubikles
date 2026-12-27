@@ -26,6 +26,7 @@ export interface SettingsProps {
     onFieldChange: (path: string, value: unknown) => void;
     searchResults: Record<string, string[]> | null;
     editorTarget?: ConfigEditorTarget | null;
+    focusPath?: string;
 }
 
 // Only trusted, bundled code supplies UI components. The desktop owns the

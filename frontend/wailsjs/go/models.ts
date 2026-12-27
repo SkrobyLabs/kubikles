@@ -22,6 +22,7 @@ export namespace app {
 	}
 	export class AIProviderInfo {
 	    cliArgs?: string[];
+	    endpoint: string;
 	    name: string;
 	    id: string;
 	    vendor: string;
@@ -36,6 +37,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.cliArgs = source["cliArgs"];
+	    this.endpoint = source["endpoint"];
 	        this.name = source["name"];
 	        this.id = source["id"];
 	        this.vendor = source["vendor"];

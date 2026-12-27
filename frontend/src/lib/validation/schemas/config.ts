@@ -30,6 +30,7 @@ const aiConfigSchema = z.object({
   codexEffort: z.enum(['default', 'low', 'medium', 'high', 'xhigh']).optional(),
   claudeEffort: z.enum(['default', 'low', 'medium', 'high']).optional(),
   geminiApprovalMode: z.enum(['default', 'plan']).optional(),
+  providerBlockedTools: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
   providerModels: z.record(z.string(), z.string()).optional(),
   panelWidth: z.number().int().min(280).max(800).optional(),
   requestTimeout: z.number().int().min(1).max(60).optional(),

@@ -122,7 +122,7 @@ export default function ConfigEditorUI({ source, navigate, path }: { source: Pre
 
     const plugin = active.find(p => p.id === activeSection);
     const Section = plugin?.settings?.Section;
-    const sectionProps = { config: values, onFieldChange, searchResults, editorTarget: configEditorTarget };
+    const sectionProps = { config: values, onFieldChange, searchResults, editorTarget: configEditorTarget, focusPath: path };
     const noMatches = !!searchResults && Object.keys(searchResults).length === 0;
     const preview = activeSection === 'app' ? <AppPreview/> :
         activeSection === 'debug' ? <DebugPreview/> :
