@@ -1622,3 +1622,28 @@ test('inspector keeps the same pod, filter and tab when resizing, expanding and 
     await tab.click();
     await expect(grid.getByRole('button', { name: 'Back to Pods' })).toBeVisible();
 });
+
+test('column preview, keyboard order, width and visibility agree with the rendered pod list', async ({ page }) => {
+    await launch(page, 'pods');
+    const row = page.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(row).toBeVisible();
+    const open = page.getByRole('button', { name: 'Choose columns', exact: true });
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: 'Choose columns' });
+    await expect(dialog.locator('.column-preview')).toContainText('example-pod');
+    await expect(dialog.getByRole('checkbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: 'Status', exact: true })).toBeDisabled();
+    await dialog.getByLabel('CPU width in pixels').fill('175');
+    await dialog.getByRole('checkbox', { name: 'Memory', exact: true }).press('Alt+ArrowUp');
+    await dialog.getByRole('checkbox', { name: 'Controlled By', exact: true }).uncheck();
+    await dialog.getByRole('button', { name: 'Apply columns' }).click();
+    await expect(dialog).toHaveCount(0);
+    const fields = await row.locator('td[data-field]').evaluateAll(cells => cells.map(c => c.getAttribute('data-field')));
+    expect(fields.slice(0, 5)).toEqual(['name', 'namespace', 'status', 'memory', 'cpu']);
+    await expect(row.locator('[data-field="controlledBy"]')).toHaveCount(0);
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+    await open.click();
+    await dialog.getByRole('button', { name: 'Reset' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+});

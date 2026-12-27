@@ -27,8 +27,9 @@
 }
 .resource-scope { grid-area: 1 / 2; justify-content: flex-end; flex-wrap: wrap; max-width: 62cqw; }
 .resource-namespace { width: clamp(158px,22cqw,268px); min-width: 0; }
-.resource-filters { grid-area: 2 / 1 / 3 / -1; padding-right: 122px; gap: 10px; }
+.resource-filters { grid-area: 2 / 1 / 3 / -1; padding-right: 166px; gap: 10px; }
 .resource-views { grid-area: 2 / 2; justify-self: end; }
+.resource-views > button.resource-quick { padding-inline: 8px; }
 .resource-query { flex: 1 1 auto; min-width: 0; max-width: 510px; }
 .resource-query input, .resource-query div[aria-hidden="true"].absolute { font-size: 13px; padding-right: 32px; }
 .resource-query input { box-shadow: var(--workspace-shadow); }
@@ -89,4 +90,54 @@
     .resource-query { flex-basis: 100%; }
     .resource-search-help { width: calc(100cqw - 22px); }
     .resource-title h1 { font-size: 17px; }
+}
+
+.workspace-dialog {
+    padding: 0; color: var(--color-text); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: 12px; margin: auto;
+    width: min(620px, calc(100vw - 32px)); max-height: min(760px, calc(100dvh - 50px));
+    box-shadow: 0 22px 66px rgb(5 20 41 / .28);
+    font: 13px/1.5 var(--font-ui); overflow: hidden;
+}
+.workspace-dialog[open] { display: flex; flex-direction: column; }
+.workspace-dialog::backdrop { background: rgb(7 17 35 / .48); }
+.workspace-dialog :is(header, footer), .column-search, .column-field, .column-field label {
+    display: flex; align-items: center; gap: 8px;
+}
+.workspace-dialog :is(header,footer), .column-search { padding: 12px 16px; flex-shrink: 0; }
+.workspace-dialog header { border-bottom: 1px solid var(--color-border); }
+.workspace-dialog h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+.workspace-dialog header button { margin-left: auto; }
+.workspace-dialog footer { border-top: 1px solid var(--color-border); justify-content: flex-end; }
+.workspace-dialog footer span { margin-right: auto; }
+.workspace-dialog svg { width: 16px; height: 16px; flex: none; }
+.workspace-dialog :is(header, footer) span, .column-field > span { font-size: 12px; color: var(--workspace-muted); }
+.workspace-dialog button, .workspace-dialog input:not([type=checkbox]) {
+    font-size: 12px; line-height: 1.35; padding: 7px 10px;
+    border: 1px solid var(--color-border); border-radius: 6px; box-shadow: var(--workspace-shadow);
+}
+.workspace-dialog button:disabled { opacity: .4; cursor: not-allowed; }
+.workspace-dialog button:enabled:hover { background: var(--workspace-hover); color: var(--color-primary); }
+.workspace-dialog button.workspace-primary {
+    color: var(--color-on-primary); border-color: var(--color-primary); background: var(--color-primary); font-weight: 600;
+}
+.workspace-dialog button.workspace-primary:enabled:hover { background: var(--color-primary-hover); color: var(--color-on-primary); }
+.workspace-dialog :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.column-preview { display: flex; overflow: auto; background: var(--color-background); flex: none; padding: 12px 16px; }
+.column-preview > div { display: grid; flex: none; }
+.column-preview span, .column-preview strong { padding: 5px 8px; border: 1px solid var(--color-border); background: var(--color-surface); }
+.column-preview strong { background: var(--color-surface-light); font-size: 11px; color: var(--workspace-ink); font-weight: 600; }
+.column-preview span { font-size: 12px; }
+.column-search input { flex: 1; min-width: 0; }
+.column-fields { overflow: auto; padding: 0 16px 8px; }
+.column-field { padding: 5px 0; border-top: 1px solid var(--workspace-rule); gap: 6px; }
+.column-field:hover { background: var(--workspace-hover); }
+.column-field label { flex: 1; min-width: 0; font-size: 13px; }
+.column-field label svg { color: var(--workspace-muted); width: 13px; height: 13px; }
+.column-field input[type=number] { width: 58px; text-align: right; padding: 5px 7px; }
+.column-field button, .workspace-dialog header button { padding: 6px; border-color: transparent; box-shadow: none; }
+@media(max-width: 520px) {
+    .workspace-dialog :is(header, footer) span { display: none; }
+    .workspace-dialog :is(header,footer), .column-search { padding: 9px 10px; }
+    .column-fields { padding-inline: 10px; }
 }

@@ -96,6 +96,16 @@ export interface ColumnDef {
     initialSort?: 'asc' | 'desc';
 }
 
+export function fixedField(col: { key: string; defaultHidden?: boolean }) {
+    return !col.defaultHidden && ['name', 'status', 'conditions'].includes(col.key);
+}
+
+export function movableNeighbor<T extends { key: string; defaultHidden?: boolean }>(fields: T[], from: number, step: -1 | 1) {
+    let i = from + step;
+    while (fields[i] && fixedField(fields[i])) i += step;
+    return fields[i] ? i : -1;
+}
+
 // Column widths map type
 export type ColumnWidths = Record<string, number>;
 

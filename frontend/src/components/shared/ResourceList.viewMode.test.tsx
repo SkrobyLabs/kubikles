@@ -414,7 +414,7 @@ describe('ResourceList view mode queries', () => {
         expect(shortcut().props['aria-pressed']).toBe(true);
         shortcut().props.onClick();
         view.render();
-        expect(source.update.mock.calls.map(c => c[0].columnFilters).filter(Boolean).at(-1)).toEqual([]);
+        expect(source.update.mock.calls.map(c => c[0].columnFilters).filter(Boolean).slice(-1)[0]).toEqual([]);
     });
 
     it('sends column filters with Sets as arrays', () => {

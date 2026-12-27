@@ -1,5 +1,7 @@
 import ResourceLoadingStatus from './ResourceLoadingStatus';
 import { defaultListOrder, isShortcutFilter, listShortcut } from './resourceAttention';
+import ColumnConfigurator, { renderedSample } from './ColumnConfigurator';
+import { ViewColumnsIcon } from '@heroicons/react/24/outline';
 import './resourceTable.css';
 import type { ResourceLoadState } from '~/hooks/useResource';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
@@ -571,7 +573,7 @@ export default function ResourceList({
     useEffect(() => {
         if (resourceType && Object.keys(savedColumnWidths).length > 0) {
             localStorage.setItem(`kubikles_colwidths_${resourceType}`, JSON.stringify(savedColumnWidths));
-        }
+        } else if (resourceType) localStorage.removeItem(`kubikles_colwidths_${resourceType}`);
     }, [savedColumnWidths, resourceType]);
 
     // Column resize handlers
@@ -789,30 +791,8 @@ export default function ResourceList({
     // Check if any column has active filters
     const hasActiveColumnFilters = Object.keys(columnFilters).length > 0;
 
-    const toggleColumn = useCallback((key: string) => {
-        setHiddenColumns((prev: Set<string>) => {
-            const next = new Set(prev);
-            if (next.has(key)) {
-                next.delete(key);
-            } else {
-                next.add(key);
-            }
-            return next;
-        });
-    }, []);
-
-    // Show all columns
-    const showAllColumns = useCallback(() => {
-        setHiddenColumns(new Set<any>());
-    }, []);
-
-    // Reset columns to default visibility (determined by column.defaultHidden property)
-    const resetColumnDefaults = useCallback(() => {
-        const defaultHidden = new Set(
-            columns.filter((col: any) => col.defaultHidden).map((col: any) => col.key)
-        );
-        setHiddenColumns(defaultHidden);
-    }, [columns]);
+    const [columnSample, setColumnSample] = useState<Record<string, string> | null>(null);
+    const chooseColumns = useCallback(() => setColumnSample(renderedSample(rootRef.current)), []);
 
     // Compute default hidden columns set for ColumnConfigurator
     const defaultHiddenColumns = useMemo(() => {
@@ -1263,15 +1243,14 @@ export default function ResourceList({
         onFilterButtonClick: handleFilterButtonClick,
         selectionState: selectionState as 'none' | 'some' | 'all',
         onHeaderCheckboxClick: handleHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns,
-        onToggleColumn: toggleColumn, onShowAllColumns: showAllColumns, onResetColumnDefaults: resetColumnDefaults,
+        onChooseColumns: chooseColumns,
         onColumnOrderChange: setColumnOrder,
         onResizeStart: handleResizeStart, onResizeDoubleClick: handleResizeDoubleClick,
     }), [
         columns, visibleColumns, columnWidths, sortConfig, handleSort,
         columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter,
         handleFilterButtonClick, selectionState, handleHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns, toggleColumn, showAllColumns, resetColumnDefaults,
+        chooseColumns,
         handleResizeStart, handleResizeDoubleClick,
     ]);
 
@@ -1654,8 +1633,20 @@ export default function ResourceList({
                             />
                         )}
 
+                        {!customBody && columns.length > 0 && <button type="button" className="resource-quick"
+                            aria-label="Choose columns" title="Choose columns" onClick={chooseColumns}>
+                            <ViewColumnsIcon className="h-4 w-4" />
+                        </button>}
                     </div>
                 </div>
+                {columnSample && <ColumnConfigurator columns={columns} hidden={hiddenColumns} widths={columnWidths}
+                    overrides={savedColumnWidths} order={columnOrder} sample={columnSample}
+                    onDismiss={() => setColumnSample(null)}
+                    onApply={(hidden, order, widths) => {
+                        setHiddenColumns(hidden);
+                        setColumnOrder(order);
+                        setSavedColumnWidths(widths);
+                    }} />}
 
                 {/* Active Filter Chips */}
                 {resourceType && hasActiveColumnFilters && (

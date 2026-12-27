@@ -2,8 +2,8 @@ import React, { useCallback, useMemo } from 'react';
 import { FunnelIcon } from '@heroicons/react/24/outline';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable';
-import ColumnConfigurator from './ColumnConfigurator';
-import { MIN_COLUMN_WIDTHS, type ColumnWidths } from './resourceListColumns';
+import { ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { MIN_COLUMN_WIDTHS, fixedField, type ColumnWidths } from './resourceListColumns';
 import { TriStateCheckbox, SortableHeader } from './ResourceListControls';
 import type { ColumnFilter, ColumnFiltersMap, ColumnFilterType, SortConfig } from './resourceListPipeline';
 
@@ -23,11 +23,7 @@ export interface ResourceListHeaderProps {
     onFilterButtonClick: (e: React.MouseEvent<HTMLButtonElement>, columnKey: string) => void;
     selectionState: 'none' | 'some' | 'all';
     onHeaderCheckboxClick: () => void;
-    hiddenColumns: Set<string>;
-    defaultHiddenColumns: Set<string>;
-    onToggleColumn: (key: string) => void;
-    onShowAllColumns: () => void;
-    onResetColumnDefaults: () => void;
+    onChooseColumns: () => void;
     onColumnOrderChange: (order: string[]) => void;
     onResizeStart: (e: React.MouseEvent, columnKey: string) => void;
     onResizeDoubleClick: (e: React.MouseEvent, columnKey: string) => void;
@@ -36,7 +32,7 @@ export interface ResourceListHeaderProps {
 function filterTitle(filter: ColumnFilter | undefined, label: string): string {
     if (!filter) return `Filter by ${label}`;
     if (filter.type === 'regex') {
-        return `Filtering: ${(filter.conditions || []).map((p: any) => `/${p}/`).join(` ${filter.logic || 'and'} `)}`;
+        return `Filtering: ${(filter.conditions || [filter.pattern]).map((p: any) => `/${p}/`).join(` ${filter.logic || 'and'} `)}`;
     }
     if (filter.type === 'numeric') {
         return `Filtering: ${(filter.conditions || []).map((c: any) => `${c.operator} ${c.value}`).join(` ${filter.logic || 'and'} `)}`;
@@ -50,7 +46,7 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
     const {
         columns, visibleColumns, columnWidths, sortConfig, onSort, columnFilters, columnFilterTypes, selectFilterColumns,
         openColumnFilter, columnFilterRef, onFilterButtonClick, selectionState, onHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns, onToggleColumn, onShowAllColumns, onResetColumnDefaults,
+        onChooseColumns,
         onColumnOrderChange, onResizeStart, onResizeDoubleClick,
     } = props;
 
@@ -70,12 +66,16 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
         const { active, over } = event;
         if (!over || active.id === over.id) return;
 
-        const oldIndex = sortableColumnIds.indexOf(active.id as string);
-        const newIndex = sortableColumnIds.indexOf(over.id as string);
+        const pinned = new Set(visibleColumns.filter(fixedField).map(c => c.key));
+        const movable = sortableColumnIds.filter(key => !pinned.has(key));
+        const oldIndex = movable.indexOf(active.id as string);
+        const newIndex = movable.indexOf(over.id as string);
         if (oldIndex === -1 || newIndex === -1) return;
 
-        onColumnOrderChange(arrayMove(sortableColumnIds, oldIndex, newIndex));
-    }, [sortableColumnIds, onColumnOrderChange]);
+        const reordered = arrayMove(movable, oldIndex, newIndex);
+        let index = 0;
+        onColumnOrderChange(sortableColumnIds.map(key => pinned.has(key) ? key : reordered[index++]));
+    }, [sortableColumnIds, visibleColumns, onColumnOrderChange]);
 
     return (
         <DndContext sensors={dndSensors} onDragEnd={handleColumnDragEnd}
@@ -84,7 +84,7 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                 <tr>
                     {visibleColumns.map((col: any) => {
                         const isResizable = !col.isColumnSelector && !col.isSelectionColumn;
-                        const isDraggable = isResizable;
+                        const isDraggable = isResizable && !fixedField(col);
                         // All columns get a width for table-layout: fixed
                         const width = col.isSelectionColumn
                             ? col.width
@@ -118,14 +118,10 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                     style={{ width: `${width}px`, minWidth: `${width}px` }}
                                 >
                                     <div className="flex justify-center">
-                                        <ColumnConfigurator
-                                            columns={columns}
-                                            hiddenColumns={hiddenColumns}
-                                            onToggleColumn={onToggleColumn}
-                                            onShowAll={onShowAllColumns}
-                                            onResetDefaults={onResetColumnDefaults}
-                                            defaultHiddenColumns={defaultHiddenColumns}
-                                        />
+                                        <button onClick={onChooseColumns} className="p-1 rounded hover:bg-background"
+                                            aria-label="Configure visible columns" title="Configure visible columns">
+                                            <ViewColumnsIcon className="w-4 h-4" />
+                                        </button>
                                     </div>
                                 </th>
                             );
