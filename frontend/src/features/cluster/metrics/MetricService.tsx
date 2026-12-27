@@ -26,10 +26,51 @@ export function checkedAt(ms?: number) {
     return ms ? new Date(ms).toLocaleTimeString() : '';
 }
 
+function Coverage({ check }: { check: k8s.MetricCheck }) {
+    const end = check.coverageAt;
+    if (!end) return null;
+    return <section className="metric-coverage" aria-label="Observed workload history">
+        <strong>Observed workload history</strong> · 30 days ago to today
+        {([['CPU', check.cpuHistory], ['Memory', check.memoryHistory]] as const).map(([label, days]) => {
+            const first = days?.indexOf('1') ?? -1;
+            return <div className="metric-coverage-line" key={label}>
+                <span>{label}</span>
+                {days ? <>
+                    <span className="metric-checks" aria-hidden="true">
+                        {Array.from(days, (day, i) => <i key={i} data-found={day === '1'}
+                            title={new Date(end - (30 - i) * 86400000).toLocaleString() + (day === '1' ? ' · Found' : ' · No sample')} />)}
+                    </span>
+                    <span>{days.split('1').length - 1} of 31 checks · {first < 0 ? 'No sample found' :
+                        first === 30 ? 'Today only' : `Oldest sample ${30 - first}d ago`}</span>
+                </> : <span>Unavailable</span>}
+            </div>;
+        })}
+        {check.coverageProblem && <p className="text-amber-400">{check.coverageProblem}</p>}
+        <p>One check per day across workloads. Gaps can reflect missing scrapes. Configured retention is unknown.</p>
+    </section>;
+}
+
 export function ServiceResult({ data, source, busy, select, edit, openUI }: Editing & {
     source: Source; edit?: (e: Endpoint) => void; openUI?: (e: Endpoint) => void;
 }) {
     const { check, endpoint, id } = source;
+    const [evidence, setEvidence] = useState<k8s.MetricCheck>();
+    const [testing, setTesting] = useState(false);
+    const [problem, setProblem] = useState('');
+    const inspectHistory = async () => {
+        setTesting(true);
+        setProblem('');
+        setEvidence(undefined);
+        try {
+            const result = await TestMetricsService(data.context, data.generation, endpoint);
+            if (result.check.coverageAt) setEvidence(result.check);
+            else setProblem(result.check.problem || result.check.rangeProblem || 'No history check returned.');
+        } catch (err) {
+            setProblem(err instanceof Error ? err.message : String(err));
+        } finally {
+            setTesting(false);
+        }
+    };
     const { namespace, service, port, backend, tenant } = endpoint;
     const missingTenant = backend === 'vmcluster' && !tenant;
     const live = check.instant && check.cpu && check.memory && !check.usageProblem;
@@ -75,10 +116,19 @@ export function ServiceResult({ data, source, busy, select, edit, openUI }: Edit
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-gray-400">
             {check.instant && <span className="text-emerald-400">Instant verified</span>}
             {history && <span className="text-emerald-400">Range verified</span>}
+            {check.instant && <span>CPU {check.cpu ? '✓' : 'missing'} · Memory {check.memory ? '✓' : 'missing'}</span>}
             {check.verifiedAt && <span>Checked at {checkedAt(check.verifiedAt)}</span>}
             {check.sampleAt && <span>Sample at {checkedAt(check.sampleAt)}</span>}
             {reasons.map((msg, i) => <span className="text-amber-400" key={i}>{msg}</span>)}
         </div>
+        {history && !check.coverageAt && !data.managed && edit && <div className="mt-2 flex items-center flex-wrap gap-2 text-xs text-gray-400">
+            <button type="button" disabled={busy || testing} onClick={() => void inspectHistory()}>
+                {testing ? 'Testing…' : 'Test 30-day coverage'}
+            </button>
+            {!evidence && <span>Retention unknown · Samples CPU and memory daily</span>}
+        </div>}
+        {problem && <p role="alert" className="mt-1 text-xs text-amber-400">{problem}</p>}
+        <Coverage check={evidence || check} />
         <details className="mt-2 text-xs text-gray-400">
             <summary>Details</summary>
             <p className="mt-2">{source.evidence}</p>
@@ -120,7 +170,7 @@ export function ManualService({ initial, backends, close, ...props }: Editing & 
             <strong>Enter Service manually</strong>
             <button type="button" onClick={close}>Cancel</button>
         </div>
-        <p className="my-2 text-xs text-gray-400">Tests one Service through this context’s Kubernetes API. No permission to list Services is needed.</p>
+        <p className="my-2 text-xs text-gray-400">Tests one Service through this context’s Kubernetes API. No permission to list Services is needed. Includes daily CPU and memory checks over 30 days.</p>
         <fieldset disabled={props.busy || testing} className="metric-fields">
             <label>Provider<select value={backend} onChange={event => {
                 const next = event.target.value as Backend;

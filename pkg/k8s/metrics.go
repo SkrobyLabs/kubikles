@@ -203,9 +203,18 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 	}
 
 	// Combine metrics with capacity, requests, and committed
+	var oldest int64
 	result := make([]NodeMetrics, 0, len(nodeMetricsList.Items))
 	for _, nm := range nodeMetricsList.Items {
-		cap := capacityMap[nm.Name]
+		cap, listed := capacityMap[nm.Name]
+		_, hasCPU := nm.Usage[v1.ResourceCPU]
+		_, hasMemory := nm.Usage[v1.ResourceMemory]
+		if !listed || !hasCPU || !hasMemory {
+			continue
+		}
+		if !nm.Timestamp.IsZero() && (oldest == 0 || nm.Timestamp.UnixMilli() < oldest) {
+			oldest = nm.Timestamp.UnixMilli()
+		}
 		res := resourcesMap[nm.Name]
 		var reqCPU, reqMem, comCPU, comMem, podCount int64
 		if res != nil {
@@ -244,7 +253,7 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 		})
 	}
 
-	return &NodeMetricsResult{Available: true, Metrics: result}, nil
+	return &NodeMetricsResult{Available: len(result) > 0, Metrics: result, Listed: len(nodes.Items), OldestSampleAt: oldest}, nil
 }
 
 // GetNodeMetricsFromPrometheus fetches node metrics from Prometheus as a fallback when metrics-server is unavailable
@@ -507,7 +516,7 @@ func (c *Client) GetNodeMetricsFromPrometheusWithContext(parent context.Context,
 	if len(result) == 0 {
 		return &NodeMetricsResult{Error: "No matching CPU and memory samples"}, nil
 	}
-	return &NodeMetricsResult{Available: true, Metrics: result}, nil
+	return &NodeMetricsResult{Available: true, Metrics: result, Listed: len(nodes.Items)}, nil
 }
 
 // GetPodMetricsFromPrometheus fetches pod metrics from Prometheus as a fallback when metrics-server is unavailable
@@ -706,7 +715,7 @@ func (c *Client) GetPodMetricsFromPrometheusWithContext(parent context.Context, 
 	if len(result) == 0 {
 		return &PodMetricsResult{Error: "No matching CPU and memory samples"}, nil
 	}
-	return &PodMetricsResult{Available: true, Metrics: result}, nil
+	return &PodMetricsResult{Available: true, Metrics: result, Listed: len(pods.Items)}, nil
 }
 
 // GetPodMetrics fetches CPU and Memory metrics for all pods, relative to node capacity
@@ -784,6 +793,7 @@ func (c *Client) GetPodMetrics() (*PodMetricsResult, error) {
 	}
 
 	// Build result from pod metrics
+	var oldest int64
 	result := make([]PodMetrics, 0, len(podMetricsList.Items))
 	for _, pm := range podMetricsList.Items {
 		key := pm.Namespace + "/" + pm.Name
@@ -792,11 +802,24 @@ func (c *Client) GetPodMetrics() (*PodMetricsResult, error) {
 			continue // Skip pods not found or not scheduled
 		}
 
-		// Sum container usage
+		// A container missing a measurement is different from a measured zero.
+		paired := len(pm.Containers) > 0
 		var cpuUsage, memUsage int64
 		for _, cm := range pm.Containers {
+			_, cpu := cm.Usage[v1.ResourceCPU]
+			_, mem := cm.Usage[v1.ResourceMemory]
+			if !cpu || !mem {
+				paired = false
+				break
+			}
 			cpuUsage += cm.Usage.Cpu().MilliValue()
 			memUsage += cm.Usage.Memory().Value()
+		}
+		if !paired {
+			continue
+		}
+		if !pm.Timestamp.IsZero() && (oldest == 0 || pm.Timestamp.UnixMilli() < oldest) {
+			oldest = pm.Timestamp.UnixMilli()
 		}
 
 		// Calculate committed: max(usage, request)
@@ -826,5 +849,5 @@ func (c *Client) GetPodMetrics() (*PodMetricsResult, error) {
 		})
 	}
 
-	return &PodMetricsResult{Available: true, Metrics: result}, nil
+	return &PodMetricsResult{Available: true, Metrics: result, Listed: len(pods.Items), OldestSampleAt: oldest}, nil
 }

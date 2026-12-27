@@ -470,12 +470,14 @@ func (a *App) TestMetricsService(contextName string, generation uint64, endpoint
 	src := s.verify(s.ctx, MetricSource{Endpoint: endpoint, Evidence: "Entered manually"})
 	if src.Check.Instant {
 		s.mu.Lock()
+		verified := s.tested[src.ID]
 		s.manualTests = append(s.manualTests, src.ID)
 		if len(s.manualTests) > 16 {
 			delete(s.tested, s.manualTests[0])
 			s.manualTests = s.manualTests[1:]
 		}
 		s.mu.Unlock()
+		s.client.SampleHistory(s.ctx, s.name, verified.target, &src.Check)
 	}
 	return src, s.valid()
 }

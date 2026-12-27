@@ -102,7 +102,7 @@ function MetricsSettings({ context, isVisible }: { context: string; isVisible: b
         </div>;
     };
     return <div className="metric-settings flex h-full flex-col bg-background text-sm text-text">
-        <header className="metric-row titlebar-drag min-h-14 shrink-0 border-b border-border bg-surface px-4">
+        <header className="workspace-page-head metric-row titlebar-drag">
             <div className="flex min-w-0 items-center gap-3">
                 <ChartBarIcon className="h-6 w-6 shrink-0 text-primary" />
                 <h1 className="shrink-0 text-lg font-semibold">Metrics settings</h1>
@@ -143,7 +143,7 @@ function MetricsSettings({ context, isVisible }: { context: string; isVisible: b
                         <div className="divide-y divide-border rounded-lg border border-border bg-surface">
                             {loading && <p role="status" className="p-4 text-gray-400">Checking Service access and sample freshness…</p>}
                             {data && data.sources.length === 0 && <p className="p-4 text-gray-400">No matching Services found. Review discovery permissions or enter a Service manually.</p>}
-                            {data?.sources.map(item => <ServiceResult key={item.id} source={item} data={data}
+                            {data?.sources.map(item => <ServiceResult key={JSON.stringify([data.context, data.generation, item.id, item.check.verifiedAt])} source={item} data={data}
                                 busy={busy} select={select} edit={backends.some(b => b === item.endpoint.backend) ? edit : undefined}
                                 openUI={endpoint => void run(() => openPrometheus(context, endpoint))} />)}
                         </div>

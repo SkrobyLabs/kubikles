@@ -3008,6 +3008,10 @@ export namespace k8s {
 	    }
 	}
 	export class MetricCheck {
+	    cpuHistory?: string;
+	    memoryHistory?: string;
+	    coverageProblem?: string;
+	    coverageAt?: number;
 	    instant: boolean;
 	    range: boolean;
 	    cpu: boolean;
@@ -3024,6 +3028,10 @@ export namespace k8s {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cpuHistory = source["cpuHistory"];
+	        this.memoryHistory = source["memoryHistory"];
+	        this.coverageProblem = source["coverageProblem"];
+	        this.coverageAt = source["coverageAt"];
 	        this.instant = source["instant"];
 	        this.range = source["range"];
 	        this.cpu = source["cpu"];
@@ -3407,6 +3415,8 @@ export namespace k8s {
 		}
 	}
 	export class NodeMetricsResult {
+	    listed?: number;
+	    oldestSampleAt?: number;
 	    source?: string;
 	    sourceLabel?: string;
 	    available: boolean;
@@ -3422,6 +3432,8 @@ export namespace k8s {
 	        this.source = source["source"];
 	        this.sourceLabel = source["sourceLabel"];
 	        this.available = source["available"];
+	        this.listed = source["listed"];
+	        this.oldestSampleAt = source["oldestSampleAt"];
 	        this.metrics = this.convertValues(source["metrics"], NodeMetrics);
 	        this.error = source["error"];
 	    }
@@ -3536,6 +3548,8 @@ export namespace k8s {
 		}
 	}
 	export class PodMetricsResult {
+	    listed?: number;
+	    oldestSampleAt?: number;
 	    source?: string;
 	    sourceLabel?: string;
 	    available: boolean;
@@ -3551,6 +3565,8 @@ export namespace k8s {
 	        this.source = source["source"];
 	        this.sourceLabel = source["sourceLabel"];
 	        this.available = source["available"];
+	        this.listed = source["listed"];
+	        this.oldestSampleAt = source["oldestSampleAt"];
 	        this.metrics = this.convertValues(source["metrics"], PodMetrics);
 	        this.error = source["error"];
 	    }

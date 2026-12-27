@@ -258,11 +258,13 @@ type NodeMetrics struct {
 
 // NodeMetricsResult wraps the metrics response with availability status
 type NodeMetricsResult struct {
-	Source      string        `json:"source,omitempty"`
-	SourceLabel string        `json:"sourceLabel,omitempty"`
-	Available   bool          `json:"available"`
-	Metrics     []NodeMetrics `json:"metrics"`
-	Error       string        `json:"error,omitempty"`
+	Listed         int           `json:"listed,omitempty"`
+	OldestSampleAt int64         `json:"oldestSampleAt,omitempty"`
+	Source         string        `json:"source,omitempty"`
+	SourceLabel    string        `json:"sourceLabel,omitempty"`
+	Available      bool          `json:"available"`
+	Metrics        []NodeMetrics `json:"metrics"`
+	Error          string        `json:"error,omitempty"`
 }
 
 // PodMetrics represents CPU/Memory usage for a pod relative to its node
@@ -282,11 +284,13 @@ type PodMetrics struct {
 
 // PodMetricsResult wraps the pod metrics response
 type PodMetricsResult struct {
-	Source      string       `json:"source,omitempty"`
-	SourceLabel string       `json:"sourceLabel,omitempty"`
-	Available   bool         `json:"available"`
-	Metrics     []PodMetrics `json:"metrics"`
-	Error       string       `json:"error,omitempty"`
+	Listed         int          `json:"listed,omitempty"`
+	OldestSampleAt int64        `json:"oldestSampleAt,omitempty"`
+	Source         string       `json:"source,omitempty"`
+	SourceLabel    string       `json:"sourceLabel,omitempty"`
+	Available      bool         `json:"available"`
+	Metrics        []PodMetrics `json:"metrics"`
+	Error          string       `json:"error,omitempty"`
 }
 
 func NewClient() (*Client, error) {

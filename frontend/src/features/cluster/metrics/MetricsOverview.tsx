@@ -1,5 +1,5 @@
 import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
     ChartBarIcon,
     ServerIcon,
@@ -10,7 +10,14 @@ import {
 } from '@heroicons/react/24/outline';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
 import { useClusterMetrics } from '~/hooks/useClusterMetrics';
-import { useUI } from '~/context';
+import { useK8s, useUI } from '~/context';
+import { usePodMetrics } from '~/hooks/usePodMetrics';
+import NodeMetricsTab from '~/components/shared/NodeMetricsTab';
+import PodMetricsTab from '~/components/shared/PodMetricsTab';
+import { readNamed } from '~/components/shared/inspection/readNamed';
+import { Bar, useRelated } from '~/components/shared/inspection/related';
+import '~/components/shared/inspection/details.css';
+import './MetricsList.css';
 import { formatBytes, formatCpu } from '~/utils/formatting';
 
 // Tooltip text for over-committed resources
@@ -32,12 +39,12 @@ const PercentValue = ({ value, className = "" }: any) => {
 // Metric row in the summary table
 const MetricRow = ({ label, usage, reserved, committed, capacity, formatFn, usagePercent, reservedPercent, committedPercent }: any) => (
     <tr className="border-b border-border/50 last:border-0">
-        <td className="py-3 text-sm font-medium text-text">{label}</td>
-        <td className="py-3 text-sm text-right text-blue-400">{formatFn(usage)}</td>
-        <td className="py-3 text-sm text-right text-yellow-400">{reserved != null ? formatFn(reserved) : '-'}</td>
-        <td className="py-3 text-sm text-right text-red-400">{committed != null ? formatFn(committed) : '-'}</td>
-        <td className="py-3 text-sm text-right text-gray-400">{formatFn(capacity)}</td>
-        <td className="py-3 pl-4 w-48">
+        <td className="py-2 text-sm font-medium text-text">{label}</td>
+        <td className="py-2 text-sm text-right text-blue-400">{formatFn(usage)}</td>
+        <td className="py-2 text-sm text-right text-yellow-400">{reserved != null ? formatFn(reserved) : '-'}</td>
+        <td className="py-2 text-sm text-right text-red-400">{committed != null ? formatFn(committed) : '-'}</td>
+        <td className="py-2 text-sm text-right text-gray-400">{formatFn(capacity)}</td>
+        <td className="py-2 pl-4 w-48">
             <AggregateResourceBar
                 usagePercent={usagePercent}
                 reservedPercent={reservedPercent}
@@ -52,8 +59,8 @@ const MetricRow = ({ label, usage, reserved, committed, capacity, formatFn, usag
 // Cluster summary card with comprehensive stats
 const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
     return (
-        <div className="bg-surface border border-border rounded-lg p-6">
-            <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">
+        <div className="bg-surface border border-border rounded-lg p-4">
+            <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">
                 Cluster Summary
             </h2>
             {loading ? (
@@ -63,52 +70,15 @@ const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
                 </div>
             ) : (
                 <>
-                    {/* Quick stats */}
-                    <div className="grid grid-cols-4 gap-4 mb-6">
-                        <div className="bg-background rounded-lg p-4">
-                            <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                                <ServerIcon className="h-4 w-4" />
-                                Nodes
-                            </div>
-                            <div className="text-2xl font-semibold text-text">
-                                {clusterTotals.nodeCount}
-                            </div>
-                        </div>
-                        <div className="bg-background rounded-lg p-4">
-                            <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                                <CubeIcon className="h-4 w-4" />
-                                Pods
-                            </div>
-                            <div className="text-2xl font-semibold text-text">
-                                {clusterTotals.podPercent}%
-                            </div>
-                            <div className="text-xs text-gray-500 mt-1">
-                                {clusterTotals.podCount} / {clusterTotals.podCapacity}
-                            </div>
-                        </div>
-                        <div className="bg-background rounded-lg p-4">
-                            <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                                <ChartBarIcon className="h-4 w-4" />
-                                CPU Committed
-                            </div>
-                            <div className="text-2xl font-semibold text-text">
-                                <PercentValue value={clusterTotals.cpuCommittedPercent} />
-                            </div>
-                        </div>
-                        <div className="bg-background rounded-lg p-4">
-                            <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                                <ChartBarIcon className="h-4 w-4" />
-                                Memory Committed
-                            </div>
-                            <div className="text-2xl font-semibold text-text">
-                                <PercentValue value={clusterTotals.memCommittedPercent} />
-                            </div>
-                        </div>
+                    <div className="metric-totals">
+                        <span><ServerIcon /> Nodes reporting <b>{clusterTotals.nodeCount}</b></span>
+                        <span><CubeIcon /> Pods <b>{clusterTotals.podCount} / {clusterTotals.podCapacity} · {clusterTotals.podPercent}%</b></span>
+                        <span>CPU committed <b><PercentValue value={clusterTotals.cpuCommittedPercent} /></b></span>
+                        <span>Memory committed <b><PercentValue value={clusterTotals.memCommittedPercent} /></b></span>
                     </div>
-
                     {/* Detailed breakdown table */}
                     <div className="overflow-x-auto">
-                        <table className="w-full">
+                        <table className="w-full min-w-[540px]">
                             <thead>
                                 <tr className="text-xs text-gray-500 uppercase tracking-wider">
                                     <th className="text-left pb-2 font-medium">Resource</th>
@@ -219,7 +189,7 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
     }, [nodes, sortConfig]);
 
     return (
-        <div className="bg-surface border border-border rounded-lg p-6">
+        <div className="bg-surface border border-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
                     <ServerIcon className="h-4 w-4" />
@@ -245,16 +215,16 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
                                     <th
                                         key={col.key}
                                         className={`pb-2 font-medium cursor-pointer hover:text-gray-300 transition-colors ${col.align === 'right' ? 'text-right' : 'text-left'}`}
-                                        onClick={() => handleSort(col.key)}
+                                        aria-sort={sortConfig.key !== col.key ? 'none' : sortConfig.direction === 'desc' ? 'descending' : 'ascending'}
                                     >
-                                        <div className={`flex items-center gap-1 ${col.align === 'right' ? 'justify-end' : ''}`}>
+                                        <button onClick={() => handleSort(col.key)} className={`flex w-full items-center gap-1 ${col.align === 'right' ? 'justify-end' : ''}`}>
                                             {col.label}
                                             {sortConfig.key === col.key && (
                                                 <span className="text-primary">
                                                     {sortConfig.direction === 'asc' ? '↑' : '↓'}
                                                 </span>
                                             )}
-                                        </div>
+                                        </button>
                                     </th>
                                 ))}
                                 <th className="w-6"></th>
@@ -275,7 +245,7 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
                                                 key={col.key}
                                                 className={`py-2 ${col.align === 'right' ? 'text-right' : ''} ${col.color || 'text-text'} ${col.key === 'name' ? 'truncate max-w-[180px]' : ''}`}
                                             >
-                                                {col.key === 'name' ? node.name : (
+                                                {col.key === 'name' ? <button className="inspection-link">{node.name}</button> : (
                                                     isCommitted ? <PercentValue value={value} /> : `${value}%`
                                                 )}
                                             </td>
@@ -295,99 +265,146 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
 };
 
 
-export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
-    const { navigateWithSearch, setActiveView } = useUI();
-    const {
-        nodeMetrics,
-        clusterTotals,
-        available,
-        loading,
-        error, sourceLabel,
-        refresh
-    } = useClusterMetrics(isVisible);
+function TimeSince({ time }: { time: number }) {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 10000);
+        return () => clearInterval(timer);
+    }, []);
+    const seconds = Math.floor((now - time) / 1000);
+    const stamp = new Date(time);
+    return <time dateTime={stamp.toISOString()} title={stamp.toLocaleString()}>
+        {seconds < -60 ? 'ahead of this clock' : seconds < 10 ? 'just now' : seconds < 60 ? `${seconds}s ago` :
+            seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : stamp.toLocaleString()}
+    </time>;
+}
 
-    // Navigation handlers
-    const handleNodeClick = (nodeName: any) => {
-        navigateWithSearch('nodes', `name:"${nodeName}"`);
-    };
+type Subject = { name: string; namespace?: string };
+type RankedReading = Subject & { cpuUsage: number; memoryUsage: number; cpuCapacity: number; memCapacity: number };
 
-    const handleViewAllNodes = () => setActiveView('nodes');
-
-    return <MetricSourceContext.Provider value={sourceLabel}>
-        <div className="flex flex-col h-full bg-background">
-            {/* Header */}
-            <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-surface shrink-0 titlebar-drag">
-                <div className="flex items-center gap-3">
-                    <ChartBarIcon className="h-6 w-6 text-primary" />
-                    <h1 className="text-lg font-semibold text-text">Metrics Overview</h1>
-                </div>
-                <div className="flex items-center gap-3 text-sm text-gray-400">
-                    <button className="text-primary hover:underline" onClick={() => setActiveView('metrics-settings')}>Metrics settings</button>
-
-                    {/* Status indicator */}
-                    {available === true && (
-                        <div className="flex items-center gap-1.5" title={`Using ${sourceLabel}`}>
-                            <span className="max-w-[36vw] truncate text-xs text-gray-400">{sourceLabel}</span>
-                            <span className="h-2 w-2 rounded-full bg-green-500"></span>
-                        </div>
-                    )}
-                    {available === false && (
-                        <div className="flex items-center gap-1.5" title="Metrics unavailable">
-                            <span className="text-xs text-gray-500">(unavailable)</span>
-                            <span className="h-2 w-2 rounded-full bg-yellow-500"></span>
-                        </div>
-                    )}
-
-                    <button
-                        onClick={refresh}
-                        disabled={loading}
-                        className="p-1.5 rounded hover:bg-white/10 transition-colors disabled:opacity-50"
-                        title="Refresh metrics"
-                    >
-                        <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                    </button>
-                </div>
+function History({ subject, context }: { subject: Subject; context: string }) {
+    const { currentContext } = useK8s();
+    const { navigateWithSearch } = useUI();
+    const { name, namespace } = subject;
+    const stale = context !== currentContext;
+    const details = useRelated(`pod/${namespace}/${name}`, !!namespace && !stale,
+        () => readNamed({ kind: 'Pod', namespace, name }));
+    return <div className="object-details flex h-full flex-col bg-background">
+        <div className="object-heading pb-3">
+            <div className="object-heading-content">
+                <h2 className="object-title">{name}
+                    <span className="object-subtitle"><span>{namespace ? 'Pod' : 'Node'} history</span>{namespace} · {context}</span>
+                </h2>
+                <button disabled={stale} className="inspection-link"
+                    onClick={() => navigateWithSearch(namespace ? 'pods' : 'nodes', `name:"${name}"${namespace ? ` namespace:"${namespace}"` : ''}`)}>
+                    View in {namespace ? 'Pods' : 'Nodes'} →
+                </button>
             </div>
+        </div>
+        {details.error && <p className="inspection-message px-4">Pod specification unavailable. Showing reported series without resource limits.</p>}
+        {namespace ? <PodMetricsTab pod={details.value ?? { metadata: { name, namespace } }} isStale={stale} /> :
+            <NodeMetricsTab nodeName={name} isStale={stale} />}
+    </div>;
+}
 
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-6">
-                <div className="max-w-5xl mx-auto space-y-6">
-                    {/* Not yet checked - show initial loading */}
-                    {available === null && (
-                        <div className="bg-surface border border-border rounded-lg p-6">
-                            <div className="flex items-center gap-3 text-gray-400">
-                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                                Checking metrics availability...
+export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
+    const { navigateWithSearch, setActiveView, openTab } = useUI();
+    const { currentContext } = useK8s();
+    const [scope, setScope] = useState<'Nodes' | 'Pods' | 'Allocation'>('Nodes');
+    const [rank, setRank] = useState<'cpuUsage' | 'memoryUsage'>('cpuUsage');
+    const [query, setQuery] = useState('');
+    const [limit, setLimit] = useState(40);
+    const nodes = useClusterMetrics(isVisible);
+    const pods = usePodMetrics(isVisible && scope === 'Pods', true, false);
+    const current = scope === 'Pods' ? pods : nodes;
+    const ranked = useMemo(() => {
+        const entries: RankedReading[] = scope === 'Pods' ? Object.entries(pods.metrics).map(([id, row]) => {
+            const [namespace, name] = id.split('/');
+            return { ...row, namespace, name, cpuCapacity: row.nodeCpuCapacity, memCapacity: row.nodeMemCapacity };
+        }) : nodes.nodeMetrics;
+        const term = query.trim().toLowerCase();
+        return entries.filter(row => !term || `${row.namespace || ''}/${row.name}`.toLowerCase().includes(term))
+            .sort((a, b) => b[rank] - a[rank] || a.name.localeCompare(b.name));
+    }, [scope, pods.metrics, nodes.nodeMetrics, rank, query]);
+    const count = scope === 'Pods' ? Object.keys(pods.metrics).length : nodes.nodeMetrics.length;
+    const showHistory = ({ name, namespace }: Subject) => {
+        openTab({
+            id: `metric-history-${currentContext}-${namespace || ''}/${name}`,
+            context: currentContext, title: name + ' · History',
+            resourceMeta: { name, namespace, kind: namespace ? 'Pod' : 'Node' },
+            content: <History subject={{ name, namespace }} context={currentContext} />,
+        });
+    };
+    return <MetricSourceContext.Provider value={current.sourceLabel}>
+        <div className="flex min-h-0 h-full flex-col bg-background">
+            <header className="workspace-page-head titlebar-drag">
+                <h1>Metrics overview</h1>
+                <button onClick={() => setActiveView('metrics-settings')}>Metrics settings</button>
+                <button onClick={() => { void nodes.refresh(); if (scope === 'Pods') void pods.refresh(); }}
+                    disabled={current.loading} title="Refresh metrics" aria-label="Refresh metrics">
+                    <ArrowPathIcon className={`h-4 w-4 ${current.loading ? 'animate-spin' : ''}`} />
+                </button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                <div className="mx-auto max-w-screen-xl space-y-3">
+                    {nodes.available && nodes.nodeMetrics.length > 0 && <MetricSourceContext.Provider value={nodes.sourceLabel}>
+                        <ClusterSummaryCard clusterTotals={nodes.clusterTotals} loading={nodes.loading} />
+                        <p className="inspection-message">
+                            Totals cover {nodes.nodeMetrics.length}{nodes.listed ? ` of ${nodes.listed}` : ''} nodes · {nodes.sourceLabel || nodes.source}
+                            {nodes.listed && nodes.nodeMetrics.length < nodes.listed ? ' · Nodes without readings excluded' : ''}
+                        </p>
+                    </MetricSourceContext.Provider>}
+                    <section className="inspection-card" aria-label="Live consumption">
+                        <div className="inspection-line">
+                            <h2 className="font-semibold mr-auto">Live consumption</h2>
+                            <div role="group" aria-label="Consumer type" className="workspace-segment">
+                                {(['Nodes', 'Pods', 'Allocation'] as const).map(key => <button key={key}
+                                    aria-pressed={scope === key} onClick={() => { setScope(key); setLimit(40); setQuery(''); }}>{key}</button>)}
                             </div>
+                            {scope !== 'Allocation' && <input className="workspace-filter" type="search" aria-label="Filter consumers"
+                                placeholder={scope === 'Pods' ? 'Namespace or pod…' : 'Filter nodes…'} value={query}
+                                onChange={e => { setQuery(e.target.value); setLimit(40); }} />}
                         </div>
-                    )}
-
-                    {/* Metrics unavailable */}
-                    {available === false && (
-                        <div className="flex gap-3 rounded-lg border border-border bg-surface p-6">
-                            <ExclamationTriangleIcon className="h-6 w-6 text-yellow-400" />
-                            <div>
-                                <h2 className="font-medium text-text">Live metrics unavailable</h2>
-                                <p role="status" className="mt-1 text-sm text-gray-400">{error || 'Check access to the Kubernetes Metrics API or select a verified metrics source.'}</p>
-                                <button onClick={() => setActiveView('metrics-settings')} className="mt-2 text-sm text-primary hover:underline">Review sources</button>
+                        {current.available === null && <p role="status">Checking metrics availability…</p>}
+                        {current.available === false && <div className="flex items-start gap-3">
+                            <ExclamationTriangleIcon className="h-5 w-5 text-yellow-400" />
+                            <div><h3>Live metrics unavailable</h3>
+                                <p role="status" className="inspection-message">{current.error || 'Check access to the Metrics API or select a verified source.'}</p>
+                                <button className="inspection-link" onClick={() => setActiveView('metrics-settings')}>Review sources</button>
                             </div>
-                        </div>
-                    )}
-
-                    {/* Metrics available - show dashboard */}
-                    {available === true && (
-                        <>
-                            {/* Cluster Summary */}
-                            <ClusterSummaryCard clusterTotals={clusterTotals} loading={loading} />
-
-                            {/* Nodes Table */}
-                            <NodesTable
-                                nodes={nodeMetrics}
-                                onNodeClick={handleNodeClick}
-                                onViewAll={handleViewAllNodes}
-                            />
-                        </>
-                    )}
+                        </div>}
+                        {current.available && <>
+                            <p className="inspection-message">
+                                {current.sourceLabel || current.source} · {count}{current.listed ? ` of ${current.listed} listed` : ''} {scope === 'Pods' ? 'pods' : 'nodes'} reporting
+                                {current.receivedAt && <> · Fetched <TimeSince time={current.receivedAt} /></>}
+                                {current.oldestSampleAt ? <> · Oldest sample <TimeSince time={current.oldestSampleAt} /></> : ' · Sample age unknown'}
+                            </p>
+                            {scope === 'Allocation' ? <NodesTable nodes={nodes.nodeMetrics}
+                                onNodeClick={(name: string) => navigateWithSearch('nodes', `name:"${name}"`)}
+                                onViewAll={() => setActiveView('nodes')} /> :
+                                <div className="inspection-table metric-ranking">
+                                    <table aria-label="Ranked consumption">
+                                        <thead><tr><th>{scope === 'Pods' ? 'Namespace / Pod' : 'Node'}</th>
+                                            {(['cpuUsage', 'memoryUsage'] as const).map(field => <th key={field} aria-sort={rank === field ? 'descending' : 'none'}>
+                                                <button onClick={() => setRank(field)}>{field === 'cpuUsage' ? 'CPU' : 'Memory'}
+                                                    <span aria-hidden="true">{rank === field ? ' ↓' : ' ↕'}</span></button>
+                                            </th>)}
+                                            <th>Inspect</th></tr></thead>
+                                        <tbody>{ranked.slice(0, limit).map(row => <tr key={`${row.namespace}/${row.name}`}>
+                                            <td><button className="inspection-link" onClick={() => showHistory(row)}>
+                                                {row.namespace && <span className="text-gray-400">{row.namespace} / </span>}{row.name}
+                                            </button></td>
+                                            <td><Bar value={row.cpuUsage} max={row.cpuCapacity} label="Share of node CPU" />{formatCpu(row.cpuUsage)}</td>
+                                            <td><Bar value={row.memoryUsage} max={row.memCapacity} label="Share of node memory" />{formatBytes(row.memoryUsage)}</td>
+                                            <td><button className="inspection-link" onClick={() => showHistory(row)}>History →</button></td>
+                                        </tr>)}</tbody>
+                                    </table>
+                                    {!ranked.length && <p className="inspection-message">{count ? 'No matching readings.' : 'No paired CPU and memory readings.'}</p>}
+                                    {ranked.length > limit && <button className="inspection-link mt-2" onClick={() => setLimit(n => n + 40)}>More · {limit} of {ranked.length}</button>}
+                                    {ranked.length > 0 && <p className="inspection-message">Bars show share of node allocatable capacity. Open History to inspect and pin a sample.</p>}
+                                </div>}
+                        </>}
+                    </section>
                 </div>
             </div>
         </div>

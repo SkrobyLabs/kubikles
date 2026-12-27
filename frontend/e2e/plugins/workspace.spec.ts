@@ -178,3 +178,38 @@ test('topology exposes request modes, actual usage and keyboard inspection', asy
     await square.press('Enter');
     await expect(page.locator('.object-title')).toContainText('cpu-pod');
 });
+
+test('metrics overview ranks pod usage, distinguishes fetch and sample age and opens history', async ({ page }) => {
+    await launch(page, 'metrics-overview', 'desktop', {
+        ...nodes, GetLiveNodeMetrics: { ...nodes.GetLiveNodeMetrics, listed: 2, oldestSampleAt: Date.now() - 300000 },
+        GetLivePodMetrics: { ...nodes.GetLivePodMetrics, listed: 3 }, GetPodYaml: JSON.stringify(pod('mem-pod')),
+        ReadMetricsHistory: { pod: { containers: [{ container: 'app', cpu: [sample(12, 0)], memory: [sample(1335000, 0)] }] } },
+    });
+    const live = page.getByRole('region', { name: 'Live consumption' });
+    await expect(live).toContainText('Oldest sample 5m ago');
+    await expect(live).toContainText('1 of 2 listed nodes reporting');
+    await live.getByRole('button', { name: 'Pods', exact: true }).click();
+    await expect(live).toContainText('2 of 3 listed pods reporting');
+    await expect(live).toContainText('Sample age unknown');
+    const first = live.locator('tbody tr').first();
+    await expect(first).toContainText('cpu-pod');
+    await live.getByRole('button', { name: 'Memory', exact: true }).click();
+    await expect(first).toContainText('mem-pod');
+    await first.getByText('History →').click();
+    await page.locator('.metric-pair').first().getByText('Pin reading').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    await expect(page.getByRole('dialog', { name: 'Pinned evidence' })).toContainText('mem-pod');
+});
+
+test('provider coverage is opt-in and distinguishes daily samples from retention', async ({ page }) => {
+    await launch(page, 'metrics-settings');
+    const service = page.getByRole('article', { name: 'ops/prometheus', exact: true });
+    await expect(service).toContainText('Retention unknown');
+    await service.getByText('Test 30-day coverage').click();
+    const report = service.getByRole('region', { name: 'Observed workload history' });
+    await expect(report).toContainText('15 of 31 checks · Oldest sample 14d ago');
+    await expect(report).toContainText('1 of 31 checks · Today only');
+    expect(await page.evaluate(() => (window as any).metricCalls.selections)).toEqual([]);
+    await page.getByText('Rescan', { exact: true }).click();
+    await expect(report).toHaveCount(0);
+});

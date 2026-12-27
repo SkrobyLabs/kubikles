@@ -203,3 +203,25 @@
 }
 .workspace-dialog button.workspace-primary:enabled:hover { background: var(--color-primary-hover); color: var(--color-on-primary); }
 .workspace-dialog :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+.workspace-page-head {
+    background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 12px 18px; flex: none; min-height: 56px;
+}
+.workspace-page-head h1 { font-size: 20px; font-weight: 600; color: var(--color-text); letter-spacing: -.025em; margin-right: auto; }
+.workspace-page-head > button, .workspace-control, .workspace-filter {
+    padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500; min-height: 32px;
+    color: var(--workspace-ink); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: 6px; box-shadow: var(--workspace-shadow);
+}
+.workspace-filter { min-width: 0; width: min(100%, 230px); font-weight: 400; }
+.workspace-control:disabled { opacity: .55; }
+.workspace-page-head > button:not(:disabled):hover, .workspace-control:not(:disabled):hover, .workspace-control[aria-pressed=true] {
+    color: var(--color-primary); background: var(--workspace-hover);
+    border-color: color-mix(in srgb, var(--color-primary) 60%, var(--color-border));
+}
+.workspace-control.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.workspace-control.primary:not(:disabled):hover { color: var(--color-on-primary); background: var(--color-primary-hover); }
+select.workspace-control { padding-right: 28px; }

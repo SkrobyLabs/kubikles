@@ -349,7 +349,9 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 if (ctx !== 'example' || gen !== generation) throw new Error('Stale metrics request');
                 tested = endpoint;
                 metricCalls.tests.push(endpoint);
-                return metricSource(endpoint, 'verified');
+                const source = metricSource(endpoint, 'verified');
+                return { ...source, check: { ...source.check, coverageAt: Date.now(),
+                    cpuHistory: '0'.repeat(16) + '1'.repeat(15), memoryHistory: '0'.repeat(29) + '01' } };
             },
             SelectMetricsSource: (ctx, gen, purpose, id) => {
                 if (ctx !== 'example' || gen !== generation || purpose !== 'history' || (id && id !== 'verified')) {

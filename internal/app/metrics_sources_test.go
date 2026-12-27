@@ -184,6 +184,9 @@ func TestMetricsManualSelectionWithoutListingSurvivesRevocation(t *testing.T) {
 	if err != nil || !src.Check.Range || src.Prefix != "/select/0/prometheus" {
 		t.Fatalf("manual test %+v %v", src, err)
 	}
+	if src.Check.CoverageAt == 0 || len(src.Check.CPUHistory) != 31 || len(src.Check.MemoryHistory) != 31 {
+		t.Fatalf("missing manual coverage checks: %+v", src.Check)
+	}
 	if err := a.SelectMetricsSource("test", d.Generation, "both", "unknown"); err == nil {
 		t.Fatal("unknown ID accepted")
 	}

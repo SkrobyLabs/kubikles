@@ -326,3 +326,17 @@ func TestMetricResponseLimitsAndMissingSamples(t *testing.T) {
 		t.Fatalf("size limit: %v", err)
 	}
 }
+
+func TestDailyCoveragePreservesMissingAndStaleDays(t *testing.T) {
+	end := time.Unix(1786867200, 0)
+	now := float64(end.Unix())
+	got := dailyCoverage([][]any{
+		{now - 30*86400, fmt.Sprint(now - 30*86400)}, {now - 31*86400, "1"},
+		{now - 29*86400, fmt.Sprint(now - 29*86400 - 301)}, {now - 1, fmt.Sprint(now)},
+		{now - 86400, "NaN"}, {now - 86400, fmt.Sprint(now - 86400 + 61)},
+		{"0", "0"}, {}, {now, fmt.Sprint(now - 90)},
+	}, end)
+	if got != "1"+strings.Repeat("0", 29)+"1" {
+		t.Fatalf("coverage = %q", got)
+	}
+}

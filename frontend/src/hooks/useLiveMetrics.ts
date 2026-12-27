@@ -4,6 +4,8 @@ import { startVisibleInterval } from '../utils/windowVisibility';
 import { useMetricsRevision } from './useMetricSources';
 
 interface LiveResult {
+    listed?: number;
+    oldestSampleAt?: number;
     available: boolean;
     source?: string;
     sourceLabel?: string;
@@ -12,6 +14,7 @@ interface LiveResult {
 
 interface Reading<M> extends LiveResult {
     key: string;
+    receivedAt?: number;
     metrics: M;
 }
 
@@ -45,6 +48,7 @@ export function useLiveMetrics<R extends LiveResult, M extends Record<string, ob
         try {
             const result = await read(currentContext, preferred);
             next = { key, metrics: result.available ? transform(result) : empty.current, available: result.available,
+                listed: result.listed, oldestSampleAt: result.oldestSampleAt, receivedAt: Date.now(),
                 source: result.source, sourceLabel: result.sourceLabel, error: result.error };
         } catch (err) {
             next = { key, available: false, metrics: empty.current, error: err instanceof Error ? err.message : String(err) };
@@ -52,11 +56,11 @@ export function useLiveMetrics<R extends LiveResult, M extends Record<string, ob
         if (sequence.current !== seq) return;
         setLast(prev => {
             if (prev?.key !== key || !sameRows(prev.metrics, next.metrics)) return next;
-            if (prev.source === next.source && prev.available === next.available &&
+            if (autoPoll && prev.source === next.source && prev.available === next.available &&
                 prev.sourceLabel === next.sourceLabel && prev.error === next.error) return prev;
             return { ...next, metrics: prev.metrics };
         });
-    }, [currentContext, preferred, isVisible, isReady, key, read, transform]);
+    }, [currentContext, preferred, isVisible, isReady, key, read, transform, autoPoll]);
 
     useEffect(() => {
         if (!isVisible || !isReady) return;
@@ -71,6 +75,7 @@ export function useLiveMetrics<R extends LiveResult, M extends Record<string, ob
     return {
         metrics: current?.metrics ?? empty.current, available: current?.available ?? null,
         loading: !!currentContext && isVisible && isReady && !current,
+        receivedAt: current?.receivedAt, oldestSampleAt: current?.oldestSampleAt, listed: current?.listed,
         source: current?.source ?? null, sourceLabel: current?.sourceLabel, error: current?.error, refresh,
     };
 }

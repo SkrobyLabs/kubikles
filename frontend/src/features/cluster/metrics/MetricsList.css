@@ -41,3 +41,25 @@
 }
 .metric-fields label:first-child { flex-basis: 215px; }
 .metric-fields label:nth-child(4) { flex: 0 1 90px; }
+
+.metric-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px,100%),1fr)); gap: 10px; margin: 12px 0 16px; }
+.metric-totals > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--workspace-muted); }
+.metric-totals svg { width: 16px; height: 16px; }
+.metric-totals b { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.metric-ranking table { min-width: 490px; }
+.metric-ranking table td { padding-block: 9px; font-size: 13px; }
+.metric-ranking table tr:hover { background: var(--workspace-hover); }
+.metric-ranking td .inspection-bar { width: clamp(52px,7vw,124px); vertical-align: middle; margin-right: 9px; }
+.metric-ranking th[aria-sort=descending] button { color: var(--color-primary); }
+.metric-ranking :is(th,td):last-child { text-align: right; }
+.metric-coverage { margin-top: 10px; padding: 10px; background: var(--color-background); border-radius: 6px; font-size: 12px; color: var(--workspace-ink); }
+.metric-coverage-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.metric-coverage-line > span:first-child { min-width: 50px; }
+.metric-checks { display: flex; gap: 2px; flex: 1 1 175px; max-width: 320px; }
+.metric-checks i { flex: 1; height: 11px; background: var(--color-border); border-radius: 2px; }
+.metric-checks i[data-found=true] { background: var(--color-primary); }
+.metric-settings .metric-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 1px; background: var(--color-border); }
+.metric-settings .metric-summary > .metric-row { background: var(--color-surface); align-items: flex-start; }
+.metric-settings .metric-summary > .metric-row + .metric-row { border-top: none; }
+.metric-settings .metric-service, .metric-settings .metric-summary > .metric-row { min-width: 0; overflow-wrap: anywhere; }
+.metric-settings .metric-row button, .metric-settings .metric-row select { font-size: 12px; border-radius: 6px; }

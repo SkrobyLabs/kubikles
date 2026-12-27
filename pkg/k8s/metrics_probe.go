@@ -14,15 +14,19 @@ import (
 // Each capability is tested separately. An instant query is insufficient
 // evidence for either a history chart or a fresh workload sample.
 type MetricCheck struct {
-	Instant      bool   `json:"instant"`
-	Range        bool   `json:"range"`
-	CPU          bool   `json:"cpu"`
-	Memory       bool   `json:"memory"`
-	SampleAt     int64  `json:"sampleAt,omitempty"`
-	VerifiedAt   int64  `json:"verifiedAt,omitempty"`
-	Problem      string `json:"problem,omitempty"`
-	RangeProblem string `json:"rangeProblem,omitempty"`
-	UsageProblem string `json:"usageProblem,omitempty"`
+	CPUHistory      string `json:"cpuHistory,omitempty"`
+	MemoryHistory   string `json:"memoryHistory,omitempty"`
+	CoverageProblem string `json:"coverageProblem,omitempty"`
+	CoverageAt      int64  `json:"coverageAt,omitempty"`
+	Instant         bool   `json:"instant"`
+	Range           bool   `json:"range"`
+	CPU             bool   `json:"cpu"`
+	Memory          bool   `json:"memory"`
+	SampleAt        int64  `json:"sampleAt,omitempty"`
+	VerifiedAt      int64  `json:"verifiedAt,omitempty"`
+	Problem         string `json:"problem,omitempty"`
+	RangeProblem    string `json:"rangeProblem,omitempty"`
+	UsageProblem    string `json:"usageProblem,omitempty"`
 }
 
 func (check MetricCheck) Fresh(now time.Time) bool {
@@ -125,4 +129,61 @@ func (c *Client) VerifyMetrics(ctx context.Context, name string, info *Prometheu
 		}
 	}
 	return result
+}
+
+// SampleHistory is only run for an explicit Service test. Probe workload
+// timestamps at one point each day. A successful vector(1) range cannot
+// establish whether a server still has any old workload series.
+func (c *Client) SampleHistory(ctx context.Context, name string, info *PrometheusInfo, check *MetricCheck) {
+	if !check.Range || info == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	end := time.Now().Truncate(time.Second)
+	check.CoverageAt = end.UnixMilli()
+	for _, series := range []struct {
+		name string
+		days *string
+	}{
+		{"container_cpu_usage_seconds_total", &check.CPUHistory},
+		{"container_memory_working_set_bytes", &check.MemoryHistory},
+	} {
+		q := `max(timestamp(` + series.name + `{container!="",container!="POD",pod!=""}))`
+		result, err := c.QueryPrometheusRangeWithContext(ctx, name, info, q, end.Add(-30*24*time.Hour), end, 24*time.Hour)
+		if err != nil {
+			check.CoverageProblem = metricFailure(err)
+			continue
+		}
+		var values [][]any
+		if len(result.Data.Result) > 0 {
+			values = result.Data.Result[0].Values
+		}
+		*series.days = dailyCoverage(values, end)
+	}
+}
+
+// Indices 0..30 correspond to 30 days ago through today. Ignore stale
+// extrapolations, clock skew beyond a minute and invalid response pairs.
+func dailyCoverage(values [][]any, end time.Time) string {
+	var days [31]byte
+	for i := range days {
+		days[i] = '0'
+	}
+	for _, pair := range values {
+		sample, ok := metricNumber(pair)
+		if !ok || sample <= 0 {
+			continue
+		}
+		at, ok := pair[0].(float64)
+		if !ok || math.IsNaN(at) || math.IsInf(at, 0) || at-sample > 300 || at-sample < -60 {
+			continue
+		}
+		seconds := float64(end.Unix()) - at
+		if seconds < 0 || seconds > 30*86400 || math.Mod(seconds, 86400) != 0 {
+			continue
+		}
+		days[30-int(seconds/86400)] = '1'
+	}
+	return string(days[:])
 }
