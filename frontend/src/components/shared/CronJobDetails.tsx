@@ -1,3 +1,4 @@
+import { CronHistory } from './inspection/RunPanels';
 import React, { useMemo } from 'react';
 import { PencilSquareIcon, PlayIcon, PauseIcon, ShareIcon, BriefcaseIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -231,6 +232,7 @@ export default function CronJobDetails({ cronJob, tabContext = '' }: { cronJob: 
                     </button>
                 </DetailSection>
 
+                {!isStale && <CronHistory cron={cronJob} />}
                 {/* Active Jobs */}
                 {activeJobs.length > 0 && (
                     <DetailSection title="Active Jobs" headerAction={renderSearch('activeJobs', 'Search jobs...')}>

@@ -17,9 +17,13 @@ export const jobCondition = (job: any): string => {
 };
 
 /** Run time in milliseconds: start to completion, or to now while the job has not completed. 0 before it started. */
+export const jobEndTime = (job: any): string | undefined => job.status?.completionTime ||
+    job.status?.conditions?.find((c: any) => (c.type === 'Failed' || c.type === 'Complete') &&
+        c.status === 'True' && c.lastTransitionTime)?.lastTransitionTime;
+
 export const jobDurationMs = (job: any): number => {
     const start = job.status?.startTime;
-    const end = job.status?.completionTime;
+    const end = jobEndTime(job);
     if (!start) return 0;
     return (end ? new Date(end) : new Date()).getTime() - new Date(start).getTime();
 };
@@ -63,6 +67,9 @@ export const jobSemantics = {
     namespace: {},
     completions: {},
     condition: {},
+    succeeded: { getValue: (job: any) => job.status?.succeeded ?? 0 },
+    active: { getValue: (job: any) => job.status?.active ?? 0 },
+    failed: { getValue: (job: any) => job.status?.failed ?? 0 },
     age: { getValue: (job: any) => job.metadata?.creationTimestamp },
     controlledBy: { getValue: (item: any) => getController(item)?.kind || '' },
     parallelism: { getValue: (job: any) => job.spec?.parallelism ?? 1 },
@@ -74,7 +81,7 @@ export const jobSemantics = {
     /** Not columns of the list: the view's display-only cells (the legacy renders read the object). */
     completionsText: { getValue: jobCompletions, filterable: false },
     conditionText: { getValue: jobCondition, filterable: false },
-    completionTime: { getValue: (job: any) => job.status?.completionTime || '', filterable: false },
+    completionTime: { getValue: (job: any) => jobEndTime(job) || '', filterable: false },
     imageList: { getValue: (job: any) => imageLines(templateContainers(job)), filterable: false },
     controllerRef: { getValue: controllerRefText, filterable: false },
 } satisfies SemanticsMap;

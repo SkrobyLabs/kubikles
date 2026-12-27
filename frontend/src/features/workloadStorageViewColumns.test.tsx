@@ -135,8 +135,8 @@ describe('jobs', () => {
         expect(text(col(cols, 'image').render(recordingItem({ imageList: '' }).item))).toBe('-');
     });
     it('keeps the display-only columns hidden and the visible ones shown', () => {
-        for (const k of ['completionsText', 'conditionText', 'completionTime', 'imageList', 'controllerRef', 'duration', 'image']) expect(col(cols, k).defaultHidden).toBe(true);
-        for (const k of ['name', 'namespace', 'completions', 'condition', 'age', 'controlledBy']) expect(col(cols, k).defaultHidden).toBeFalsy();
+        for (const k of ['completionsText', 'conditionText', 'completionTime', 'imageList', 'controllerRef', 'image']) expect(col(cols, k).defaultHidden).toBe(true);
+        for (const k of ['name', 'namespace', 'completions', 'condition', 'succeeded', 'active', 'failed', 'duration', 'age', 'controlledBy']) expect(col(cols, k).defaultHidden).toBeFalsy();
     });
 });
 

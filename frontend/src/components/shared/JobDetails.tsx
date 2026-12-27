@@ -1,3 +1,4 @@
+import { JobAttempts } from './inspection/RunPanels';
 import React, { useMemo } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -269,6 +270,7 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
                     </button>
                 </DetailSection>
 
+                {!isStale && <JobAttempts job={job} />}
                 {/* Conditions */}
                 {conditions.length > 0 && (
                     <DetailSection title="Conditions" headerAction={renderSearch('conditions', 'Search conditions...')}>

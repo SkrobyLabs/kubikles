@@ -212,3 +212,12 @@ func TestCronJobNextRunFollowsTheClock(t *testing.T) {
 		t.Fatalf("order after the second tick %v, want %v", got, want)
 	}
 }
+
+func TestFailedJobDurationStopsAtTerminalCondition(t *testing.T) {
+	e := jobEntry("failed", t0, time.Time{})
+	job := e.Obj.(*batchv1.Job)
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: "True", LastTransitionTime: metav1.NewTime(t0.Add(time.Minute))}}
+	if got := jobDurationMs(&Row{E: e, Now: t0.Add(time.Hour)}); got != 60000 {
+		t.Fatalf("got %d ms", got)
+	}
+}

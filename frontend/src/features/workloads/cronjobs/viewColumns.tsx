@@ -56,6 +56,7 @@ export function buildCronJobViewColumns(deps: CronJobViewColumnDeps): ViewColumn
         { key: 'name', label: 'Name', render: item => item.metadata.name },
         { key: 'namespace', label: 'Namespace', render: item => item.metadata.namespace },
         { key: 'schedule', label: 'Schedule', render: item => <span className="font-mono text-xs">{item.cells.schedule || '-'}</span> },
+        { key: 'timeZone', label: 'Time zone', render: item => item.cells.timeZone || 'Controller · UTC preview' },
         {
             key: 'suspend',
             label: 'Suspended',

@@ -64,6 +64,7 @@ export interface CronjobsCells {
     name: string;
     namespace: string | null;
     schedule: string;
+    timeZone: string;
     suspend: string;
     lastRun: string;
     nextRun: string;
@@ -196,6 +197,9 @@ export interface JobsCells {
     namespace: null;
     completions: null;
     condition: null;
+    succeeded: number;
+    active: number;
+    failed: number;
     age: string | null;
     controlledBy: string;
     parallelism: number;
@@ -545,12 +549,13 @@ export const rowSchemas = {
     cronjobs: {
         type: 'cronjobs',
         namespaced: true,
-        schemaVersion: '3821339d',
+        schemaVersion: '2ddf36cd',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'schedule', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'timeZone', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'suspend', kind: 'string', filterType: 'select', predefined: ['true', 'false'], volatile: false },
             { key: 'lastRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'nextRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
@@ -884,13 +889,16 @@ export const rowSchemas = {
     jobs: {
         type: 'jobs',
         namespaced: true,
-        schemaVersion: '95e4439c',
+        schemaVersion: '3ad97337',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'completions', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'condition', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'succeeded', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'active', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'failed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'controlledBy', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'parallelism', kind: 'number', filterType: 'select', predefined: [], volatile: false },

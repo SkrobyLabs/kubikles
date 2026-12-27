@@ -66,7 +66,7 @@ func cronJobActive(r *Row) int {
 // evaluates it in spec.timeZone, else in the controller manager's zone, UTC on almost every
 // cluster): "Suspended", "No schedule", "Invalid schedule" (an unparsable schedule or time zone, or
 // no run within about five years), or the time until the next run. at is that run in milliseconds
-// since the epoch, 0 when there is none. The legacy list used cron-parser in the browser's zone.
+// since the epoch, 0 when there is none. The local preview uses the same time zone selection.
 func cronJobNextRun(r *Row) (text string, at int64) {
 	if cronJobSuspended(r) {
 		return "Suspended", 0
@@ -146,6 +146,12 @@ func cronJobsSpec() *Spec {
 		text("schedule", FilterSelect, func(r *Row) string {
 			if o := cronJobObj(r); o != nil {
 				return o.Spec.Schedule
+			}
+			return ""
+		}),
+		text("timeZone", FilterSelect, func(r *Row) string {
+			if o := cronJobObj(r); o != nil && o.Spec.TimeZone != nil {
+				return *o.Spec.TimeZone
 			}
 			return ""
 		}),

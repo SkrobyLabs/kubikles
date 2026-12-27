@@ -29,7 +29,7 @@ export const nextRunOf = (cronJob: any, now: Date = new Date()): { at: number; t
 
     try {
         // Kubernetes uses the standard 5-field cron format (minute hour day month weekday).
-        const interval = CronExpressionParser.parse(schedule, { currentDate: now });
+        const interval = CronExpressionParser.parse(schedule, { currentDate: now, tz: cronJob.spec?.timeZone || 'UTC' });
         const nextRun = interval.next().toDate();
         return { at: nextRun.getTime(), text: formatCountdown(nextRun.getTime() - now.getTime()) };
     } catch (err: any) {
@@ -48,6 +48,7 @@ export const cronJobSemantics = {
     name: { getValue: (item: any) => item.metadata?.name },
     namespace: { getValue: (item: any) => item.metadata?.namespace },
     schedule: { getValue: (item: any) => item.spec?.schedule || '' },
+    timeZone: { getValue: (cronJob: any) => cronJob.spec?.timeZone || '' },
     suspend: { getValue: (item: any) => (item.spec?.suspend ? 'Yes' : 'No') },
     lastRun: { getValue: (item: any) => item.status?.lastScheduleTime || '' },
     nextRun: { getValue: (item: any) => calculateNextRun(item) },

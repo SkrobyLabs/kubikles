@@ -414,3 +414,43 @@ test('daemon coverage separates hard mismatches from unscheduled, unavailable an
     await placement.locator('[data-state="Unscheduled"]').click();
     await expect(placement).toContainText('Insufficient cpu');
 });
+
+const cron = {
+    kind: 'CronJob', metadata: meta('nightly'), spec: { schedule: '0 8 * * *', timeZone: 'Asia/Bangkok',
+        suspend: true, concurrencyPolicy: 'Forbid', jobTemplate: { spec: { template: deployment.spec.template } } },
+    status: { active: [{ name: 'nightly-1' }] },
+};
+const job = { kind: 'Job', metadata: meta('nightly-1', cron), spec: { completions: 1, template: deployment.spec.template },
+    status: { startTime: issue.firstTimestamp, failed: 1, conditions: [{ type: 'Failed', status: 'True', lastTransitionTime: issue.lastTimestamp }] } };
+const failed = { ...pod('nightly-attempt'), metadata: meta('nightly-attempt', job), status: { phase: 'Failed',
+    containerStatuses: [{ name: 'app', state: { terminated: { exitCode: 137, reason: 'OOMKilled',
+        startedAt: issue.firstTimestamp, finishedAt: issue.lastTimestamp } } }] } };
+const jobFixtures = { ...logFixtures, ListJobs: [job], ListPods: [failed], GetPodYaml: JSON.stringify(failed), ListCronJobs: [cron] };
+
+test('failed jobs show the last exit with a bounded duration and the exact pod logs', async ({ page }) => {
+    await launch(page, 'jobs', 'desktop', jobFixtures);
+    const list = page.locator('.resource-body');
+    for (const field of ['Succeeded', 'Failed', 'Active', 'Duration']) await expect(list).toContainText(field);
+    await list.locator('tbody tr').first().press('Enter');
+    const attempts = page.getByRole('region', { name: 'Job attempts' });
+    await expect(attempts).toContainText('OOMKilled');
+    await expect(attempts).toContainText('Exit 137');
+    await expect(attempts).toContainText('1m');
+    await attempts.getByRole('button', { name: 'Logs', exact: true }).click();
+    await expect(page.locator('.log-viewer')).toContainText('After retry');
+    expect(await page.evaluate(() => (window as any).logReads[0][1])).toBe('nightly-attempt');
+});
+
+test('suspended CronJob separates zoned projections and retained Jobs from actual runs', async ({ page }) => {
+    await launch(page, 'cronjobs', 'desktop', jobFixtures);
+    await expect(page.locator('.resource-body')).toContainText('Asia/Bangkok');
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const schedule = page.getByRole('region', { name: 'Schedule and owned Jobs' });
+    await expect(schedule).toContainText('Suspended · Times show');
+    await expect(schedule).toContainText('Forbid');
+    await schedule.getByRole('button', { name: 'Later' }).click();
+    await expect(schedule).toContainText('Projection 2 / 10');
+    await expect(schedule.locator('time')).toHaveAttribute('datetime', /T01:00:00.000Z/);
+    await schedule.getByText('nightly-1').click();
+    await expect(page.getByRole('region', { name: 'Job attempts' })).toContainText('Exit 137');
+});

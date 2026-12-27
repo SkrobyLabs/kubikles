@@ -16,7 +16,7 @@ import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import { formatAge } from '~/utils/formatting';
 import { getJobConditionColor } from '~/utils/k8s-helpers';
 
-import { jobSemantics, jobCompletions, jobCondition, formatJobDuration } from './semantics';
+import { jobSemantics, jobCompletions, jobCondition, formatJobDuration, jobEndTime } from './semantics';
 import { getController } from '../workloadSemantics';
 import { renderControlledBy } from '../ControlledBy';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
@@ -76,6 +76,9 @@ export default function JobList({ isVisible }: { isVisible: boolean }) {
             width: '20%',
             render: (job: any) => jobCompletions(job)
         },
+        { key: 'succeeded', label: 'Succeeded', render: (job: any) => job.status?.succeeded ?? 0, getValue: jobSemantics.succeeded.getValue },
+        { key: 'active', label: 'Active', render: (job: any) => job.status?.active ?? 0, getValue: jobSemantics.active.getValue },
+        { key: 'failed', label: 'Failed', render: (job: any) => job.status?.failed ?? 0, getValue: jobSemantics.failed.getValue },
         {
             key: 'condition',
             label: 'Condition',
@@ -129,8 +132,7 @@ export default function JobList({ isVisible }: { isVisible: boolean }) {
         {
             key: 'duration',
             label: 'Duration',
-            defaultHidden: true,
-            render: (job: any) => formatJobDuration(job.status?.startTime, job.status?.completionTime) ?? <span className="text-gray-500">-</span>,
+            render: (job: any) => formatJobDuration(job.status?.startTime, jobEndTime(job)) ?? <span className="text-gray-500">-</span>,
             getValue: jobSemantics.duration.getValue,
         },
         {

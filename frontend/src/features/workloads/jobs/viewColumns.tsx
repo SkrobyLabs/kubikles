@@ -17,7 +17,7 @@ export const JOB_CARRIER_COLUMNS = ['completionsText', 'conditionText', 'imageLi
 
 /** Schema columns the list hides until the user shows them. */
 export const JOB_HIDDEN_BY_DEFAULT = [
-    'parallelism', 'backoffLimit', 'activeDeadline', 'startTime', 'duration', 'image',
+    'parallelism', 'backoffLimit', 'activeDeadline', 'startTime', 'image',
     'completionsText', 'conditionText', 'completionTime', 'imageList', 'controllerRef',
 ] as const;
 
@@ -39,6 +39,9 @@ export function buildJobViewColumns(deps: JobViewColumnDeps): ViewColumn[] {
         { key: 'namespace', label: 'Namespace', render: item => item.metadata.namespace },
         // The Completions and Condition cells are empty (as in the legacy list); the text is display-only.
         { key: 'completions', label: 'Completions', render: item => item.cells.completionsText },
+        { key: 'succeeded', label: 'Succeeded', render: item => item.cells.succeeded },
+        { key: 'active', label: 'Active', render: item => item.cells.active },
+        { key: 'failed', label: 'Failed', render: item => item.cells.failed },
         {
             key: 'condition',
             label: 'Condition',
@@ -69,7 +72,6 @@ export function buildJobViewColumns(deps: JobViewColumnDeps): ViewColumn[] {
         {
             key: 'duration',
             label: 'Duration',
-            defaultHidden: true,
             // Counted from the start and completion times, as the legacy list does; a running job keeps counting on the client.
             render: item => {
                 const start = item.cells.startTime || undefined;

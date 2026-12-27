@@ -72,6 +72,8 @@ export default function CronJobList({ isVisible }: { isVisible: boolean }) {
             ),
             getValue: cronJobSemantics.schedule.getValue
         },
+        { key: 'timeZone', label: 'Time zone', render: (item: any) => item.spec?.timeZone || 'Controller · UTC preview',
+            getValue: cronJobSemantics.timeZone.getValue },
         {
             key: 'suspend',
             label: 'Suspended',
