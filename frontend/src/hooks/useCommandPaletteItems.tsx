@@ -1,12 +1,7 @@
 import { useEffect, useMemo } from 'react';
-import { useK8s, useConfig } from '../context';
-import {
-    ALL_MENU_ITEMS,
-    DEFAULT_MENU_SECTIONS,
-    reconcileLayout,
-    getVisibleItemIds,
-    type SidebarLayoutSection,
-} from '~/constants/menuStructure';
+import { useK8s } from '../context';
+import { useMenuLayout } from './useMenuLayout';
+import { getVisibleItemIds } from '~/constants/menuStructure';
 
 export interface CommandPaletteItem {
     id: string;
@@ -25,7 +20,7 @@ interface UseCommandPaletteItemsResult {
 
 export const useCommandPaletteItems = (): UseCommandPaletteItemsResult => {
     const { currentContext, crds, crdsLoading, ensureCRDsLoaded } = useK8s();
-    const { config } = useConfig();
+    const { sections, menu } = useMenuLayout();
 
     // Trigger CRD loading when context is available
     useEffect(() => {
@@ -34,17 +29,9 @@ export const useCommandPaletteItems = (): UseCommandPaletteItemsResult => {
         }
     }, [currentContext, ensureCRDsLoaded]);
 
-    // Compute effective layout and visible items
-    const sidebarLayout = config?.ui?.sidebar?.layout;
-
     // Build flat list of all navigable items
     const items = useMemo((): CommandPaletteItem[] => {
         const result: CommandPaletteItem[] = [];
-
-        // Get effective sections for path building and visibility
-        const sections = sidebarLayout
-            ? reconcileLayout(sidebarLayout).sections
-            : DEFAULT_MENU_SECTIONS.map((s: any) => ({ id: s.id, title: s.title, items: [...s.items] } as SidebarLayoutSection));
 
         // Only show items that are visible in the current layout
         const visibleIds = getVisibleItemIds(sections);
@@ -61,8 +48,7 @@ export const useCommandPaletteItems = (): UseCommandPaletteItemsResult => {
             }
         }
 
-        // Add static menu items (only visible ones)
-        for (const [itemId, def] of Object.entries(ALL_MENU_ITEMS)) {
+        for (const [itemId, def] of Object.entries(menu)) {
             if (itemId === 'crds') continue; // handled separately below
             if (!visibleIds.has(itemId)) continue;
 
@@ -109,7 +95,7 @@ export const useCommandPaletteItems = (): UseCommandPaletteItemsResult => {
         }
 
         return result;
-    }, [crds, sidebarLayout]);
+    }, [crds, sections, menu]);
 
     return { items, loading: crdsLoading, error: null };
 };

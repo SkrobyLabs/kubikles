@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import ConfigField from './fields/ConfigField';
 import ConfigFieldGroup from './ConfigFieldGroup';
-import AIProviderSettings from './AIProviderSettings';
-import { configSchema, isModified, getFieldProviders } from '~/config/configSchema';
-import type { ConfigEditorTarget } from '~/context';
+import { configSchema, isModified } from '~/config/configSchema';
+import type { SettingsProps } from '~/plugins/runtime';
 import { GetCrashLogPath, OpenCrashLogDir, GetIssueRulesDir, OpenIssueRulesDir } from 'wailsjs/go/app/App';
 import { useTheme } from '~/context';
 
@@ -23,8 +22,11 @@ const actionHandlers = {
 const ZOOM_STORAGE_KEY = 'kubikles-zoom-level';
 const ZOOM_DEFAULT = 1.0;
 
-export default function ConfigSection({ section, config, onFieldChange, searchResults, editorTarget }: { section: string; config: any; onFieldChange: any; searchResults: any; editorTarget?: ConfigEditorTarget | null }) {
-    const sectionSchema = (configSchema as Record<string, any>)[section];
+export default function ConfigSection({ section, config, onFieldChange, searchResults, sectionSchema = configSchema[section], children }: SettingsProps & {
+    section: string;
+    sectionSchema?: Record<string, any>;
+    children?: React.ReactNode;
+}) {
     const [asyncValues, setAsyncValues] = useState<Record<string, any>>({});
     const { currentTheme, themes, switchTheme } = useTheme();
 
@@ -119,13 +121,10 @@ export default function ConfigSection({ section, config, onFieldChange, searchRe
         );
     };
 
-    // Separate top-level fields from nested groups. Fields and groups that belong to specific
-    // providers (schema `providers` / `_meta.providers`) are rendered by the provider panel only.
     const topLevelFields: Record<string, any> = {};
     const nestedGroups: Record<string, any> = {};
 
     Object.entries(fields).forEach(([key, schema]: [string, any]) => {
-        if (schema.providers?.length || schema._meta?.providers?.length) return;
         if (schema._meta?.isNested) {
             nestedGroups[key] = schema;
         } else {
@@ -133,16 +132,7 @@ export default function ConfigSection({ section, config, onFieldChange, searchRe
         }
     });
 
-    // Providers whose fields match the search (the provider panel switches to one of them)
-    const searchProviders: string[] = showAllFields || !matchingFields
-        ? []
-        : Array.from(new Set(matchingFields.flatMap((key: string) => getFieldProviders(section, key))));
-
-    // Filter top-level fields if searching
-    const visibleTopLevelFields = Object.entries(topLevelFields).filter(
-        ([key, schema]: [string, any]) => fieldMatches(key) ||
-            (schema.type === 'aiProviderPanel' && searchProviders.length > 0)
-    );
+    const visibleTopLevelFields = Object.entries(topLevelFields).filter(([key]) => fieldMatches(key));
 
     // Filter nested groups if searching
     const visibleNestedGroups = Object.entries(nestedGroups).filter(
@@ -162,26 +152,13 @@ export default function ConfigSection({ section, config, onFieldChange, searchRe
                 )}
             </div>
 
+            {children}
+
             {/* Top-level fields */}
             {visibleTopLevelFields.length > 0 && (
                 <div className="space-y-1">
                     {visibleTopLevelFields.map(([key, schema]: [string, any]) => {
                         const path = `${section}.${key}`;
-
-                        if (schema.type === 'aiProviderPanel') {
-                            return (
-                                <AIProviderSettings
-                                    key={key}
-                                    schema={schema}
-                                    sectionSchema={fields}
-                                    config={config}
-                                    onFieldChange={onFieldChange}
-                                    targetProvider={editorTarget?.provider}
-                                    targetKey={editorTarget}
-                                    searchProviders={searchProviders}
-                                />
-                            );
-                        }
 
                         // Handle theme-sourced fields (e.g., theme selector)
                         if (schema.source === 'theme') {
@@ -231,7 +208,7 @@ export default function ConfigSection({ section, config, onFieldChange, searchRe
                                 schema={schema}
                                 value={value}
                                 onChange={(val: any) => onFieldChange(path, val)}
-                                isModified={isModified(path, value)}
+                                isModified={isModified(schema, value)}
                                 asyncValue={asyncValues[key]}
                                 onAction={handleAction}
                             />

@@ -61,7 +61,7 @@ func RunDesktop(assets embed.FS, extraBind []interface{}, onStartup func(context
 		Menu:             appMenu,
 		OnStartup: func(ctx context.Context) {
 			app.startup(ctx)
-			app.initializeCompanion(assets)
+			app.startPlugins(assets)
 			if onStartup != nil {
 				onStartup(ctx)
 			}

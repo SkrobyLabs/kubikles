@@ -111,10 +111,12 @@ export function IssueDetectorProvider({ children }: { children: React.ReactNode 
     }, [loadRules]);
 
     // --- Context switch: clear cluster-specific state, reload rules ---
+    const scanGeneration = useRef(0);
     const prevContext = useRef(currentContext);
     useEffect(() => {
         if (prevContext.current === currentContext) return;
         prevContext.current = currentContext;
+        scanGeneration.current++;
 
         // Clear cluster-specific state
         setResult(null);
@@ -140,19 +142,23 @@ export function IssueDetectorProvider({ children }: { children: React.ReactNode 
         disabled: string[],
         includeClusterWide: boolean,
     ) => {
+        const generation = ++scanGeneration.current;
         setScanning(true);
         setError(null);
         setProgress({ phase: 'starting', description: 'Starting scan...', percent: 0 });
 
         try {
             const scanResult = await RunIssueScan(namespaces, categories, disabled, includeClusterWide);
-            setResult(scanResult);
+            if (generation === scanGeneration.current) setResult(scanResult);
         } catch (err: any) {
+            if (generation !== scanGeneration.current) return;
             setError(err?.message || String(err));
             setResult(null);
         } finally {
-            setScanning(false);
-            setProgress(null);
+            if (generation === scanGeneration.current) {
+                setScanning(false);
+                setProgress(null);
+            }
         }
     }, []);
 

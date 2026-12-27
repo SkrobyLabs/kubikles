@@ -1,0 +1,62 @@
+[
+  {
+    "id": "local:usr-team-001",
+    "name": "Team Ownership",
+    "category": "Workload checks",
+    "summary": "Find deployments missing a team label so you know which alerts need an owner.",
+    "releases": [
+      {
+        "version": "1.1.0",
+        "file": "releases/team-ownership-1.1.0.yaml",
+        "revision": "f5a48b2d49877ac2c27580d3b25c901437f8267a2b850c8f0e96190feeb42a99",
+        "notes": "Adds on-call routing context and remediation steps for the source manifest."
+      },
+      {
+        "version": "1.0.0",
+        "file": "team-ownership.yaml",
+        "revision": "62921ca1a1675543a9d80feeaa7dc8a1cde96eb7edbb0fddf07d3c90d462dfd4",
+        "notes": "Detects a missing or empty team label in Issue Detector."
+      }
+    ]
+  },
+  {
+    "id": "local:incident-notes",
+    "name": "Incident Notes",
+    "category": "Incident response",
+    "summary": "Keep a timeline and handoff notes alongside the cluster you’re investigating.",
+    "releases": [
+      {
+        "version": "1.1.0",
+        "file": "releases/incident-notes-1.1.0.json",
+        "revision": "3e478e15cafef83a4729f3faf405e843b73388bf50545a8fd17148b1d5c3c062",
+        "notes": "Adds JSON and Markdown editing and an optional Copy button for handoffs."
+      },
+      {
+        "version": "1.0.0",
+        "file": "incident-notes.json",
+        "revision": "18026fa51841f5745ae178a1a521d58f0c923e807f390c679b8fe486b3f3c134",
+        "notes": "Write in YAML or plain text, with optional draft storage."
+      }
+    ]
+  },
+  {
+    "id": "local:resource-name",
+    "name": "Resource Name",
+    "category": "Text tools",
+    "summary": "Turn service names and incident titles into short, hyphenated resource names.",
+    "releases": [
+      {
+        "version": "1.1.0",
+        "file": "releases/resource-name-1.1.0.wasm",
+        "revision": "75b2febc9be46751760474048313a0f8d15085abc0e26a338dfa5f574ba4308c",
+        "notes": "Splits camelCase service names at lowercase-to-uppercase boundaries."
+      },
+      {
+        "version": "1.0.0",
+        "file": "resource-name.wasm",
+        "revision": "606390dcb7251183a5784856e9405f0ba2d1e4488d7ed5a9fbd72116242212c8",
+        "notes": "Converts pasted text to lowercase ASCII names up to 63 characters long."
+      }
+    ]
+  }
+]

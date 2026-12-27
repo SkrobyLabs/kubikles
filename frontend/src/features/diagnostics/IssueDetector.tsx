@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { useK8s, useIssueDetector } from '~/context';
-import { useAIChat } from '~/context';
+import { useK8s } from '~/context';
+import { useIssueDetector } from '~/context/IssueDetectorContext';
+import { FindingActions } from '~/plugins/PluginHost';
 import type { Finding, ScanResult } from '~/hooks/useIssueDetector';
 import Tooltip from '~/components/shared/Tooltip';
 import {
@@ -16,7 +17,6 @@ import {
     AdjustmentsHorizontalIcon,
     CheckIcon,
     BugAntIcon,
-    SparklesIcon,
 } from '@heroicons/react/24/outline';
 
 const SEVERITY_CONFIG: Record<string, { label: string; color: string; bgColor: string; icon: typeof ExclamationCircleIcon }> = {
@@ -36,7 +36,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export default function IssueDetector({ onClose }: { onClose?: () => void }) {
     const { namespaces } = useK8s();
-    const { openAndSend: openAndSendAI, providerAvailable, isStreaming: aiStreaming } = useAIChat();
     const {
         scanning, progress, result, rules, error,
         runScan, reloadRules, openRulesDir,
@@ -117,26 +116,6 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
             return next;
         });
     }, [setExpandedGroups]);
-
-    const explainFinding = useCallback((f: Finding) => {
-        const prompt = `Explain this Kubernetes issue and suggest how to fix it:
-
-Rule: ${f.ruleName} (${f.ruleID})
-Severity: ${f.severity}
-Category: ${f.category}
-Resource: ${f.resource.kind}/${f.resource.name}${f.resource.namespace ? ` in namespace ${f.resource.namespace}` : ''}
-
-Issue: ${f.description}
-${f.suggestedFix ? `\nSuggested fix: ${f.suggestedFix}` : ''}
-
-Please explain:
-1. Why this is a problem
-2. What the potential impact is
-3. Step-by-step instructions to fix it
-4. How to prevent it in the future`;
-
-        openAndSendAI(prompt);
-    }, [openAndSendAI]);
 
     // Filter and group findings
     const filteredFindings = useMemo(() => {
@@ -281,18 +260,7 @@ Please explain:
                                         ))}
                                     </div>
                                 )}
-                                {providerAvailable && (
-                                    <Tooltip content="Explain with AI">
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); explainFinding(f); }}
-                                            disabled={aiStreaming}
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] text-gray-400 hover:text-purple-300 bg-surface hover:bg-purple-900/20 border border-border hover:border-purple-800/50 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            <SparklesIcon className="h-3 w-3" />
-                                            Explain
-                                        </button>
-                                    </Tooltip>
-                                )}
+                                <FindingActions finding={f} />
                             </div>
                         )}
                     </div>
@@ -697,7 +665,7 @@ Please explain:
                                         {!rule.isBuiltin && (
                                             <div className="mt-0.5 ml-6">
                                                 <span className="text-[10px] px-1 py-0.5 rounded bg-blue-900/30 text-blue-400 border border-blue-800/50">
-                                                    user rule
+                                                    {rule.id.startsWith('local:') ? 'local plugin' : 'user rule'}
                                                 </span>
                                             </div>
                                         )}

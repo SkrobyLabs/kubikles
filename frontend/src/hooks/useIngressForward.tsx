@@ -9,20 +9,13 @@ import {
     GetManagedHosts
 } from 'wailsjs/go/app/App';
 import { app } from 'wailsjs/go/models';
-import { EventsOn, EventsOff } from 'wailsjs/runtime/runtime';
+import { EventsOn } from 'wailsjs/runtime/runtime';
 
 // Ingress forward event structure
 interface IngressForwardEvent {
     type: string;
     state?: app.IngressForwardState;
 }
-
-// Subscriber callback type
-type IngressForwardSubscriber = (event: IngressForwardEvent) => void;
-
-// Global event listener - only one instance to avoid Wails EventsOff issues
-let globalEventHandler: ((event: IngressForwardEvent) => void) | null = null;
-const subscribers = new Set<IngressForwardSubscriber>();
 
 // Return type of the hook
 interface UseIngressForwardReturn {
@@ -69,87 +62,33 @@ export const useIngressForward = (): UseIngressForwardReturn => {
     const [detecting, setDetecting] = useState<boolean>(false);
     const [error, setError] = useState<Error | null>(null);
 
-    // Fetch current state
+    // A session event supersedes any earlier state request. The listener
+    // belongs to the mounted contribution and is released on live disable.
+    const generation = useRef(0);
     const fetchState = useCallback(async (): Promise<void> => {
+        const request = ++generation.current;
         try {
-            const currentState = await GetIngressForwardState();
-            setState(currentState || new app.IngressForwardState({
-                active: false,
-                status: 'stopped',
-                error: '',
-                controller: undefined,
-                localHttpPort: 0,
-                localHttpsPort: 0,
-                hostnames: [],
-                portForwardIds: [],
-                hostsFileUpdated: false
-            }));
-        } catch (err: any) {
-            console.error('Failed to fetch ingress forward state:', err);
-            setError(err instanceof Error ? err : new Error(String(err)));
+            const current = await GetIngressForwardState();
+            if (current && generation.current === request) setState(current);
+        } catch (err) {
+            if (generation.current === request) setError(err instanceof Error ? err : new Error(String(err)));
         }
     }, []);
 
-    // Initial fetch
     useEffect(() => {
-        fetchState();
-    }, [fetchState]);
-
-    // Create a subscriber callback using refs to avoid stale closures
-    const subscriberRef = useRef<IngressForwardSubscriber | null>(null);
-
-    subscriberRef.current = useCallback((event: IngressForwardEvent): void => {
-        console.log('Ingress forward event received:', event);
-        if (event.state) {
+        const unsubscribe = EventsOn('ingress-forward-event', (event: IngressForwardEvent) => {
+            if (!event.state) return;
+            generation.current++;
             setState(event.state);
-        }
-        if (event.type === 'error' && event.state?.error) {
-            setError(new Error(event.state.error));
-        }
-    }, []);
-
-    // Subscribe to global event system
-    useEffect(() => {
-        if (!(window as any).runtime) return;
-
-        // Create wrapper that calls through ref (avoids stale closure)
-        const subscriber: IngressForwardSubscriber = (event: IngressForwardEvent) => {
-            if (subscriberRef.current) {
-                subscriberRef.current(event);
-            }
-        };
-
-        subscribers.add(subscriber);
-
-        // Set up global handler if not already done
-        if (!globalEventHandler) {
-            globalEventHandler = (event: IngressForwardEvent) => {
-                console.log('Ingress forward event:', event);
-                subscribers.forEach((sub: any) => {
-                    try {
-                        sub(event);
-                    } catch (err: any) {
-                        console.error('Error in ingress forward subscriber:', err);
-                    }
-                });
-            };
-            EventsOn('ingress-forward-event', globalEventHandler);
-        }
-
+            if (event.type === 'error' && event.state.error) setError(new Error(event.state.error));
+            else if (event.type === 'stopped') setError(null);
+        });
+        void fetchState();
         return () => {
-            // Always remove subscriber, even if other cleanup fails
-            subscribers.delete(subscriber);
-            // Only remove global handler when no more subscribers
-            if (subscribers.size === 0 && globalEventHandler) {
-                try {
-                    EventsOff('ingress-forward-event');
-                } catch (err: any) {
-                    console.error('Error removing ingress-forward-event listener:', err);
-                }
-                globalEventHandler = null;
-            }
+            generation.current++;
+            unsubscribe?.();
         };
-    }, []);
+    }, [fetchState]);
 
     // Detect the ingress controller
     const detectController = useCallback(async (): Promise<app.IngressController | null> => {

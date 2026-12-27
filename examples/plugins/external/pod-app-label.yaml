@@ -1,0 +1,13 @@
+id: pod-app-label
+name: Pod missing an application label
+description: Find pods that are hard to group by application in dashboards and logs.
+severity: info
+category: workloads
+requires:
+  - pods
+check:
+  type: fieldNotEmpty
+  resource: pods
+  field: ".metadata.labels.app.kubernetes.io/name"
+  message: "Pod {{.Namespace}}/{{.Name}} has no app.kubernetes.io/name label."
+  suggestedFix: "Set app.kubernetes.io/name in the workload’s pod template to the application name."

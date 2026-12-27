@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react';
+import { GetLocalPluginManager } from 'wailsjs/go/app/App';
+import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import type { app } from 'wailsjs/go/models';
+import type { PluginStatus } from './runtime';
+
+export type CatalogItem = Omit<app.LocalPluginListing, 'convertValues' | 'releases'> & {
+    releases: Omit<app.LocalPluginRelease, 'convertValues'>[];
+};
+export type ManagerState = {
+    manager?: app.LocalPluginManager;
+    error: string;
+    refresh: () => void;
+};
+
+// Keep Settings search and the plugin manager on the same desktop snapshot.
+// A slower response from before a change must never overwrite newer state.
+export function usePluginManager(plugins: PluginStatus[], needed: boolean): ManagerState | undefined {
+    const desktop = typeof window !== 'undefined' && !isInServerMode();
+    const [manager, setManager] = useState<app.LocalPluginManager>();
+    const [error, setError] = useState('');
+    const [attempt, retry] = useState(0);
+
+    useEffect(() => {
+        if (!desktop || !needed) return;
+        let current = true;
+        GetLocalPluginManager().then((info: app.LocalPluginManager) => {
+            if (!current) return;
+            setManager(info);
+            setError('');
+        }).catch((err: unknown) => {
+            if (!current) return;
+            setManager(undefined);
+            setError('Could not load the plugin catalog. ' + (err instanceof Error ? err.message : String(err)));
+        });
+        return () => { current = false; };
+    }, [plugins, desktop, needed, attempt]);
+
+    return desktop ? { manager, error, refresh: () => retry(value => value + 1) } : undefined;
+}

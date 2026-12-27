@@ -1,0 +1,11 @@
+{
+  "id": "incident-notes",
+  "name": "Incident Notes",
+  "description": "Capture incident timelines, manifests and handoff notes in a dedicated editor.",
+  "api": { "min": 1, "max": 1 },
+  "contribution": {
+    "kind": "text-editor",
+    "languages": ["yaml", "plaintext", "json", "markdown"],
+    "permissions": ["storage.draft", "clipboard.write"]
+  }
+}

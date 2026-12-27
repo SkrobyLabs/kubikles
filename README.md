@@ -57,6 +57,7 @@ Also included: X.509 certificate inspection, an in-cluster embedded browser
 |--------------|-----------|
 | Understand what this solves and its scope | [Overview](docs/overview.md) |
 | Understand the architecture | [Architecture](docs/architecture.md) |
+| Install plugins from HTTPS or GitHub releases, review permissions and provenance, pin versions and roll back updates | [Plugins](docs/plugins.md) |
 | Find a feature guide | [Documentation index](docs/README.md) |
 | Check which custom resources support maintenance actions | [Operator actions](docs/operator-actions.md) |
 | Understand why key choices were made | [Decisions](docs/decisions.md) |

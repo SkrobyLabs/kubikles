@@ -18,28 +18,31 @@ type ProgressCallback func(ScanProgress)
 type ScanEngine struct {
 	mu         sync.RWMutex
 	builtin    []Rule
+	plugins    []Rule
 	user       []Rule
 	rulesDir   string
 	onProgress ProgressCallback
 }
 
 // NewScanEngine creates a scan engine with built-in rules and loads user rules from rulesDir.
-func NewScanEngine(rulesDir string, onProgress ProgressCallback) *ScanEngine {
+func NewScanEngine(rulesDir string, onProgress ProgressCallback, plugins ...Rule) *ScanEngine {
 	e := &ScanEngine{
 		rulesDir:   rulesDir,
 		onProgress: onProgress,
+		plugins:    plugins,
 	}
 	e.builtin = registerBuiltinRules()
 	e.loadUserRules()
 	return e
 }
 
-// allRules returns built-in + user rules.
+// A reload replaces only the user's rules. Plugins belong to the scan session.
 func (e *ScanEngine) allRules() []Rule {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	all := make([]Rule, 0, len(e.builtin)+len(e.user))
+	all := make([]Rule, 0, len(e.builtin)+len(e.user)+len(e.plugins))
 	all = append(all, e.builtin...)
+	all = append(all, e.plugins...)
 	all = append(all, e.user...)
 	return all
 }

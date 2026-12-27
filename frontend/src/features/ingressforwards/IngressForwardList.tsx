@@ -4,6 +4,8 @@ import {
     PencilSquareIcon, PlusIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
 import { useK8s, useUI } from '~/context';
+import { useIngressForward } from '~/hooks/useIngressForward';
+import { usePluginPermission } from '~/plugins/PluginHost';
 import { useIngressForwardProfiles, type IngressForwardProfile } from '~/hooks/useIngressForwardProfiles';
 import { isWindowsPlatform } from '~/utils/platform';
 import { domainConflict, forwardingErrorHelp, isForwardActive } from './forwarding';
@@ -22,6 +24,8 @@ function matchesSearch(profile: IngressForwardProfile, term: string) {
 
 export default function IngressForwardList() {
     const { pendingSearch, consumePendingSearch } = useUI();
+    const allowedToStart = usePluginPermission('ingress-forwarding', 'ingress.forward.start');
+    const legacy = useIngressForward();
     const { currentContext, contexts } = useK8s();
     const { profiles, capabilities, loading, error, pending, pendingStarts, pendingStops, save, start, stop, remove, cleanupDNS, refresh } = useIngressForwardProfiles();
     const [contextFilter, setContextFilter] = useState('');
@@ -59,7 +63,7 @@ export default function IngressForwardList() {
 
     const running = profiles.filter(profile => profile.status === 'running').length;
     const canResetDNS = capabilities?.supported && !loading && pending.size === 0 && !profiles.some(isForwardActive);
-    const canStart = capabilities?.supported && !capabilities.reason && !pending.has('cleanup-dns');
+    const canStart = allowedToStart && !legacy.isActive && capabilities?.supported && !capabilities.reason && !pending.has('cleanup-dns');
     const act = async (action: () => Promise<unknown>, success = '') => {
         setNotice('');
         try { await action(); setNotice(success); } catch { /* The hook reconciles state and surfaces the error. */ }
@@ -95,6 +99,18 @@ export default function IngressForwardList() {
                 aria-haspopup="dialog" onClick={() => setEditing(null)}><PlusIcon className="h-4 w-4" />Add ingress forward</button>
         </header>
         <div className="space-y-4 p-5">
+            {legacy.isActive && <div className="flex flex-wrap items-center gap-3 rounded border border-border bg-surface p-3 text-sm">
+                <div className="min-w-0 flex-1">
+                    <p>Legacy forward in <strong>{legacy.state.context}</strong>. Stop it before starting a wildcard forward.</p>
+                    {(legacy.error || legacy.state.error) && <p role="alert" className="text-error">{legacy.error?.message || legacy.state.error}</p>}
+                </div>
+                <button className={buttonClass} disabled={legacy.loading || legacy.state.status === 'starting'} onClick={() => act(legacy.stop)}>
+                    {legacy.state.status === 'error' ? 'Retry hosts cleanup' : 'Stop legacy forward'}
+                </button>
+            </div>}
+            {!allowedToStart && <p role="status" className="rounded border border-border bg-surface p-3 text-sm">
+                Starting forwards is off in Settings → Plugins → Ingress Forwarding. You can still manage profiles, stop forwards and clean up DNS.
+            </p>}
             {capabilities && (!capabilities.supported || capabilities.reason) && <p role={capabilities.supported ? 'alert' : 'status'} className="rounded border border-border bg-surface p-3 text-sm">
                 {capabilities.reason || 'Use the macOS or Windows desktop app to start wildcard forwards.'}
                 {!capabilities.supported && ' You can still manage saved profiles here.'}

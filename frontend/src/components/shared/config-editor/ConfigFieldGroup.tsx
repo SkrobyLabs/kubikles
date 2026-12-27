@@ -52,7 +52,7 @@ export default function ConfigFieldGroup({ title, fields, basePath, config, onFi
                         schema={schema}
                         value={value}
                         onChange={(val: any) => onFieldChange(path, val)}
-                        isModified={isModified(path, value)}
+                        isModified={isModified(schema, value)}
                         asyncValue={undefined}
                         onAction={() => {}}
                     />

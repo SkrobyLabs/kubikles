@@ -112,6 +112,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
 
     const handleRemoveRepo = useCallback((repo: any) => {
         openModal({
+            pluginId: 'helm',
             title: `Remove ${repo.name}`,
             content: `Are you sure you want to remove repository "${repo.name}"?`,
             confirmText: 'Remove',
@@ -181,6 +182,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
 
     const handleOCILogout = useCallback((registry: any) => {
         openModal({
+            pluginId: 'helm',
             title: `Logout from ${registry.url}`,
             content: `Are you sure you want to logout from "${registry.url}"? You will need to re-authenticate to pull charts from this registry.`,
             confirmText: 'Logout',
@@ -208,6 +210,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
 
     const handleOCIRemove = useCallback((registry: any) => {
         openModal({
+            pluginId: 'helm',
             title: `Remove ${registry.name}`,
             content: `Are you sure you want to remove "${registry.url}"? This will logout and remove the registry from the list.`,
             confirmText: 'Remove',

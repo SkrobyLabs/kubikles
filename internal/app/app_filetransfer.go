@@ -13,9 +13,66 @@ import (
 	"kubikles/pkg/k8s"
 )
 
-// ============================================================================
-// Pod File Transfer Operations
-// ============================================================================
+const (
+	podFilesDownload = "pod.files.download"
+	podFilesWrite    = "pod.files.write"
+	podFilesHelper   = "pod.files.helper"
+)
+
+var podFilesPlugin = bundledPlugin{
+	id: "pod-files", name: "Pod Files",
+	description: "Browse files in a pod using Kubernetes exec. File transfers and helper containers are optional.",
+	permissions: map[string]bool{podFilesDownload: true, podFilesWrite: true, podFilesHelper: true},
+}
+
+// Native pickers and dropped local paths belong to the desktop. Check before
+// showing a dialog, then authorize again after it returns, before any I/O.
+func (a *App) requirePodTransfer(permission string) error {
+	if err := a.plugins.require(podFilesPlugin.id, permission); err != nil {
+		return err
+	}
+	if !a.plugins.desktop {
+		return fmt.Errorf("pod file transfers require the desktop application")
+	}
+	if a.k8sClient == nil {
+		return fmt.Errorf("k8s client not initialized")
+	}
+	return nil
+}
+
+// Only this bridge can opt into a helper. Check the context again after
+// any native dialog and before probing the pod or changing its containers.
+func (a *App) podFileTarget(namespace, pod, container, permission, expectedContext string) (*k8s.PodFileTarget, error) {
+	if err := a.plugins.require(podFilesPlugin.id, permission); err != nil {
+		return nil, err
+	}
+	if a.k8sClient == nil {
+		return nil, fmt.Errorf("k8s client not initialized")
+	}
+	target := a.k8sClient.PodFileTarget(namespace, pod, container)
+	if expectedContext != "" && expectedContext != target.ContextName() {
+		return nil, fmt.Errorf("context changed while choosing a file")
+	}
+	if a.plugins.require(podFilesPlugin.id, podFilesHelper) == nil && target.UseFileHelper(a.ctx) {
+		a.emitEvent("file:helper", map[string]string{
+			"context": target.ContextName(), "namespace": namespace, "pod": pod, "container": container,
+			"helper": k8s.EphemeralContainerName,
+		})
+	}
+	return target, nil
+}
+
+// Scope progress to the originating tab. Other pods and containers may have
+// mounted file browsers too, including links still awaiting confirmation.
+func (a *App) podTransferProgress(contextName, namespace, pod, container string) k8s.ProgressCallback {
+	return func(p k8s.FileProgress) {
+		a.emitEvent("file:progress", map[string]any{
+			"context": contextName, "namespace": namespace, "pod": pod, "container": container,
+			"operation": p.Operation, "fileName": p.FileName, "bytesTransferred": p.BytesTransferred,
+			"totalBytes": p.TotalBytes, "done": p.Done, "error": p.Error,
+		})
+	}
+}
 
 // PodFileInfo represents a file or directory in a pod (re-exported for Wails binding)
 type PodFileInfo struct {
@@ -30,12 +87,13 @@ type PodFileInfo struct {
 
 // ListPodFiles lists files in a directory inside a pod
 func (a *App) ListPodFiles(namespace, pod, container, path string) ([]PodFileInfo, error) {
-	debug.LogK8s("ListPodFiles called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": path})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	target, err := a.podFileTarget(namespace, pod, container, "", "")
+	if err != nil {
+		return nil, err
 	}
+	debug.LogK8s("ListPodFiles called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": path})
 
-	files, err := a.k8sClient.ListFiles(a.ctx, namespace, pod, container, path)
+	files, err := target.ListFiles(a.ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -57,208 +115,79 @@ func (a *App) ListPodFiles(namespace, pod, container, path string) ([]PodFileInf
 	return result, nil
 }
 
-// DownloadPodFile downloads a file from a pod to local filesystem with save dialog
+// All three download actions share one authorization and save-dialog path.
+func (a *App) savePodFile(namespace, pod, container, title, filename string,
+	download func(*k8s.PodFileTarget, string, k8s.ProgressCallback) error) error {
+	if err := a.requirePodTransfer(podFilesDownload); err != nil {
+		return err
+	}
+	contextName := a.GetCurrentContext()
+	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		DefaultFilename: filename, Title: title,
+	})
+	if err != nil || localPath == "" {
+		return err
+	}
+	target, err := a.podFileTarget(namespace, pod, container, podFilesDownload, contextName)
+	if err != nil {
+		return err
+	}
+	progress := a.podTransferProgress(target.ContextName(), namespace, pod, container)
+	progress(k8s.FileProgress{Operation: "download", FileName: filename, TotalBytes: -1})
+	if err := download(target, localPath, progress); err != nil {
+		progress(k8s.FileProgress{Operation: "download", FileName: filename, Done: true, Error: err.Error()})
+		return err
+	}
+	return nil
+}
+
+// DownloadPodFile downloads a file from a pod to the local filesystem.
 func (a *App) DownloadPodFile(namespace, pod, container, remotePath string) error {
-	debug.LogK8s("DownloadPodFile called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": remotePath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
-	}
-
-	// Get filename from path
-	filename := remotePath
-	if idx := len(remotePath) - 1; idx >= 0 {
-		for i := idx; i >= 0; i-- {
-			if remotePath[i] == '/' {
-				filename = remotePath[i+1:]
-				break
-			}
-		}
-	}
-
-	// Open save dialog
-	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		DefaultFilename: filename,
-		Title:           "Save File",
-	})
-	if err != nil {
-		return err
-	}
-	if localPath == "" {
-		return nil // User canceled
-	}
-
-	// Get file size for progress
-	size, _ := a.k8sClient.GetFileSize(a.ctx, namespace, pod, container, remotePath)
-
-	// Emit initial progress
-	a.emitEvent("file:progress", map[string]interface{}{
-		"operation":        "download",
-		"fileName":         filename,
-		"bytesTransferred": 0,
-		"totalBytes":       size,
-		"done":             false,
-	})
-
-	// Download with progress callback
-	err = a.k8sClient.DownloadFile(a.ctx, namespace, pod, container, remotePath, localPath, func(p k8s.FileProgress) {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation":        p.Operation,
-			"fileName":         p.FileName,
-			"bytesTransferred": p.BytesTransferred,
-			"totalBytes":       p.TotalBytes,
-			"done":             p.Done,
-			"error":            p.Error,
+	return a.savePodFile(namespace, pod, container, "Save File", path.Base(remotePath),
+		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
+			return target.DownloadFile(a.ctx, remotePath, localPath, progress)
 		})
-	})
-
-	if err != nil {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation": "download",
-			"fileName":  filename,
-			"done":      true,
-			"error":     err.Error(),
-		})
-		return err
-	}
-
-	return nil
 }
 
-// DownloadPodFolder downloads a folder from a pod as a tar.gz file
+// DownloadPodFolder downloads a folder from a pod as a tar.gz file.
 func (a *App) DownloadPodFolder(namespace, pod, container, remotePath string) error {
-	debug.LogK8s("DownloadPodFolder called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": remotePath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	folder := path.Base(remotePath)
+	if folder == "." || folder == "/" {
+		folder = "root"
 	}
-
-	// Get folder name from path
-	folderName := path.Base(remotePath)
-	if folderName == "" || folderName == "." || folderName == "/" {
-		folderName = "root"
-	}
-
-	// Create safe filename for save dialog
-	// macOS treats .app as special bundle extension which crashes the save dialog
-	// Replace problematic extensions with underscores
-	safeFilename := folderName
+	// macOS treats bundle extensions specially in the save dialog.
 	for _, ext := range []string{".app", ".bundle", ".framework", ".plugin", ".kext"} {
-		if strings.HasSuffix(strings.ToLower(safeFilename), ext) {
-			safeFilename = safeFilename[:len(safeFilename)-len(ext)] + strings.ReplaceAll(ext, ".", "_")
-			debug.LogK8s("DownloadPodFolder renamed to avoid macOS save dialog crash", map[string]interface{}{"original": folderName, "renamed": safeFilename})
+		if strings.HasSuffix(strings.ToLower(folder), ext) {
+			folder = folder[:len(folder)-len(ext)] + "_" + ext[1:]
+			break
 		}
 	}
-
-	// Open save dialog
-	// Note: On macOS, file filters can cause crashes with certain filenames
-	// so we keep it simple with just the default filename
-	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		DefaultFilename: safeFilename + ".tar.gz",
-		Title:           "Save Folder as Archive",
-	})
-	if err != nil {
-		return err
-	}
-	if localPath == "" {
-		return nil // User canceled
-	}
-
-	// Emit initial progress
-	a.emitEvent("file:progress", map[string]interface{}{
-		"operation":        "download",
-		"fileName":         folderName + ".tar.gz",
-		"bytesTransferred": 0,
-		"totalBytes":       int64(-1),
-		"done":             false,
-	})
-
-	// Download with progress callback
-	err = a.k8sClient.DownloadFolder(a.ctx, namespace, pod, container, remotePath, localPath, func(p k8s.FileProgress) {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation":        p.Operation,
-			"fileName":         p.FileName,
-			"bytesTransferred": p.BytesTransferred,
-			"totalBytes":       p.TotalBytes,
-			"done":             p.Done,
-			"error":            p.Error,
+	return a.savePodFile(namespace, pod, container, "Save Folder as Archive", folder+".tar.gz",
+		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
+			return target.DownloadFolder(a.ctx, remotePath, localPath, progress)
 		})
-	})
-
-	if err != nil {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation": "download",
-			"fileName":  folderName + ".tar.gz",
-			"done":      true,
-			"error":     err.Error(),
-		})
-		return err
-	}
-
-	return nil
 }
 
-// DownloadPodFiles downloads multiple files/folders from a pod as a single tar.gz archive
+// DownloadPodFiles downloads selected directory entries as one archive.
 func (a *App) DownloadPodFiles(namespace, pod, container, basePath string, names []string) error {
-	debug.LogK8s("DownloadPodFiles called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "basePath": basePath, "count": len(names)})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	if len(names) == 0 {
+		return fmt.Errorf("select at least one file or directory")
 	}
-
-	// Build filename: pod_container_unixtime.tar.gz
-	archiveName := fmt.Sprintf("%s_%s_%d.tar.gz", pod, container, time.Now().Unix())
-
-	// Open save dialog
-	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		DefaultFilename: archiveName,
-		Title:           "Save Files as Archive",
-	})
-	if err != nil {
-		return err
-	}
-	if localPath == "" {
-		return nil // User canceled
-	}
-
-	// Emit initial progress
-	a.emitEvent("file:progress", map[string]interface{}{
-		"operation":        "download",
-		"fileName":         archiveName,
-		"bytesTransferred": 0,
-		"totalBytes":       int64(-1),
-		"done":             false,
-	})
-
-	// Download with progress callback
-	err = a.k8sClient.DownloadFiles(a.ctx, namespace, pod, container, basePath, names, localPath, func(p k8s.FileProgress) {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation":        p.Operation,
-			"fileName":         p.FileName,
-			"bytesTransferred": p.BytesTransferred,
-			"totalBytes":       p.TotalBytes,
-			"done":             p.Done,
-			"error":            p.Error,
+	filename := fmt.Sprintf("%s_%s_%d.tar.gz", pod, container, time.Now().Unix())
+	return a.savePodFile(namespace, pod, container, "Save Files as Archive", filename,
+		func(target *k8s.PodFileTarget, localPath string, progress k8s.ProgressCallback) error {
+			return target.DownloadFiles(a.ctx, basePath, names, localPath, progress)
 		})
-	})
-
-	if err != nil {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation": "download",
-			"fileName":  archiveName,
-			"done":      true,
-			"error":     err.Error(),
-		})
-		return err
-	}
-
-	return nil
 }
 
 // UploadToPod uploads a file to a pod using file picker dialog
 func (a *App) UploadToPod(namespace, pod, container, remotePath string) error {
-	debug.LogK8s("UploadToPod called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "remotePath": remotePath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	if err := a.requirePodTransfer(podFilesWrite); err != nil {
+		return err
 	}
+	debug.LogK8s("UploadToPod called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "remotePath": remotePath})
 
+	contextName := a.GetCurrentContext()
 	// Open file picker dialog
 	localPath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title: "Select File to Upload",
@@ -270,94 +199,62 @@ func (a *App) UploadToPod(namespace, pod, container, remotePath string) error {
 		return nil // User canceled
 	}
 
-	return a.uploadFileInternal(namespace, pod, container, localPath, remotePath)
+	return a.uploadFileInternal(contextName, namespace, pod, container, localPath, remotePath)
 }
 
-// UploadFileToPod uploads a file from a specific local path (for drag & drop)
+// UploadFileToPod handles desktop drag and drop.
 func (a *App) UploadFileToPod(namespace, pod, container, localPath, remotePath string) error {
-	debug.LogK8s("UploadFileToPod called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "localPath": localPath, "remotePath": remotePath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
-	}
-
-	return a.uploadFileInternal(namespace, pod, container, localPath, remotePath)
+	return a.uploadFileInternal(a.GetCurrentContext(), namespace, pod, container, localPath, remotePath)
 }
 
-// uploadFileInternal handles the actual file upload with progress
-func (a *App) uploadFileInternal(namespace, pod, container, localPath, remotePath string) error {
-	// Get file info
+func (a *App) uploadFileInternal(contextName, namespace, pod, container, localPath, remotePath string) error {
+	if err := a.requirePodTransfer(podFilesWrite); err != nil {
+		return err
+	}
 	stat, err := os.Stat(localPath)
 	if err != nil {
 		return fmt.Errorf("failed to stat local file: %w", err)
 	}
+	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, contextName)
+	if err != nil {
+		return err
+	}
 
+	progress := a.podTransferProgress(target.ContextName(), namespace, pod, container)
 	filename := stat.Name()
 	targetPath := remotePath
 	if targetPath == "" || targetPath[len(targetPath)-1] == '/' {
 		targetPath = targetPath + filename
 	}
 
-	// Emit initial progress
-	a.emitEvent("file:progress", map[string]interface{}{
-		"operation":        "upload",
-		"fileName":         filename,
-		"bytesTransferred": 0,
-		"totalBytes":       stat.Size(),
-		"done":             false,
-	})
-
-	var uploadErr error
+	progress(k8s.FileProgress{Operation: "upload", FileName: filename, TotalBytes: stat.Size()})
 	if stat.IsDir() {
-		uploadErr = a.k8sClient.UploadFolder(a.ctx, namespace, pod, container, localPath, remotePath, func(p k8s.FileProgress) {
-			a.emitEvent("file:progress", map[string]interface{}{
-				"operation":        p.Operation,
-				"fileName":         p.FileName,
-				"bytesTransferred": p.BytesTransferred,
-				"totalBytes":       p.TotalBytes,
-				"done":             p.Done,
-				"error":            p.Error,
-			})
-		})
+		err = target.UploadFolder(a.ctx, localPath, remotePath, progress)
 	} else {
-		uploadErr = a.k8sClient.UploadFile(a.ctx, namespace, pod, container, localPath, targetPath, func(p k8s.FileProgress) {
-			a.emitEvent("file:progress", map[string]interface{}{
-				"operation":        p.Operation,
-				"fileName":         p.FileName,
-				"bytesTransferred": p.BytesTransferred,
-				"totalBytes":       p.TotalBytes,
-				"done":             p.Done,
-				"error":            p.Error,
-			})
-		})
+		err = target.UploadFile(a.ctx, localPath, targetPath, progress)
 	}
-
-	if uploadErr != nil {
-		a.emitEvent("file:progress", map[string]interface{}{
-			"operation": "upload",
-			"fileName":  filename,
-			"done":      true,
-			"error":     uploadErr.Error(),
-		})
-		return uploadErr
+	if err != nil {
+		progress(k8s.FileProgress{Operation: "upload", FileName: filename, Done: true, Error: err.Error()})
 	}
-
-	return nil
+	return err
 }
 
 // CreatePodDirectory creates a directory in a pod
 func (a *App) CreatePodDirectory(namespace, pod, container, dirPath string) error {
-	debug.LogK8s("CreatePodDirectory called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": dirPath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, "")
+	if err != nil {
+		return err
 	}
-	return a.k8sClient.CreateDirectory(a.ctx, namespace, pod, container, dirPath)
+	debug.LogK8s("CreatePodDirectory called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": dirPath})
+	return target.CreateDirectory(a.ctx, dirPath)
 }
 
 // DeletePodFile deletes a file or directory in a pod
 func (a *App) DeletePodFile(namespace, pod, container, filePath string) error {
-	debug.LogK8s("DeletePodFile called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": filePath})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	target, err := a.podFileTarget(namespace, pod, container, podFilesWrite, "")
+	if err != nil {
+		return err
 	}
-	return a.k8sClient.DeleteFile(a.ctx, namespace, pod, container, filePath)
+	debug.LogK8s("DeletePodFile called", map[string]interface{}{"namespace": namespace, "pod": pod, "container": container, "path": filePath})
+	return target.DeleteFile(a.ctx, filePath)
 }

@@ -1,7 +1,9 @@
+import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
-import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, RestoreAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, SetVertexConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, RestoreAISession, CloseAISession } from 'wailsjs/go/app/App';
+import { usePluginPanels } from '~/plugins/PluginHost';
 import { useK8s } from './K8sContext';
 import { useUI } from './UIContext';
 import { useConfig } from './ConfigContext';
@@ -203,7 +205,9 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const { activeView, bottomTabs, activeTabId } = useUI();
     const { getConfig, showConfigEditor } = useConfig();
 
-    const [isOpen, setIsOpen] = useState<boolean>(false);
+    const { open, show, toggle } = usePluginPanels();
+    const isOpen = open === 'ai';
+    const togglePanel = useCallback(() => toggle('ai'), [toggle]);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isStreaming, setIsStreaming] = useState<boolean>(false);
     // Result of CheckAIProvider: the backend's active provider (used for bare model names)
@@ -222,7 +226,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const autoExecutedNavRef = useRef<Set<string>>(new Set<any>());
     const generationRef = useRef<number>(0);
     const currentUsageRef = useRef<TokenUsage | null>(null); // track latest token usage
-    const pendingMessageRef = useRef<string | null>(null); // queued message for openAndSend
+    const pendingMessageRef = useRef<{ text: string; context: typeof currentContext } | null>(null); // queued message for openAndSend
     const sessionIdRef = useRef<string | null>(sessionId);
     sessionIdRef.current = sessionId;
 
@@ -240,19 +244,22 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             .catch((err: any) => console.error('Failed to load AI models:', err));
     }, []);
 
-    // Sync the Amazon Bedrock settings to the backend, then check the provider. The check runs
-    // after the sync so that a Bedrock-only setup is seen as available on startup and after the
-    // settings change. The settings fields save on every keystroke and each new value triggers an
-    // AWS credential lookup, so changes after the first sync are debounced.
+    // Apply both cloud settings before checking availability. Debounce later
+    // edits because provider checks may trigger credential discovery.
+    const vertexProject: string = getConfig('ai.vertex.project') ?? '';
+    const vertexRegion: string = getConfig('ai.vertex.region') ?? '';
     const bedrockRegion: string = getConfig('ai.bedrock.region') ?? '';
     const bedrockProfile: string = getConfig('ai.bedrock.profile') ?? '';
-    const bedrockSyncedRef = useRef<boolean>(false);
+    const cloudSyncedRef = useRef<boolean>(false);
     useEffect(() => {
         let cancelled = false;
         const sync = () => {
-            bedrockSyncedRef.current = true;
-            SetAIBedrockConfig(bedrockRegion, bedrockProfile)
-                .catch((err: any) => console.error('Failed to set Amazon Bedrock settings:', err))
+            cloudSyncedRef.current = true;
+            Promise.all([
+                SetVertexConfig(vertexProject, vertexRegion),
+                SetAIBedrockConfig(bedrockRegion, bedrockProfile),
+            ])
+                .catch((err: any) => console.error('Failed to set cloud provider settings:', err))
                 .then(() => CheckAIProvider())
                 .then((result: AIProviderCheckResult) => {
                     if (cancelled) return;
@@ -266,13 +273,13 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                 })
                 .then(() => { if (!cancelled) refreshProviders(); });
         };
-        if (!bedrockSyncedRef.current) {
+        if (!cloudSyncedRef.current) {
             sync();
             return () => { cancelled = true; };
         }
         const timer = setTimeout(sync, 600);
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [bedrockRegion, bedrockProfile, refreshProviders]);
+    }, [vertexProject, vertexRegion, bedrockRegion, bedrockProfile, refreshProviders]);
 
     // Provider of the current chat and whether it is available. A provider missing from the
     // GetAIProviders list (or a bare model name) falls back to the CheckAIProvider result.
@@ -321,16 +328,6 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             }).catch((err: any) => console.error('Failed to start AI session:', err));
         }
     }, [isOpen, sessionId, providerAvailable]);
-
-    // Flush pending message once session is ready (used by openAndSend)
-    useEffect(() => {
-        if (sessionId && pendingMessageRef.current) {
-            const msg = pendingMessageRef.current;
-            pendingMessageRef.current = null;
-            // Defer to next tick so sendMessage sees the updated sessionId
-            queueMicrotask(() => sendMessage(msg));
-        }
-    }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Listen for AI response events — registered once, uses refs to avoid stale closures
     useEffect(() => {
@@ -499,6 +496,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     }, [messages, isStreaming, conversationId, chatModel]);
 
     // Build system prompt with K8s context info
+    const { pages } = usePluginPages();
     const buildSystemPrompt = useCallback(() => {
         const parts = [
             'You are a Kubernetes assistant integrated into Kubikles, a desktop Kubernetes client.',
@@ -514,7 +512,8 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                 '\n- Open YAML editor: [Edit YAML](nav://yaml/deployment/my-app/default)' +
                 '\n- Open pod logs: [View logs](nav://logs/my-pod/default)' +
                 '\n- Open resource details: [View details](nav://details/deployment/my-app/default)' +
-                '\nValid view names: pods, deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs, configmaps, secrets, services, ingresses, nodes, namespaces, events, pvcs, pvs, storageclasses, hpas, pdbs, networkpolicies, serviceaccounts, roles, clusterroles, rolebindings, clusterrolebindings, helmreleases.' +
+                '\nValid view names: pods, deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs, configmaps, secrets, services, ingresses, nodes, namespaces, events, pvcs, pvs, storageclasses, hpas, pdbs, networkpolicies, serviceaccounts, roles, clusterroles, rolebindings, clusterrolebindings' +
+                [...pages.keys()].map(id => ', ' + id).join('') + '.' +
                 '\nFor yaml/logs/details, use lowercase resource type (pod, deployment, configmap, etc.). Namespace is optional for cluster-scoped resources.' +
                 '\nThese links are auto-executed so only include them for actions the user explicitly requested. The links also render as clickable buttons for re-use.' +
                 '\n\nYou can also discover and navigate Custom Resource Definitions (CRDs) like Traefik IngressRoutes, cert-manager Certificates, etc.:' +
@@ -563,7 +562,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             parts.push(`Selected namespaces: ${selectedNamespaces.join(', ')}.`);
         }
         return parts.join(' ');
-    }, [currentContext, selectedNamespaces, getConfig]);
+    }, [currentContext, selectedNamespaces, getConfig, pages]);
 
     // Build context string describing what the user is currently looking at
     const buildMessageContext = useCallback(() => {
@@ -620,10 +619,6 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
         return lines.length > 0 ? lines.join('. ') : '';
     }, [activeView, bottomTabs, activeTabId, getConfig]);
-
-    const togglePanel = useCallback(() => {
-        setIsOpen(prev => !prev);
-    }, []);
 
     const sendMessage = useCallback((text: string) => {
         if (!text.trim() || !sessionId || isStreaming) return;
@@ -685,18 +680,24 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             });
     }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState, chatProviderId]);
 
-    const openAndSend = useCallback((text: string) => {
-        if (!text.trim()) return;
-        if (sessionId) {
-            // Session already active — open panel and send immediately
-            if (!isOpen) setIsOpen(true);
-            sendMessage(text);
-        } else {
-            // Queue the message; the useEffect watching sessionId will flush it
-            pendingMessageRef.current = text;
-            if (!isOpen) setIsOpen(true);
+    // A delayed session must never send a finding from a previous cluster.
+    useEffect(() => {
+        const pending = pendingMessageRef.current;
+        if (!pending) return;
+        if (pending.context !== currentContext || !isOpen) {
+            pendingMessageRef.current = null;
+        } else if (sessionId) {
+            pendingMessageRef.current = null;
+            sendMessage(pending.text);
         }
-    }, [sessionId, isOpen, sendMessage]);
+    }, [currentContext, isOpen, sessionId, sendMessage]);
+
+    const openAndSend = useCallback((text: string) => {
+        if (!text.trim() || isStreaming) return;
+        show('ai');
+        if (sessionId) sendMessage(text);
+        else pendingMessageRef.current = { text, context: currentContext };
+    }, [sessionId, show, currentContext, sendMessage, isStreaming]);
 
     const cancelRequest = useCallback(() => {
         if (sessionId) {

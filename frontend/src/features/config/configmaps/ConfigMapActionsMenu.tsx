@@ -61,7 +61,6 @@ export default function ConfigMapActionsMenu({ configMap, isOpen, menuPosition, 
                 <ShareIcon className="h-4 w-4" />
                 Dependencies
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="configmap"
                 namespace={configMap.metadata?.namespace}

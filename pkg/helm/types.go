@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// ErrHelmNotAvailable is returned by stub methods when Helm support is not compiled in.
-var ErrHelmNotAvailable = errors.New("Helm support not included in this build")
+// ErrHelmNotAvailable covers a disabled plugin and a missing Helm CLI in lite builds.
+var ErrHelmNotAvailable = errors.New("Helm is disabled or unavailable")
 
 // ErrOperationNotSupported is returned when an operation has no CLI equivalent.
 var ErrOperationNotSupported = errors.New("this operation is not supported without the Helm SDK")

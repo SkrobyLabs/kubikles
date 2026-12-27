@@ -3,6 +3,7 @@ import { LinkIcon } from '@heroicons/react/24/outline';
 interface LinkConfirmProps {
     /** What connecting starts: a shell or the file browser. */
     action: 'shell' | 'files';
+    helperAllowed?: boolean;
     namespace: string;
     pod: string;
     container: string;
@@ -17,7 +18,7 @@ interface LinkConfirmProps {
  * anyone, so the tab waits for a click before it runs a command in the pod. It is part of the
  * tab, not a dialog.
  */
-export default function LinkConfirm({ action, namespace, pod, container, context, onConfirm, onChooseContainer }: LinkConfirmProps) {
+export default function LinkConfirm({ action, helperAllowed, namespace, pod, container, context, onConfirm, onChooseContainer }: LinkConfirmProps) {
     const what = action === 'shell' ? 'start a shell in' : 'browse the files of';
     return (
         <div className="flex h-full items-center justify-center p-6" data-testid="kubikles-link-confirm">
@@ -31,6 +32,12 @@ export default function LinkConfirm({ action, namespace, pod, container, context
                     pod <span className="font-mono text-text">{namespace}/{pod}</span>
                     {context ? <> in context <span className="font-mono text-text">{context}</span></> : null}.
                 </p>
+                {action === 'files' && helperAllowed && (
+                    <p className="text-gray-300">
+                        If file tools are missing, connecting can add an ephemeral BusyBox container
+                        with the selected container’s volume mounts.
+                    </p>
+                )}
                 <div className="flex gap-2">
                     {/* The tab was just opened for this; the focus is on the button that it waits for. */}
                     {/* eslint-disable-next-line jsx-a11y/no-autofocus */}

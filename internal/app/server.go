@@ -56,6 +56,7 @@ func RunServer(assets embed.FS, port int, label string) {
 
 	// Initialize app
 	app.startupServerMode(ctx)
+	app.startPlugins(nil)
 
 	// Register disconnect listeners for session cleanup
 	for _, listener := range app.getDisconnectListeners() {

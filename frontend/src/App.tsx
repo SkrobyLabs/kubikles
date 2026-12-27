@@ -7,14 +7,14 @@ import {
     DebugProvider,
     ConfigProvider, useConfig,
     NotificationProvider,
-    ThemeProvider,
-    AIChatProvider, useAIChat,
-    IssueDetectorProvider
+    ThemeProvider
 } from '~/context';
 import Sidebar from '~/components/layout/Sidebar';
 import BottomPanel from '~/components/layout/BottomPanel';
 import ContextTabStrip from '~/components/layout/ContextTabStrip';
-import AIPanel from '~/components/layout/AIPanel';
+import { PluginPageOutlet } from '~/plugins/PluginPageOutlet';
+import { usePluginPages } from '~/plugins/pages';
+import { PluginPanel, PluginProviders } from '~/plugins/PluginHost';
 import ToastContainer from '~/components/shared/ToastContainer';
 // Feature imports - organized by category
 // Pulls in Monaco, so it must not be part of the startup chunk graph.
@@ -35,7 +35,6 @@ const MetricsOverview = lazy(() => import('~/features/cluster/metrics/MetricsOve
 const ValidatingWebhookList = lazy(() => import('~/features/cluster/webhooks/ValidatingWebhookList'));
 const MutatingWebhookList = lazy(() => import('~/features/cluster/webhooks/MutatingWebhookList'));
 const PriorityClassList = lazy(() => import('~/features/cluster/priorityclasses/PriorityClassList'));
-const EmbeddedBrowser = lazy(() => import('~/features/cluster/embeddedbrowser/EmbeddedBrowser'));
 const ServiceList = lazy(() => import('~/features/network/services/ServiceList'));
 const IngressList = lazy(() => import('~/features/network/ingresses/IngressList'));
 const IngressClassList = lazy(() => import('~/features/network/ingressclasses/IngressClassList'));
@@ -61,16 +60,7 @@ const RoleBindingList = lazy(() => import('~/features/access-control/rolebinding
 const ClusterRoleBindingList = lazy(() => import('~/features/access-control/clusterrolebindings/ClusterRoleBindingList'));
 const CRDList = lazy(() => import('~/features/customresources/definitions/CRDList'));
 const CustomResourceList = lazy(() => import('~/features/customresources/instances/CustomResourceList'));
-const HelmReleaseList = lazy(() => import('~/features/helm/releases/HelmReleaseList'));
-const HelmRepoList = lazy(() => import('~/features/helm/repos/HelmRepoList'));
 const PortForwardList = lazy(() => import('~/features/portforwards/PortForwardList'));
-const IngressForwardList = lazy(() => import('~/features/ingressforwards/IngressForwardList'));
-const FlowTimeline = lazy(() => import('~/features/diagnostics/FlowTimeline'));
-const MultiLogViewer = lazy(() => import('~/features/diagnostics/MultiLogViewer'));
-const ResourceDiff = lazy(() => import('~/features/diagnostics/ResourceDiff'));
-const RBACChecker = lazy(() => import('~/features/diagnostics/RBACChecker'));
-const IssueDetector = lazy(() => import('~/features/diagnostics/IssueDetector'));
-const ScratchPad = lazy(() => import('~/features/diagnostics/ScratchPad'));
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { LogMessage, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
@@ -451,9 +441,8 @@ function MainLayout() {
         isTabStale,
         panelHeight,
         setPanelHeight,
-        diagnosticParams,
-        consumeDiagnosticParams
     } = useUI();
+    const { offline } = usePluginPages();
 
     const {
         contexts,
@@ -475,7 +464,6 @@ function MainLayout() {
 
     const { getConfig, showConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
-    const { isOpen: aiIsOpen, togglePanel: toggleAI } = useAIChat();
     const isDragging = useRef(false);
     const lastSelectableRegion = useRef<HTMLElement | null>(null);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -701,12 +689,6 @@ function MainLayout() {
             case 'metrics': return <MetricsOverview isVisible={true} />; // backward compat
             case 'metrics-overview': return <MetricsOverview isVisible={true} />;
             case 'metrics-settings': return <MetricsList isVisible={true} />;
-            case 'flow-timeline': return <FlowTimeline {...(diagnosticParams || {})} onClose={undefined} />;
-            case 'multi-log-viewer': return <MultiLogViewer {...(diagnosticParams || {})} onClose={undefined} />;
-            case 'resource-diff': return <ResourceDiff {...(diagnosticParams || {})} onClose={undefined} />;
-            case 'rbac-checker': return <RBACChecker {...(diagnosticParams || {})} onClose={undefined} />;
-            case 'issue-detector': return <IssueDetector onClose={undefined} />;
-            case 'scratchpad': return <ScratchPad onClose={undefined} />;
             case 'services': return <ServiceList isVisible={true} />;
             case 'ingresses': return <IngressList isVisible={true} />;
             case 'ingressclasses': return <IngressClassList isVisible={true} />;
@@ -717,9 +699,6 @@ function MainLayout() {
             case 'storageclasses': return <StorageClassList isVisible={true} />;
             case 'crds': return <CRDList isVisible={true} />;
             case 'portforwards': return <PortForwardList isVisible={true} />;
-            case 'ingressforwards': return <IngressForwardList />;
-            case 'helmreleases': return <HelmReleaseList isVisible={true} />;
-            case 'helmrepos': return <HelmRepoList isVisible={true} />;
             case 'serviceaccounts': return <ServiceAccountList isVisible={true} />;
             case 'roles': return <RoleList isVisible={true} />;
             case 'clusterroles': return <ClusterRoleList isVisible={true} />;
@@ -735,7 +714,6 @@ function MainLayout() {
             case 'validatingwebhooks': return <ValidatingWebhookList isVisible={true} />;
             case 'mutatingwebhooks': return <MutatingWebhookList isVisible={true} />;
             case 'priorityclasses': return <PriorityClassList isVisible={true} />;
-            case 'embedded-browser': return <EmbeddedBrowser />;
             case 'leases': return <LeaseList isVisible={true} />;
             case 'csidrivers': return <CSIDriverList isVisible={true} />;
             case 'csinodes': return <CSINodeList isVisible={true} />;
@@ -758,7 +736,7 @@ function MainLayout() {
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
                     <ContextTabStrip />
-                    {activeView !== 'ingressforwards' && isConnecting && !connectionError ? (
+                    {!offline.has(activeView) && isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">
                                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
@@ -767,7 +745,7 @@ function MainLayout() {
                                 </p>
                             </div>
                         </div>
-                    ) : activeView !== 'ingressforwards' && connectionError ? (
+                    ) : !offline.has(activeView) && connectionError ? (
                         <ConnectionError
                             error={connectionError}
                             onRetry={retryConnection}
@@ -785,13 +763,7 @@ function MainLayout() {
                                 tabIndex={-1}
                             >
                                 <MainListContext.Provider value={mainListInfo}>
-                                    <Suspense key={activeView} fallback={
-                                        <div role="status" aria-live="polite" className="flex h-full items-center justify-center text-gray-400">
-                                            Loading view…
-                                        </div>
-                                    }>
-                                        {renderContent()}
-                                    </Suspense>
+                                    <PluginPageOutlet view={activeView} renderCore={renderContent} />
                                 </MainListContext.Provider>
                             </div>
 
@@ -822,7 +794,7 @@ function MainLayout() {
                         </div>
                     )}
                 </main>
-                {aiIsOpen && <AIPanel />}
+                <PluginPanel />
             </div>
             <LinkBoundary>
                 <LinkController />
@@ -837,7 +809,6 @@ function MainLayout() {
                 isOpen={commandPaletteOpen}
                 onClose={() => setCommandPaletteOpen(false)}
                 onCreateResource={() => setShowGenericCreateModal(true)}
-                onToggleAI={toggleAI}
             />
             {showGenericCreateModal && (
                 <Suspense fallback={null}>
@@ -863,14 +834,12 @@ function App() {
                         <K8sProvider>
                             <UIProvider>
                                 <ContextTabsProvider>
-                                <AIChatProvider>
-                                    <IssueDetectorProvider>
-                                    <MenuProvider>
-                                        <MainLayout />
-                                        <ToastContainer />
-                                    </MenuProvider>
-                                    </IssueDetectorProvider>
-                                </AIChatProvider>
+                                    <PluginProviders>
+                                        <MenuProvider>
+                                            <MainLayout />
+                                            <ToastContainer />
+                                        </MenuProvider>
+                                    </PluginProviders>
                                 </ContextTabsProvider>
                             </UIProvider>
                         </K8sProvider>

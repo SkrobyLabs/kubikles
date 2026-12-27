@@ -198,7 +198,6 @@ func NewIngressProfileManager(app *App) *IngressProfileManager {
 	if m.loadErr != nil {
 		app.logDebug("Ingress profiles: %v", m.loadErr)
 	}
-	go m.monitor()
 	return m
 }
 
@@ -270,6 +269,10 @@ func (m *IngressProfileManager) List() []IngressForwardProfile {
 func (m *IngressProfileManager) HasActive() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.hasActiveLocked()
+}
+
+func (m *IngressProfileManager) hasActiveLocked() bool {
 	for _, s := range m.profiles {
 		if s.profile.Active || s.profile.CleanupPending {
 			return true
@@ -778,12 +781,12 @@ func (m *IngressProfileManager) Close() error {
 	return errors.Join(failures...)
 }
 
-func (m *IngressProfileManager) monitor() {
+func (m *IngressProfileManager) monitor(ctx context.Context) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-m.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			m.refreshStatuses()

@@ -37,6 +37,7 @@ kubikles/
 │   │   ├── ingressprofiles_test.go # Lifecycle and cleanup tests
 │   │   ├── portforward_ingress_test.go # Internal tunnel ownership
 │   │   ├── app.go                  # App struct & lifecycle
+│   │   ├── plugins.go, plugins_test.go # Bundled plugin catalog, permissions, live switches and startup hooks
 │   │   ├── desktop.go              # RunDesktop: Wails window, menus, asset and bulk middleware (//go:build !headless)
 │   │   ├── server.go               # RunServer: HTTP/WebSocket server mode
 │   │   ├── app_*.go                # Domain-specific Wails bindings, one file per domain:
@@ -53,12 +54,14 @@ kubikles/
 │   │   ├── app_delete_checked.go   # Identity-checked destructive bindings (...WithUID): delete/force delete/evict with a uid precondition
 │   │   ├── app_deployments.go      # Deployment operations
 │   │   ├── app_services.go         # Service operations
-│   │   ├── app_helm.go             # Helm releases/repos (//go:build helm)
-│   │   ├── app_helm_stub.go        # Helm stubs for lite builds (//go:build !helm)
+│   │   ├── app_helm.go, app_helm_test.go # Helm plugin bindings for SDK and CLI builds
 │   │   ├── app_logs.go             # Log streaming
 │   │   ├── app_terminal.go         # Terminal sessions
-│   │   ├── app_ai.go               # AI assistant
-│   │   ├── app_issuedetector.go    # Issue detection Wails bindings
+│   │   ├── app_ai.go               # AI assistant plugin and provider bindings
+│   │   ├── app_certificates.go, app_certificates_test.go # Certificate Viewer plugin bindings and lifecycle checks
+│   │   ├── app_diagnostics.go, app_diagnostics_test.go # Flow Timeline, Multi-Pod Logs, Resource Diff and RBAC Checker plugins
+│   │   ├── app_issuedetector.go, app_issuedetector_test.go # Live issue scan sessions, rule access and cancellation
+│   │   ├── app_embeddedbrowser.go, app_embeddedbrowser_test.go # Browser session ownership, text transfer and cleanup
 │   │   ├── ...                     # (one app_<domain>.go per area; list the folder for all)
 │   │   ├── dispatch_gen.go         # Generated method dispatch (go generate)
 │   │   ├── runtime_tuning.go       # GC percent + soft memory limit plan (env GOGC/GOMEMLIMIT win)
@@ -142,7 +145,7 @@ kubikles/
 │   │   └── session_windows.go # Windows conpty
 │   ├── helm/
 │   │   ├── client.go       # Helm operations (//go:build helm)
-│   │   ├── client_stub.go  # Stub client for lite builds (//go:build !helm)
+│   │   ├── client_stub.go  # CLI client for lite builds (//go:build !helm)
 │   │   ├── types.go        # Pure data types (no build tag)
 │   │   ├── oci.go          # OCI registry (//go:build helm)
 │   │   └── repo.go         # Repository management (//go:build helm)
@@ -273,7 +276,18 @@ kubikles/
 │
 ├── frontend/src/
 │   ├── App.tsx             # Root component, providers, view routing
-│   ├── main.tsx            # Entry, Monaco config
+│   ├── main.tsx            # Entry, Monaco config, initial plugin load
+│   ├── plugins/            # PluginHost.tsx, runtime.ts, catalog.ts, PluginSettings.tsx, pages.ts
+│   │   ├── PluginPageOutlet.tsx # First visit, visibility and retained page state
+│   │   ├── diagnostics.tsx # Lazy diagnostic pages and shortcut inputs
+│   │   ├── issue-detector.tsx # Page-local scan provider
+│   │   ├── manifest.tsx    # Validates data-only manifests and chooses host renderers
+│   │   ├── TextEditor.tsx  # Scratch Pad renderer with scoped draft and clipboard access
+│   │   ├── scratchpad/     # Text editor manifest
+│   │   ├── cert-viewer/    # Editor action manifest and certificate display
+│   │   ├── helm/           # Lazy Helm pages and stable menu metadata
+│   │   ├── ai/             # AI provider, panel, actions and configuration
+│   │   └── companion.ts    # Phone pairing control
 │   ├── fonts/              # Bundled font CSS: core.css (Inter, JetBrains Mono, eager), dm-sans.css (lazy)
 │   ├── context/
 │   │   ├── K8sContext.tsx      # K8s state (contexts, namespaces, CRDs)
@@ -308,7 +322,7 @@ kubikles/
 │   │   │                   # clusterrolebindings/, serviceaccounts/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
-│   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection, ScratchPad.tsx (notepad)
+│   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
 │   │   └── portforwards/   # Port forward management UI
 │   ├── components/
 │   │   ├── layout/         # Sidebar.tsx, BottomPanel.tsx, AIPanel.tsx,

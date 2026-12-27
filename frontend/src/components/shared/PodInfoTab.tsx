@@ -1,3 +1,4 @@
+import { usePluginPages } from '~/plugins/pages';
 import React, { useCallback } from 'react';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { useUI } from '~/context';
@@ -160,6 +161,7 @@ function AffinityDisplay({ affinity }: { affinity: any }) {
 
 export default function PodInfoTab({ pod }: { pod: any }) {
     const { navigateWithSearch, openDiagnostic } = useUI();
+    const { available } = usePluginPages();
     const { crds } = useK8s();
 
     const controller = getPodController(pod);
@@ -234,14 +236,17 @@ export default function PodInfoTab({ pod }: { pod: any }) {
                 <DetailRow label="Service Account">
                     <div className="flex items-center gap-2">
                         <CopyableLabel value={serviceAccount} />
-                        <Tooltip content="Check RBAC">
-                            <button
-                                onClick={handleRBACCheck}
-                                className="p-1 text-gray-400 hover:text-amber-400 hover:bg-white/10 rounded transition-colors"
-                            >
-                                <ShieldCheckIcon className="w-4 h-4" />
-                            </button>
-                        </Tooltip>
+                        {available('rbac-checker') && (
+                            <Tooltip content="Check RBAC">
+                                <button
+                                    aria-label="Check RBAC"
+                                    onClick={handleRBACCheck}
+                                    className="p-1 text-gray-400 hover:text-amber-400 hover:bg-white/10 rounded transition-colors"
+                                >
+                                    <ShieldCheckIcon className="w-4 h-4" />
+                                </button>
+                            </Tooltip>
+                        )}
                     </div>
                 </DetailRow>
 

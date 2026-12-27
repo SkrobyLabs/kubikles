@@ -40,6 +40,8 @@ export interface FollowPorts {
     switchContext(name: string): Promise<{ ok: boolean; error?: string }>;
 
     activeView(): string;
+    viewAvailable(view: string): boolean;
+    pluginActive(id: string): boolean;
     setActiveView(view: string): void;
     setNamespaces(next: string[] | ((prev: string[]) => string[])): void;
     /** The namespaces of the current context (empty when the account cannot list them). */
@@ -190,6 +192,12 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
         if (!storeType) return fail('warning', 'Link not supported', `Kubikles cannot look up ${res.kind} objects.`);
     }
 
+    const unavailable = () => (view && !p.viewAvailable(view)) || (action === 'files' && !p.pluginActive('pod-files'));
+    const inactive = () => fail('warning', 'View unavailable', action === 'files'
+        ? 'Pod Files is inactive. Check Settings → Plugins.'
+        : `The plugin for ${p.viewName(view ?? p.activeView())} is inactive. Check Settings → Plugins.`);
+    if (unavailable()) return inactive();
+
     // 1. The context of the cluster.
     p.progress('Finding the cluster');
     let contexts: LinkContextInfo[];
@@ -216,6 +224,9 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     if (!resolved.verified) {
         notes.push(`Kubikles could not confirm the cluster by its ID; it matched by ${resolved.reasons.join(' and ')}.`);
     }
+
+    // Plugin availability can change while the cluster is being resolved.
+    if (unavailable()) return inactive();
 
     // 2. Switch and wait until the context has loaded its namespaces.
     let from: string | null = null;
@@ -276,6 +287,7 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
 
     // 3b. A view, possibly at a row.
     if (link.target === 'view') {
+        if (unavailable()) return inactive();
         const target = view ?? p.activeView();
         const wanted = link.namespaces?.filter(exists) ?? [];
         if (wanted.length > 0) {
@@ -356,12 +368,14 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     const targetView = view;
     const targetAction = action;
     const opener = await waitUntil(() => {
+        if (unavailable()) return 'inactive' as const;
         const list = p.mountedList();
         if (!list || list.view !== targetView || list.context !== name) return undefined;
         return p.getOpener(targetView, targetAction);
     }, OPENER_TIMEOUT_MS);
     const waited = interrupted();
     if (waited) return waited;
+    if (opener === 'inactive' || unavailable()) return inactive();
     if (!opener) {
         const error = p.connectionError();
         if (error) return fail('error', 'Could not open the tab', `The ${p.viewName(view)} did not load: ${error}`);

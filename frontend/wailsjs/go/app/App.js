@@ -10,6 +10,10 @@ export function AddPortForwardConfig(arg1) {
   return window['go']['app']['App']['AddPortForwardConfig'](arg1);
 }
 
+export function ApplyLocalPluginRelease(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['ApplyLocalPluginRelease'](arg1, arg2, arg3, arg4);
+}
+
 export function ApplyYAML(arg1) {
   return window['go']['app']['App']['ApplyYAML'](arg1);
 }
@@ -44,6 +48,10 @@ export function CancelMetricsRequest(arg1) {
 
 export function CheckAIProvider() {
   return window['go']['app']['App']['CheckAIProvider']();
+}
+
+export function CheckLocalPluginURLUpdate(arg1, arg2) {
+  return window['go']['app']['App']['CheckLocalPluginURLUpdate'](arg1, arg2);
 }
 
 export function CheckRBACAccess(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
@@ -622,6 +630,10 @@ export function GetListRequestStats() {
   return window['go']['app']['App']['GetListRequestStats']();
 }
 
+export function GetLocalPluginManager() {
+  return window['go']['app']['App']['GetLocalPluginManager']();
+}
+
 export function GetManagedHosts() {
   return window['go']['app']['App']['GetManagedHosts']();
 }
@@ -704,6 +716,10 @@ export function GetPVYaml(arg1) {
 
 export function GetPerformanceMetrics() {
   return window['go']['app']['App']['GetPerformanceMetrics']();
+}
+
+export function GetPlugins() {
+  return window['go']['app']['App']['GetPlugins']();
 }
 
 export function GetPodEvictionInfo(arg1, arg2) {
@@ -872,6 +888,18 @@ export function HelmTemplateRelease(arg1, arg2, arg3) {
 
 export function HelmValidateValues(arg1) {
   return window['go']['app']['App']['HelmValidateValues'](arg1);
+}
+
+export function InstallLocalPlugin(arg1, arg2) {
+  return window['go']['app']['App']['InstallLocalPlugin'](arg1, arg2);
+}
+
+export function InstallLocalPluginFromGit(arg1) {
+  return window['go']['app']['App']['InstallLocalPluginFromGit'](arg1);
+}
+
+export function InstallLocalPluginFromURL(arg1) {
+  return window['go']['app']['App']['InstallLocalPluginFromURL'](arg1);
 }
 
 export function IsDebugClusterEnabled() {
@@ -1130,6 +1158,10 @@ export function OpenIssueRulesDir() {
   return window['go']['app']['App']['OpenIssueRulesDir']();
 }
 
+export function OpenLocalPluginFolder() {
+  return window['go']['app']['App']['OpenLocalPluginFolder']();
+}
+
 export function OpenThemesDir() {
   return window['go']['app']['App']['OpenThemesDir']();
 }
@@ -1144,6 +1176,26 @@ export function PrepareCompanionTrust(arg1) {
 
 export function PrepareResourceAction(arg1, arg2, arg3) {
   return window['go']['app']['App']['PrepareResourceAction'](arg1, arg2, arg3);
+}
+
+export function PreviewLocalPlugin(arg1, arg2) {
+  return window['go']['app']['App']['PreviewLocalPlugin'](arg1, arg2);
+}
+
+export function PreviewLocalPluginFromGit() {
+  return window['go']['app']['App']['PreviewLocalPluginFromGit']();
+}
+
+export function PreviewLocalPluginFromURL(arg1) {
+  return window['go']['app']['App']['PreviewLocalPluginFromURL'](arg1);
+}
+
+export function PreviewLocalPluginRelease(arg1, arg2, arg3) {
+  return window['go']['app']['App']['PreviewLocalPluginRelease'](arg1, arg2, arg3);
+}
+
+export function PreviewLocalPluginURLAsset(arg1, arg2) {
+  return window['go']['app']['App']['PreviewLocalPluginURLAsset'](arg1, arg2);
 }
 
 export function ProbeClusterUID(arg1, arg2) {
@@ -1170,6 +1222,10 @@ export function RemoveIngressForwardProfile(arg1) {
   return window['go']['app']['App']['RemoveIngressForwardProfile'](arg1);
 }
 
+export function RemoveLocalPlugin(arg1, arg2) {
+  return window['go']['app']['App']['RemoveLocalPlugin'](arg1, arg2);
+}
+
 export function RemoveOCIRegistry(arg1) {
   return window['go']['app']['App']['RemoveOCIRegistry'](arg1);
 }
@@ -1180,6 +1236,10 @@ export function RenameContext(arg1, arg2) {
 
 export function ReportBulkProbe(arg1) {
   return window['go']['app']['App']['ReportBulkProbe'](arg1);
+}
+
+export function RescanLocalPlugins() {
+  return window['go']['app']['App']['RescanLocalPlugins']();
 }
 
 export function ResetCompanionTrust() {
@@ -1228,6 +1288,10 @@ export function RollbackHelmRelease(arg1, arg2, arg3) {
 
 export function RunIssueScan(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['RunIssueScan'](arg1, arg2, arg3, arg4);
+}
+
+export function RunLocalPlugin(arg1, arg2, arg3) {
+  return window['go']['app']['App']['RunLocalPlugin'](arg1, arg2, arg3);
 }
 
 export function SaveDataEntryValue(arg1, arg2) {
@@ -1354,6 +1418,10 @@ export function SetLegacyEventDedupe(arg1) {
   return window['go']['app']['App']['SetLegacyEventDedupe'](arg1);
 }
 
+export function SetLocalPluginPinned(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetLocalPluginPinned'](arg1, arg2, arg3);
+}
+
 export function SetMetricsOverlayConfig(arg1, arg2) {
   return window['go']['app']['App']['SetMetricsOverlayConfig'](arg1, arg2);
 }
@@ -1364,6 +1432,14 @@ export function SetNodeSchedulable(arg1, arg2) {
 
 export function SetOCIRegistryPriority(arg1, arg2) {
   return window['go']['app']['App']['SetOCIRegistryPriority'](arg1, arg2);
+}
+
+export function SetPluginEnabled(arg1, arg2) {
+  return window['go']['app']['App']['SetPluginEnabled'](arg1, arg2);
+}
+
+export function SetPluginPermission(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetPluginPermission'](arg1, arg2, arg3);
 }
 
 export function SetRequestCancellationEnabled(arg1) {

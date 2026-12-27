@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"kubikles/pkg/ai"
+	"kubikles/pkg/events"
 	"kubikles/pkg/k8s"
+	"kubikles/pkg/server"
 
 	"github.com/zalando/go-keyring"
 )
@@ -144,7 +146,44 @@ func TestGetAIModels_KeepsProviderListOrder(t *testing.T) {
 	}
 }
 
+func TestDisabledAIPlugin(t *testing.T) {
+	isolateAPIKeyStorage(t)
+	a := &App{emitter: events.EmitterFunc(func(name string, _ ...any) {
+		t.Errorf("disabled plugin emitted %s", name)
+	})}
+	a.plugins = loadPlugins(a, nil, filepath.Join(t.TempDir(), "plugins.json"), "ai", []bundledPlugin{aiPlugin})
+	if a.aiManager != nil || len(a.plugins.hooks) != 0 || a.CheckAIProvider().Available {
+		t.Fatal("disabled assistant started")
+	}
+	if len(a.GetAIProviders()) != 0 || len(a.GetAIModels()) != 0 || len(a.GetToolDiscovery().Tools) != 0 {
+		t.Fatal("disabled assistant exposed discovery")
+	}
+	if a.StartAISession("") != "" || a.RestoreAISession("id", nil) != "" || a.ClearAISession("id") != "" ||
+		a.SendAIMessage("id", "message", "", "", nil, nil, 0, "") {
+		t.Fatal("disabled assistant accepted a session or message")
+	}
+	a.CancelAIRequest("id")
+	a.CloseAISession("id")
+
+	bedrock, vertex := ai.GetBedrockSettings(), ai.GetVertexConfig()
+	a.SetAIBedrockConfig("test", "test")
+	a.SetVertexConfig("test", "test")
+	if ai.GetBedrockSettings() != bedrock || ai.GetVertexConfig() != vertex {
+		t.Fatal("disabled assistant changed provider settings")
+	}
+	if err := a.SetAPIKey(ai.VendorOpenAI, "test-key"); err != errAIDisabled {
+		t.Fatalf("SetAPIKey returned %v", err)
+	}
+	if _, err := a.GetAPIKeyStatus(ai.VendorOpenAI); err != errAIDisabled {
+		t.Fatalf("GetAPIKeyStatus returned %v", err)
+	}
+	if err := a.ClearAPIKey(ai.VendorOpenAI); err != errAIDisabled {
+		t.Fatalf("ClearAPIKey returned %v", err)
+	}
+}
+
 func TestGetAIProvidersVendorAndAccessMode(t *testing.T) {
+	isolateAPIKeyStorage(t)
 	want := map[string][2]string{
 		"anthropic-api":     {"claude", "api"},
 		"anthropic-vertex":  {"claude", "vertex"},
@@ -158,7 +197,12 @@ func TestGetAIProvidersVendorAndAccessMode(t *testing.T) {
 		"deepseek-api":      {"deepseek", "api"},
 	}
 
-	a := &App{aiManager: newAIManager(nil)}
+	a := &App{ctx: context.Background()}
+	a.plugins = loadPlugins(a, nil, filepath.Join(t.TempDir(), "plugins.json"), "", []bundledPlugin{aiPlugin})
+	t.Cleanup(func() { a.shutdown(a.ctx) })
+	if a.aiManager == nil || !slices.Contains(a.getDisconnectListeners(), server.DisconnectListener(a.aiManager)) {
+		t.Fatal("AI plugin did not register its session manager")
+	}
 
 	registered := a.aiManager.Registry().List()
 	if len(registered) != len(want) {

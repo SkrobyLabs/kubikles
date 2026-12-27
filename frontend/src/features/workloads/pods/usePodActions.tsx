@@ -5,7 +5,9 @@ import { useNotification } from '~/context';
 import { DeletePod, EvictPod, EvictPodWithUID, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID, GetPodEvictionInfo } from 'wailsjs/go/app/App';
 import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import LogViewer from '~/components/shared/log-viewer';
-import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph, LazyPodFileBrowser as PodFileBrowser } from '~/components/lazy';
+import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '~/components/lazy';
+import { PluginBoundary } from '~/plugins/PluginBoundary';
+import { usePlugins } from '~/plugins/PluginHost';
 import PodShellTab from './PodShellTab';
 import PodDetails from '~/components/shared/PodDetails';
 import Logger from '~/utils/Logger';
@@ -42,6 +44,7 @@ export interface PodActionsReturn {
 }
 
 export const usePodActions = (): any => {
+    const PodFiles = usePlugins().active.find(plugin => plugin.id === 'pod-files')?.PodFiles;
     const { openTab, closeTab, openModal, closeModal } = useUI();
     const { currentContext } = useK8s();
     const { addNotification } = useNotification();
@@ -140,6 +143,7 @@ export const usePodActions = (): any => {
     };
 
     const handleFiles = (pod: K8sPod): void => {
+        if (!PodFiles) return;
         const namespace = pod.metadata?.namespace;
         const podName = pod.metadata?.name;
         Logger.info("Opening file browser", { namespace, pod: podName }, 'k8s');
@@ -155,15 +159,21 @@ export const usePodActions = (): any => {
             title: podName || 'Unknown Pod',
             icon: CubeIcon,
             actionLabel: 'Files',
+            pluginId: 'pod-files',
             keepAlive: true,
             content: (
-                <PodFileBrowser
-                    namespace={namespace!}
-                    pod={podName!}
-                    containers={containers}
-                    tabContext={currentContext}
-                    linkIntent={linkIntent}
-                />
+                <PluginBoundary name="Pod Files">
+                    <React.Suspense fallback={<span role="status">Loading files…</span>}>
+                        <PodFiles
+                            namespace={namespace!}
+                            pod={podName!}
+                            containers={containers}
+                            tabId={tabId}
+                            tabContext={currentContext}
+                            linkIntent={linkIntent}
+                        />
+                    </React.Suspense>
+                </PluginBoundary>
             ),
             resourceMeta: { kind: 'Pod', name: podName, namespace },
         });
@@ -337,7 +347,7 @@ export const usePodActions = (): any => {
     useLinkOpener(viewForKind('Pod'), 'edit', handleEditYaml);
     useLinkOpener(viewForKind('Pod'), 'deps', handleShowDependencies);
     useLinkOpener(viewForKind('Pod'), 'shell', handleShell);
-    useLinkOpener(viewForKind('Pod'), 'files', handleFiles);
+    useLinkOpener(viewForKind('Pod'), 'files', PodFiles ? handleFiles : null);
 
     return {
         openLogs,

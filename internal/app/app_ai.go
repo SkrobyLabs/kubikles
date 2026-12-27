@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 
 	"kubikles/pkg/ai"
@@ -10,9 +12,22 @@ import (
 	"kubikles/pkg/tools"
 )
 
-// =============================================================================
-// AI Assistant
-// =============================================================================
+var aiPlugin = bundledPlugin{
+	id:          "ai",
+	name:        "AI Assistant",
+	description: "Chat with a configured provider and explain Issue Detector findings.",
+	start: func(a *App, _ fs.FS) pluginHooks {
+		manager := newAIManager(a.k8sClient)
+		manager.SetEmitter(a.emitter, a.ctx)
+		a.aiManager = manager
+		return pluginHooks{
+			disconnect: manager,
+			stop:       func(context.Context) { manager.CloseAllSessions() },
+		}
+	},
+}
+
+var errAIDisabled = errors.New("AI Assistant plugin is disabled")
 
 // newAIManager creates an AI manager using a registry with all providers.
 // k8sClient is needed by the API providers for in-process tool execution.
@@ -62,6 +77,9 @@ func newAIManager(k8sClient *k8s.Client) *ai.Manager {
 // SetAIBedrockConfig applies the ai.bedrock.region and ai.bedrock.profile settings used by the
 // anthropic-bedrock provider. Credentials come from the AWS credential chain; none are stored.
 func (a *App) SetAIBedrockConfig(region, profile string) {
+	if a.aiManager == nil {
+		return
+	}
 	before := ai.GetBedrockSettings()
 	ai.SetBedrockSettings(ai.BedrockSettings{Region: region, Profile: profile})
 	if ai.GetBedrockSettings() != before {
@@ -101,7 +119,7 @@ type AIProviderStatus struct {
 // CheckAIProvider checks if the configured AI provider is available
 func (a *App) CheckAIProvider() AIProviderStatus {
 	if a.aiManager == nil {
-		return AIProviderStatus{Available: false, Status: "AI manager not initialized"}
+		return AIProviderStatus{Status: errAIDisabled.Error()}
 	}
 	available, status := a.aiManager.CheckProvider()
 	return AIProviderStatus{Available: available, Status: status, Provider: a.aiManager.ProviderName()}
@@ -135,6 +153,9 @@ var aiProviderKind = map[string]struct{ Vendor, AccessMode string }{
 
 // GetAIProviders returns all registered AI providers and their availability status.
 func (a *App) GetAIProviders() []AIProviderInfo {
+	if a.aiManager == nil || a.aiManager.Registry() == nil {
+		return nil
+	}
 	registry := a.aiManager.Registry()
 	var providers []AIProviderInfo
 	for _, id := range registry.List() {
@@ -223,6 +244,9 @@ func (a *App) GetAIModels() []AIModelOption {
 // GetToolDiscovery returns tool definitions and view/action mappings for the frontend.
 // This allows the frontend to dynamically determine which tools are relevant for each view.
 func (a *App) GetToolDiscovery() tools.ToolDiscoveryResponse {
+	if a.aiManager == nil {
+		return tools.ToolDiscoveryResponse{}
+	}
 	return tools.DefaultToolRegistry.GetDiscoveryResponse()
 }
 
@@ -239,9 +263,6 @@ func (a *App) StartAISession(clientID string) string {
 // Returns true if the request was successfully initiated, false if it failed immediately.
 func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
 	if a.aiManager == nil {
-		a.emitEvent("ai:response", ai.AIResponseEvent{
-			SessionID: sessionID, Error: "AI is not configured", Done: true,
-		})
 		return false
 	}
 	req := ai.Request{SessionID: sessionID, Message: message, SystemPrompt: systemPrompt, Model: model,
@@ -294,6 +315,9 @@ func (a *App) CloseAISession(sessionID string) {
 // SetAPIKey stores an API key for a vendor ("anthropic", "openai", "gemini",
 // "deepseek") in the OS keyring, or a 0600 file when the keyring is unavailable.
 func (a *App) SetAPIKey(vendor, key string) error {
+	if a.aiManager == nil {
+		return errAIDisabled
+	}
 	if err := ai.SaveAPIKey(vendor, key); err != nil {
 		return err
 	}
@@ -303,12 +327,18 @@ func (a *App) SetAPIKey(vendor, key string) error {
 
 // GetAPIKeyStatus returns "env", "configured", or "not_set" for a vendor.
 func (a *App) GetAPIKeyStatus(vendor string) (string, error) {
+	if a.aiManager == nil {
+		return "", errAIDisabled
+	}
 	return ai.GetAPIKeyStatus(vendor)
 }
 
 // SetVertexConfig applies the ai.vertex.project and ai.vertex.region settings
 // used by the Claude and Gemini on Vertex AI providers.
 func (a *App) SetVertexConfig(project, region string) {
+	if a.aiManager == nil {
+		return
+	}
 	before := ai.GetVertexConfig()
 	ai.SetVertexConfig(project, region)
 	if ai.GetVertexConfig() != before {
@@ -318,6 +348,9 @@ func (a *App) SetVertexConfig(project, region string) {
 
 // ClearAPIKey removes the stored API key for a vendor.
 func (a *App) ClearAPIKey(vendor string) error {
+	if a.aiManager == nil {
+		return errAIDisabled
+	}
 	err := ai.ClearAPIKey(vendor)
 	a.invalidateAIModels(apiKeyVendorProviders[vendor]...)
 	return err

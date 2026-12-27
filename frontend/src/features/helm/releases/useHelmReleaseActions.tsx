@@ -28,6 +28,7 @@ export const useHelmReleaseActions = (): any => {
         Logger.info("Open details for Helm release", { namespace: release.namespace, name: release.name, initialTab }, 'helm');
         const tabId = `${currentContext}-helm-details-${release.namespace}-${release.name}`;
         openTab({
+            pluginId: 'helm',
             id: tabId,
             context: currentContext,
             title: `${release.name}`,
@@ -67,6 +68,7 @@ export const useHelmReleaseActions = (): any => {
         Logger.info("Uninstall Helm release requested", { namespace, name }, 'helm');
 
         openModal({
+            pluginId: 'helm',
             title: `Uninstall ${name}?`,
             content: `Are you sure you want to uninstall Helm release "${name}" in namespace "${namespace}"? This action cannot be undone.`,
             confirmText: 'Uninstall',

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TabActiveContext } from '../shared/log-viewer/TabActiveContext';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
 import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
+import { PluginBoundary } from '~/plugins/PluginBoundary';
 import { TabIdContext } from '~/context/TabIdContext';
 import { requestTabCopy } from '~/lib/links/bus';
 import { LINK_SHORTCUT_LABEL } from '~/lib/links/shortcut';
@@ -353,7 +354,9 @@ export default function BottomPanel({
                         >
                             <TabIdContext.Provider value={tab.id}>
                                 <TabActiveContext.Provider value={isActive}>
-                                    {tab.content}
+                                    {tab.pluginId
+                                        ? <PluginBoundary name={tab.title}>{tab.content}</PluginBoundary>
+                                        : tab.content}
                                 </TabActiveContext.Provider>
                             </TabIdContext.Provider>
                         </div>

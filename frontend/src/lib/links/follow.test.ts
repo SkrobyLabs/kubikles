@@ -81,6 +81,8 @@ function ports(w: World): FollowPorts {
             return { ok: true };
         },
         activeView: () => w.view,
+        viewAvailable: () => true,
+        pluginActive: () => true,
         setActiveView: v => { w.view = v; },
         setNamespaces: next => { w.namespaces = typeof next === 'function' ? next(w.namespaces) : next; },
         availableNamespaces: () => w.known,
@@ -123,6 +125,41 @@ const podLogs: LinkSpec = {
 };
 
 describe('followLink', () => {
+    it('rejects inactive Pod Files without switching context or blocking pod logs', async () => {
+        const w = world({ objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { kind: 'Pod' } } });
+        const p = ports(w);
+        p.pluginActive = id => id !== 'pod-files';
+        const result = await followLink({ ...podLogs, action: 'files' }, p, never);
+        expect(result).toMatchObject({ status: 'failed', changed: false });
+        expect(result.message).toContain('Pod Files is inactive');
+        expect(w.current).toBe('home');
+        w.openers['pods|logs'] = () => {};
+        expect((await followLink(podLogs, p, never)).status).toBe('opened');
+    });
+
+    it('rejects an inactive page before looking up the cluster', async () => {
+        const w = world({});
+        const p = ports(w);
+        p.viewAvailable = view => view !== 'helmrepos';
+        let lookedUp = false;
+        p.linkContexts = async () => { lookedUp = true; return []; };
+        const result = await followLink({ target: 'view', cluster: podLogs.cluster, view: 'helmrepos' }, p, never);
+        expect(result.changed).toBe(false);
+        expect(result.message).toContain('inactive');
+        expect(lookedUp).toBe(false);
+    });
+
+    it('rechecks availability after resolving the cluster and before switching', async () => {
+        const w = world({});
+        const p = ports(w);
+        let active = true;
+        p.viewAvailable = () => active;
+        p.linkContexts = async () => { active = false; return w.contexts; };
+        const result = await followLink({ target: 'view', cluster: podLogs.cluster, view: 'helmrepos' }, p, never);
+        expect(result).toMatchObject({ status: 'failed', changed: false, title: 'View unavailable' });
+        expect(w.current).toBe('home');
+    });
+
     it('switches context, waits until it is ready, and opens the tab with the container', async () => {
         const w = world({ objects: { 'web/api-0@11111111-2222-4333-8444-555555555555': { kind: 'Pod' } } });
         w.openers['pods|logs'] = () => {};

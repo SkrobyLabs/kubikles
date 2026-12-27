@@ -6,7 +6,7 @@ import { useConfig } from '~/context';
 import { LazyYamlEditor } from '../lazy';
 import LogViewer from '../shared/log-viewer';
 import { getResourceIcon } from '~/utils/resourceIcons';
-import { configSchema } from '~/config/configSchema';
+import { aiSchema } from '~/plugins/ai/config';
 import { GetCustomResourceYaml, UpdateCustomResourceYaml } from 'wailsjs/go/app/App';
 import { parseCrKind, kindToViewName } from './navUtils';
 import { crViewId, kindForResourceType, parseCrView } from '~/lib/links/kinds';
@@ -201,12 +201,12 @@ const inlinePatterns = [
 const mcpToolPattern = /^mcp__\w+__\w+$/;
 // Known kubikles short tool names for broader detection
 const knownToolNames = new Set(
-    (configSchema.ai?.allowedTools?.options || []).map((o: any) => o.value)
+    (aiSchema.allowedTools?.options || []).map((o: any) => o.value)
 );
 
 // Known command prefixes from config — enables inline Allow buttons for command allowlist
 const knownCommandPrefixes = new Set(
-    (configSchema.ai?.commandAllowlist?.options || []).map((o: any) => o.value as string)
+    (aiSchema.commandAllowlist?.options || []).map((o: any) => o.value as string)
 );
 
 // Split a markdown table row into trimmed cells, tolerating optional leading/trailing pipes

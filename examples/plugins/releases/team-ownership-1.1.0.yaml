@@ -1,0 +1,13 @@
+id: USR-TEAM-001
+name: Deployment without an owning team
+description: Find deployments that are missing the team label before routing an incident.
+severity: warning
+category: workloads
+requires:
+  - deployments
+check:
+  type: fieldNotEmpty
+  resource: deployments
+  field: ".metadata.labels.team"
+  message: "No on-call team for Deployment {{.Namespace}}/{{.Name}}. The team label is missing or empty."
+  suggestedFix: "Confirm ownership with the service catalog. Set metadata.labels.team on the Deployment in its source manifest and sync the change."

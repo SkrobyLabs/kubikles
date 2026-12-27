@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowsRightLeftIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { useUI } from '~/context';
-import { useK8s } from '~/context';
+import { useUI, useK8s } from '~/context';
+import { usePluginPages } from '~/plugins/pages';
 
 /**
  * Comparison menu items for resource action menus.
@@ -11,6 +11,9 @@ import { useK8s } from '~/context';
 export default function ComparisonMenuItems({ kind, namespace, name, onAction }: any) {
     const { comparisonSource, setComparisonSource, clearComparisonSource, compareWithSource } = useUI();
     const { currentContext } = useK8s();
+
+    const { available } = usePluginPages();
+    if (!available('resource-diff')) return null;
 
     const isSource = comparisonSource &&
         comparisonSource.kind === kind &&
@@ -41,6 +44,7 @@ export default function ComparisonMenuItems({ kind, namespace, name, onAction }:
 
     return (
         <>
+            <div className="h-px bg-surface-hover my-1" />
             {comparisonSource && !isSource && (
                 <button
                     onClick={handleCompare}

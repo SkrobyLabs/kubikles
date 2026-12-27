@@ -10,12 +10,31 @@ type TestStruct struct{}
 
 type nativeOnlyReflectTarget struct{ called bool }
 
+func (t *nativeOnlyReflectTarget) GetLocalPluginManager()     { t.called = true }
+func (t *nativeOnlyReflectTarget) InstallLocalPlugin()        { t.called = true }
+func (t *nativeOnlyReflectTarget) PreviewLocalPlugin()        { t.called = true }
+func (t *nativeOnlyReflectTarget) PreviewLocalPluginFromGit() { t.called = true }
+func (t *nativeOnlyReflectTarget) InstallLocalPluginFromGit() { t.called = true }
+func (t *nativeOnlyReflectTarget) RunLocalPlugin()            { t.called = true }
+func (t *nativeOnlyReflectTarget) PreviewLocalPluginRelease() { t.called = true }
+func (t *nativeOnlyReflectTarget) ApplyLocalPluginRelease()   { t.called = true }
+func (t *nativeOnlyReflectTarget) SetLocalPluginPinned()      { t.called = true }
+func (t *nativeOnlyReflectTarget) RescanLocalPlugins()        { t.called = true }
+func (t *nativeOnlyReflectTarget) OpenLocalPluginFolder()     { t.called = true }
+func (t *nativeOnlyReflectTarget) RemoveLocalPlugin()         { t.called = true }
+func (t *nativeOnlyReflectTarget) SetPluginPermission()       { t.called = true }
+func (t *nativeOnlyReflectTarget) SetPluginEnabled()          { t.called = true }
 func (t *nativeOnlyReflectTarget) GetCompanionStatus()        { t.called = true }
 func (t *nativeOnlyReflectTarget) EnableCompanion()           { t.called = true }
 func (t *nativeOnlyReflectTarget) DisableCompanion()          { t.called = true }
 func (t *nativeOnlyReflectTarget) CreateCompanionInvitation() { t.called = true }
 func (t *nativeOnlyReflectTarget) ListCompanionSessions()     { t.called = true }
 func (t *nativeOnlyReflectTarget) RevokeCompanionSession()    { t.called = true }
+
+func (t *nativeOnlyReflectTarget) PreviewLocalPluginFromURL()  { t.called = true }
+func (t *nativeOnlyReflectTarget) PreviewLocalPluginURLAsset() { t.called = true }
+func (t *nativeOnlyReflectTarget) CheckLocalPluginURLUpdate()  { t.called = true }
+func (t *nativeOnlyReflectTarget) InstallLocalPluginFromURL()  { t.called = true }
 
 func (t *TestStruct) NoArgs() string {
 	return "no args"
@@ -213,11 +232,15 @@ func TestReflectMethodCaller_ListMethods(t *testing.T) {
 	}
 }
 
-func TestReflectMethodCaller_DeniesNativeOnlyCompanionMethods(t *testing.T) {
+func TestReflectMethodCaller_DeniesNativeOnlyMethods(t *testing.T) {
 	target := &nativeOnlyReflectTarget{}
 	caller := NewReflectMethodCaller(target)
 	for _, method := range []string{
-		"GetCompanionStatus", "EnableCompanion", "DisableCompanion",
+		"GetLocalPluginManager", "InstallLocalPlugin", "PreviewLocalPlugin", "RescanLocalPlugins", "OpenLocalPluginFolder", "RemoveLocalPlugin",
+		"PreviewLocalPluginFromGit", "InstallLocalPluginFromGit", "RunLocalPlugin",
+		"PreviewLocalPluginFromURL", "PreviewLocalPluginURLAsset", "CheckLocalPluginURLUpdate", "InstallLocalPluginFromURL",
+		"PreviewLocalPluginRelease", "ApplyLocalPluginRelease", "SetLocalPluginPinned",
+		"SetPluginEnabled", "SetPluginPermission", "GetCompanionStatus", "EnableCompanion", "DisableCompanion",
 		"CreateCompanionInvitation", "ListCompanionSessions", "RevokeCompanionSession",
 	} {
 		if caller.HasMethod(method) {
@@ -231,7 +254,7 @@ func TestReflectMethodCaller_DeniesNativeOnlyCompanionMethods(t *testing.T) {
 		t.Fatal("native-only method executed through reflection")
 	}
 	for _, method := range caller.ListMethods() {
-		if isNativeOnlyMethod(method) {
+		if IsNativeOnlyMethod(method) {
 			t.Errorf("%s leaked through ListMethods", method)
 		}
 	}

@@ -62,7 +62,6 @@ export default function ServiceActionsMenu({ service, isOpen, menuPosition, onOp
                 <ShareIcon className="h-4 w-4" />
                 Dependencies
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="service"
                 namespace={service.metadata?.namespace}

@@ -116,7 +116,6 @@ export default function DeploymentActionsMenu({
                     Scale
                 </button>
             )}
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="deployment"
                 namespace={deployment.metadata?.namespace}

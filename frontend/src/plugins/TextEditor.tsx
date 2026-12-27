@@ -1,66 +1,61 @@
-import React, { useState, useRef, useCallback } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 // @ts-ignore - no declaration file for js-yaml
 import yaml from 'js-yaml';
 import { useNotification } from '~/context';
 import {
-    PencilSquareIcon,
     SparklesIcon,
     ClipboardDocumentIcon,
     TrashIcon,
-    XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { usePluginPages } from './pages';
+import { usePluginPermission } from './PluginHost';
+import { languageLabels, type TextEditorSpec } from './manifest';
 
-// Scratch pad content/language persist across tab switches and app restarts.
-const CONTENT_KEY = 'kubikles.scratchpad.content';
-const LANGUAGE_KEY = 'kubikles.scratchpad.language';
+type Draft = { content: string; language: string; storageFailed?: boolean };
 
-// Languages offered for syntax highlighting. Those flagged `formattable`
-// get an active "Format" button (pretty-print); others are highlight-only.
-const LANGUAGES: { value: string; label: string; formattable?: boolean }[] = [
-    { value: 'plaintext', label: 'Plain Text' },
-    { value: 'json', label: 'JSON', formattable: true },
-    { value: 'yaml', label: 'YAML', formattable: true },
-    { value: 'xml', label: 'XML' },
-    { value: 'sql', label: 'SQL' },
-    { value: 'shell', label: 'Shell' },
-    { value: 'markdown', label: 'Markdown' },
-    { value: 'javascript', label: 'JavaScript' },
-    { value: 'go', label: 'Go' },
-];
-
-const loadStored = (key: string, fallback: string): string => {
+// The host supplies the registered ID and the only two keys available to
+// the editor. This preserves pre-plugin Scratch Pad drafts in place.
+function loadDraft(id: string, languages: TextEditorSpec['languages']): Draft {
     try {
-        return localStorage.getItem(key) ?? fallback;
+        const stored = localStorage.getItem(`kubikles.${id}.language`);
+        return {
+            content: localStorage.getItem(`kubikles.${id}.content`) ?? '',
+            language: languages.find(language => language === stored) ?? languages[0],
+        };
     } catch {
-        return fallback;
+        return { content: '', language: languages[0], storageFailed: true };
     }
-};
+}
 
-const store = (key: string, value: string) => {
-    try {
-        localStorage.setItem(key, value);
-    } catch {
-        // localStorage may be unavailable (private mode); scratchpad still works in-session.
-    }
-};
-
-export default function ScratchPad({ onClose }: { onClose?: () => void }) {
+export default function TextEditor({ id, spec }: { id: string; spec: TextEditorSpec }) {
+    const storage = usePluginPermission(id, 'storage.draft');
+    const clipboard = usePluginPermission(id, 'clipboard.write');
+    const persist = storage && spec.permissions.includes('storage.draft');
+    const canCopy = clipboard && spec.permissions.includes('clipboard.write');
+    const { label, icon: Icon } = usePluginPages().menu[id];
     const { addNotification } = useNotification();
-    const [content, setContent] = useState(() => loadStored(CONTENT_KEY, ''));
-    const [language, setLanguage] = useState(() => loadStored(LANGUAGE_KEY, 'plaintext'));
     const editorRef = useRef<any>(null);
+    // Keep temporary text separate even when permission is granted mid-edit.
+    const [temporary, setTemporary] = useState<Draft>({ content: '', language: spec.languages[0] });
+    const [saved, setSaved] = useState<Draft | null>(null);
+    const draft = useMemo(() => persist ? saved ?? loadDraft(id, spec.languages) : temporary,
+        [id, spec, persist, saved, temporary]);
+    const { content, language } = draft;
+    const formattable = language === 'json' || language === 'yaml';
 
-    const formattable = LANGUAGES.find(l => l.value === language)?.formattable;
-
-    const updateContent = useCallback((value: string) => {
-        setContent(value);
-        store(CONTENT_KEY, value);
-    }, []);
-
-    const handleLanguageChange = (value: string) => {
-        setLanguage(value);
-        store(LANGUAGE_KEY, value);
+    const update = (field: keyof Draft, value: string) => {
+        const next = { ...draft, [field]: value };
+        if (!persist) {
+            setTemporary(next);
+            return;
+        }
+        try {
+            localStorage.setItem(`kubikles.${id}.${field}`, value);
+        } catch {
+            next.storageFailed = true;
+        }
+        setSaved(next);
     };
 
     const handleFormat = () => {
@@ -72,7 +67,7 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
             } else if (language === 'yaml') {
                 formatted = yaml.dump(yaml.load(content), { indent: 2, lineWidth: -1 });
             }
-            updateContent(formatted);
+            update('content', formatted);
         } catch (err) {
             addNotification({
                 type: 'error',
@@ -83,6 +78,7 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
     };
 
     const handleCopy = async () => {
+        if (!canCopy) return;
         try {
             await navigator.clipboard.writeText(content);
             addNotification({ type: 'success', title: 'Copied to clipboard', message: '' });
@@ -92,7 +88,7 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
     };
 
     const handleClear = () => {
-        updateContent('');
+        update('content', '');
         editorRef.current?.focus();
     };
 
@@ -101,18 +97,20 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
             {/* Header (draggable window region; buttons opt out via global no-drag CSS) */}
             <div className="flex-shrink-0 border-b border-border px-4 h-14 flex items-center justify-between gap-4 titlebar-drag">
                 <h2 className="text-lg font-semibold flex items-center gap-2 shrink-0">
-                    <PencilSquareIcon className="h-5 w-5 text-amber-400" />
-                    Scratch Pad
+                    <Icon className="h-5 w-5 text-amber-400" />
+                    {label}
+                    {draft.storageFailed && <span role="alert" className="text-xs font-normal text-amber-400">Could not access local storage</span>}
+                    {!persist && <span className="text-xs font-normal text-amber-400">Temporary · cleared when you leave</span>}
                 </h2>
                 <div className="flex items-center gap-2">
                     <select
                         value={language}
-                        onChange={(e) => handleLanguageChange(e.target.value)}
+                        onChange={(e) => update('language', e.target.value)}
                         className="bg-surface border border-border rounded px-2 py-1 text-sm text-text focus:outline-none focus:border-primary"
                         title="Syntax highlighting"
                     >
-                        {LANGUAGES.map(l => (
-                            <option key={l.value} value={l.value}>{l.label}</option>
+                        {spec.languages.map(l => (
+                            <option key={l} value={l}>{languageLabels[l]}</option>
                         ))}
                     </select>
                     <button
@@ -126,8 +124,9 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
                     </button>
                     <button
                         onClick={handleCopy}
-                        className="flex items-center gap-1.5 px-2.5 py-1 text-sm rounded border border-border hover:bg-white/10 transition-colors"
-                        title="Copy all to clipboard"
+                        disabled={!canCopy}
+                        className="disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 px-2.5 py-1 text-sm rounded border border-border hover:bg-white/10 transition-colors"
+                        title={canCopy ? 'Copy all to clipboard' : 'Copy is disabled in Settings → Plugins'}
                     >
                         <ClipboardDocumentIcon className="h-4 w-4" />
                         Copy
@@ -135,30 +134,22 @@ export default function ScratchPad({ onClose }: { onClose?: () => void }) {
                     <button
                         onClick={handleClear}
                         className="flex items-center gap-1.5 px-2.5 py-1 text-sm rounded border border-border hover:bg-white/10 transition-colors"
-                        title="Clear scratch pad"
+                        title="Clear editor"
                     >
                         <TrashIcon className="h-4 w-4" />
                         Clear
                     </button>
-                    {onClose && (
-                        <button
-                            onClick={onClose}
-                            className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                            title="Close"
-                        >
-                            <XMarkIcon className="h-5 w-5" />
-                        </button>
-                    )}
                 </div>
             </div>
 
             {/* Editor */}
             <div className="flex-1 min-h-0">
                 <Editor
+                    key={persist ? 'saved' : 'temporary'}
                     height="100%"
                     language={language}
                     value={content}
-                    onChange={(value) => updateContent(value || '')}
+                    onChange={(value) => update('content', value || '')}
                     onMount={(editor) => { editorRef.current = editor; }}
                     theme="vs-dark"
                     options={{

@@ -13,13 +13,7 @@ import {
 } from '@heroicons/react/24/outline';
 import ContextManager from './ContextManager';
 import { useConfig, useK8s, useNotification } from '~/context';
-import { useAIChat } from '~/context';
-import {
-    ALL_MENU_ITEMS,
-    DEFAULT_MENU_SECTIONS,
-    reconcileLayout,
-    type SidebarLayoutSection,
-} from '~/constants/menuStructure';
+import { useMenuLayout } from '~/hooks/useMenuLayout';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
 import SearchSelect from '../shared/SearchSelect';
@@ -65,7 +59,6 @@ export default function Sidebar({
     contextColor = null,
 }: SidebarProps) {
     const { openConfigEditor, config, setConfig } = useConfig();
-    const { isOpen: aiOpen, togglePanel: toggleAI, providerAvailable } = useAIChat();
     const { openPerformancePanel } = usePerformancePanel();
     const { toggleDebug } = useDebugLogs();
     const isServerMode = isInServerMode();
@@ -171,47 +164,20 @@ export default function Sidebar({
         }));
     };
 
-    // Compute effective sidebar layout from config or defaults
-    const sidebarLayout = config?.ui?.sidebar?.layout;
-    const excludedItems = config?.ui?.sidebar?.excludedItems;
-    const menuGroups = useMemo(() => {
-        if (!sidebarLayout) {
-            const defaultSections = DEFAULT_MENU_SECTIONS.map((s: any) => ({ id: s.id, title: s.title, items: [...s.items] }));
-            // Convert to renderable format with icon/label lookups
-            return defaultSections
-                .map((section: any) => ({
-                    id: section.id,
-                    title: section.title,
-                    items: section.items
-                        .filter((id: any) => ALL_MENU_ITEMS[id])
-                        .map((id: any) => {
-                            const def = ALL_MENU_ITEMS[id];
-                            return { id: def.id, label: def.label, icon: def.icon };
-                        }),
-                }))
-                .filter((group: any) => group.id === 'custom-resources' || group.items.length > 0);
-        }
+    const { sections, newExcluded, menu } = useMenuLayout();
+    const excludedItems = config.ui.sidebar?.excludedItems;
+    useEffect(() => {
+        if (newExcluded.length) setConfig('ui.sidebar.excludedItems', [...(excludedItems ?? []), ...newExcluded]);
+    }, [newExcluded, excludedItems, setConfig]);
 
-        const { sections, newExcluded } = reconcileLayout(sidebarLayout, excludedItems);
-        if (newExcluded.length > 0) {
-            // Persist newly discovered defaultHidden items
-            setConfig('ui.sidebar.excludedItems', [...(excludedItems ?? []), ...newExcluded]);
-        }
-
-        // Convert to renderable format with icon/label lookups
-        return sections
-            .map((section: any) => ({
-                id: section.id,
-                title: section.title,
-                items: section.items
-                    .filter((id: any) => ALL_MENU_ITEMS[id])
-                    .map((id: any) => {
-                        const def = ALL_MENU_ITEMS[id];
-                        return { id: def.id, label: section.itemLabels?.[id] || def.label, icon: def.icon };
-                    }),
-            }))
-            .filter((group: any) => group.id === 'custom-resources' || group.items.length > 0);
-    }, [sidebarLayout, excludedItems]);
+    const menuGroups = useMemo(() => sections.map(section => ({
+        id: section.id,
+        title: section.title,
+        items: section.items.map(id => {
+            const def = menu[id];
+            return { id, label: section.itemLabels?.[id] || def.label, icon: def.icon };
+        }),
+    })).filter(group => group.id === 'custom-resources' || group.items.length > 0), [sections, menu]);
 
     const filteredMenuGroups = useMemo(() => {
         const standardGroups = menuGroups.filter(group => group.id !== 'custom-resources');
@@ -519,9 +485,6 @@ export default function Sidebar({
                 openSettings={() => openConfigEditor()}
                 openPerformance={openPerformancePanel}
                 openDebug={config?.debug?.showDebugIcon ? toggleDebug : undefined}
-                showLinkPhone={!isServerMode}
-                toggleAI={providerAvailable ? toggleAI : undefined}
-                aiOpen={aiOpen}
             />
 
             {showContextManager && (

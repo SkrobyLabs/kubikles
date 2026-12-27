@@ -7,9 +7,11 @@ import (
 	"strings"
 )
 
-// Match the desktop-only naming rule in cmd/gen-dispatcher.
-func isNativeOnlyMethod(methodName string) bool {
-	return strings.Contains(methodName, "Companion")
+// IsNativeOnlyMethod is shared by the dispatcher generator and the reflection
+// fallback. Neither HTTP path may change local plugin or phone settings.
+func IsNativeOnlyMethod(methodName string) bool {
+	return strings.Contains(methodName, "Companion") || strings.Contains(methodName, "LocalPlugin") ||
+		methodName == "SetPluginEnabled" || methodName == "SetPluginPermission"
 }
 
 // MethodCaller is the interface that the App must implement to handle API calls.
@@ -35,7 +37,7 @@ func NewReflectMethodCaller(target interface{}) *ReflectMethodCaller {
 
 // CallMethod invokes a method on the target using reflection.
 func (r *ReflectMethodCaller) CallMethod(methodName string, args []json.RawMessage) (interface{}, error) {
-	if isNativeOnlyMethod(methodName) {
+	if IsNativeOnlyMethod(methodName) {
 		return nil, fmt.Errorf("method %q not found", methodName)
 	}
 	method := r.targetValue.MethodByName(methodName)
@@ -115,7 +117,7 @@ func processResults(results []reflect.Value) (interface{}, error) {
 
 // HasMethod checks if the target has a method with the given name.
 func (r *ReflectMethodCaller) HasMethod(methodName string) bool {
-	if isNativeOnlyMethod(methodName) {
+	if IsNativeOnlyMethod(methodName) {
 		return false
 	}
 	return r.targetValue.MethodByName(methodName).IsValid()
@@ -126,7 +128,7 @@ func (r *ReflectMethodCaller) ListMethods() []string {
 	t := r.targetValue.Type()
 	methods := make([]string, 0, t.NumMethod())
 	for i := 0; i < t.NumMethod(); i++ {
-		if !isNativeOnlyMethod(t.Method(i).Name) {
+		if !IsNativeOnlyMethod(t.Method(i).Name) {
 			methods = append(methods, t.Method(i).Name)
 		}
 	}

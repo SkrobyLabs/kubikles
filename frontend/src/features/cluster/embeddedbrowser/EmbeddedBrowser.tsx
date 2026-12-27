@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { StartEmbeddedBrowser, StopEmbeddedBrowser, GetEmbeddedBrowserStatus, SendTextToEmbeddedBrowser } from 'wailsjs/go/app/App';
+import { usePluginPermission } from '~/plugins/PluginHost';
 import { useK8s } from '~/context';
 
 type BrowserStatus = 'stopped' | 'starting' | 'running' | 'error';
@@ -26,20 +27,25 @@ export default function EmbeddedBrowser() {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Clipboard panel
+    // The permission covers Kubikles' explicit text transfer bridge.
+    const canSendText = usePluginPermission('embedded-browser', 'browser.sendText');
     const [clipboardOpen, setClipboardOpen] = useState(false);
     const [clipboardText, setClipboardText] = useState('');
     const [clipboardStatus, setClipboardStatus] = useState<'idle' | 'ok' | 'err'>('idle');
-    const clipboardTextareaRef = useRef<HTMLTextAreaElement>(null);
 
     const bumpIframe = useCallback(() => setIframeKey(k => k + 1), []);
 
-    // On mount: restore any existing session
-    useEffect(() => {
-        GetEmbeddedBrowserStatus().then((s: BrowserSession) => {
-            if (s.status !== 'stopped') setSession(s);
-        }).catch(() => {});
+    // Restore on navigation and after a failed operation. If pod removal
+    // failed, keep Stop available so the user can retry cleanup.
+    const restoreSession = useCallback(async () => {
+        const status: BrowserSession = await GetEmbeddedBrowserStatus();
+        setSession(status?.status === 'stopped' ? null : status);
+        if (status?.error) setError(status.error);
     }, []);
+
+    useEffect(() => {
+        restoreSession().catch(e => setError(String(e)));
+    }, [restoreSession]);
 
     // When session becomes running, schedule a delayed iframe reload.
     // This gives KasmVNC ~2 s to finish starting, then loads the iframe fresh
@@ -61,11 +67,20 @@ export default function EmbeddedBrowser() {
         }
     }, [namespaces]);
 
-    // Clipboard panel focus
     useEffect(() => {
-        if (clipboardOpen) setTimeout(() => clipboardTextareaRef.current?.focus(), 50);
-        else { setClipboardText(''); setClipboardStatus('idle'); }
-    }, [clipboardOpen]);
+        if (!canSendText || !clipboardOpen || session?.status !== 'running') {
+            setClipboardOpen(false);
+            setClipboardText('');
+            setClipboardStatus('idle');
+            return;
+        }
+        if (clipboardStatus !== 'ok') return;
+        const timer = setTimeout(() => {
+            setClipboardOpen(false);
+            iframeRef.current?.focus();
+        }, 800);
+        return () => clearTimeout(timer);
+    }, [canSendText, clipboardOpen, clipboardStatus, session?.status]);
 
     const handleStart = async () => {
         setLoading(true);
@@ -76,6 +91,7 @@ export default function EmbeddedBrowser() {
             if (s.status === 'error') setError(s.error || 'Failed to start browser');
         } catch (e: any) {
             setError(e?.message || String(e));
+            await restoreSession().catch(() => {});
         } finally {
             setLoading(false);
         }
@@ -90,23 +106,24 @@ export default function EmbeddedBrowser() {
             setClipboardOpen(false);
         } catch (e: any) {
             setError(e?.message || String(e));
+            await restoreSession().catch(() => {});
         } finally {
             setLoading(false);
         }
     };
 
     const handleSendClipboard = async () => {
-        if (!session || !clipboardText) return;
+        if (!canSendText || !session || !clipboardText) return;
         setClipboardStatus('idle');
         try {
             await SendTextToEmbeddedBrowser(clipboardText);
             setClipboardStatus('ok');
-            setTimeout(() => { setClipboardOpen(false); iframeRef.current?.focus(); }, 800);
         } catch {
             setClipboardStatus('err');
         }
     };
 
+    const needsCleanup = session?.status === 'error' && !!session.podName;
     const iframeUrl = session?.status === 'running' ? `http://localhost:${session.localPort}` : null;
 
     return (
@@ -115,7 +132,7 @@ export default function EmbeddedBrowser() {
             <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900 shrink-0">
                 <span className="text-sm font-medium text-zinc-300 whitespace-nowrap">Embedded Browser</span>
 
-                {session?.status !== 'running' && (
+                {session?.status !== 'running' && !needsCleanup && (
                     <>
                         <label className="text-xs text-zinc-400 whitespace-nowrap">Namespace</label>
                         <select
@@ -141,17 +158,19 @@ export default function EmbeddedBrowser() {
                 <div className="ml-auto flex items-center gap-2">
                     {session?.status === 'running' && (
                         <>
-                            <button
-                                onClick={() => setClipboardOpen(v => !v)}
-                                title="Paste text from your Mac into the remote browser"
-                                className={`text-xs px-3 py-1 rounded transition-colors ${
-                                    clipboardOpen
-                                        ? 'bg-amber-700 text-amber-100'
-                                        : 'bg-zinc-700 hover:bg-zinc-600 text-zinc-200'
-                                }`}
-                            >
-                                Clipboard
-                            </button>
+                            {canSendText && (
+                                <button
+                                    onClick={() => setClipboardOpen(v => !v)}
+                                    title="Send text to the remote browser"
+                                    className={`text-xs px-3 py-1 rounded transition-colors ${
+                                        clipboardOpen
+                                            ? 'bg-amber-700 text-amber-100'
+                                            : 'bg-zinc-700 hover:bg-zinc-600 text-zinc-200'
+                                    }`}
+                                >
+                                    Clipboard
+                                </button>
+                            )}
                             <button
                                 onClick={bumpIframe}
                                 disabled={loading}
@@ -159,16 +178,18 @@ export default function EmbeddedBrowser() {
                             >
                                 Reload
                             </button>
-                            <button
-                                onClick={handleStop}
-                                disabled={loading}
-                                className="text-xs px-3 py-1 rounded bg-red-900 hover:bg-red-800 text-red-200 transition-colors disabled:opacity-50"
-                            >
-                                {loading ? 'Stopping…' : 'Stop Browser'}
-                            </button>
                         </>
                     )}
-                    {session?.status !== 'running' && (
+                    {(session?.status === 'running' || needsCleanup) && (
+                        <button
+                            onClick={handleStop}
+                            disabled={loading}
+                            className="text-xs px-3 py-1 rounded bg-red-900 hover:bg-red-800 text-red-200 transition-colors disabled:opacity-50"
+                        >
+                            {loading ? 'Stopping…' : needsCleanup ? 'Retry Stop' : 'Stop Browser'}
+                        </button>
+                    )}
+                    {session?.status !== 'running' && !needsCleanup && (
                         <button
                             onClick={handleStart}
                             disabled={loading || session?.status === 'starting'}
@@ -181,14 +202,14 @@ export default function EmbeddedBrowser() {
             </div>
 
             {/* Clipboard panel */}
-            {clipboardOpen && session?.status === 'running' && (
+            {canSendText && clipboardOpen && session?.status === 'running' && (
                 <div className="px-4 py-3 border-b border-zinc-800 bg-zinc-900/80 shrink-0 flex flex-col gap-2">
                     <p className="text-xs text-zinc-400">
-                        Paste your text here (⌘V), then click <span className="text-zinc-200">Send to Browser</span> — it will be available to paste (Ctrl+V) inside the remote Chromium.
+                        Paste your text here, then click <span className="text-zinc-200">Send to Browser</span> — it will be available to paste (Ctrl+V) inside the remote Chromium.
                     </p>
                     <div className="flex gap-2 items-start">
                         <textarea
-                            ref={clipboardTextareaRef}
+                            autoFocus
                             value={clipboardText}
                             onChange={e => { setClipboardText(e.target.value); setClipboardStatus('idle'); }}
                             rows={3}
@@ -217,7 +238,7 @@ export default function EmbeddedBrowser() {
                     </div>
                     {clipboardStatus === 'err' && (
                         <p className="text-xs text-red-400">
-                            Failed to inject text (xclip/xdotool not available in pod). Use the browser's built-in clipboard panel instead (hover the left edge of the screen).
+                            Could not send text. Check that the browser pod is still running.
                         </p>
                     )}
                 </div>
@@ -243,7 +264,9 @@ export default function EmbeddedBrowser() {
                     />
                 ) : (
                     <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-8">
-                        {session?.status === 'starting' || loading ? (
+                        {needsCleanup ? (
+                            <p className="text-sm text-zinc-300">Retry Stop to remove the browser pod.</p>
+                        ) : session?.status === 'starting' || loading ? (
                             <>
                                 <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
                                 <p className="text-zinc-400 text-sm">

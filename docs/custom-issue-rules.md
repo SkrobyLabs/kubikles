@@ -1,6 +1,8 @@
 # Custom Issue Detector Rules
 
-The Issue Detector ships with built-in rules but you can add your own by placing YAML files in the rules directory.
+Issue Detector loads built-in rules and any YAML files in your rules directory. If the tool is hidden on desktop, enable it in **More → Settings → Plugins** and open **Diagnostics → Issue Detector**. Disabling the [plugin](plugins.md) cancels scans and leaves your files in place.
+
+For a workload label check with its own permission switch, find **Team Ownership** in **Settings → Plugins → Add plugin → Offline examples**. Install it, grant **Read workload labels** and enable it. Use [Advanced → Rescan](plugins.md#advanced-imports) for manually imported plugins. **Reload** in Issue Detector refreshes the broader rules directory described below. Installing the same check in both locations can produce duplicate findings.
 
 ## Rules Directory
 

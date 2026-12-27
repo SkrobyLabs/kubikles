@@ -78,6 +78,9 @@ type ResourceNameItem struct {
 // This is a generic function that handles all resource types for cross-context resource selection.
 // Returns just the names to avoid complex type handling for 18+ different resource types.
 func (a *App) ListResourceNamesForContext(contextName, resourceType, namespace string) ([]ResourceNameItem, error) {
+	if err := a.plugins.require(resourceDiffPlugin.id, ""); err != nil {
+		return nil, err
+	}
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")
 	}

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 declare global {
   interface Window {
-    companionFixture: { calls: string[]; pair(): void; connect(live: boolean): void }
+    companionFixture: { calls: string[]; pair(): void; connect(live: boolean): void; listeners(): number }
   }
 }
 
@@ -46,6 +46,13 @@ test('keeps every sidebar shortcut on one row when Link phone is on, with tools 
   await ai.click()
   await expect(menu).toHaveCount(0)
   expect(await calls(page)).toEqual(['version', 'settings', 'performance', 'debug', 'ai'])
+})
+
+test('disabled Companion contributes no button or status subscription', async ({ page }) => {
+  await page.goto('/e2e/companion/desktop.html?disabled&ai')
+  await expect(button(page, 'AI Assistant')).toBeVisible()
+  await expect(button(page, 'Link phone')).toHaveCount(0)
+  expect(await page.evaluate(() => window.companionFixture.listeners())).toBe(0)
 })
 
 test('the sidebar respects unavailable tools and desktop-only actions', async ({ page }) => {

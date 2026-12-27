@@ -68,7 +68,6 @@ export default function JobActionsMenu({ job, isOpen, menuPosition, onOpenChange
                 <ShareIcon className="h-4 w-4" />
                 Dependencies
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="job"
                 namespace={job.metadata?.namespace}

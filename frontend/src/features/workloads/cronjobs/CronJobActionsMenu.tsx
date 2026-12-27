@@ -83,7 +83,6 @@ export default function CronJobActionsMenu({ cronJob, isOpen, menuPosition, onOp
                 {isSuspended ? <PlayIcon className="h-4 w-4" /> : <PauseIcon className="h-4 w-4" />}
                 {isSuspended ? 'Resume' : 'Suspend'}
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="cronjob"
                 namespace={cronJob.metadata?.namespace}

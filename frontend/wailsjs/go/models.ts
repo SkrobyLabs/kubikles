@@ -720,6 +720,331 @@ export namespace app {
 	        this.canceled = source["canceled"];
 	    }
 	}
+	export class LocalPluginGitSource {
+	    repository: string;
+	    path: string;
+	    commit: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginGitSource(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repository = source["repository"];
+	        this.path = source["path"];
+	        this.commit = source["commit"];
+	    }
+	}
+	export class LocalPluginInfo {
+	    id: string;
+	    kind: string;
+	    file: string;
+	    revision: string;
+	    git?: LocalPluginGitSource;
+	    download?: pluginlink.Source;
+	    sourceFile?: string;
+	    version?: string;
+	    retained?: boolean;
+	    previousVersion?: string;
+	    pinned?: boolean;
+	    languages?: string[];
+	    resource?: string;
+	    field?: string;
+	    severity?: string;
+	    message?: string;
+	    suggestedFix?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginInfo(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.file = source["file"];
+	        this.revision = source["revision"];
+	        this.git = this.convertValues(source["git"], LocalPluginGitSource);
+	        this.download = this.convertValues(source["download"], pluginlink.Source);
+	        this.sourceFile = source["sourceFile"];
+	        this.version = source["version"];
+	        this.retained = source["retained"];
+	        this.previousVersion = source["previousVersion"];
+	        this.pinned = source["pinned"];
+	        this.languages = source["languages"];
+	        this.resource = source["resource"];
+	        this.field = source["field"];
+	        this.severity = source["severity"];
+	        this.message = source["message"];
+	        this.suggestedFix = source["suggestedFix"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PluginStatus {
+	    id: string;
+	    name: string;
+	    description: string;
+	    apiVersion: number;
+	    live: boolean;
+	    permissions?: Record<string, boolean>;
+	    active: boolean;
+	    enabled: boolean;
+	    readOnlyReason: string;
+	    unavailableReason?: string;
+	    local?: LocalPluginInfo;
+
+	    static createFrom(source: any = {}) {
+	        return new PluginStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.apiVersion = source["apiVersion"];
+	        this.live = source["live"];
+	        this.permissions = source["permissions"];
+	        this.active = source["active"];
+	        this.enabled = source["enabled"];
+	        this.readOnlyReason = source["readOnlyReason"];
+	        this.unavailableReason = source["unavailableReason"];
+	        this.local = this.convertValues(source["local"], LocalPluginInfo);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LocalPluginGitReview {
+	    plugin: PluginStatus;
+	    token: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginGitReview(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.plugin = this.convertValues(source["plugin"], PluginStatus);
+	        this.token = source["token"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+
+	export class LocalPluginRelease {
+	    version: string;
+	    file: string;
+	    revision: string;
+	    notes: string;
+	    download?: pluginlink.Source;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginRelease(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.file = source["file"];
+	        this.revision = source["revision"];
+	        this.notes = source["notes"];
+	        this.download = this.convertValues(source["download"], pluginlink.Source);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LocalPluginListing {
+	    id: string;
+	    name: string;
+	    category: string;
+	    summary: string;
+	    releases: LocalPluginRelease[];
+	    kind: string;
+	    permissions: string[];
+	    latest: string;
+	    updateVersion?: string;
+	    readOnlyReason?: string;
+	    missingRevision?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginListing(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.category = source["category"];
+	        this.summary = source["summary"];
+	        this.releases = this.convertValues(source["releases"], LocalPluginRelease);
+	        this.kind = source["kind"];
+	        this.permissions = source["permissions"];
+	        this.latest = source["latest"];
+	        this.updateVersion = source["updateVersion"];
+	        this.readOnlyReason = source["readOnlyReason"];
+	        this.missingRevision = source["missingRevision"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LocalPluginManager {
+	    catalog: LocalPluginListing[];
+	    problems: string[];
+	    readOnlyReason: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginManager(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.catalog = this.convertValues(source["catalog"], LocalPluginListing);
+	        this.problems = source["problems"];
+	        this.readOnlyReason = source["readOnlyReason"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+	export class LocalPluginURLReview {
+	    token: string;
+	    repository?: string;
+	    tag?: string;
+	    assets?: pluginlink.Asset[];
+	    plugin?: PluginStatus;
+	    currentRevision?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LocalPluginURLReview(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.token = source["token"];
+	        this.repository = source["repository"];
+	        this.tag = source["tag"];
+	        this.assets = this.convertValues(source["assets"], pluginlink.Asset);
+	        this.plugin = this.convertValues(source["plugin"], PluginStatus);
+	        this.currentRevision = source["currentRevision"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class LogChunkResult {
 	    logs: string;
 	    hasMore: boolean;
@@ -827,6 +1152,7 @@ export namespace app {
 		    return a;
 		}
 	}
+
 	export class PodContainerPair {
 	    podName: string;
 	    containerNames: string[];
@@ -3227,6 +3553,45 @@ export namespace k8s {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
 	        this.name = source["name"];
+	    }
+	}
+
+}
+
+export namespace pluginlink {
+
+	export class Asset {
+	    name: string;
+	    size: number;
+
+	    static createFrom(source: any = {}) {
+	        return new Asset(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.size = source["size"];
+	    }
+	}
+	export class Source {
+	    url: string;
+	    repository?: string;
+	    tag?: string;
+	    deliveryHost?: string;
+	    digestVerified?: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new Source(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.repository = source["repository"];
+	        this.tag = source["tag"];
+	        this.deliveryHost = source["deliveryHost"];
+	        this.digestVerified = source["digestVerified"];
 	    }
 	}
 

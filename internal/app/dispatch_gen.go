@@ -1955,6 +1955,8 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return result, err
 	case "GetPerformanceMetrics":
 		return c.app.GetPerformanceMetrics(), nil
+	case "GetPlugins":
+		return c.app.GetPlugins(), nil
 	case "GetPodEvictionInfo":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

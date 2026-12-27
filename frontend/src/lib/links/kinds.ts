@@ -76,7 +76,7 @@ const PLAIN_VIEWS: ReadonlySet<string> = new Set([
 
 /**
  * Menu views that a link must not name. The diagnostic views take their input from
- * diagnosticParams (App.tsx) and show nothing useful without it. The embedded browser shows a
+ * the current diagnostic shortcut and show nothing useful without it. The embedded browser shows a
  * URL of the sender.
  */
 export const REFUSED_VIEWS: ReadonlySet<string> = new Set([

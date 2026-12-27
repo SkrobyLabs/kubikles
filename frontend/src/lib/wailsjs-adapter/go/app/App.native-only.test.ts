@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const methods = [
+    'SetPluginEnabled', 'SetPluginPermission',
+    'GetLocalPluginManager', 'PreviewLocalPlugin', 'InstallLocalPlugin', 'RemoveLocalPlugin',
+    'RescanLocalPlugins', 'OpenLocalPluginFolder',
+    'PreviewLocalPluginFromGit', 'InstallLocalPluginFromGit', 'RunLocalPlugin',
+    'PreviewLocalPluginFromURL', 'PreviewLocalPluginURLAsset', 'CheckLocalPluginURLUpdate', 'InstallLocalPluginFromURL',
+    'PreviewLocalPluginRelease', 'ApplyLocalPluginRelease', 'SetLocalPluginPinned',
     'GetCompanionStatus', 'EnableCompanion', 'DisableCompanion',
     'CreateCompanionInvitation', 'CancelCompanionInvitation', 'ListCompanionSessions', 'RevokeCompanionSession',
     'GetCompanionSetupInfo', 'PrepareCompanionTrust', 'ExportCompanionTrust', 'ResetCompanionTrust',
 ];
 
-describe('native-only companion adapter methods', () => {
+describe('native-only adapter methods', () => {
     it('rejects server mode without making an HTTP call', async () => {
         const fetch = vi.fn();
         vi.stubGlobal('window', { go: undefined });
@@ -30,6 +36,39 @@ describe('native-only companion adapter methods', () => {
         vi.stubGlobal('window', { go: { app: { App: bindings } } });
         const modulePath = './App.ts?desktop-native-only';
         const app = await import(/* @vite-ignore */ modulePath);
+        await app.SetPluginEnabled('ai', false);
+        expect(calls.get('SetPluginEnabled')).toHaveBeenCalledWith('ai', false);
+        await app.SetPluginPermission('helm', 'helm.releases.write', false);
+        expect(calls.get('SetPluginPermission')).toHaveBeenCalledWith('helm', 'helm.releases.write', false);
+        await app.GetLocalPluginManager();
+        await app.PreviewLocalPluginRelease('local:notes', '1.1.0', 'old');
+        await app.ApplyLocalPluginRelease('local:notes', '1.1.0', 'new', 'old');
+        await app.SetLocalPluginPinned('local:notes', 'new', true);
+        expect(calls.get('PreviewLocalPluginRelease')).toHaveBeenCalledWith('local:notes', '1.1.0', 'old');
+        expect(calls.get('ApplyLocalPluginRelease')).toHaveBeenCalledWith('local:notes', '1.1.0', 'new', 'old');
+        expect(calls.get('SetLocalPluginPinned')).toHaveBeenCalledWith('local:notes', 'new', true);
+        await app.PreviewLocalPlugin('example.json', '{}');
+        await app.InstallLocalPlugin('example.json', '{}');
+        await app.PreviewLocalPluginFromGit();
+        await app.InstallLocalPluginFromGit('review-token');
+        await app.PreviewLocalPluginFromURL('https://github.com/team/tools');
+        await app.PreviewLocalPluginURLAsset('menu', 'notes.wasm');
+        await app.CheckLocalPluginURLUpdate('local:notes', 'old');
+        await app.InstallLocalPluginFromURL('download');
+        expect(calls.get('PreviewLocalPluginFromURL')).toHaveBeenCalledWith('https://github.com/team/tools');
+        expect(calls.get('PreviewLocalPluginURLAsset')).toHaveBeenCalledWith('menu', 'notes.wasm');
+        expect(calls.get('CheckLocalPluginURLUpdate')).toHaveBeenCalledWith('local:notes', 'old');
+        expect(calls.get('InstallLocalPluginFromURL')).toHaveBeenCalledWith('download');
+        await app.RunLocalPlugin('local:example', 'revision', 'input');
+        expect(calls.get('PreviewLocalPluginFromGit')).toHaveBeenCalledWith();
+        expect(calls.get('InstallLocalPluginFromGit')).toHaveBeenCalledWith('review-token');
+        expect(calls.get('RunLocalPlugin')).toHaveBeenCalledWith('local:example', 'revision', 'input');
+        await app.RescanLocalPlugins();
+        await app.OpenLocalPluginFolder();
+        await app.RemoveLocalPlugin('local:example', 'revision');
+        expect(calls.get('PreviewLocalPlugin')).toHaveBeenCalledWith('example.json', '{}');
+        expect(calls.get('InstallLocalPlugin')).toHaveBeenCalledWith('example.json', '{}');
+        expect(calls.get('RemoveLocalPlugin')).toHaveBeenCalledWith('local:example', 'revision');
         await app.GetCompanionStatus();
         await app.EnableCompanion({ bindAddress: '0.0.0.0:8443' });
         await app.DisableCompanion();

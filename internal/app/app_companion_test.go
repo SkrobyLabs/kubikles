@@ -39,6 +39,42 @@ func TestCompanionManagementMethodsAreAbsentFromServerDispatcher(t *testing.T) {
 	}
 }
 
+func TestCompanionPluginStartup(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("APPDATA", dir)
+	path := filepath.Join(dir, "plugins.json")
+	catalog := []bundledPlugin{companionPlugin}
+	assets := fstest.MapFS{"frontend/dist/companion/index.html": &fstest.MapFile{Data: []byte("shell")}}
+	server := &App{}
+	server.plugins = loadPlugins(server, nil, path, "", catalog)
+	if len(server.GetPlugins()) != 0 || server.companionService != nil || server.companionTrust != nil {
+		t.Fatal("Companion is available in server mode")
+	}
+	desktop := &App{}
+	desktop.plugins = loadPlugins(desktop, assets, path, "", catalog)
+	status, err := desktop.GetCompanionStatus()
+	if err != nil || status.Enabled || desktop.companionTrust == nil {
+		t.Fatalf("expected an idle desktop service, got %+v, %v", status, err)
+	}
+	if _, err := desktop.SetPluginEnabled("companion", false); err != nil {
+		t.Fatal(err)
+	}
+	desktop.shutdown(context.Background())
+	if _, err := desktop.GetCompanionStatus(); err == nil {
+		t.Fatal("shutdown left Companion available")
+	}
+	next := &App{}
+	next.plugins = loadPlugins(next, assets, path, "", catalog)
+	if next.companionService != nil || next.companionTrust != nil || len(next.plugins.hooks) != 0 {
+		t.Fatal("disabled Companion initialized its service or trust store")
+	}
+	if _, err := next.GetCompanionSetupInfo(); err == nil {
+		t.Fatal("disabled Companion exposed setup")
+	}
+}
+
 func TestCompanionManagementMethodsFailClosedOutsideDesktopStartup(t *testing.T) {
 	app := &App{}
 	checks := map[string]func() error{
@@ -242,7 +278,7 @@ func TestCompanionTrustExportCancelWriteFailureAndPrivateDestination(t *testing.
 }
 
 func companionTestApp() *App {
-	return &App{companionService: companion.NewService(fstest.MapFS{"companion/index.html": &fstest.MapFile{Data: []byte("shell")}}, nil)}
+	return &App{companionState: companionState{companionService: companion.NewService(fstest.MapFS{"companion/index.html": &fstest.MapFile{Data: []byte("shell")}}, nil)}}
 }
 
 func companionTestConfig(t *testing.T) CompanionConfig {

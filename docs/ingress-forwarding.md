@@ -4,6 +4,8 @@ The macOS and Windows desktop apps can route dedicated domains to ingress
 controllers in several clusters at once. See the [feature overview](features/forwarding.md)
 for a short introduction. Kubikles implements the routing directly.
 
+**Ingress Forwarding** is a bundled [plugin](plugins.md#ingress-forwarding). Its **Start forwarding** permission controls new sessions and legacy hostname refreshes. You can still stop sessions and retry cleanup when the permission is off. Finish cleanup before disabling the plugin. Saved profiles remain stopped when you re-enable it.
+
 ## Desktop workflow
 
 Open **Network → Ingress Forwards**, or use **Manage ingress forwards** in

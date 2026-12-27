@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:companion:e2e": "playwright test --config playwright.companion.config.ts",
+    "test:plugins:e2e": "playwright test --config playwright.plugins.config.ts",
     "test:watch": "vitest",
     "lint": "biome check src",
     "typecheck": "bash -c 'E=$(tsc --noEmit 2>&1 | grep -v \"wailsjs/go/models.ts\" | grep \"error TS\"); if [ -n \"$E\" ]; then echo \"$E\"; exit 1; fi'"

@@ -7,19 +7,16 @@ package app
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"kubikles/pkg/ai"
-	"kubikles/pkg/companion"
 	"kubikles/pkg/crashlog"
 	"kubikles/pkg/debug"
 	"kubikles/pkg/events"
 	"kubikles/pkg/helm"
-	"kubikles/pkg/issuedetector"
 	"kubikles/pkg/k8s"
 	"kubikles/pkg/rows"
 	"kubikles/pkg/server"
@@ -35,6 +32,7 @@ import (
 
 // App struct
 type App struct {
+	plugins               *pluginHost
 	ctx                   context.Context
 	k8sClient             *k8s.Client
 	k8sInitError          error // Stores K8s client initialization error for frontend display
@@ -49,11 +47,13 @@ type App struct {
 	portForwardManager    *PortForwardManager
 	ingressForwardManager *IngressForwardManager
 	ingressProfiles       *IngressProfileManager
+	ingressChanges        sync.RWMutex // Refuse live deactivation during a change, without blocking Stop.
+	ingressMonitorCancel  context.CancelFunc
 	ingressStartMu        sync.RWMutex // Coordinates ownership between legacy and native ingress starts.
 	eventCoalescer        *EventCoalescer
 	logCoalescer          *LogCoalescer
 	themeManager          *ThemeManager
-	scanEngine            *issuedetector.ScanEngine
+	issueDetector         *issueDetectorSession
 	// Log streaming
 	logStreams      map[string]context.CancelFunc
 	logStreamsMutex sync.Mutex
@@ -83,12 +83,7 @@ type App struct {
 	embeddedBrowser embeddedBrowserState
 	// Bulk read transport (token, setting, probe report)
 	bulk bulkState
-	// Companion is initialized only by native startup. Server mode deliberately
-	// leaves it nil so remote callers cannot administer the phone listener.
-	companionMu      sync.Mutex
-	companionService *companion.Service
-	companionTrust   *companion.TrustStore
-	companionClosing bool
+	companionState
 }
 
 // Watcher event types: see app_watchers.go (ResourceEvent, WatcherErrorEvent, WatcherStatusEvent)
@@ -115,9 +110,7 @@ func NewApp() *App {
 	return &App{
 		k8sClient:             client,
 		k8sInitError:          err,
-		helmClient:            initHelm(),
 		terminalManager:       terminal.NewManager(),
-		aiManager:             newAIManager(client),
 		logStreams:            make(map[string]context.CancelFunc),
 		prometheusConfigs:     make(map[string]*k8s.PrometheusInfo),
 		prometheusConfigPath:  filepath.Join(appDir, "prometheus_config.json"),
@@ -141,8 +134,6 @@ func (a *App) startup(ctx context.Context) {
 	a.watcherManager = NewResourceWatcherManager(ctx, a)
 	a.initStore()
 	a.portForwardManager = NewPortForwardManager(a)
-	a.ingressForwardManager = NewIngressForwardManager(a)
-	a.ingressProfiles = NewIngressProfileManager(a)
 	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond) // 60fps frame batching
 	a.hookViewForeground()
 	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond) // 60fps log batching
@@ -151,12 +142,6 @@ func (a *App) startup(ctx context.Context) {
 	configDir, _ := os.UserConfigDir()
 	appDir := filepath.Join(configDir, "kubikles")
 	a.themeManager = NewThemeManager(a, appDir)
-	// Initialize issue detector
-	rulesDir := filepath.Join(appDir, "rules")
-	os.MkdirAll(rulesDir, 0755)
-	a.scanEngine = issuedetector.NewScanEngine(rulesDir, func(p issuedetector.ScanProgress) {
-		a.emitEvent("issuedetector:progress", p)
-	})
 	// Initialize event tracking
 	a.eventStats = make(map[string]*WatcherEventStats)
 	a.eventWindowStart = time.Now().UnixMilli()
@@ -164,10 +149,6 @@ func (a *App) startup(ctx context.Context) {
 	if a.terminalManager != nil {
 		a.terminalManager.SetContext(ctx)
 		a.terminalManager.SetEmitter(a.emitter)
-	}
-	// Set context on AI manager for event emission
-	if a.aiManager != nil {
-		a.aiManager.SetContext(ctx)
 	}
 
 	// Log K8s client status
@@ -207,8 +188,6 @@ func (a *App) startupServerMode(ctx context.Context) {
 	a.watcherManager = NewResourceWatcherManager(ctx, a)
 	a.initStore()
 	a.portForwardManager = NewPortForwardManager(a)
-	a.ingressForwardManager = NewIngressForwardManager(a)
-	a.ingressProfiles = NewIngressProfileManager(a)
 	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond)
 	a.hookViewForeground()
 	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond)
@@ -218,13 +197,6 @@ func (a *App) startupServerMode(ctx context.Context) {
 	configDir, _ := os.UserConfigDir()
 	appDir := filepath.Join(configDir, "kubikles")
 	a.themeManager = NewThemeManager(a, appDir)
-	// Initialize issue detector
-	rulesDir := filepath.Join(appDir, "rules")
-	os.MkdirAll(rulesDir, 0755)
-	a.scanEngine = issuedetector.NewScanEngine(rulesDir, func(p issuedetector.ScanProgress) {
-		a.emitEvent("issuedetector:progress", p)
-	})
-
 	// Initialize event tracking
 	a.eventStats = make(map[string]*WatcherEventStats)
 	a.eventWindowStart = time.Now().UnixMilli()
@@ -233,11 +205,6 @@ func (a *App) startupServerMode(ctx context.Context) {
 	if a.terminalManager != nil {
 		a.terminalManager.SetContext(ctx)
 		a.terminalManager.SetEmitter(a.emitter)
-	}
-
-	// Set emitter on AI manager (server mode uses custom emitter via app.emitter)
-	if a.aiManager != nil {
-		a.aiManager.SetEmitter(a.emitter, ctx)
 	}
 
 	if a.k8sInitError != nil {
@@ -253,8 +220,12 @@ func (a *App) startupServerMode(ctx context.Context) {
 // Used by server mode to register listeners for session cleanup.
 func (a *App) getDisconnectListeners() []server.DisconnectListener {
 	var listeners []server.DisconnectListener
-	if a.aiManager != nil {
-		listeners = append(listeners, a.aiManager)
+	if a.plugins != nil {
+		for _, hook := range a.plugins.hooks {
+			if hook.disconnect != nil {
+				listeners = append(listeners, hook.disconnect)
+			}
+		}
 	}
 	if a.terminalManager != nil {
 		listeners = append(listeners, a.terminalManager)
@@ -320,7 +291,14 @@ func (a *App) openBrowserURL(url string) {
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
 	debug.LogWails("App shutdown initiated", nil)
-	a.shutdownCompanion(ctx)
+	if a.plugins != nil {
+		a.plugins.stopLive(a)
+		for _, hook := range a.plugins.hooks {
+			if hook.stop != nil {
+				hook.stop(ctx)
+			}
+		}
+	}
 
 	// Stop Kubikles link probes (the Wails context is never canceled)
 	a.CancelLinkProbes()
@@ -356,48 +334,12 @@ func (a *App) shutdown(ctx context.Context) {
 		a.terminalManager.CloseAllSessions()
 	}
 
-	// Close all AI sessions
-	if a.aiManager != nil {
-		a.aiManager.CloseAllSessions()
-	}
-
 	// Stop embedded browser session (best-effort)
-	_ = a.StopEmbeddedBrowser()
+	if err := a.stopBrowser(); err != nil {
+		crashlog.LogError("Embedded Browser cleanup: %v", err)
+	}
 
 	debug.LogWails("App shutdown complete", nil)
-}
-
-func (a *App) initializeCompanion(assets fs.FS) {
-	companionAssets, err := fs.Sub(assets, "frontend/dist")
-	if err != nil {
-		crashlog.LogError("Companion assets unavailable: %v", err)
-		return
-	}
-	a.companionMu.Lock()
-	store, err := companion.UserTrustStore()
-	if err != nil {
-		crashlog.LogError("Companion trust path unavailable: %v", err)
-	}
-	a.companionTrust = store
-	a.companionService = companion.NewDesktopService(companionAssets, a.k8sClient, store)
-	a.companionService.OnStatusChanged(func() { a.emitEvent("companion:status-changed") })
-	a.companionClosing = false
-	a.companionMu.Unlock()
-}
-
-func (a *App) shutdownCompanion(ctx context.Context) {
-	a.companionMu.Lock()
-	a.companionClosing = true
-	service := a.companionService
-	a.companionMu.Unlock()
-	if service == nil {
-		return
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if err := service.Shutdown(shutdownCtx); err != nil {
-		crashlog.LogError("Companion shutdown failed: %v", err)
-	}
 }
 
 // AI: see app_ai.go

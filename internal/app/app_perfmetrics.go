@@ -208,18 +208,12 @@ func (a *App) GetPerformanceMetrics() PerformanceMetrics {
 
 	// Get ingress forward stats
 	activeIngressForwards := 0
-	if a.ingressForwardManager != nil {
-		a.ingressForwardManager.mutex.RLock()
-		if a.ingressForwardManager.state.Active {
-			activeIngressForwards = 1
-		}
-		a.ingressForwardManager.mutex.RUnlock()
+	if a.GetIngressForwardState().Active {
+		activeIngressForwards++
 	}
-	if a.ingressProfiles != nil {
-		for _, profile := range a.ingressProfiles.List() {
-			if profile.Active {
-				activeIngressForwards++
-			}
+	for _, profile := range a.ListIngressForwardProfiles() {
+		if profile.Active {
+			activeIngressForwards++
 		}
 	}
 

@@ -109,7 +109,7 @@ describe('ingress profile state', () => {
         await expect(render().stop('a')).rejects.toThrow('cleanup failed');
         expect(render().pending.has('a')).toBe(true);
         expect(render().pendingStops.has('a')).toBe(false);
-        expect(render().error).toContain('cleanup failed');
+        expect(render().error).toBe('cleanup failed');
         await render().stop('a');
         expect(api.StopIngressForwardProfile).toHaveBeenCalledTimes(2);
         finishStart(); await starting;

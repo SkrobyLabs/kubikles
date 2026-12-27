@@ -19,6 +19,7 @@ This index groups the docs by purpose.
 - [Port & Ingress Forwarding](features/forwarding.md)
 - [Wildcard Ingress Forwarding](ingress-forwarding.md) — macOS and Windows setup,
   troubleshooting, validation, and Linux plans
+- [Plugins](plugins.md) — installation, permissions, updates and bundled features
 - [Dependency & Topology Graphs](features/dependency-graph.md)
 - [Metrics & Monitoring](features/metrics.md)
 - [Diagnostics & Comparison](features/diagnostics.md)

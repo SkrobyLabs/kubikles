@@ -1,2 +1,7 @@
 # Expected row output for the parity tests; collapsed in GitHub diffs and left out of language stats.
 pkg/rows/testdata/golden/*.json linguist-generated=true
+
+# Catalog checksums identify the exact bytes, including text line endings.
+examples/plugins/**/*.json text eol=lf
+examples/plugins/**/*.yaml text eol=lf
+examples/plugins/**/*.wasm binary

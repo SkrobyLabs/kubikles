@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
-import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe, SetVertexConfig } from 'wailsjs/go/app/App';
+import { splitPluginConfig, useSettingsPlugins } from '~/plugins/config';
+import React, { useRef, createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
+import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
 import { validateConfig } from '~/lib/validation';
@@ -19,27 +20,6 @@ interface LogsConfig {
     showTimestamps: boolean;
     position: 'start' | 'end';
     search: LogSearchConfig;
-}
-
-interface AIVertexConfig {
-    project: string;
-    region: string;
-}
-
-interface AIConfig {
-    model: string;
-    // Default model per provider: provider registry key -> model name (without the provider prefix)
-    providerModels?: Record<string, string>;
-    codexEffort?: string;
-    claudeEffort?: string;
-    geminiApprovalMode?: string;
-    panelWidth: number;
-    allowedTools: string[];
-    vertex: AIVertexConfig;
-    bedrock?: {
-        region?: string;
-        profile?: string;
-    };
 }
 
 interface UIConfig {
@@ -85,7 +65,6 @@ interface DebugConfig {
 
 interface AppConfig {
     logs: LogsConfig;
-    ai: AIConfig;
     ui: UIConfig;
     kubernetes: KubernetesConfig;
     metrics: MetricsConfig;
@@ -129,7 +108,7 @@ export const toConfigEditorTarget = (arg: unknown): ConfigEditorTarget | null =>
 const ConfigContext = createContext<ConfigContextValue | undefined>(undefined);
 
 // Default configuration
-const defaultConfig: AppConfig = {
+const coreDefaults: AppConfig = {
     logs: {
         lineWrap: true,
         showTimestamps: false,
@@ -141,22 +120,6 @@ const defaultConfig: AppConfig = {
             filterOnly: true,
             contextLinesBefore: 1,
             contextLinesAfter: 5
-        }
-    },
-    ai: {
-        model: 'sonnet',
-        codexEffort: 'default',
-        claudeEffort: 'default',
-        geminiApprovalMode: 'default',
-        panelWidth: 384,
-        allowedTools: [
-            'get_pod_logs', 'get_resource_yaml', 'list_resources',
-            'get_events', 'describe_resource', 'list_crds',
-            'list_custom_resources', 'get_custom_resource_yaml'
-        ],
-        vertex: {
-            project: '',
-            region: ''
         }
     },
     ui: {
@@ -321,12 +284,21 @@ export const useConfig = (): ConfigContextValue => {
 };
 
 export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+    const active = useSettingsPlugins();
+    const defaultConfig = useMemo(() => ({
+        ...coreDefaults,
+        ...Object.fromEntries(active.map(p => [p.id, p.settings!.defaults])),
+    }), [active]);
+    // Preserve disabled settings separately, including across resets and raw editor saves.
+    const dormant = useRef<Record<string, unknown>>({});
+
     // Load config from localStorage on mount
     const [config, setConfigState] = useState<AppConfig>(() => {
         try {
             const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
             if (saved) {
-                const parsed = JSON.parse(saved);
+                const { visible: parsed, hidden } = splitPluginConfig(JSON.parse(saved), active);
+                dormant.current = hidden;
 
                 // Validate parsed config with Zod
                 const validation = validateConfig(parsed);
@@ -351,7 +323,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Persist config to localStorage (only save values that differ from defaults)
     useEffect(() => {
         try {
-            const diff = getDiff(config, defaultConfig);
+            const diff = { ...getDiff(config, defaultConfig), ...dormant.current };
             if (Object.keys(diff).length > 0) {
                 localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(diff));
             } else {
@@ -361,7 +333,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } catch (e: any) {
             console.error('Failed to save config to localStorage:', e);
         }
-    }, [config]);
+    }, [config, defaultConfig]);
 
     // Sync request cancellation setting to backend
     useEffect(() => {
@@ -399,13 +371,6 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
     }, [config.performance?.legacyEventDedupe]);
 
-    // Sync Vertex AI project and region to backend (Claude and Gemini on Vertex AI providers)
-    useEffect(() => {
-        SetVertexConfig(config.ai?.vertex?.project ?? '', config.ai?.vertex?.region ?? '').catch((err: any) => {
-            console.error('Failed to set Vertex AI settings:', err);
-        });
-    }, [config.ai?.vertex?.project, config.ai?.vertex?.region]);
-
     // Sync client pool size setting to backend
     useEffect(() => {
         const poolSize = config.performance?.clientPoolSize ?? 0;
@@ -422,7 +387,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             return getByPath(defaultConfig, path);
         }
         return value;
-    }, [config]);
+    }, [config, defaultConfig]);
 
     // Set a config value by path
     const setConfig = useCallback((path: string, value: any): void => {
@@ -432,13 +397,13 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Update entire config (used by config editor)
     const updateConfig = useCallback((newConfig: AppConfig): void => {
         // Merge with defaults to ensure all required fields exist
-        setConfigState(deepMerge(defaultConfig, newConfig));
-    }, []);
+        setConfigState(deepMerge(defaultConfig, splitPluginConfig(newConfig, active).visible));
+    }, [defaultConfig, active]);
 
     // Reset config to defaults
     const resetConfig = useCallback((): void => {
         setConfigState(defaultConfig);
-    }, []);
+    }, [defaultConfig]);
 
     // Get config as JSON string (for editor)
     const getConfigJson = useCallback((): string => {
@@ -469,7 +434,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         openConfigEditor,
         closeConfigEditor,
         configEditorTarget
-    }), [config, getConfig, setConfig, updateConfig, resetConfig, getConfigJson, showConfigEditor, openConfigEditor, closeConfigEditor, configEditorTarget]);
+    }), [config, defaultConfig, getConfig, setConfig, updateConfig, resetConfig, getConfigJson, showConfigEditor, openConfigEditor, closeConfigEditor, configEditorTarget]);
 
     return (
         <ConfigContext.Provider value={value}>

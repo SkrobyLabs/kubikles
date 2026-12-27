@@ -1,3 +1,4 @@
+import { usePluginPages } from '~/plugins/pages';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import {
@@ -422,6 +423,7 @@ const getClampedContextMenuPosition = (clientX: number, clientY: number) => {
 
 export default function DependencyGraph({ resourceType, namespace, resourceName, onClose, tabContext = '' }: any) {
     const { openTab, closeTab, openDiagnostic, navigateWithSearch } = useUI();
+    const { available } = usePluginPages();
     const { currentContext } = useK8s();
     const resourceContext = tabContext || currentContext;
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -896,12 +898,14 @@ export default function DependencyGraph({ resourceType, namespace, resourceName,
                                     Show Dependencies
                                 </button>
                             )}
-                            <button
-                                onClick={() => handleCompareResource(contextMenu.node)}
-                                className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover"
-                            >
-                                Compare to...
-                            </button>
+                            {available('resource-diff') && (
+                                <button
+                                    onClick={() => handleCompareResource(contextMenu.node)}
+                                    className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover"
+                                >
+                                    Compare to...
+                                </button>
+                            )}
                             <button
                                 onClick={() => handleGoToResource(contextMenu.node)}
                                 className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover"

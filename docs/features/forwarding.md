@@ -3,12 +3,12 @@
 
 ## What it does
 
-Establish and manage forwards from your machine into the cluster: port-forwards to
-pods and services, and ingress forwarding that lets you reach a cluster ingress
-locally. Forwards can be saved as configuration and reconnected, so the tunnels you
-depend on come back after a restart or context switch rather than being re-created
-by hand each session. Startup behaviour is configurable — restore favourites, all,
-or none.
+Use port forwards to reach pods and Services from your machine. Choose whether to
+restore all port forwards, favourites or none at startup.
+
+The [Ingress Forwarding plugin](../plugins.md#ingress-forwarding) routes traffic
+to a cluster ingress. Saved ingress profiles start only on request. Disabling
+the plugin leaves ordinary port forwards available.
 
 ## Why it exists
 

@@ -23,7 +23,6 @@ const LoadingSpinner = ({ text = 'Loading...' }: { text?: string }) => (
 const YamlEditorImpl = lazy(() => import('../shared/YamlEditor'));
 const DependencyGraphImpl = lazy(() => import('../shared/DependencyGraph'));
 const TerminalImpl = lazy(() => import('../shared/Terminal'));
-const PodFileBrowserImpl = lazy(() => import('../shared/PodFileBrowser'));
 
 
 /**
@@ -50,15 +49,6 @@ export const LazyDependencyGraph = (props: any) => (
 export const LazyTerminal = (props: any) => (
     <Suspense fallback={<LoadingSpinner text="Connecting..." />}>
         <TerminalImpl {...props} />
-    </Suspense>
-);
-
-/**
- * Lazy-loaded Pod File Browser with Suspense boundary
- */
-export const LazyPodFileBrowser = (props: any) => (
-    <Suspense fallback={<LoadingSpinner text="Loading file browser..." />}>
-        <PodFileBrowserImpl {...props} />
     </Suspense>
 );
 

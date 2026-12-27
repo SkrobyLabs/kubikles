@@ -163,8 +163,6 @@ export default function MultiLogViewer({
                         const labels = hasInitialLabels ? initialLabelSelector : {};
                         const pods = hasInitialPods ? initialPodNames : [];
 
-                        console.log('[MultiLogViewer] Auto-fetch:', { effectiveNamespace, labels, pods });
-
                         const result = await GetMultiPodLogs(
                             effectiveNamespace,
                             labels,
@@ -173,7 +171,6 @@ export default function MultiLogViewer({
                             tailLines,
                             sinceSeconds
                         );
-                        console.log('[MultiLogViewer] Auto-fetch result:', result?.length || 0, 'entries');
                         setEntries(result || []);
                     } catch (err: any) {
                         setError(err.message || 'Failed to fetch logs');
@@ -213,17 +210,6 @@ export default function MultiLogViewer({
             if (pods.includes('*')) {
                 pods = availablePods;
             }
-
-            console.log('[MultiLogViewer] fetchLogs called:', {
-                effectiveNamespace,
-                isAllNamespaces,
-                selectorMode,
-                labels,
-                pods,
-                container,
-                tailLines,
-                sinceSeconds
-            });
 
             if (selectorMode === 'label' && Object.keys(labels).length === 0) {
                 setError('Please provide at least one label selector');
@@ -274,7 +260,6 @@ export default function MultiLogViewer({
                 );
             }
 
-            console.log('[MultiLogViewer] GetMultiPodLogs result:', result?.length || 0, 'entries');
             setEntries(result || []);
 
             // Auto-scroll to bottom

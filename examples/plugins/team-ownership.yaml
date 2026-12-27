@@ -1,0 +1,13 @@
+id: USR-TEAM-001
+name: Deployment without an owning team
+description: Identify Deployments that cannot be routed to an on-call team using the team label.
+severity: warning
+category: workloads
+requires:
+  - deployments
+check:
+  type: fieldNotEmpty
+  resource: deployments
+  field: ".metadata.labels.team"
+  message: "Deployment {{.Namespace}}/{{.Name}} has no owning team."
+  suggestedFix: "Set metadata.labels.team on the Deployment to the name of the responsible team."

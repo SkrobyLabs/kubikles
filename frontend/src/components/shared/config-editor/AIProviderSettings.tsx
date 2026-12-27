@@ -246,7 +246,7 @@ export default function AIProviderSettings({ schema, sectionSchema, config, onFi
                             schema={fieldSchema}
                             value={value}
                             onChange={(val: any) => onFieldChange(path, val)}
-                            isModified={isModified(path, value)}
+                            isModified={isModified(fieldSchema, value)}
                             asyncValue={undefined}
                             onAction={() => {}}
                         />

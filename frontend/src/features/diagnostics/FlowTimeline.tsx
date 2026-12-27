@@ -11,6 +11,7 @@ import {
     ListJobs,
     ListCronJobs
 } from 'wailsjs/go/app/App';
+import { usePluginPermission } from '~/plugins/PluginHost';
 import { useK8s } from '~/context';
 import Tooltip from '~/components/shared/Tooltip';
 import SearchSelect from '~/components/shared/SearchSelect';
@@ -195,8 +196,12 @@ export default function FlowTimeline({
         name: name || ''
     });
     const [durationMinutes, setDurationMinutes] = useState(10);
-    const [includeLogs, setIncludeLogs] = useState(true);
-    const [entries, setEntries] = useState<any[]>([]);
+    const canReadLogs = usePluginPermission('flow-timeline', 'timeline.logs');
+    const [wantLogs, setIncludeLogs] = useState(true);
+    const includeLogs = canReadLogs && wantLogs;
+    const [results, setEntries] = useState<any[]>([]);
+    // Revocation also hides logs already displayed or still in flight.
+    const entries = useMemo(() => canReadLogs ? results : results.filter(e => e.entryType !== 'log'), [results, canReadLogs]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [expandedEntries, setExpandedEntries] = useState(new Set<any>());
@@ -389,9 +394,10 @@ export default function FlowTimeline({
                             />
                         </div>
                     </div>
-                    <label className="flex items-center gap-2 cursor-pointer">
+                    <label className="flex items-center gap-2" title={canReadLogs ? undefined : 'Allow pod error logs in Settings → Plugins'}>
                         <input
                             type="checkbox"
+                            disabled={!canReadLogs}
                             checked={includeLogs}
                             onChange={(e: any) => setIncludeLogs(e.target.checked)}
                             className="rounded bg-surface border-border"

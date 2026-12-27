@@ -18,7 +18,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/remotecommand"
 	"k8s.io/client-go/transport/spdy"
 )
@@ -54,14 +56,31 @@ type FileProgress struct {
 // ProgressCallback is called during file transfers to report progress
 type ProgressCallback func(progress FileProgress)
 
-// ListFiles lists files in a directory inside a pod
-func (c *Client) ListFiles(ctx context.Context, namespace, pod, container, dirPath string) ([]FileInfo, error) {
+// PodFileTarget binds every step of a file operation to one client and
+// container, even if the user switches contexts during a transfer.
+type PodFileTarget struct {
+	clientset                              kubernetes.Interface
+	configLoading                          clientcmd.ClientConfig
+	contextName, namespace, pod, container string
+}
+
+// PodFileTarget takes a snapshot without performing any network operations.
+func (c *Client) PodFileTarget(namespace, pod, container string) *PodFileTarget {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return &PodFileTarget{
+		clientset: c.clientset, configLoading: c.configLoading, contextName: c.currentContext,
+		namespace: namespace, pod: pod, container: container,
+	}
+}
+
+func (c *PodFileTarget) ContextName() string { return c.contextName }
+
+// ListFiles lists files in a directory inside a pod.
+func (c *PodFileTarget) ListFiles(ctx context.Context, dirPath string) ([]FileInfo, error) {
 	if dirPath == "" {
 		dirPath = "/"
 	}
-
-	// Try to get or create a file helper container if needed
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
 
 	// Use ls with consistent output format
 	// -l: long format, -a: all files, -L: follow symlinks for type detection
@@ -69,16 +88,16 @@ func (c *Client) ListFiles(ctx context.Context, namespace, pod, container, dirPa
 	// We avoid -h (human readable) to get exact byte sizes
 	cmd := []string{"ls", "-laL", "--time-style=long-iso", dirPath}
 
-	stdout, _, err := c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+	stdout, _, err := c.execInPod(ctx, cmd)
 	if err != nil {
 		// Try without -L (some systems don't support it or have broken symlinks)
 		cmd = []string{"ls", "-la", "--time-style=long-iso", dirPath}
-		stdout, _, err = c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+		stdout, _, err = c.execInPod(ctx, cmd)
 		if err != nil {
 			// Final fallback: basic ls
 			cmd = []string{"ls", "-la", dirPath}
 			var stderr string
-			stdout, stderr, err = c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+			stdout, stderr, err = c.execInPod(ctx, cmd)
 			if err != nil {
 				return nil, fmt.Errorf("failed to list files: %w, stderr: %s", err, stderr)
 			}
@@ -185,16 +204,14 @@ func parseLsLine(line string) *FileInfo {
 }
 
 // GetFileSize gets the size of a file in a pod
-func (c *Client) GetFileSize(ctx context.Context, namespace, pod, container, filePath string) (int64, error) {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) GetFileSize(ctx context.Context, filePath string) (int64, error) {
 	cmd := []string{"stat", "-c", "%s", filePath}
-	stdout, _, err := c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+	stdout, _, err := c.execInPod(ctx, cmd)
 	if err != nil {
 		// Try macOS/BSD stat format
 		cmd = []string{"stat", "-f", "%z", filePath}
 		var stderr string
-		stdout, stderr, err = c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+		stdout, stderr, err = c.execInPod(ctx, cmd)
 		if err != nil {
 			return -1, fmt.Errorf("failed to get file size: %w, stderr: %s", err, stderr)
 		}
@@ -209,11 +226,12 @@ func (c *Client) GetFileSize(ctx context.Context, namespace, pod, container, fil
 }
 
 // DownloadFile downloads a file from a pod to local filesystem
-func (c *Client) DownloadFile(ctx context.Context, namespace, pod, container, remotePath, localPath string, progress ProgressCallback) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) DownloadFile(ctx context.Context, remotePath, localPath string, progress ProgressCallback) error {
 	// Get file size first for progress reporting
-	totalSize, _ := c.GetFileSize(ctx, namespace, pod, effectiveContainer, remotePath)
+	totalSize, _ := c.GetFileSize(ctx, remotePath)
+	if progress != nil {
+		progress(FileProgress{Operation: "download", FileName: path.Base(remotePath), TotalBytes: totalSize})
+	}
 
 	// Create local file
 	localFile, err := os.Create(localPath)
@@ -234,7 +252,7 @@ func (c *Client) DownloadFile(ctx context.Context, namespace, pod, container, re
 		operation: "download",
 	}
 
-	err = c.execInPodStream(ctx, namespace, pod, effectiveContainer, cmd, nil, pw, nil)
+	err = c.execInPodStream(ctx, cmd, nil, pw, nil)
 	if err != nil {
 		os.Remove(localPath)
 		return fmt.Errorf("failed to download file: %w", err)
@@ -255,9 +273,7 @@ func (c *Client) DownloadFile(ctx context.Context, namespace, pod, container, re
 }
 
 // DownloadFolder downloads a folder from a pod as a tar.gz file
-func (c *Client) DownloadFolder(ctx context.Context, namespace, pod, container, remotePath, localPath string, progress ProgressCallback) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) DownloadFolder(ctx context.Context, remotePath, localPath string, progress ProgressCallback) error {
 	// Create local file
 	localFile, err := os.Create(localPath)
 	if err != nil {
@@ -265,11 +281,10 @@ func (c *Client) DownloadFolder(ctx context.Context, namespace, pod, container, 
 	}
 	defer localFile.Close()
 
-	// Use tar to archive the folder, piped through gzip
-	// We cd to parent dir and tar the basename to avoid absolute paths in archive
+	// Archive relative to the parent to avoid absolute paths in the archive.
 	parentDir := path.Dir(remotePath)
 	baseName := path.Base(remotePath)
-	cmd := []string{"sh", "-c", fmt.Sprintf("cd %s && tar cf - %s | gzip", parentDir, baseName)}
+	cmd := []string{"tar", "-czf", "-", "-C", parentDir, "--", baseName}
 
 	pw := &progressWriter{
 		writer:    localFile,
@@ -279,7 +294,7 @@ func (c *Client) DownloadFolder(ctx context.Context, namespace, pod, container, 
 		operation: "download",
 	}
 
-	err = c.execInPodStream(ctx, namespace, pod, effectiveContainer, cmd, nil, pw, nil)
+	err = c.execInPodStream(ctx, cmd, nil, pw, nil)
 	if err != nil {
 		os.Remove(localPath)
 		return fmt.Errorf("failed to download folder: %w", err)
@@ -299,9 +314,7 @@ func (c *Client) DownloadFolder(ctx context.Context, namespace, pod, container, 
 }
 
 // DownloadFiles downloads multiple files/folders from a pod as a single tar.gz archive
-func (c *Client) DownloadFiles(ctx context.Context, namespace, pod, container, basePath string, names []string, localPath string, progress ProgressCallback) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) DownloadFiles(ctx context.Context, basePath string, names []string, localPath string, progress ProgressCallback) error {
 	// Create local file
 	localFile, err := os.Create(localPath)
 	if err != nil {
@@ -309,12 +322,8 @@ func (c *Client) DownloadFiles(ctx context.Context, namespace, pod, container, b
 	}
 	defer localFile.Close()
 
-	// Build shell-quoted list of names
-	var quoted []string
-	for _, n := range names {
-		quoted = append(quoted, fmt.Sprintf("'%s'", strings.ReplaceAll(n, "'", "'\\''")))
-	}
-	cmd := []string{"sh", "-c", fmt.Sprintf("cd %s && tar cf - %s | gzip", basePath, strings.Join(quoted, " "))}
+	// Treat paths and names as data, including spaces and leading dashes.
+	cmd := append([]string{"tar", "-czf", "-", "-C", basePath, "--"}, names...)
 
 	archiveName := path.Base(localPath)
 	pw := &progressWriter{
@@ -325,7 +334,7 @@ func (c *Client) DownloadFiles(ctx context.Context, namespace, pod, container, b
 		operation: "download",
 	}
 
-	err = c.execInPodStream(ctx, namespace, pod, effectiveContainer, cmd, nil, pw, nil)
+	err = c.execInPodStream(ctx, cmd, nil, pw, nil)
 	if err != nil {
 		os.Remove(localPath)
 		return fmt.Errorf("failed to download files: %w", err)
@@ -345,9 +354,7 @@ func (c *Client) DownloadFiles(ctx context.Context, namespace, pod, container, b
 }
 
 // UploadFile uploads a local file to a pod
-func (c *Client) UploadFile(ctx context.Context, namespace, pod, container, localPath, remotePath string, progress ProgressCallback) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) UploadFile(ctx context.Context, localPath, remotePath string, progress ProgressCallback) error {
 	// Open local file
 	localFile, err := os.Open(localPath)
 	if err != nil {
@@ -396,7 +403,7 @@ func (c *Client) UploadFile(ctx context.Context, namespace, pod, container, loca
 		operation: "upload",
 	}
 
-	err = c.execInPodStream(ctx, namespace, pod, effectiveContainer, cmd, pr, io.Discard, nil)
+	err = c.execInPodStream(ctx, cmd, pr, io.Discard, nil)
 	if err != nil {
 		return fmt.Errorf("failed to upload file: %w", err)
 	}
@@ -415,9 +422,7 @@ func (c *Client) UploadFile(ctx context.Context, namespace, pod, container, loca
 }
 
 // UploadFolder uploads a local folder to a pod as tar
-func (c *Client) UploadFolder(ctx context.Context, namespace, pod, container, localPath, remotePath string, progress ProgressCallback) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) UploadFolder(ctx context.Context, localPath, remotePath string, progress ProgressCallback) error {
 	// Create tar.gz of the local folder
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
@@ -434,7 +439,7 @@ func (c *Client) UploadFolder(ctx context.Context, namespace, pod, container, lo
 	gw.Close()
 
 	// Extract in target directory
-	cmd := []string{"sh", "-c", fmt.Sprintf("cd %s && gunzip | tar xf -", remotePath)}
+	cmd := []string{"tar", "-xzf", "-", "-C", remotePath}
 
 	pr := &progressReader{
 		reader:    &buf,
@@ -444,7 +449,7 @@ func (c *Client) UploadFolder(ctx context.Context, namespace, pod, container, lo
 		operation: "upload",
 	}
 
-	err = c.execInPodStream(ctx, namespace, pod, effectiveContainer, cmd, pr, io.Discard, nil)
+	err = c.execInPodStream(ctx, cmd, pr, io.Discard, nil)
 	if err != nil {
 		return fmt.Errorf("failed to upload folder: %w", err)
 	}
@@ -463,11 +468,9 @@ func (c *Client) UploadFolder(ctx context.Context, namespace, pod, container, lo
 }
 
 // CreateDirectory creates a directory in a pod
-func (c *Client) CreateDirectory(ctx context.Context, namespace, pod, container, dirPath string) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) CreateDirectory(ctx context.Context, dirPath string) error {
 	cmd := []string{"mkdir", "-p", dirPath}
-	_, stderr, err := c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+	_, stderr, err := c.execInPod(ctx, cmd)
 	if err != nil {
 		return fmt.Errorf("failed to create directory: %w, stderr: %s", err, stderr)
 	}
@@ -475,11 +478,9 @@ func (c *Client) CreateDirectory(ctx context.Context, namespace, pod, container,
 }
 
 // DeleteFile deletes a file or directory in a pod
-func (c *Client) DeleteFile(ctx context.Context, namespace, pod, container, filePath string) error {
-	effectiveContainer, _ := c.GetOrCreateFileHelper(ctx, namespace, pod, container)
-
+func (c *PodFileTarget) DeleteFile(ctx context.Context, filePath string) error {
 	cmd := []string{"rm", "-rf", filePath}
-	_, stderr, err := c.execInPod(ctx, namespace, pod, effectiveContainer, cmd)
+	_, stderr, err := c.execInPod(ctx, cmd)
 	if err != nil {
 		return fmt.Errorf("failed to delete file: %w, stderr: %s", err, stderr)
 	}
@@ -487,10 +488,10 @@ func (c *Client) DeleteFile(ctx context.Context, namespace, pod, container, file
 }
 
 // execInPod executes a command in a pod and returns stdout/stderr
-func (c *Client) execInPod(ctx context.Context, namespace, pod, container string, cmd []string) (string, string, error) {
+func (c *PodFileTarget) execInPod(ctx context.Context, cmd []string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 
-	err := c.execInPodStream(ctx, namespace, pod, container, cmd, nil, &stdout, &stderr)
+	err := c.execInPodStream(ctx, cmd, nil, &stdout, &stderr)
 	if err != nil {
 		return "", stderr.String(), err
 	}
@@ -502,7 +503,7 @@ func (c *Client) execInPod(ctx context.Context, namespace, pod, container string
 func (c *Client) ExecCommandInPod(namespace, pod, container string, cmd []string) (string, error) {
 	ctx, cancel := c.contextWithTimeout()
 	defer cancel()
-	stdout, stderr, err := c.execInPod(ctx, namespace, pod, container, cmd)
+	stdout, stderr, err := c.PodFileTarget(namespace, pod, container).execInPod(ctx, cmd)
 	if err != nil {
 		if stderr != "" {
 			return "", fmt.Errorf("%w: %s", err, stderr)
@@ -514,7 +515,10 @@ func (c *Client) ExecCommandInPod(namespace, pod, container string, cmd []string
 
 // execInPodStream executes a command in a pod with streaming I/O.
 // If stderr is nil, stderr output is captured internally and embedded in the returned error.
-func (c *Client) execInPodStream(ctx context.Context, namespace, pod, container string, cmd []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) error {
+func (c *PodFileTarget) execInPodStream(ctx context.Context, cmd []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) error {
+	if c.clientset == nil || c.configLoading == nil {
+		return fmt.Errorf("pod exec is unavailable in this context")
+	}
 	// Get REST config from the client config
 	restConfig, err := c.configLoading.ClientConfig()
 	if err != nil {
@@ -523,11 +527,11 @@ func (c *Client) execInPodStream(ctx context.Context, namespace, pod, container 
 
 	req := c.clientset.CoreV1().RESTClient().Post().
 		Resource("pods").
-		Name(pod).
-		Namespace(namespace).
+		Name(c.pod).
+		Namespace(c.namespace).
 		SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{
-			Container: container,
+			Container: c.container,
 			Command:   cmd,
 			Stdin:     stdin != nil,
 			Stdout:    true,
@@ -575,23 +579,32 @@ func (c *Client) execInPodStream(ctx context.Context, namespace, pod, container 
 	return nil
 }
 
-// checkToolsAvailable checks if required tools (ls, cat, tar) are available in the container
-func (c *Client) checkToolsAvailable(ctx context.Context, namespace, pod, container string) bool {
-	// Try a simple command that uses the tools we need
-	cmd := []string{"sh", "-c", "command -v ls && command -v cat && command -v tar"}
-	_, _, err := c.execInPod(ctx, namespace, pod, container, cmd)
-	return err == nil
+// A denied exec, cancellation or connection failure is not evidence that
+// tools are missing. Only an explicit result or a missing shell justifies a
+// change to the pod.
+func (c *PodFileTarget) fileToolsMissing(ctx context.Context) bool {
+	cmd := []string{"sh", "-c", "command -v ls >/dev/null && command -v cat >/dev/null && command -v tar >/dev/null || echo missing"}
+	out, _, err := c.execInPod(ctx, cmd)
+	if err == nil {
+		return strings.TrimSpace(out) == "missing"
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, `exec: "sh"`) &&
+		(strings.Contains(message, "executable file not found") || strings.Contains(message, "no such file or directory"))
 }
 
 // hasEphemeralContainer checks if the ephemeral container already exists
-func (c *Client) hasEphemeralContainer(ctx context.Context, namespace, podName string) (bool, bool, error) {
-	pod, err := c.clientset.CoreV1().Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
+func (c *PodFileTarget) hasEphemeralContainer(ctx context.Context) (bool, bool, error) {
+	pod, err := c.clientset.CoreV1().Pods(c.namespace).Get(ctx, c.pod, metav1.GetOptions{})
 	if err != nil {
 		return false, false, err
 	}
 
 	for _, ec := range pod.Spec.EphemeralContainers {
 		if ec.Name == EphemeralContainerName {
+			if ec.TargetContainerName != c.container {
+				return true, false, fmt.Errorf("existing file helper belongs to container %q", ec.TargetContainerName)
+			}
 			// Check if it's running
 			for _, status := range pod.Status.EphemeralContainerStatuses {
 				if status.Name == EphemeralContainerName {
@@ -608,20 +621,24 @@ func (c *Client) hasEphemeralContainer(ctx context.Context, namespace, podName s
 }
 
 // injectEphemeralContainer adds an ephemeral container with file tools to the pod
-func (c *Client) injectEphemeralContainer(ctx context.Context, namespace, podName, targetContainer string) error {
+func (c *PodFileTarget) injectEphemeralContainer(ctx context.Context) error {
 	// Get the pod to find volume mounts from target container
-	pod, err := c.clientset.CoreV1().Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
+	pod, err := c.clientset.CoreV1().Pods(c.namespace).Get(ctx, c.pod, metav1.GetOptions{})
 	if err != nil {
 		return fmt.Errorf("failed to get pod: %w", err)
 	}
 
 	// Find the target container to copy its volume mounts
-	var volumeMounts []corev1.VolumeMount
-	for _, c := range pod.Spec.Containers {
-		if c.Name == targetContainer {
-			volumeMounts = c.VolumeMounts
+	var target *corev1.Container
+	for i := range pod.Spec.Containers {
+		candidate := &pod.Spec.Containers[i]
+		if candidate.Name == c.container {
+			target = candidate
 			break
 		}
+	}
+	if target == nil {
+		return fmt.Errorf("cannot add a file helper for unknown container %q", c.container)
 	}
 
 	// Create the ephemeral container spec
@@ -631,9 +648,9 @@ func (c *Client) injectEphemeralContainer(ctx context.Context, namespace, podNam
 			Image:           EphemeralContainerImage,
 			ImagePullPolicy: corev1.PullIfNotPresent,
 			Command:         []string{"sh", "-c", "sleep 3600"},
-			VolumeMounts:    volumeMounts,
+			VolumeMounts:    target.VolumeMounts,
 		},
-		TargetContainerName: targetContainer,
+		TargetContainerName: c.container,
 	}
 
 	// Inherit the pod-level security context if one is set
@@ -656,9 +673,9 @@ func (c *Client) injectEphemeralContainer(ctx context.Context, namespace, podNam
 		return fmt.Errorf("failed to marshal patch: %w", err)
 	}
 
-	_, err = c.clientset.CoreV1().Pods(namespace).Patch(
+	_, err = c.clientset.CoreV1().Pods(c.namespace).Patch(
 		ctx,
-		podName,
+		c.pod,
 		types.StrategicMergePatchType,
 		patchBytes,
 		metav1.PatchOptions{},
@@ -672,56 +689,48 @@ func (c *Client) injectEphemeralContainer(ctx context.Context, namespace, podNam
 }
 
 // waitForEphemeralContainer waits for the ephemeral container to be running
-func (c *Client) waitForEphemeralContainer(ctx context.Context, namespace, podName string, timeout time.Duration) error {
+func (c *PodFileTarget) waitForEphemeralContainer(ctx context.Context, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 
 	for time.Now().Before(deadline) {
-		_, running, err := c.hasEphemeralContainer(ctx, namespace, podName)
+		_, running, err := c.hasEphemeralContainer(ctx)
 		if err != nil {
 			return err
 		}
 		if running {
 			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 
 	return fmt.Errorf("timeout waiting for ephemeral container to start")
 }
 
-// GetOrCreateFileHelper ensures a container with file tools is available
-// Returns the container name to use for file operations
-func (c *Client) GetOrCreateFileHelper(ctx context.Context, namespace, podName, preferredContainer string) (string, error) {
-	// First, check if the preferred container has the required tools
-	if c.checkToolsAvailable(ctx, namespace, podName, preferredContainer) {
-		return preferredContainer, nil
+// UseFileHelper may add an ephemeral container, so only call it when
+// authorized. If no helper is available, try the target's own tools. An
+// existing helper for a different container has different volume mounts.
+func (c *PodFileTarget) UseFileHelper(ctx context.Context) bool {
+	if !c.fileToolsMissing(ctx) || ctx.Err() != nil {
+		return false
 	}
-
-	// Check if we already have an ephemeral container
-	exists, running, err := c.hasEphemeralContainer(ctx, namespace, podName)
+	exists, running, err := c.hasEphemeralContainer(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to check ephemeral container: %w", err)
+		return false
 	}
-
-	if exists && running {
-		return EphemeralContainerName, nil
-	}
-
 	if !exists {
-		// Inject the ephemeral container
-		if err := c.injectEphemeralContainer(ctx, namespace, podName, preferredContainer); err != nil {
-			// If injection fails (e.g., no RBAC or feature not supported), fall back to preferred container
-			// The operation might still work if basic tools exist
-			return preferredContainer, nil //nolint:nilerr // intentional fallback
+		if err := c.injectEphemeralContainer(ctx); err != nil {
+			return false
 		}
 	}
-
-	// Wait for it to be ready
-	if err := c.waitForEphemeralContainer(ctx, namespace, podName, 30*time.Second); err != nil {
-		return preferredContainer, nil //nolint:nilerr // intentional fallback on timeout
+	if running || c.waitForEphemeralContainer(ctx, 30*time.Second) == nil {
+		c.container = EphemeralContainerName
+		return true
 	}
-
-	return EphemeralContainerName, nil
+	return false
 }
 
 // progressWriter wraps a writer to track progress

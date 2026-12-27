@@ -10,6 +10,10 @@ import {
     DeletePodFile
 } from 'wailsjs/go/app/App';
 import { EventsOn, OnFileDrop, OnFileDropOff } from 'wailsjs/runtime/runtime';
+import type { app } from 'wailsjs/go/models';
+import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { usePluginPermission } from '~/plugins/PluginHost';
+import type { PodFilesProps } from '~/plugins/runtime';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import LinkConfirm from '~/components/links/LinkConfirm';
@@ -39,6 +43,8 @@ function formatBytes(bytes: any) {
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
+
+type FileEventTarget = { context: string; namespace: string; pod: string; container: string };
 
 // Progress bar component
 function ProgressBar({ progress }: { progress: any }) {
@@ -86,12 +92,18 @@ const getContainerName = (container: any) => {
 export default function PodFileBrowser({
     namespace,
     pod,
-    containers = [],
-    tabContext = '',
+    containers,
+    tabId,
+    tabContext,
     linkIntent,
-}: any) {
+}: PodFilesProps) {
     const { currentContext } = useK8s();
-    const { openModal, closeModal } = useUI();
+    const { openModal, closeModal, activeTabId } = useUI();
+    const desktop = !isInServerMode();
+    const canWrite = usePluginPermission('pod-files', 'pod.files.write');
+    const canDownload = usePluginPermission('pod-files', 'pod.files.download') && desktop;
+    const canUpload = canWrite && desktop;
+    const canUseHelper = usePluginPermission('pod-files', 'pod.files.helper');
     const containerNames: string[] = containers.map(getContainerName);
     // A tab that a Kubikles link opened waits for a Connect click before it lists files. A link
     // can name the container; it must be one of this pod's containers.
@@ -111,48 +123,68 @@ export default function PodFileBrowser({
     // Show container selector initially if multiple containers available
     const [state, setState] = useState(start.state);
     const [currentPath, setCurrentPath] = useState('/');
-    const [files, setFiles] = useState<any[]>([]);
+    const [files, setFiles] = useState<app.PodFileInfo[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<any>(null);
     const [selectedContainer, setSelectedContainer] = useState(start.container);
     useTabLink({ container: selectedContainer || undefined });
     const [selectedFiles, setSelectedFiles] = useState(new Set<any>());
     const [progress, setProgress] = useState<any>(null);
+    const [helper, setHelper] = useState('');
     const [isDragging, setIsDragging] = useState(false);
     const [showNewFolderInput, setShowNewFolderInput] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
-    const dropZoneRef = useRef<any>(null);
+    const dropZoneRef = useRef<HTMLDivElement>(null);
     const newFolderInputRef = useRef<any>(null);
     const dragCounterRef = useRef(0);
     const dragLeaveTimeoutRef = useRef<any>(null);
 
-    const isStale = tabContext && tabContext !== currentContext;
+    const isStale = !!tabContext && tabContext !== currentContext;
+    const canDrop = canUpload && !isStale && state === 'browsing' && !!selectedContainer && activeTabId === tabId;
+    const uploadDirectory = currentPath === '/' ? '/' : currentPath + '/';
 
-    // Load files when path or container changes
-    const loadFiles = useCallback(async () => {
-        if (!namespace || !pod || !selectedContainer || state !== 'browsing') return;
-
-        setLoading(true);
-        setError(null);
-        setSelectedFiles(new Set<any>());
-
-        try {
-            const result = await ListPodFiles(namespace, pod, selectedContainer, currentPath);
-            setFiles(result || []);
-        } catch (err: any) {
-            console.error('Failed to list files:', err);
-            setError(err.message || String(err));
-            setFiles([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [namespace, pod, selectedContainer, currentPath, state]);
+    const [revision, loadFiles] = React.useReducer((n: number) => n + 1, 0);
+    const matchesTarget = useCallback((data: FileEventTarget) =>
+        data.context === tabContext && data.namespace === namespace &&
+        data.pod === pod && data.container === selectedContainer,
+    [tabContext, namespace, pod, selectedContainer]);
+    const helperWasAllowed = useRef(canUseHelper);
+    useEffect(() => {
+        // Revoking helper access can change which filesystem the same path
+        // names. Refresh even if a previous listing is still in flight.
+        if (!canUseHelper && helperWasAllowed.current) loadFiles();
+        helperWasAllowed.current = canUseHelper;
+        if (isStale || state !== 'browsing' || !canUseHelper) return;
+        return EventsOn('file:helper', (data: FileEventTarget & { helper: string }) => {
+            if (matchesTarget(data)) setHelper(data.helper);
+        });
+    }, [canUseHelper, isStale, state, matchesTarget]);
 
     useEffect(() => {
-        if (state === 'browsing') {
-            loadFiles();
-        }
-    }, [loadFiles, state]);
+        if (isStale || !namespace || !pod || !selectedContainer || state !== 'browsing') return;
+        let cancelled = false;
+        setHelper('');
+        setLoading(true);
+        setError(null);
+        setSelectedFiles(new Set());
+        const request: Promise<app.PodFileInfo[]> = ListPodFiles(namespace, pod, selectedContainer, currentPath);
+        request.then(result => {
+            if (!cancelled) setFiles(result || []);
+        }).catch(err => {
+            if (cancelled) return;
+            setError(err?.message || String(err));
+            setFiles([]);
+        }).finally(() => {
+            if (!cancelled) setLoading(false);
+        });
+        return () => { cancelled = true; };
+    }, [namespace, pod, selectedContainer, currentPath, state, isStale, revision]);
+
+    useEffect(() => {
+        if (canWrite && !isStale) return;
+        setShowNewFolderInput(false);
+        setNewFolderName('');
+    }, [canWrite, isStale]);
 
     // Handle container selection and start browsing
     const handleContainerSelect = (container: any) => {
@@ -160,53 +192,53 @@ export default function PodFileBrowser({
         setState('browsing');
     };
 
-    // Listen for progress events
     useEffect(() => {
-        const handleProgress = (data: any) => {
+        setProgress(null);
+        if (state !== 'browsing' || isStale) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const cancel = EventsOn('file:progress', (data: any) => {
+            if (!matchesTarget(data)) return;
+            clearTimeout(timer);
             setProgress(data);
             if (data.done) {
-                // Clear progress after a short delay and refresh
-                setTimeout(() => {
+                timer = setTimeout(() => {
                     setProgress(null);
-                    if (!data.error) {
-                        loadFiles();
-                    }
+                    if (data.operation === 'upload' && !data.error) loadFiles();
                 }, 1000);
             }
+        });
+        return () => {
+            clearTimeout(timer);
+            cancel();
         };
+    }, [state, isStale, matchesTarget]);
 
-        const cancel = EventsOn('file:progress', handleProgress);
-        return () => cancel();
-    }, [loadFiles]);
-
-    // Set up drag and drop using Wails native file drop
+    // Wails supports one window-wide listener. Only the visible, connected
+    // tab may register, and a drop must land inside its own file browser.
     useEffect(() => {
-        if (isStale) return;
-
-        const handleFileDrop = async (x: any, y: any, paths: any) => {
+        setIsDragging(false);
+        dragCounterRef.current = 0;
+        if (!canDrop) return;
+        let cancelled = false;
+        OnFileDrop(async (x: number, y: number, paths: string[]) => {
             setIsDragging(false);
             dragCounterRef.current = 0;
-
-            if (paths && paths.length > 0) {
-                // Upload each dropped file sequentially
-                for (const localPath of paths) {
-                    try {
-                        await UploadFileToPod(namespace, pod, selectedContainer, localPath, currentPath);
-                    } catch (err: any) {
-                        console.error('Upload failed:', err);
-                    }
+            if (!dropZoneRef.current?.contains(document.elementFromPoint(x, y))) return;
+            for (const localPath of paths) {
+                if (cancelled) return;
+                try {
+                    await UploadFileToPod(namespace, pod, selectedContainer, localPath, uploadDirectory);
+                } catch (err: any) {
+                    setError('Upload failed: ' + (err.message || String(err)));
+                    return;
                 }
             }
-        };
-
-        // Register Wails file drop handler
-        // useDropTarget=false means it works window-wide when this component is mounted
-        OnFileDrop(handleFileDrop, false);
-
+        }, false);
         return () => {
+            cancelled = true;
             OnFileDropOff();
         };
-    }, [namespace, pod, selectedContainer, currentPath, isStale]);
+    }, [namespace, pod, selectedContainer, uploadDirectory, canDrop]);
 
     // Handle drag events for visual feedback only
     // These don't interfere with Wails native drop handling
@@ -222,10 +254,10 @@ export default function PodFileBrowser({
         }
 
         dragCounterRef.current++;
-        if (!isStale && !isDragging) {
+        if (canDrop && !isDragging) {
             setIsDragging(true);
         }
-    }, [isStale, isDragging]);
+    }, [canDrop, isDragging]);
 
     const handleDragOver = useCallback((e: any) => {
         e.preventDefault();
@@ -335,6 +367,7 @@ export default function PodFileBrowser({
 
     // Actions
     const handleDownload = async () => {
+        if (!canDownload || isStale) return;
         const selected = getSelectedFileObjects();
         if (selected.length === 0) return;
 
@@ -356,20 +389,21 @@ export default function PodFileBrowser({
                 }
             }
         } catch (err: any) {
-            console.error('Download failed:', err);
+            setError('Download failed: ' + (err.message || String(err)));
         }
     };
 
     const handleUpload = async () => {
+        if (!canUpload || isStale) return;
         try {
-            await UploadToPod(namespace, pod, selectedContainer, currentPath + '/');
+            await UploadToPod(namespace, pod, selectedContainer, uploadDirectory);
         } catch (err: any) {
-            console.error('Upload failed:', err);
+            setError('Upload failed: ' + (err.message || String(err)));
         }
     };
 
     const handleCreateFolder = async () => {
-        if (!newFolderName.trim()) return;
+        if (!canWrite || isStale || !newFolderName.trim()) return;
 
         const dirPath = currentPath === '/'
             ? '/' + newFolderName.trim()
@@ -381,35 +415,47 @@ export default function PodFileBrowser({
             setShowNewFolderInput(false);
             loadFiles();
         } catch (err: any) {
-            console.error('Failed to create directory:', err);
+            setError('Failed to create directory: ' + (err.message || String(err)));
         }
     };
 
+    // Each deletion is a separate bridge call. A confirmation must never
+    // resume on a different target or after the plugin loses access.
+    const deleteGeneration = useRef(0);
+    useEffect(() => () => {
+        deleteGeneration.current++;
+    }, [isStale, state, namespace, pod, selectedContainer, currentPath, canWrite, canUseHelper]);
+
     const handleDelete = () => {
+        if (!canWrite || isStale) return;
         const selected = getSelectedFileObjects();
         if (selected.length === 0) return;
+        const generation = deleteGeneration.current;
 
         const message = selected.length === 1
             ? `Delete "${selected[0].name}"? This cannot be undone.`
             : `Delete ${selected.length} items? This cannot be undone.`;
 
         openModal({
+            pluginId: 'pod-files',
             title: 'Confirm Delete',
             content: message,
             confirmText: 'Delete',
             confirmStyle: 'danger',
             onConfirm: async () => {
                 closeModal();
+                if (generation !== deleteGeneration.current) return;
                 setLoading(true);
                 try {
                     for (const file of selected) {
+                        if (generation !== deleteGeneration.current) break;
                         const filePath = currentPath === '/'
                             ? '/' + file.name
                             : currentPath + '/' + file.name;
                         await DeletePodFile(namespace, pod, selectedContainer, filePath);
                     }
                     setSelectedFiles(new Set<any>());
-                    await loadFiles();
+                    loadFiles();
                 } catch (err: any) {
                     console.error('Failed to delete:', err);
                     setError('Failed to delete: ' + (err.message || String(err)));
@@ -433,6 +479,8 @@ export default function PodFileBrowser({
     return (
         <div
             className="flex flex-col h-full bg-background relative"
+            role="region"
+            aria-label={`Files in ${namespace}/${pod}`}
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
@@ -443,6 +491,7 @@ export default function PodFileBrowser({
             {state === 'confirm' && (
                 <LinkConfirm
                     action="files"
+                    helperAllowed={canUseHelper}
                     namespace={namespace}
                     pod={pod}
                     container={selectedContainer}
@@ -469,6 +518,13 @@ export default function PodFileBrowser({
                     <span className="text-sm">
                         Read-only: This file browser is from context <span className="font-medium">{tabContext}</span>.
                     </span>
+                </div>
+            )}
+
+            {state === 'browsing' && !isStale && canUseHelper && helper && (
+                <div role="status" className="px-4 py-2 text-xs text-amber-300 bg-amber-500/10 border-b border-amber-500/30">
+                    Browsing <strong>{helper}</strong>. Only mounted volumes are shared with {selectedContainer}.
+                    Other paths belong to the helper.
                 </div>
             )}
 
@@ -534,8 +590,18 @@ export default function PodFileBrowser({
 
                 {/* Actions */}
                 <div className="flex items-center gap-1">
+                    {!canWrite && (
+                        <Tooltip content={canUseHelper
+                            ? 'Browsing can still add a helper container. Change access in Settings → Plugins → Pod Files.'
+                            : 'Change access in Settings → Plugins → Pod Files'}>
+                            <span className="px-1 text-xs text-gray-400 whitespace-nowrap">
+                                {canUseHelper ? 'File changes off' : 'Read only'}
+                            </span>
+                        </Tooltip>
+                    )}
                     <Tooltip content="Refresh">
                         <button
+                            aria-label="Refresh files"
                             onClick={loadFiles}
                             disabled={loading || isStale}
                             className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
@@ -543,56 +609,61 @@ export default function PodFileBrowser({
                             <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                         </button>
                     </Tooltip>
-
-                    <div className="w-px h-4 bg-border mx-1" />
-
-                    <Tooltip content="Upload file">
-                        <button
-                            onClick={handleUpload}
-                            disabled={isStale || !!progress}
-                            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
-                        >
-                            <ArrowUpTrayIcon className="h-4 w-4" />
-                        </button>
-                    </Tooltip>
-
-                    <Tooltip content="New folder">
-                        <button
-                            onClick={() => setShowNewFolderInput(true)}
-                            disabled={isStale}
-                            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
-                        >
-                            <FolderPlusIcon className="h-4 w-4" />
-                        </button>
-                    </Tooltip>
-
-                    <div className="w-px h-4 bg-border mx-1" />
-
-                    <Tooltip content={selectedFiles.size > 0 ? `Download ${selectedFiles.size} item${selectedFiles.size > 1 ? 's' : ''}` : "Download"}>
-                        <button
-                            onClick={handleDownload}
-                            disabled={selectedFiles.size === 0 || isStale || !!progress}
-                            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
-                        >
-                            <ArrowDownTrayIcon className="h-4 w-4" />
-                        </button>
-                    </Tooltip>
-
-                    <Tooltip content={selectedFiles.size > 0 ? `Delete ${selectedFiles.size} item${selectedFiles.size > 1 ? 's' : ''}` : "Delete"}>
-                        <button
-                            onClick={handleDelete}
-                            disabled={selectedFiles.size === 0 || isStale}
-                            className="p-1.5 rounded text-gray-400 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
-                        >
-                            <TrashIcon className="h-4 w-4" />
-                        </button>
-                    </Tooltip>
+                    {(canWrite || canDownload) && <div className="w-px h-4 bg-border mx-1" />}
+                    {canUpload && (
+                        <Tooltip content="Upload file">
+                            <button
+                                aria-label="Upload file"
+                                onClick={handleUpload}
+                                disabled={isStale || !!progress}
+                                className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
+                            >
+                                <ArrowUpTrayIcon className="h-4 w-4" />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {canWrite && (
+                        <Tooltip content="New folder">
+                            <button
+                                aria-label="New folder"
+                                onClick={() => setShowNewFolderInput(true)}
+                                disabled={isStale}
+                                className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
+                            >
+                                <FolderPlusIcon className="h-4 w-4" />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {canDownload && (
+                        <Tooltip content={selectedFiles.size > 0 ? `Download ${selectedFiles.size} item${selectedFiles.size > 1 ? 's' : ''}` : "Download"}>
+                            <button
+                                aria-label="Download"
+                                onClick={handleDownload}
+                                disabled={loading || selectedFiles.size === 0 || isStale || !!progress}
+                                className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-50"
+                            >
+                                <ArrowDownTrayIcon className="h-4 w-4" />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {canWrite && (
+                        <Tooltip content={selectedFiles.size > 0 ? `Delete ${selectedFiles.size} item${selectedFiles.size > 1 ? 's' : ''}` : "Delete"}>
+                            <button
+                                aria-label="Delete"
+                                onClick={handleDelete}
+                                disabled={loading || selectedFiles.size === 0 || isStale}
+                                className="p-1.5 rounded text-gray-400 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                            >
+                                <TrashIcon className="h-4 w-4" />
+                            </button>
+                        </Tooltip>
+                    )}
                 </div>
             </div>
             )}
 
             {/* New folder input */}
-            {state === 'browsing' && showNewFolderInput && (
+            {canWrite && !isStale && state === 'browsing' && showNewFolderInput && (
                 <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-surface/50">
                     <FolderPlusIcon className="h-4 w-4 text-gray-500" />
                     <input
@@ -644,6 +715,11 @@ export default function PodFileBrowser({
                     <div className="flex flex-col items-center justify-center h-full text-red-400">
                         <ExclamationTriangleIcon className="h-8 w-8 mb-2" />
                         <span className="text-sm">{error}</span>
+                        {!canUseHelper && (
+                            <span className="mt-2 text-xs text-gray-400">
+                                This container must provide its own file tools. Helper containers are off in Settings → Plugins → Pod Files.
+                            </span>
+                        )}
                         <button
                             onClick={loadFiles}
                             className="mt-3 px-4 py-2 text-sm bg-primary/20 text-primary rounded hover:bg-primary/30"
@@ -731,11 +807,10 @@ export default function PodFileBrowser({
             </div>
             )}
 
-            {/* Drag overlay - only show when browsing */}
-            {state === 'browsing' && (
+            {canDrop && (
             <div
                 className={`absolute inset-0 bg-primary/10 border-2 border-dashed border-primary rounded-lg flex items-center justify-center z-10 pointer-events-none transition-opacity duration-150 ${
-                    isDragging && !isStale ? 'opacity-100' : 'opacity-0 invisible'
+                    isDragging ? 'opacity-100' : 'opacity-0 invisible'
                 }`}
             >
                 <div className="text-center">

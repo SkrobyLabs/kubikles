@@ -2,10 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PencilSquareIcon, DocumentTextIcon, CommandLineIcon, TrashIcon, EllipsisVerticalIcon, ShareIcon, InformationCircleIcon, SignalIcon, FolderIcon, ArrowRightStartOnRectangleIcon } from '@heroicons/react/24/outline';
 import ComparisonMenuItems from '~/components/shared/ComparisonMenuItems';
+import { usePlugins } from '~/plugins/PluginHost';
 
 export default function PodActionsMenu({ pod, isOpen, menuPosition, onOpenChange, onLogs, onEditYaml, onShowDependencies, onShowDetails, onDelete, onForceDelete, onEvict, onShell, onFiles, onPortForward }: any) {
     const buttonRef = useRef<any>(null);
     const menuRef = useRef<any>(null);
+    const hasFiles = usePlugins().active.some(plugin => plugin.id === 'pod-files' && plugin.PodFiles);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -86,13 +88,15 @@ export default function PodActionsMenu({ pod, isOpen, menuPosition, onOpenChange
                 <CommandLineIcon className="h-4 w-4" />
                 Shell
             </button>
-            <button
-                onClick={(e) => { e.stopPropagation(); handleAction(() => onFiles(pod)); }}
-                className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover flex items-center gap-2"
-            >
-                <FolderIcon className="h-4 w-4" />
-                Files
-            </button>
+            {hasFiles && (
+                <button
+                    onClick={(e) => { e.stopPropagation(); handleAction(() => onFiles(pod)); }}
+                    className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover flex items-center gap-2"
+                >
+                    <FolderIcon className="h-4 w-4" />
+                    Files
+                </button>
+            )}
             {onPortForward && (
                 <button
                     onClick={(e) => { e.stopPropagation(); handleAction(() => onPortForward(pod)); }}
@@ -102,7 +106,6 @@ export default function PodActionsMenu({ pod, isOpen, menuPosition, onOpenChange
                     Port Forward
                 </button>
             )}
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="pod"
                 namespace={pod.metadata?.namespace}
@@ -140,6 +143,7 @@ export default function PodActionsMenu({ pod, isOpen, menuPosition, onOpenChange
         <>
             <button
                 ref={buttonRef}
+                aria-label={`Actions for ${pod.metadata.name}`}
                 onClick={toggleMenu}
                 className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
             >

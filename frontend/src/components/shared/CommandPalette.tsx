@@ -1,3 +1,4 @@
+import { usePluginPanels, usePlugins } from '~/plugins/PluginHost';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
@@ -16,8 +17,10 @@ import { requestCopyCurrent, requestOpenFromClipboard } from '~/lib/links/bus';
  * Allows searching and navigating to any resource view including CRDs
  * Also supports actions like "Create Resource"
  */
-export default function CommandPalette({ isOpen, onClose, onCreateResource, onToggleAI }: any) {
+export default function CommandPalette({ isOpen, onClose, onCreateResource }: any) {
     const { setActiveView } = useUI();
+    const { active } = usePlugins();
+    const { toggle } = usePluginPanels();
     const { openConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
     const { toggleDebug } = useDebugLogs();
@@ -38,14 +41,16 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
         const appActions = [
             { id: 'action:copy-link', label: 'Copy Kubikles Link', path: 'Kubikles > Copy a link to the current view', type: 'action', action: 'copy-link' },
             { id: 'action:open-link', label: 'Open Kubikles Link from Clipboard', path: 'Kubikles > Open the link in the clipboard', type: 'action', action: 'open-link' },
-            { id: 'action:ai-assistant', label: 'AI Assistant', path: 'Kubikles > AI Assistant', type: 'action', action: 'ai-assistant' },
+            ...active.filter(plugin => plugin.Panel).map(({ id, name }) => ({
+                id: 'action:panel:' + id, label: name, path: 'Kubikles > ' + name, type: 'action', action: 'panel', panel: id,
+            })),
             { id: 'action:settings', label: 'Settings', path: 'Kubikles > Settings', type: 'action', action: 'settings' },
             { id: 'action:performance', label: 'Performance', path: 'Kubikles > Performance', type: 'action', action: 'performance' },
             { id: 'action:debug', label: 'Debug', path: 'Kubikles > Debug', type: 'action', action: 'debug' },
             { id: 'action:report-bug', label: 'Report a Bug', path: 'Kubikles > Report a Bug', type: 'action', action: 'report-bug' },
         ];
         return [...topActions, ...navigationItems, ...appActions];
-    }, [navigationItems, onCreateResource]);
+    }, [navigationItems, onCreateResource, active]);
     const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const inputRef = useRef<any>(null);
@@ -126,7 +131,7 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
         if (item.type === 'action') {
             switch (item.action) {
                 case 'create-resource': onCreateResource?.(); break;
-                case 'ai-assistant': onToggleAI?.(); break;
+                case 'panel': toggle(item.panel); break;
                 case 'settings': openConfigEditor(); break;
                 case 'performance': openPerformancePanel(); break;
                 case 'debug': toggleDebug(); break;
@@ -139,7 +144,7 @@ export default function CommandPalette({ isOpen, onClose, onCreateResource, onTo
             setActiveView(item.viewId);
         }
         onClose();
-    }, [setActiveView, onClose, onCreateResource, onToggleAI, openConfigEditor, openPerformancePanel, toggleDebug]);
+    }, [setActiveView, onClose, onCreateResource, toggle, openConfigEditor, openPerformancePanel, toggleDebug]);
 
     // Handle keyboard navigation
     const handleKeyDown = useCallback((e: any) => {

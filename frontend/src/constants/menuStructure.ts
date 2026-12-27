@@ -1,3 +1,4 @@
+import { helmMenu } from '../plugins/helm/menu';
 import { DEFAULT_MENU_SECTIONS } from './menuSections';
 import {
     CubeIcon,
@@ -19,8 +20,6 @@ import {
     TagIcon,
     Cog6ToothIcon,
     SignalIcon,
-    WrenchScrewdriverIcon,
-    ArchiveBoxIcon,
     UserIcon,
     KeyIcon,
     LinkIcon,
@@ -43,6 +42,7 @@ export interface MenuItemDef {
     label: string;
     icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
     defaultSection: string;
+    plugin?: string;
     /** If true, new items are excluded (hidden) by default instead of auto-injected */
     defaultHidden?: boolean;
 }
@@ -73,7 +73,6 @@ export const ALL_MENU_ITEMS: Record<string, MenuItemDef> = {
     'namespaces':            { id: 'namespaces',            label: 'Namespaces',             icon: FolderIcon,                defaultSection: 'cluster' },
     'events':                { id: 'events',                label: 'Events',                 icon: BellAlertIcon,             defaultSection: 'cluster' },
     'priorityclasses':       { id: 'priorityclasses',       label: 'Priority Classes',       icon: BoltIcon,                  defaultSection: 'cluster' },
-    'embedded-browser':      { id: 'embedded-browser',      label: 'Embedded Browser',       icon: GlobeAltIcon,              defaultSection: 'diagnostics' },
     'pods':                  { id: 'pods',                  label: 'Pods',                   icon: CubeIcon,                  defaultSection: 'workloads' },
     'deployments':           { id: 'deployments',           label: 'Deployments',            icon: RocketLaunchIcon,          defaultSection: 'workloads' },
     'statefulsets':          { id: 'statefulsets',           label: 'StatefulSets',           icon: CircleStackIcon,           defaultSection: 'workloads' },
@@ -95,14 +94,13 @@ export const ALL_MENU_ITEMS: Record<string, MenuItemDef> = {
     'ingressclasses':        { id: 'ingressclasses',        label: 'Ingress Classes',        icon: TagIcon,                   defaultSection: 'network' },
     'networkpolicies':       { id: 'networkpolicies',       label: 'Network Policies',       icon: ShieldCheckIcon,           defaultSection: 'network' },
     'portforwards':          { id: 'portforwards',          label: 'Port Forwards',          icon: SignalIcon,                defaultSection: 'network' },
-    'ingressforwards':       { id: 'ingressforwards',       label: 'Ingress Forwards',       icon: ArrowsRightLeftIcon,       defaultSection: 'network' },
+    'ingressforwards':       { id: 'ingressforwards',       label: 'Ingress Forwards',       icon: ArrowsRightLeftIcon,       defaultSection: 'network', plugin: 'ingress-forwarding' },
     'pvcs':                  { id: 'pvcs',                  label: 'PVCs',                   icon: CircleStackIcon,           defaultSection: 'storage' },
     'pvs':                   { id: 'pvs',                   label: 'PVs',                    icon: ServerStackIcon,           defaultSection: 'storage' },
     'storageclasses':        { id: 'storageclasses',        label: 'Storage Classes',        icon: ServerIcon,                defaultSection: 'storage' },
     'csidrivers':            { id: 'csidrivers',            label: 'CSI Drivers',            icon: CpuChipIcon,               defaultSection: 'storage' },
     'csinodes':              { id: 'csinodes',              label: 'CSI Nodes',              icon: ServerIcon,                defaultSection: 'storage' },
-    'helmreleases':          { id: 'helmreleases',          label: 'Releases',               icon: WrenchScrewdriverIcon,     defaultSection: 'helm' },
-    'helmrepos':             { id: 'helmrepos',             label: 'Chart Sources',          icon: ArchiveBoxIcon,            defaultSection: 'helm' },
+    ...helmMenu,
     'serviceaccounts':       { id: 'serviceaccounts',       label: 'Service Accounts',       icon: UserIcon,                  defaultSection: 'access-control' },
     'roles':                 { id: 'roles',                 label: 'Roles',                  icon: KeyIcon,                   defaultSection: 'access-control' },
     'clusterroles':          { id: 'clusterroles',          label: 'Cluster Roles',          icon: KeyIcon,                   defaultSection: 'access-control' },
@@ -110,12 +108,13 @@ export const ALL_MENU_ITEMS: Record<string, MenuItemDef> = {
     'clusterrolebindings':   { id: 'clusterrolebindings',   label: 'Cluster Role Bindings',  icon: LinkIcon,                  defaultSection: 'access-control' },
     'validatingwebhooks':    { id: 'validatingwebhooks',    label: 'Validating Webhooks',    icon: ShieldCheckIcon,           defaultSection: 'admission-control' },
     'mutatingwebhooks':      { id: 'mutatingwebhooks',      label: 'Mutating Webhooks',      icon: FingerPrintIcon,           defaultSection: 'admission-control' },
-    'flow-timeline':         { id: 'flow-timeline',         label: 'Flow Timeline',          icon: ClockIcon,                 defaultSection: 'diagnostics' },
-    'multi-log-viewer':      { id: 'multi-log-viewer',      label: 'Multi-Pod Logs',         icon: DocumentTextIcon,          defaultSection: 'diagnostics' },
-    'resource-diff':         { id: 'resource-diff',         label: 'Resource Diff',          icon: ArrowsRightLeftIcon,       defaultSection: 'diagnostics' },
-    'rbac-checker':          { id: 'rbac-checker',          label: 'RBAC Checker',           icon: ShieldCheckIcon,           defaultSection: 'diagnostics' },
-    'issue-detector':        { id: 'issue-detector',        label: 'Issue Detector',         icon: BugAntIcon,                defaultSection: 'diagnostics' },
-    'scratchpad':            { id: 'scratchpad',            label: 'Scratch Pad',            icon: PencilSquareIcon,          defaultSection: 'diagnostics' },
+    'flow-timeline':         { id: 'flow-timeline',         label: 'Flow Timeline',          icon: ClockIcon,                 defaultSection: 'diagnostics', plugin: 'flow-timeline' },
+    'multi-log-viewer':      { id: 'multi-log-viewer',      label: 'Multi-Pod Logs',         icon: DocumentTextIcon,          defaultSection: 'diagnostics', plugin: 'multi-log-viewer' },
+    'resource-diff':         { id: 'resource-diff',         label: 'Resource Diff',          icon: ArrowsRightLeftIcon,       defaultSection: 'diagnostics', plugin: 'resource-diff' },
+    'rbac-checker':          { id: 'rbac-checker',          label: 'RBAC Checker',           icon: ShieldCheckIcon,           defaultSection: 'diagnostics', plugin: 'rbac-checker' },
+    'issue-detector':        { id: 'issue-detector',        label: 'Issue Detector',         icon: BugAntIcon,                defaultSection: 'diagnostics', plugin: 'issue-detector' },
+    'scratchpad':            { id: 'scratchpad',            label: 'Scratch Pad',            icon: PencilSquareIcon,          defaultSection: 'diagnostics', plugin: 'scratchpad' },
+    'embedded-browser':      { id: 'embedded-browser',      label: 'Embedded Browser',       icon: GlobeAltIcon,              defaultSection: 'diagnostics', plugin: 'embedded-browser' },
     // Custom Resources "Definitions" is a special entry
     'crds':                  { id: 'crds',                  label: 'Definitions',            icon: PuzzlePieceIcon,           defaultSection: 'custom-resources' },
 };
@@ -140,13 +139,14 @@ export interface ReconcileResult {
 export function reconcileLayout(
     storedLayout: SidebarLayoutSection[],
     excludedItems?: string[],
+    menu = ALL_MENU_ITEMS,
 ): ReconcileResult {
     const excluded = new Set(excludedItems ?? []);
 
     const result = storedLayout
         .map(section => ({
             ...section,
-            items: section.items.filter(id => id in ALL_MENU_ITEMS),
+            items: section.items.filter(id => Object.prototype.hasOwnProperty.call(menu, id)),
         }))
         .filter(section => section.items.length > 0 || section.isCustom || FIXED_SECTION_IDS.has(section.id));
 
@@ -172,7 +172,7 @@ export function reconcileLayout(
 
     // For each registry item, decide: visible, excluded, or truly new
     const newExcluded: string[] = [];
-    for (const [id, def] of Object.entries(ALL_MENU_ITEMS)) {
+    for (const [id, def] of Object.entries(menu)) {
         if (resultItemIds.has(id) || excluded.has(id) || id === 'crds') continue;
         // Truly new item
         if (def.defaultHidden) {
@@ -181,6 +181,9 @@ export function reconcileLayout(
             const targetSection = result.find(s => s.id === def.defaultSection);
             if (targetSection) {
                 targetSection.items.push(id);
+            } else if (id.startsWith('local:')) {
+                // The user may have moved every built-in tool out of Diagnostics.
+                result.push({ id: 'diagnostics', title: 'Diagnostics', items: [id] });
             }
         }
     }
@@ -192,12 +195,14 @@ export function reconcileLayout(
  * Convert DEFAULT_MENU_SECTIONS into SidebarLayoutSection[] format
  * (they're already compatible, just ensure the type)
  */
-export function getDefaultLayout(): SidebarLayoutSection[] {
-    return DEFAULT_MENU_SECTIONS.map(s => ({
+export function getDefaultLayout(menu = ALL_MENU_ITEMS): SidebarLayoutSection[] {
+    const layout = DEFAULT_MENU_SECTIONS.map(s => ({
         id: s.id,
         title: s.title,
         items: [...s.items],
     }));
+    layout.find(s => s.id === 'diagnostics')?.items.push(...Object.keys(menu).filter(id => id.startsWith('local:')));
+    return layout;
 }
 
 /**

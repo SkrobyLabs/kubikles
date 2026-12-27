@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { usePluginPages } from '~/plugins/pages';
 import { useK8s, useNotification, useUI } from '~/context';
 import type { AddNotificationParams, NotificationAction } from '~/context/NotificationContext';
 import { CONTEXT_ACCESS_TIMES_KEY } from '~/context/K8sContext';
@@ -53,10 +54,11 @@ function contextAccessTimes(): Record<string, number> {
 export default function LinkController() {
     const k8s = useK8s();
     const ui = useUI();
+    const { available, isActive } = usePluginPages();
     const { addNotification, updateNotification, removeNotification } = useNotification();
-    const live = useRef({ k8s, ui, addNotification, updateNotification, removeNotification });
+    const live = useRef({ k8s, ui, available, isActive, addNotification, updateNotification, removeNotification });
     useLayoutEffect(() => {
-        live.current = { k8s, ui, addNotification, updateNotification, removeNotification };
+        live.current = { k8s, ui, available, isActive, addNotification, updateNotification, removeNotification };
     });
 
     // What the shortcut links: the element under the pointer, or the focused element when the
@@ -344,6 +346,8 @@ export default function LinkController() {
                 return e ? [e.title, e.message].filter(Boolean).join(': ') : null;
             },
             switchContext: name => k().switchContext(name),
+            viewAvailable: view => live.current.available(view),
+            pluginActive: id => live.current.isActive(id),
             activeView: () => u().activeView,
             setActiveView: view => u().setActiveView(view),
             setNamespaces: next => k().setSelectedNamespaces(next),

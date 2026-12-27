@@ -34,7 +34,6 @@ import {
     XMarkIcon,
 } from '@heroicons/react/24/outline';
 import {
-    ALL_MENU_ITEMS,
     FIXED_SECTION_IDS,
     getDefaultLayout,
     reconcileLayout,
@@ -51,6 +50,7 @@ import {
     getAvailableGroups,
 } from '~/constants/sidebarLayoutUtils';
 import { useConfig } from '~/context';
+import { usePluginPages } from '~/plugins/pages';
 
 // ---- Insertion indicator line ----
 
@@ -269,7 +269,7 @@ function AvailableDropZone({ children }: { children: React.ReactNode }) {
 // ---- Item overlay (shared for drag overlay) ----
 
 function ItemOverlay({ id }: { id: string }) {
-    const def = ALL_MENU_ITEMS[id];
+    const def = usePluginPages().menu[id];
     if (!def) return null;
     const Icon = def.icon;
     return (
@@ -303,21 +303,22 @@ const customCollision: CollisionDetection = (args) => {
 
 export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEditorProps) {
     const { config, setConfig } = useConfig();
+    const { menu } = usePluginPages();
     const excludedItems: string[] = config?.ui?.sidebar?.excludedItems ?? [];
 
     const isModified = (value !== undefined && value !== null) || excludedItems.length > 0;
 
     const layout = useMemo((): SidebarLayoutSection[] => {
         if (value && value.length > 0) {
-            const { sections, newExcluded } = reconcileLayout(value, excludedItems);
+            const { sections, newExcluded } = reconcileLayout(value, excludedItems, menu);
             if (newExcluded.length > 0) {
                 // Persist newly discovered defaultHidden items
                 setConfig('ui.sidebar.excludedItems', [...excludedItems, ...newExcluded]);
             }
             return sections;
         }
-        return getDefaultLayout();
-    }, [value, excludedItems]);
+        return getDefaultLayout(menu);
+    }, [value, excludedItems, menu]);
 
     const [expandedSections, setExpandedSections] = useState<Set<string>>(() =>
         new Set(layout.map((s: any) => s.id))
@@ -336,17 +337,17 @@ export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEd
     );
 
     const availableGroups = useMemo(() => {
-        const groups = getAvailableGroups(layout);
-        // Enrich with icon from ALL_MENU_ITEMS for rendering
+        const groups = getAvailableGroups(layout, menu);
+        // Enrich with icon from menu for rendering
         return groups.map((g: any) => ({
             ...g,
-            items: g.items.map((item: any) => ({ ...item, icon: ALL_MENU_ITEMS[item.id]?.icon })),
+            items: g.items.map((item: any) => ({ ...item, icon: menu[item.id]?.icon })),
         }));
-    }, [layout]);
+    }, [layout, menu]);
 
     const updateLayout = useCallback((newLayout: SidebarLayoutSection[]) => {
-        onChange(isDefaultLayout(newLayout, excludedItems) ? undefined : newLayout);
-    }, [onChange, excludedItems]);
+        onChange(isDefaultLayout(newLayout, excludedItems, menu) ? undefined : newLayout);
+    }, [onChange, excludedItems, menu]);
 
     // ---- Helpers ----
 
@@ -561,12 +562,12 @@ export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEd
     };
 
     const renameItem = (sectionIdx: number, itemId: string, newLabel: string) => {
-        updateLayout(renameItemInLayout(layout, sectionIdx, itemId, newLabel));
+        updateLayout(renameItemInLayout(layout, sectionIdx, itemId, newLabel, menu));
     };
 
     const addItemToSection = (itemId: string, sectionIdx?: number) => {
         // Default to the item's original section if no target specified
-        const targetIdx = sectionIdx ?? layout.findIndex(s => s.id === ALL_MENU_ITEMS[itemId]?.defaultSection);
+        const targetIdx = sectionIdx ?? layout.findIndex(s => s.id === menu[itemId]?.defaultSection);
         updateLayout(addItemToLayout(layout, itemId, targetIdx !== -1 ? targetIdx : undefined));
         if (excludedItems.includes(itemId)) {
             setConfig('ui.sidebar.excludedItems', excludedItems.filter(id => id !== itemId));
@@ -604,7 +605,7 @@ export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEd
     const handleReset = () => {
         onChange(undefined);
         setConfig('ui.sidebar.excludedItems', undefined);
-        setExpandedSections(new Set(getDefaultLayout().map((s: any) => s.id)));
+        setExpandedSections(new Set(getDefaultLayout(menu).map((s: any) => s.id)));
     };
 
     const toggleSection = (sectionId: string) => {
@@ -661,7 +662,7 @@ export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEd
                             {layout.map((section: any, sectionIdx: number) => {
                                 const isFixed = FIXED_SECTION_IDS.has(section.id);
                                 const isExpanded = expandedSections.has(section.id);
-                                const itemIds = isFixed ? [] : section.items.filter((id: any) => ALL_MENU_ITEMS[id]);
+                                const itemIds = isFixed ? [] : section.items.filter((id: any) => menu[id]);
                                 const previewHere = !isFixed && insertPreview?.sectionId === section.id;
 
                                 return (
@@ -680,7 +681,7 @@ export default function SidebarLayoutEditor({ value, onChange }: SidebarLayoutEd
                                         ) : (
                                             <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
                                                 {itemIds.map((itemId: any, itemIdx: number) => {
-                                                    const def = ALL_MENU_ITEMS[itemId];
+                                                    const def = menu[itemId];
                                                     if (!def) return null;
                                                     const displayLabel = section.itemLabels?.[itemId] || def.label;
                                                     const isEditing = editingItemId === itemId;

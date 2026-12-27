@@ -1,27 +1,50 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"kubikles/pkg/debug"
+	"kubikles/pkg/k8s"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
-	browserPodName          = "kubikles-browser"
-	browserPodLabel         = "kubikles.io/component"
-	browserPodLabelVal      = "embedded-browser"
-	browserImage            = "lscr.io/linuxserver/chromium:latest"
-	browserContainerPort    = 3000
-	browserPortFwdLabel     = "Browser: Chromium"
-	browserStartTimeout     = 3 * time.Minute
+	browserSendText      = "browser.sendText"
+	browserPodName       = "kubikles-browser"
+	browserPodLabel      = "kubikles.io/component"
+	browserPodLabelVal   = "embedded-browser"
+	browserImage         = "lscr.io/linuxserver/chromium:latest"
+	browserContainerPort = 3000
+	browserPortFwdLabel  = "Browser: Chromium"
+	browserStartTimeout  = 3 * time.Minute
 )
+
+var embeddedBrowserPlugin = bundledPlugin{
+	id: "embedded-browser", name: "Embedded Browser",
+	description: "Run Chromium in a cluster pod through a local port forward.",
+	permissions: map[string]bool{browserSendText: true},
+	canDisable: func(a *App) error {
+		// Starting can take minutes. Never wait for it under the plugin lock.
+		// Start checks activation under this same session lock, so a successful
+		// disable cannot race a new pod into existence.
+		if !a.embeddedBrowser.mu.TryLock() {
+			return errors.New("Embedded Browser is busy. Wait for the operation to finish and try again.")
+		}
+		defer a.embeddedBrowser.mu.Unlock()
+		if a.embeddedBrowser.session != nil {
+			return errors.New("Stop the browser in Diagnostics → Embedded Browser before disabling this plugin.")
+		}
+		return nil
+	},
+}
 
 // EmbeddedBrowserSession is the public state returned to the frontend.
 type EmbeddedBrowserSession struct {
@@ -32,16 +55,25 @@ type EmbeddedBrowserSession struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// embeddedBrowserState is the private in-memory state held by the App.
-type embeddedBrowserState struct {
-	mu        sync.Mutex
-	session   *EmbeddedBrowserSession
+// Retain a client bound to the starting context for the whole session.
+// Switching the main view to another cluster must not retarget cleanup or paste.
+type browserPodClient interface {
+	GetPod(namespace, name string) (*corev1.Pod, error)
+	ExecCommandInPod(namespace, pod, container string, cmd []string) (string, error)
+	ForceDeletePodChecked(contextName, namespace, name, uid string) error
+}
+
+type browserSession struct {
+	EmbeddedBrowserSession
+	client    browserPodClient
+	podUID    string
 	portFwdID string
 }
 
-// =============================================================================
-// Embedded Browser API
-// =============================================================================
+type embeddedBrowserState struct {
+	mu      sync.Mutex
+	session *browserSession
+}
 
 // StartEmbeddedBrowser creates a Chromium pod in the given namespace and
 // port-forwards its noVNC interface to a random local port.
@@ -49,11 +81,12 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 	a.embeddedBrowser.mu.Lock()
 	defer a.embeddedBrowser.mu.Unlock()
 
-	// Return existing running session
-	if a.embeddedBrowser.session != nil && a.embeddedBrowser.session.Status == "running" {
-		return *a.embeddedBrowser.session, nil
+	if err := a.plugins.require(embeddedBrowserPlugin.id, ""); err != nil {
+		return EmbeddedBrowserSession{}, err
 	}
-
+	if current := a.embeddedBrowser.session; current != nil {
+		return current.EmbeddedBrowserSession, nil
+	}
 	if a.k8sClient == nil {
 		return EmbeddedBrowserSession{}, fmt.Errorf("k8s client not initialized")
 	}
@@ -61,52 +94,41 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 		return EmbeddedBrowserSession{}, fmt.Errorf("port forward manager not initialized")
 	}
 
-	debug.LogPortforward("StartEmbeddedBrowser", map[string]interface{}{"namespace": namespace})
-
-	sess := &EmbeddedBrowserSession{
-		PodName:   browserPodName,
-		Namespace: namespace,
-		Status:    "starting",
+	currentCtx, paths := a.k8sClient.ContextWithExtraPaths()
+	client, err := k8s.NewClientForContext(currentCtx, paths)
+	if err != nil {
+		return EmbeddedBrowserSession{}, err
+	}
+	// Request a unique name. Starting a session never deletes another user's
+	// pod or a leftover with the same human-readable name.
+	pod, err := client.CreatePod("", namespace, buildBrowserPod(namespace))
+	if err != nil {
+		return EmbeddedBrowserSession{}, fmt.Errorf("create browser pod: %w", err)
+	}
+	sess := &browserSession{
+		EmbeddedBrowserSession: EmbeddedBrowserSession{
+			PodName: pod.Name, Namespace: namespace, Status: "starting",
+		},
+		client: client, podUID: string(pod.UID),
 	}
 	a.embeddedBrowser.session = sess
-
-	// Best-effort delete any leftover pod from a previous session
-	_ = a.k8sClient.ForceDeletePod("", namespace, browserPodName)
-	time.Sleep(500 * time.Millisecond)
-
-	// Create the pod
-	pod := buildBrowserPod(namespace)
-	if _, err := a.k8sClient.CreatePod("", namespace, pod); err != nil {
-		sess.Status = "error"
-		sess.Error = err.Error()
-		a.embeddedBrowser.session = nil
-		return EmbeddedBrowserSession{Status: "error", Error: err.Error()}, fmt.Errorf("create pod: %w", err)
-	}
-
-	// Wait for Ready
-	if err := a.k8sClient.WaitForPodRunning("", namespace, browserPodName, browserStartTimeout); err != nil {
-		_ = a.k8sClient.ForceDeletePod("", namespace, browserPodName)
-		sess.Status = "error"
-		sess.Error = err.Error()
-		a.embeddedBrowser.session = nil
+	fail := func(cause error) (EmbeddedBrowserSession, error) {
+		err := errors.Join(cause, a.stopBrowserLocked())
 		return EmbeddedBrowserSession{Status: "error", Error: err.Error()}, err
 	}
-
-	// Pick a free local port
+	if err := client.WaitForPodRunning("", namespace, pod.Name, browserStartTimeout); err != nil {
+		return fail(err)
+	}
 	localPort := a.portForwardManager.GetRandomAvailablePort()
 	if localPort == 0 {
-		_ = a.k8sClient.ForceDeletePod("", namespace, browserPodName)
-		a.embeddedBrowser.session = nil
-		return EmbeddedBrowserSession{Status: "error", Error: "no available local port"}, fmt.Errorf("no available local port")
+		return fail(errors.New("no available local port"))
 	}
 
-	// Register port-forward config (ephemeral, AutoStart=false)
-	currentCtx := a.k8sClient.GetCurrentContext()
 	cfg, err := a.portForwardManager.AddConfig(PortForwardConfig{
 		Context:      currentCtx,
 		Namespace:    namespace,
 		ResourceType: "pod",
-		ResourceName: browserPodName,
+		ResourceName: pod.Name,
 		LocalPort:    localPort,
 		RemotePort:   browserContainerPort,
 		Label:        browserPortFwdLabel,
@@ -114,52 +136,55 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 		KeepAlive:    true,
 	})
 	if err != nil {
-		_ = a.k8sClient.ForceDeletePod("", namespace, browserPodName)
-		a.embeddedBrowser.session = nil
-		return EmbeddedBrowserSession{Status: "error", Error: err.Error()}, err
+		return fail(err)
 	}
-
-	// Start the actual port forward
+	sess.portFwdID = cfg.ID
 	if err := a.portForwardManager.Start(cfg.ID); err != nil {
-		_ = a.portForwardManager.DeleteConfig(cfg.ID)
-		_ = a.k8sClient.ForceDeletePod("", namespace, browserPodName)
-		a.embeddedBrowser.session = nil
-		return EmbeddedBrowserSession{Status: "error", Error: err.Error()}, err
+		return fail(err)
 	}
 
 	sess.LocalPort = localPort
 	sess.Status = "running"
-	a.embeddedBrowser.portFwdID = cfg.ID
-
 	debug.LogPortforward("StartEmbeddedBrowser: ready", map[string]interface{}{
-		"namespace": namespace,
-		"localPort": localPort,
+		"namespace": namespace, "localPort": localPort,
 	})
-	return *sess, nil
+	return sess.EmbeddedBrowserSession, nil
 }
 
-// StopEmbeddedBrowser tears down the port forward and deletes the pod.
+// StopEmbeddedBrowser stops the port-forward and deletes the session's pod.
 func (a *App) StopEmbeddedBrowser() error {
+	if err := a.plugins.require(embeddedBrowserPlugin.id, ""); err != nil {
+		return err
+	}
+	return a.stopBrowser()
+}
+
+func (a *App) stopBrowser() error {
 	a.embeddedBrowser.mu.Lock()
 	defer a.embeddedBrowser.mu.Unlock()
+	return a.stopBrowserLocked()
+}
 
+// Keep failed cleanup visible and retryable. An already removed or replaced
+// pod is no longer ours and must not be deleted by name.
+func (a *App) stopBrowserLocked() error {
 	sess := a.embeddedBrowser.session
 	if sess == nil {
 		return nil
 	}
-
-	debug.LogPortforward("StopEmbeddedBrowser", map[string]interface{}{"namespace": sess.Namespace})
-
-	if a.embeddedBrowser.portFwdID != "" && a.portForwardManager != nil {
-		_ = a.portForwardManager.Stop(a.embeddedBrowser.portFwdID)
-		_ = a.portForwardManager.DeleteConfig(a.embeddedBrowser.portFwdID)
-		a.embeddedBrowser.portFwdID = ""
+	if sess.portFwdID != "" {
+		// DeleteConfig also stops an active forward. It may already have
+		// been removed from the Port Forwards page.
+		_ = a.portForwardManager.DeleteConfig(sess.portFwdID)
+		sess.portFwdID = ""
 	}
-
-	if a.k8sClient != nil {
-		_ = a.k8sClient.ForceDeletePod("", sess.Namespace, browserPodName)
+	err := sess.client.ForceDeletePodChecked("", sess.Namespace, sess.PodName, sess.podUID)
+	var replaced *k8s.ObjectReplacedError
+	if err != nil && !apierrors.IsNotFound(err) && !errors.As(err, &replaced) {
+		sess.Status = "error"
+		sess.Error = fmt.Sprintf("Could not remove the browser pod %s/%s: %v", sess.Namespace, sess.PodName, err)
+		return errors.New(sess.Error)
 	}
-
 	a.embeddedBrowser.session = nil
 	return nil
 }
@@ -170,18 +195,24 @@ func (a *App) StopEmbeddedBrowser() error {
 // is not available.
 func (a *App) SendTextToEmbeddedBrowser(text string) error {
 	a.embeddedBrowser.mu.Lock()
+	defer a.embeddedBrowser.mu.Unlock()
+	if err := a.plugins.require(embeddedBrowserPlugin.id, browserSendText); err != nil {
+		return err
+	}
 	sess := a.embeddedBrowser.session
-	a.embeddedBrowser.mu.Unlock()
-
 	if sess == nil || sess.Status != "running" {
 		return fmt.Errorf("browser not running")
 	}
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	pod, err := sess.client.GetPod(sess.Namespace, sess.PodName)
+	if err != nil {
+		return err
+	}
+	if string(pod.UID) != sess.podUID {
+		return errors.New("the browser pod was replaced")
 	}
 
 	// Try xclip first (sets X11 clipboard — user can then Ctrl+V)
-	_, err := a.k8sClient.ExecCommandInPod(sess.Namespace, browserPodName, "chromium",
+	_, err = sess.client.ExecCommandInPod(sess.Namespace, sess.PodName, "chromium",
 		[]string{"/bin/sh", "-c", fmt.Sprintf("printf '%%s' %s | xclip -selection clipboard -i", shellescape(text))},
 	)
 	if err == nil {
@@ -189,7 +220,7 @@ func (a *App) SendTextToEmbeddedBrowser(text string) error {
 	}
 
 	// Fallback: xdotool type (types the text into whatever is focused)
-	_, err = a.k8sClient.ExecCommandInPod(sess.Namespace, browserPodName, "chromium",
+	_, err = sess.client.ExecCommandInPod(sess.Namespace, sess.PodName, "chromium",
 		[]string{"xdotool", "type", "--clearmodifiers", "--", text},
 	)
 	return err
@@ -204,10 +235,10 @@ func shellescape(s string) string {
 func (a *App) GetEmbeddedBrowserStatus() EmbeddedBrowserSession {
 	a.embeddedBrowser.mu.Lock()
 	defer a.embeddedBrowser.mu.Unlock()
-	if a.embeddedBrowser.session == nil {
+	if !a.plugins.isActive(embeddedBrowserPlugin.id) || a.embeddedBrowser.session == nil {
 		return EmbeddedBrowserSession{Status: "stopped"}
 	}
-	return *a.embeddedBrowser.session
+	return a.embeddedBrowser.session.EmbeddedBrowserSession
 }
 
 // =============================================================================
@@ -218,8 +249,8 @@ func (a *App) GetEmbeddedBrowserStatus() EmbeddedBrowserSession {
 func buildBrowserPod(namespace string) *corev1.Pod {
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      browserPodName,
-			Namespace: namespace,
+			GenerateName: browserPodName + "-",
+			Namespace:    namespace,
 			Labels: map[string]string{
 				"app":           browserPodName,
 				browserPodLabel: browserPodLabelVal,

@@ -1,3 +1,4 @@
+import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowUturnLeftIcon, CheckCircleIcon, XCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { GetHelmReleaseHistory, RollbackHelmRelease } from 'wailsjs/go/app/App';
@@ -26,6 +27,7 @@ const getStatusIcon = (status: any) => {
 };
 
 export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0 }: any) {
+    const canWrite = usePluginPermission('helm', 'helm.releases.write');
     const { currentContext, lastRefresh, triggerRefresh } = useK8s();
     const { openModal, closeModal } = useUI();
     const { addNotification } = useNotification();
@@ -65,6 +67,7 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
 
     const handleRollback = (revision: any) => {
         openModal({
+            pluginId: 'helm',
             title: `Rollback to Revision ${revision}?`,
             content: `Are you sure you want to rollback "${release.name}" to revision ${revision}? This will create a new revision.`,
             confirmText: 'Rollback',
@@ -171,7 +174,7 @@ export default function HelmReleaseHistoryTab({ release, isStale, refreshKey = 0
                                     {h.description || '-'}
                                 </td>
                                 <td className="px-4 py-2">
-                                    {h.revision !== currentRevision && h.status?.toLowerCase() !== 'failed' && !isStale && (
+                                    {canWrite && h.revision !== currentRevision && h.status?.toLowerCase() !== 'failed' && !isStale && (
                                         <button
                                             onClick={() => handleRollback(h.revision)}
                                             className="flex items-center gap-1 px-2 py-1 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-900/30 rounded"

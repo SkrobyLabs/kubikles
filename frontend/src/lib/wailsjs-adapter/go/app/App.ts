@@ -69,7 +69,8 @@ const handler = {
                 if (bulk.used) return bulk.value;
             }
             if (isServerMode()) {
-                if (typeof prop === 'string' && prop.includes('Companion')) {
+                if (typeof prop === 'string' && (prop.includes('Companion') || prop.includes('LocalPlugin') ||
+                    prop === 'SetPluginEnabled' || prop === 'SetPluginPermission')) {
                     throw new Error(`${String(prop)} is available only in the desktop application`);
                 }
                 return callAPI(prop, ...args);
@@ -85,6 +86,26 @@ const handler = {
 };
 
 const AppProxy = new Proxy({}, handler);
+
+export function GetPlugins(...args) { return AppProxy.GetPlugins(...args); }
+export function GetLocalPluginManager(...args) { return AppProxy.GetLocalPluginManager(...args); }
+export function PreviewLocalPluginRelease(...args) { return AppProxy.PreviewLocalPluginRelease(...args); }
+export function ApplyLocalPluginRelease(...args) { return AppProxy.ApplyLocalPluginRelease(...args); }
+export function SetLocalPluginPinned(...args) { return AppProxy.SetLocalPluginPinned(...args); }
+export function PreviewLocalPlugin(...args) { return AppProxy.PreviewLocalPlugin(...args); }
+export function InstallLocalPlugin(...args) { return AppProxy.InstallLocalPlugin(...args); }
+export function PreviewLocalPluginFromGit(...args) { return AppProxy.PreviewLocalPluginFromGit(...args); }
+export function InstallLocalPluginFromGit(...args) { return AppProxy.InstallLocalPluginFromGit(...args); }
+export function PreviewLocalPluginFromURL(...args) { return AppProxy.PreviewLocalPluginFromURL(...args); }
+export function PreviewLocalPluginURLAsset(...args) { return AppProxy.PreviewLocalPluginURLAsset(...args); }
+export function CheckLocalPluginURLUpdate(...args) { return AppProxy.CheckLocalPluginURLUpdate(...args); }
+export function InstallLocalPluginFromURL(...args) { return AppProxy.InstallLocalPluginFromURL(...args); }
+export function RunLocalPlugin(...args) { return AppProxy.RunLocalPlugin(...args); }
+export function RemoveLocalPlugin(...args) { return AppProxy.RemoveLocalPlugin(...args); }
+export function RescanLocalPlugins(...args) { return AppProxy.RescanLocalPlugins(...args); }
+export function OpenLocalPluginFolder(...args) { return AppProxy.OpenLocalPluginFolder(...args); }
+export function SetPluginEnabled(...args) { return AppProxy.SetPluginEnabled(...args); }
+export function SetPluginPermission(...args) { return AppProxy.SetPluginPermission(...args); }
 
 // The bulk transport asks for its descriptor through the regular binding path.
 setBulkInfoLoader(() => AppProxy.GetBulkInfo());

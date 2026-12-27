@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Editor from '@monaco-editor/react';
-import { GetConfigMapYaml, UpdateConfigMapYaml, GetConfigMapData, UpdateConfigMapData, GetAllCertificateInfo, SaveDataEntryValue } from 'wailsjs/go/app/App';
+import { GetConfigMapYaml, UpdateConfigMapYaml, GetConfigMapData, UpdateConfigMapData, SaveDataEntryValue } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
 import Logger from '~/utils/Logger';
-import { TrashIcon, PlusIcon, LockClosedIcon, MagnifyingGlassIcon, ShieldCheckIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
-import CertificateModal from './CertificateModal';
-import { CertificateBadge, makeCertificateCacheEntry } from './certificateBadge';
+import { TrashIcon, PlusIcon, LockClosedIcon, MagnifyingGlassIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { EditorValueActions } from '~/plugins/EditorValueActions';
 
 const MODE_YAML = 'yaml';
 const MODE_KEYVALUE = 'keyvalue';
@@ -45,54 +44,8 @@ export default function ConfigMapEditor({ namespace, resourceName, onClose, tabC
     const [keySearchTerm, setKeySearchTerm] = useState('');
     const editorRef = useRef<any>(null);
     const nextIdRef = useRef(0);
-    const [certInfoCache, setCertInfoCache] = useState<Record<string, any>>({});
-    const [selectedCert, setSelectedCert] = useState<any>(null); // { certificates: [], pemData } for modal
-
     // Check if this tab is stale (opened in a different context)
     const isStale = tabContext && tabContext !== currentContext;
-
-    // Check if a value looks like a PEM certificate
-    const getTextValue = (entry: any) => (!entry.isBinary && entry.encoding !== 'base64' && entry.source !== 'binaryData' ? entry.value : '');
-
-    const isPEMCertificate = (entry: any) => getTextValue(entry)?.includes('-----BEGIN CERTIFICATE-----');
-
-    // Load certificate chain info for entries that look like certificates
-    useEffect(() => {
-        const loadCertInfo = async () => {
-            for (const entry of configMapEntries) {
-                if (isPEMCertificate(entry) && !certInfoCache[entry.id]) {
-                    try {
-                        const certificates = await GetAllCertificateInfo(getTextValue(entry));
-                        if (certificates?.length > 0) {
-                            setCertInfoCache(prev => ({ ...prev, [entry.id]: makeCertificateCacheEntry(certificates) }));
-                        }
-                    } catch (err: any) {
-                        Logger.debug("Failed to parse certificate", { key: entry.key, error: err }, 'config');
-                    }
-                }
-            }
-        };
-        if (mode === MODE_KEYVALUE && configMapEntries.length > 0) {
-            loadCertInfo();
-        }
-    }, [configMapEntries, mode]);
-
-    // Handle opening certificate modal
-    const handleViewCertificate = async (entry: any) => {
-        try {
-            const cached = certInfoCache[entry.id];
-            const certificates = cached?.certificates || await GetAllCertificateInfo(getTextValue(entry));
-            if (certificates?.length > 0) {
-                if (!certInfoCache[entry.id]) {
-                    setCertInfoCache(prev => ({ ...prev, [entry.id]: makeCertificateCacheEntry(certificates) }));
-                }
-                setSelectedCert({ certificates, pemData: getTextValue(entry) });
-            }
-        } catch (err: any) {
-            Logger.error("Failed to get certificate info", err, 'config');
-            addNotification({ type: 'error', title: 'Failed to parse certificate', message: String(err) });
-        }
-    };
 
     const generateId = () => {
         nextIdRef.current += 1;
@@ -383,8 +336,6 @@ export default function ConfigMapEditor({ namespace, resourceName, onClose, tabC
                             {configMapEntries
                                 .filter((entry: any) => !keySearchTerm || entry.key.toLowerCase().includes(keySearchTerm.toLowerCase()))
                                 .map((entry) => {
-                                    const isCert = isPEMCertificate(entry);
-                                    const certInfo = certInfoCache[entry.id];
                                     return (
                                         <div key={entry.id} className="flex items-start gap-2 bg-surface-light rounded-md p-3">
                                             <input
@@ -411,15 +362,7 @@ export default function ConfigMapEditor({ namespace, resourceName, onClose, tabC
                                                     autoCapitalize="off"
                                                     spellCheck="false"
                                                 />
-                                                {/* Certificate expiry badge */}
-                                                {isCert && certInfo && (
-                                                    <div className="mt-1.5">
-                                                        <CertificateBadge
-                                                            cacheEntry={certInfo}
-                                                            onClick={() => handleViewCertificate(entry)}
-                                                        />
-                                                    </div>
-                                                )}
+                                                <EditorValueActions entry={entry} />
                                                 {entry.source === 'binaryData' && (
                                                     <div className="mt-1.5">
                                                         <span className="inline-flex items-center px-2 py-0.5 text-xs rounded border bg-amber-600/20 text-amber-400 border-amber-500/30">
@@ -429,15 +372,6 @@ export default function ConfigMapEditor({ namespace, resourceName, onClose, tabC
                                                 )}
                                             </div>
                                             <div className="flex flex-col gap-1 shrink-0">
-                                                {isCert && (
-                                                    <button
-                                                        onClick={() => handleViewCertificate(entry)}
-                                                        className="p-1.5 text-blue-400 hover:text-blue-300 hover:bg-blue-900/20 rounded transition-colors"
-                                                        title="View certificate details"
-                                                    >
-                                                        <ShieldCheckIcon className="h-4 w-4" />
-                                                    </button>
-                                                )}
                                                 <button
                                                     onClick={() => !isStale && handleDeleteEntry(entry.id)}
                                                     disabled={isStale}
@@ -480,15 +414,6 @@ export default function ConfigMapEditor({ namespace, resourceName, onClose, tabC
                     </div>
                 )}
             </div>
-
-            {/* Certificate Details Modal */}
-            {selectedCert && (
-                <CertificateModal
-                    certificates={selectedCert.certificates}
-                    pemData={selectedCert.pemData}
-                    onClose={() => setSelectedCert(null)}
-                />
-            )}
         </div>
     );
 }

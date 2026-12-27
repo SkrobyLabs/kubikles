@@ -62,7 +62,6 @@ export default function SecretActionsMenu({ secret, isOpen, menuPosition, onOpen
                 <ShareIcon className="h-4 w-4" />
                 Dependencies
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="secret"
                 namespace={secret.metadata?.namespace}

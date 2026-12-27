@@ -25,10 +25,11 @@ vi.mock('~/context', () => ({
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 
 import AIProviderSettings from './AIProviderSettings';
-import ConfigSection from './ConfigSection';
-import { configSchema, searchFields } from '~/config/configSchema';
+import AISettings from '~/plugins/ai/Settings';
+import { aiSchema } from '~/plugins/ai/config';
+import { searchFields } from '~/config/configSchema';
 
-const { _meta, ...aiFields } = configSchema.ai;
+const { _meta, ...aiFields } = aiSchema;
 
 const render = (props: Partial<React.ComponentProps<typeof AIProviderSettings>> = {}) =>
     renderToStaticMarkup(
@@ -99,7 +100,7 @@ describe('AIProviderSettings', () => {
 describe('ConfigSection ai', () => {
     it('renders one provider panel and no other provider fields', () => {
         const html = renderToStaticMarkup(
-            <ConfigSection section="ai" config={{ ai: { model: 'openai-api/gpt-5' } }} onFieldChange={() => {}} searchResults={null} />,
+            <AISettings config={{ ai: { model: 'openai-api/gpt-5' } }} onFieldChange={() => {}} searchResults={null} />,
         );
         expect(html.match(/data-testid="ai-provider-panel"/g)).toHaveLength(1);
         expect(html).toContain('Default model for new chats');
@@ -111,10 +112,10 @@ describe('ConfigSection ai', () => {
     });
 
     it('shows the provider panel with the Bedrock fields when searching for "Bedrock"', () => {
-        const results = searchFields('Bedrock');
+        const results = searchFields('Bedrock', { ai: aiSchema });
         expect(results).toHaveProperty('ai');
         const html = renderToStaticMarkup(
-            <ConfigSection section="ai" config={{ ai: { model: 'anthropic-api/sonnet' } }} onFieldChange={() => {}} searchResults={results} />,
+            <AISettings config={{ ai: { model: 'anthropic-api/sonnet' } }} onFieldChange={() => {}} searchResults={results} />,
         );
         expect(html).toContain('data-testid="ai-provider-panel"');
         expect(html).toContain('Profile');
@@ -122,7 +123,7 @@ describe('ConfigSection ai', () => {
     });
 
     it('finds the API key fields when searching for "API key"', () => {
-        expect(searchFields('API key')?.ai).toEqual(
+        expect(searchFields('API key', { ai: aiSchema })?.ai).toEqual(
             expect.arrayContaining(['apiKey', 'openaiApiKey', 'geminiApiKey', 'deepseekApiKey']),
         );
     });

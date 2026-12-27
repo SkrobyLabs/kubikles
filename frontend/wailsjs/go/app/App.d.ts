@@ -17,6 +17,8 @@ export function AddHelmRepository(arg1:string,arg2:string,arg3:number):Promise<v
 
 export function AddPortForwardConfig(arg1:app.PortForwardConfig):Promise<app.PortForwardConfig>;
 
+export function ApplyLocalPluginRelease(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PluginStatus>>;
+
 export function ApplyYAML(arg1:string):Promise<void>;
 
 export function BulkBenchIPC(arg1:number):Promise<Array<Record<string, any>>>;
@@ -34,6 +36,8 @@ export function CancelListRequest(arg1:string):Promise<boolean>;
 export function CancelMetricsRequest(arg1:string):Promise<boolean>;
 
 export function CheckAIProvider():Promise<app.AIProviderStatus>;
+
+export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
@@ -323,6 +327,8 @@ export function GetListOutcome(arg1:string):Promise<app.ListOutcomeResult>;
 
 export function GetListRequestStats():Promise<app.ListRequestStats>;
 
+export function GetLocalPluginManager():Promise<app.LocalPluginManager>;
+
 export function GetManagedHosts():Promise<Array<string>>;
 
 export function GetMetricsEventMarkers(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<k8s.LifecycleMarker>>;
@@ -364,6 +370,8 @@ export function GetPVCYaml(arg1:string,arg2:string):Promise<string>;
 export function GetPVYaml(arg1:string):Promise<string>;
 
 export function GetPerformanceMetrics():Promise<app.PerformanceMetrics>;
+
+export function GetPlugins():Promise<Array<app.PluginStatus>>;
 
 export function GetPodEvictionInfo(arg1:string,arg2:string):Promise<k8s.PodEvictionInfo>;
 
@@ -448,6 +456,12 @@ export function HelmDryRunUpgrade(arg1:string,arg2:string,arg3:helm.UpgradeOptio
 export function HelmTemplateRelease(arg1:string,arg2:string,arg3:helm.UpgradeOptions):Promise<helm.TemplateResult>;
 
 export function HelmValidateValues(arg1:helm.UpgradeOptions):Promise<Array<helm.ValidationError>>;
+
+export function InstallLocalPlugin(arg1:string,arg2:string):Promise<Array<app.PluginStatus>>;
+
+export function InstallLocalPluginFromGit(arg1:string):Promise<Array<app.PluginStatus>>;
+
+export function InstallLocalPluginFromURL(arg1:string):Promise<Array<app.PluginStatus>>;
 
 export function IsDebugClusterEnabled():Promise<boolean>;
 
@@ -577,6 +591,8 @@ export function OpenCrashLogDir():Promise<void>;
 
 export function OpenIssueRulesDir():Promise<void>;
 
+export function OpenLocalPluginFolder():Promise<void>;
+
 export function OpenThemesDir():Promise<void>;
 
 export function OpenView(arg1:rows.ViewSpec):Promise<rows.ViewOpenResult>;
@@ -584,6 +600,16 @@ export function OpenView(arg1:rows.ViewSpec):Promise<rows.ViewOpenResult>;
 export function PrepareCompanionTrust(arg1:string):Promise<companion.TrustMetadata>;
 
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
+
+export function PreviewLocalPlugin(arg1:string,arg2:string):Promise<app.PluginStatus>;
+
+export function PreviewLocalPluginFromGit():Promise<app.LocalPluginGitReview>;
+
+export function PreviewLocalPluginFromURL(arg1:string):Promise<app.LocalPluginURLReview>;
+
+export function PreviewLocalPluginRelease(arg1:string,arg2:string,arg3:string):Promise<app.PluginStatus>;
+
+export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
 
@@ -597,11 +623,15 @@ export function RemoveHelmRepository(arg1:string):Promise<void>;
 
 export function RemoveIngressForwardProfile(arg1:string):Promise<void>;
 
+export function RemoveLocalPlugin(arg1:string,arg2:string):Promise<Array<app.PluginStatus>>;
+
 export function RemoveOCIRegistry(arg1:string):Promise<void>;
 
 export function RenameContext(arg1:string,arg2:string):Promise<void>;
 
 export function ReportBulkProbe(arg1:Record<string, any>):Promise<void>;
+
+export function RescanLocalPlugins():Promise<Array<app.PluginStatus>>;
 
 export function ResetCompanionTrust():Promise<void>;
 
@@ -626,6 +656,8 @@ export function RevokeCompanionSession(arg1:string):Promise<void>;
 export function RollbackHelmRelease(arg1:string,arg2:string,arg3:number):Promise<void>;
 
 export function RunIssueScan(arg1:Array<string>,arg2:Array<string>,arg3:Array<string>,arg4:boolean):Promise<issuedetector.ScanResult>;
+
+export function RunLocalPlugin(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function SaveDataEntryValue(arg1:k8s.DataEntry,arg2:string):Promise<void>;
 
@@ -689,11 +721,17 @@ export function SetK8sAPITimeout(arg1:number):Promise<void>;
 
 export function SetLegacyEventDedupe(arg1:boolean):Promise<void>;
 
+export function SetLocalPluginPinned(arg1:string,arg2:string,arg3:boolean):Promise<Array<app.PluginStatus>>;
+
 export function SetMetricsOverlayConfig(arg1:string,arg2:number):Promise<void>;
 
 export function SetNodeSchedulable(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetOCIRegistryPriority(arg1:string,arg2:number):Promise<void>;
+
+export function SetPluginEnabled(arg1:string,arg2:boolean):Promise<Array<app.PluginStatus>>;
+
+export function SetPluginPermission(arg1:string,arg2:string,arg3:boolean):Promise<Array<app.PluginStatus>>;
 
 export function SetRequestCancellationEnabled(arg1:boolean):Promise<void>;
 

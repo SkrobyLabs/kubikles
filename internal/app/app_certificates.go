@@ -1,14 +1,18 @@
 package app
 
 import (
-	"fmt"
+	"errors"
 
 	"kubikles/pkg/certviewer"
 )
 
-// =============================================================================
-// Certificates
-// =============================================================================
+var certificatePlugin = bundledPlugin{
+	id:          "cert-viewer",
+	name:        "Certificate Viewer",
+	description: "Inspect PEM chains and expiry dates in Secrets and ConfigMaps.",
+}
+
+var errCertificateViewerDisabled = errors.New("Certificate Viewer plugin is disabled")
 
 // CertSubjectInfo contains parsed subject/issuer fields
 type CertSubjectInfo struct {
@@ -64,36 +68,46 @@ type CertificateInfo struct {
 	FingerprintSHA1   string `json:"fingerprintSHA1"`
 }
 
-// GetCertificateInfo parses PEM certificate data and returns info for display
+// GetCertificateInfo reports the first certificate, or a non-certificate value.
 func (a *App) GetCertificateInfo(pemData string) (*CertificateInfo, error) {
+	if !a.plugins.isActive(certificatePlugin.id) {
+		return nil, errCertificateViewerDisabled
+	}
 	if !certviewer.IsPEMCertificate(pemData) {
 		return &CertificateInfo{IsCertificate: false}, nil
 	}
-
 	info, err := certviewer.ParseCertInfo(pemData)
 	if err != nil {
 		return nil, err
 	}
+	return certificateInfo(info), nil
+}
 
+// GetAllCertificateInfo parses a complete PEM certificate chain.
+func (a *App) GetAllCertificateInfo(pemData string) ([]*CertificateInfo, error) {
+	if !a.plugins.isActive(certificatePlugin.id) {
+		return nil, errCertificateViewerDisabled
+	}
+	if !certviewer.IsPEMCertificate(pemData) {
+		return nil, errors.New("data does not contain valid PEM certificates")
+	}
+	infos, err := certviewer.ParseAllCertInfo(pemData)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*CertificateInfo, 0, len(infos))
+	for _, info := range infos {
+		result = append(result, certificateInfo(info))
+	}
+	return result, nil
+}
+
+func certificateInfo(info *certviewer.CertInfo) *CertificateInfo {
 	return &CertificateInfo{
-		IsCertificate: true,
-		Subject: CertSubjectInfo{
-			CommonName:         info.Subject.CommonName,
-			Organization:       info.Subject.Organization,
-			OrganizationalUnit: info.Subject.OrganizationalUnit,
-			Country:            info.Subject.Country,
-			Province:           info.Subject.Province,
-			Locality:           info.Subject.Locality,
-		},
-		SubjectRaw: info.SubjectRaw,
-		Issuer: CertSubjectInfo{
-			CommonName:         info.Issuer.CommonName,
-			Organization:       info.Issuer.Organization,
-			OrganizationalUnit: info.Issuer.OrganizationalUnit,
-			Country:            info.Issuer.Country,
-			Province:           info.Issuer.Province,
-			Locality:           info.Issuer.Locality,
-		},
+		IsCertificate:      true,
+		Subject:            CertSubjectInfo(info.Subject),
+		SubjectRaw:         info.SubjectRaw,
+		Issuer:             CertSubjectInfo(info.Issuer),
 		IssuerRaw:          info.IssuerRaw,
 		NotBefore:          info.NotBefore,
 		NotAfter:           info.NotAfter,
@@ -104,10 +118,7 @@ func (a *App) GetCertificateInfo(pemData string) (*CertificateInfo, error) {
 		DNSNames:           info.DNSNames,
 		IPAddresses:        info.IPAddresses,
 		EmailAddresses:     info.EmailAddresses,
-		PublicKey: CertKeyInfo{
-			Algorithm: info.PublicKey.Algorithm,
-			Size:      info.PublicKey.Size,
-		},
+		PublicKey:          CertKeyInfo(info.PublicKey),
 		SignatureAlgorithm: info.SignatureAlgorithm,
 		KeyUsage:           info.KeyUsage,
 		ExtKeyUsage:        info.ExtKeyUsage,
@@ -115,64 +126,5 @@ func (a *App) GetCertificateInfo(pemData string) (*CertificateInfo, error) {
 		Version:            info.Version,
 		FingerprintSHA256:  info.FingerprintSHA256,
 		FingerprintSHA1:    info.FingerprintSHA1,
-	}, nil
-}
-
-// GetAllCertificateInfo parses PEM data and returns info for all certificates (for chains)
-func (a *App) GetAllCertificateInfo(pemData string) ([]*CertificateInfo, error) {
-	if !certviewer.IsPEMCertificate(pemData) {
-		return nil, fmt.Errorf("data does not contain valid PEM certificates")
 	}
-
-	infos, err := certviewer.ParseAllCertInfo(pemData)
-	if err != nil {
-		return nil, err
-	}
-
-	var result []*CertificateInfo
-	for _, info := range infos {
-		result = append(result, &CertificateInfo{
-			IsCertificate: true,
-			Subject: CertSubjectInfo{
-				CommonName:         info.Subject.CommonName,
-				Organization:       info.Subject.Organization,
-				OrganizationalUnit: info.Subject.OrganizationalUnit,
-				Country:            info.Subject.Country,
-				Province:           info.Subject.Province,
-				Locality:           info.Subject.Locality,
-			},
-			SubjectRaw: info.SubjectRaw,
-			Issuer: CertSubjectInfo{
-				CommonName:         info.Issuer.CommonName,
-				Organization:       info.Issuer.Organization,
-				OrganizationalUnit: info.Issuer.OrganizationalUnit,
-				Country:            info.Issuer.Country,
-				Province:           info.Issuer.Province,
-				Locality:           info.Issuer.Locality,
-			},
-			IssuerRaw:          info.IssuerRaw,
-			NotBefore:          info.NotBefore,
-			NotAfter:           info.NotAfter,
-			IsExpired:          info.IsExpired,
-			IsNotYetValid:      info.IsNotYetValid,
-			DaysUntilExpiry:    info.DaysUntilExpiry,
-			ValidityPercentage: info.ValidityPercentage,
-			DNSNames:           info.DNSNames,
-			IPAddresses:        info.IPAddresses,
-			EmailAddresses:     info.EmailAddresses,
-			PublicKey: CertKeyInfo{
-				Algorithm: info.PublicKey.Algorithm,
-				Size:      info.PublicKey.Size,
-			},
-			SignatureAlgorithm: info.SignatureAlgorithm,
-			KeyUsage:           info.KeyUsage,
-			ExtKeyUsage:        info.ExtKeyUsage,
-			SerialNumber:       info.SerialNumber,
-			Version:            info.Version,
-			FingerprintSHA256:  info.FingerprintSHA256,
-			FingerprintSHA1:    info.FingerprintSHA1,
-		})
-	}
-
-	return result, nil
 }

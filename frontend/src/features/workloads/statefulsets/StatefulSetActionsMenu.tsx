@@ -84,7 +84,6 @@ export default function StatefulSetActionsMenu({ statefulSet, isOpen, menuPositi
                     Scale
                 </button>
             )}
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="statefulset"
                 namespace={statefulSet.metadata?.namespace}

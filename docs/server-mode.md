@@ -76,7 +76,7 @@ Some desktop-specific features behave differently in server mode:
 | File save/download dialogs | Native OS dialog | Browser download (limited) |
 | Confirm dialogs | Native OS dialog | Not yet implemented |
 | Open folder (themes, crash logs) | Opens Finder/Explorer | No-op |
-| Drag-and-drop file upload | Full file path | Filename only (browser limitation) |
+| [Pod Files](plugins.md#pod-files) | Browse, create, delete, upload, drop files and download, subject to permissions | Browse, create folders and delete entries subject to server policy. Native transfers are unavailable. |
 | Keyboard shortcuts (zoom) | Native menu | Not available |
 
 ## Container Deployment

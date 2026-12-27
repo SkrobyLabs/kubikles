@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"kubikles/pkg/server"
 )
 
 // methodInfo holds parsed information about an App method.
@@ -132,9 +134,7 @@ func parseAppMethods(fset *token.FileSet, dir string) ([]methodInfo, string) {
 			if !unicode.IsUpper(rune(methodName[0])) {
 				continue
 			}
-			// All Companion administration belongs to the native desktop.
-			// Keep new bindings out of the dispatcher without maintaining a list.
-			if strings.Contains(methodName, "Companion") {
+			if server.IsNativeOnlyMethod(methodName) {
 				continue
 			}
 

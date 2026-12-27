@@ -6,7 +6,12 @@ const harness = vi.hoisted(() => ({
     pending: new Set<string>(), pendingStarts: new Set<string>(), pendingStops: new Set<string>(),
     savedRow: { current: null as any }, effects: [] as Array<() => void>, navigation: '', save: vi.fn(),
     start: vi.fn(), stop: vi.fn(), remove: vi.fn(), cleanupDNS: vi.fn(),
+    allowed: true, legacyActive: false, stopLegacy: vi.fn(),
 }));
+vi.mock('~/plugins/PluginHost', () => ({ usePluginPermission: () => harness.allowed }));
+vi.mock('~/hooks/useIngressForward', () => ({ useIngressForward: () => ({
+    isActive: harness.legacyActive, state: { context: 'cluster-a', status: 'error' }, stop: harness.stopLegacy,
+}) }));
 vi.mock('react', async original => ({
     ...await original<typeof import('react')>(),
     useRef: () => harness.savedRow,
@@ -56,6 +61,7 @@ function action(tree: any, name: string) {
 }
 beforeEach(() => {
     vi.clearAllMocks(); harness.states = []; harness.supported = true; harness.reason = '';
+    harness.allowed = true; harness.legacyActive = false;
     harness.navigation = ''; harness.savedRow.current = null;
     harness.save.mockImplementation(async profile => profile);
     harness.pending = new Set(); harness.pendingStarts = new Set(); harness.pendingStops = new Set();
@@ -63,6 +69,19 @@ beforeEach(() => {
     harness.start.mockResolvedValue(undefined); harness.stop.mockResolvedValue(undefined); harness.remove.mockResolvedValue(undefined);
 });
 describe('global ingress forwarding management', () => {
+    it('keeps Stop and cleanup available after the start grant is revoked', async () => {
+        harness.allowed = false;
+        expect(action(render(), 'Start cluster-b').props.disabled).toBe(true);
+        await action(render(), 'Stop cluster-a').props.onClick();
+        expect(harness.stop).toHaveBeenCalledWith('a');
+        harness.profiles = [];
+        await action(render(), 'Reset local DNS').props.onClick();
+        expect(harness.cleanupDNS).toHaveBeenCalled();
+        harness.legacyActive = true;
+        await action(render(), 'Retry hosts cleanup').props.onClick();
+        expect(harness.stopLegacy).toHaveBeenCalled();
+    });
+
     it('shows all clusters even when another context is selected and acts on the row ID', async () => {
         const tree = render();
         expect(nodes(tree).find(node => node.type === 'select')!.props.value).toBe('');

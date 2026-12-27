@@ -1,9 +1,11 @@
+import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useK8s } from './K8sContext';
 import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
 // Bottom panel tab interface
 export interface BottomTab {
+    pluginId?: string;
     id: string;
     title: string;
     icon?: React.ComponentType;
@@ -19,6 +21,7 @@ export interface BottomTab {
 
 // Modal configuration
 interface ModalConfig {
+    pluginId?: string;
     title: string;
     content: React.ReactNode;
     onClose?: () => void;
@@ -37,10 +40,22 @@ interface ResourceIdentifier {
 }
 
 // Diagnostic view parameters
-interface DiagnosticParams {
+export interface DiagnosticParams {
+    resourceType?: string;
+    namespace?: string;
+    name?: string;
+    initialSubject?: { kind: string; name: string; namespace?: string };
+    initialNamespace?: string;
+    initialPodNames?: string[];
+    initialLabelSelector?: Record<string, string>;
     initialSource?: ResourceIdentifier;
     initialTarget?: ResourceIdentifier;
-    [key: string]: any; // Allow additional params
+}
+
+interface DiagnosticTarget {
+    view: string;
+    revision: number;
+    params: DiagnosticParams;
 }
 
 // Pending search result
@@ -90,9 +105,8 @@ interface UIContextValue {
     setDetailTab: (resourceType: string, tab: string) => void;
 
     // Diagnostic views
-    diagnosticParams: DiagnosticParams | null;
+    diagnosticTarget: DiagnosticTarget | null;
     openDiagnostic: (view: string, params?: DiagnosticParams) => void;
-    consumeDiagnosticParams: () => DiagnosticParams | null;
 
     // Resource comparison
     comparisonSource: ResourceIdentifier | null;
@@ -114,7 +128,9 @@ export const useUI = (): UIContextValue => {
 export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { currentContext } = useK8s();
 
-    const [activeView, setActiveView] = useState<string>('pods');
+    const { available, isActive } = usePluginPages();
+    const [requestedView, setActiveView] = useState<string>(() => localStorage.getItem('kubikles_active_view') || 'pods');
+    const activeView = available(requestedView) ? requestedView : 'pods';
     const [bottomTabs, setBottomTabs] = useState<BottomTab[]>([]);
     const [activeTabId, setActiveTabId] = useState<string | null>(null);
     const [panelHeight, setPanelHeight] = useState<number>(40);
@@ -122,7 +138,11 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     const [modal, setModal] = useState<ModalConfig | null>(null);
 
     // Diagnostic view params - used when navigating to diagnostic views with pre-filled data
-    const [diagnosticParams, setDiagnosticParams] = useState<DiagnosticParams | null>(null);
+    const [target, setTarget] = useState<DiagnosticTarget | null>(null);
+    const diagnosticTarget = target?.view === activeView ? target : null;
+    useEffect(() => {
+        if (target && target.view !== activeView) setTarget(null);
+    }, [activeView, target]);
 
     // Comparison source for resource diff feature
     // Format: { kind: 'pod', namespace: 'default', name: 'nginx-xyz', context: 'my-cluster' }
@@ -152,16 +172,14 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Navigate to a diagnostic view with initial params
     const openDiagnostic = useCallback((view: string, params: DiagnosticParams = {}): void => {
-        setDiagnosticParams(params);
+        if (!available(view)) return;
+        setTarget(previous => ({ view, params, revision: (previous?.revision ?? 0) + 1 }));
         setActiveView(view);
-    }, []);
+    }, [available]);
 
-    // Consume diagnostic params (called by diagnostic component when it mounts)
-    const consumeDiagnosticParams = useCallback((): DiagnosticParams | null => {
-        const result = diagnosticParams;
-        setDiagnosticParams(null);
-        return result;
-    }, [diagnosticParams]);
+    useEffect(() => {
+        if (!available('resource-diff')) setComparisonSourceState(null);
+    }, [available]);
 
     // Set comparison source for resource diff (includes current context for cross-cluster comparison)
     const setComparisonSource = useCallback((kind: string, namespace: string, name: string): void => {
@@ -245,14 +263,21 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         previousContextRef.current = currentContext;
     }, [currentContext, bottomTabs, activeTabId]);
 
-    // Persistence for activeView - save globally (not per-context)
+    // Remove all surfaces owned by a stopped plugin, even in other contexts.
+    // Forget its requested view so re-enabling never navigates unexpectedly.
     useEffect(() => {
-        const saved = localStorage.getItem('kubikles_active_view');
-        if (saved) {
-            setActiveView(saved);
+        if (requestedView !== activeView) setActiveView(activeView);
+        if (modal?.pluginId && !isActive(modal.pluginId)) setModal(null);
+        const stopped = (tab: BottomTab) => tab.pluginId && !isActive(tab.pluginId);
+        if (!bottomTabs.some(stopped)) return;
+        const remaining = bottomTabs.filter(tab => !stopped(tab));
+        setBottomTabs(remaining);
+        if (bottomTabs.some(tab => tab.id === activeTabId && stopped(tab))) {
+            setActiveTabId(remaining.find(tab => !tab.context || tab.context === currentContext || tab.pinned)?.id ?? null);
         }
-    }, []);
+    }, [requestedView, activeView, isActive, modal, bottomTabs, activeTabId, currentContext]);
 
+    // Persistence for activeView - save globally (not per-context)
     useEffect(() => {
         localStorage.setItem('kubikles_active_view', activeView);
     }, [activeView]);
@@ -398,9 +423,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         closeModal,
         getDetailTab,
         setDetailTab,
-        diagnosticParams,
+        diagnosticTarget,
         openDiagnostic,
-        consumeDiagnosticParams,
         comparisonSource,
         setComparisonSource,
         clearComparisonSource,
@@ -426,9 +450,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         closeModal,
         getDetailTab,
         setDetailTab,
-        diagnosticParams,
+        diagnosticTarget,
         openDiagnostic,
-        consumeDiagnosticParams,
         comparisonSource,
         setComparisonSource,
         clearComparisonSource,

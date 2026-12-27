@@ -10,8 +10,8 @@ Reach into running workloads three ways, all without leaving the app:
   workload, combined into one live stream.
 - **Terminal** — open a full interactive shell into a container, with resizing,
   backed by a real pseudo-terminal.
-- **Files** — browse a pod's filesystem, download individual files to your
-  machine, and upload files into the pod (with progress feedback).
+- **Files** — the [Pod Files plugin](../plugins.md#pod-files) lets you browse
+  a container and manage files. Desktop transfers show progress.
 
 ## Why it exists
 
@@ -21,10 +21,8 @@ Keeping logs, shells and files beside the workload lets you follow an error from
 
 - Terminal sessions are platform-specific under the hood — a PTY on Unix/macOS and
   conpty on Windows — but present the same behaviour to the user.
-- Logs require permission to read pod logs. Shells and file transfers require pod exec access. File transfers also depend on the tools available inside the container.
-- In server mode the same streams flow over WebSocket instead of the desktop IPC
-  bridge; native file dialogs degrade to browser download/upload (see
-  [Server Mode](../server-mode.md)).
+- Logs require permission to read pod logs. Shells and file browsing require pod exec access. When file tools are missing, the helper permission lets Kubikles add an ephemeral container with the selected container’s volume mounts.
+- In [server mode](../server-mode.md), you can browse and, if allowed, create folders or delete entries. Uploads and downloads require desktop.
 
 [Code entry point](../../pkg/terminal)
 

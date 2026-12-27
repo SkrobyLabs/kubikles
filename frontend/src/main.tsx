@@ -8,13 +8,17 @@ import { startFontLoading } from './utils/fontLoader'
 import { startDefaultBackendVisibilitySync } from './utils/backendVisibility'
 import { scheduleBulkProbe } from './lib/bulk/probe'
 import App from './App'
+import { GetPlugins } from 'wailsjs/go/app/App'
+import { PluginHost } from './plugins/PluginHost'
+import { pluginCatalog } from './plugins/catalog'
+import { loadPluginRuntime } from './plugins/runtime'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 
-// Configure Monaco to load from local files instead of CDN
-// This is required for Windows where CDN loading may be blocked in webview
+// Keep Monaco offline. Its blob workers need an absolute URL to fetch the
+// bundled JSON and JavaScript language services.
 loader.config({
     paths: {
-        vs: '/monaco-editor/min/vs'
+        vs: new URL('/monaco-editor/min/vs', window.location.href).href
     }
 })
 
@@ -47,13 +51,16 @@ const container = document.getElementById('root')
 
 const root = createRoot(container!)
 
-root.render(
-    <React.StrictMode>
-        <ErrorBoundary>
-            <App />
-        </ErrorBoundary>
-    </React.StrictMode>
-)
-
-// Measure the bulk transport once the first frame is out.
-scheduleBulkProbe()
+// Resolve startup modules before mounting any feature providers.
+loadPluginRuntime(GetPlugins, pluginCatalog).then(runtime => {
+    root.render(
+        <React.StrictMode>
+            <ErrorBoundary>
+                <PluginHost runtime={runtime}>
+                    <App />
+                </PluginHost>
+            </ErrorBoundary>
+        </React.StrictMode>
+    )
+    scheduleBulkProbe()
+})

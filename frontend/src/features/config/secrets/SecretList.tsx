@@ -106,7 +106,7 @@ export default function SecretList({ isVisible }: { isVisible: boolean }) {
     const helmToggle = (
         <label
             className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 cursor-pointer select-none no-drag"
-            title="Helm releases can be managed in the Helm Releases section"
+            title="Hide Secrets that store Helm release history"
         >
             <input
                 type="checkbox"

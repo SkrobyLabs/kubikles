@@ -75,7 +75,6 @@ export default function DaemonSetActionsMenu({ daemonSet, isOpen, menuPosition, 
                 <ArrowPathIcon className="h-4 w-4" />
                 Restart
             </button>
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="daemonset"
                 namespace={daemonSet.metadata?.namespace}

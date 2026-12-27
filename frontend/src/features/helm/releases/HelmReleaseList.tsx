@@ -1,3 +1,4 @@
+import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon, ArrowPathIcon, CheckCircleIcon, ExclamationTriangleIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import ResourceList from '~/components/shared/ResourceList';
@@ -57,6 +58,7 @@ const getStatusClass = (status: any) => {
 };
 
 export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
+    const canWrite = usePluginPermission('helm', 'helm.releases.write');
     const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
     const { openModal, closeModal } = useUI();
     const { addNotification } = useNotification();
@@ -118,6 +120,14 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
 
     });
 
+    // An old confirmation must not reopen if access is restored later.
+    useEffect(() => {
+        if (!canWrite) {
+            closeBulkActionBase();
+            setUpgradeRelease(null);
+        }
+    }, [canWrite, closeBulkActionBase]);
+
     // Wrap closeBulkAction to also refresh the list
     const closeBulkAction = useCallback(() => {
         closeBulkActionBase();
@@ -130,6 +140,7 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
 
     const handleForceStatus = useCallback((release: any) => {
         openModal({
+            pluginId: 'helm',
             title: `Force Status: ${release.name}`,
             content: `Force release "${release.name}" status to "deployed"? This will mark the release as successfully deployed without making any changes to the actual resources.`,
             confirmText: 'Force Deployed',
@@ -287,17 +298,17 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
                 onRowClick={handleRowClick}
                 selectable={true}
                 selection={selection}
-                onBulkDelete={openBulkDelete}
+                onBulkDelete={canWrite ? openBulkDelete : null}
             />
-            <BulkActionModal
+            {canWrite && <BulkActionModal
                 {...bulkModalProps}
                 onClose={closeBulkAction}
                 action={bulkActionModal.action || ''}
                 actionLabel="Uninstall"
                 onExportYaml={handleExportYaml}
-            />
+            />}
 
-            {upgradeRelease && (
+            {canWrite && upgradeRelease && (
                 <HelmUpgradeDialog
                     release={upgradeRelease}
                     onClose={() => setUpgradeRelease(null)}

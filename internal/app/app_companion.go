@@ -4,14 +4,73 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"kubikles/pkg/companion"
+	"kubikles/pkg/crashlog"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+var companionPlugin = bundledPlugin{
+	id:          "companion",
+	name:        "Companion",
+	description: "Link a phone on a trusted network. The listener stays off until you start it.",
+	desktopOnly: true,
+	start: func(a *App, assets fs.FS) pluginHooks {
+		if !a.initializeCompanion(assets) {
+			return pluginHooks{unavailable: "The Companion web assets are unavailable in this build."}
+		}
+		return pluginHooks{stop: a.shutdownCompanion}
+	},
+}
+
+type companionState struct {
+	// Companion is initialized only by native startup. Server mode deliberately
+	// leaves it nil so remote callers cannot administer the phone listener.
+	companionMu      sync.Mutex
+	companionService *companion.Service
+	companionTrust   *companion.TrustStore
+	companionClosing bool
+}
+
+func (a *App) initializeCompanion(assets fs.FS) bool {
+	companionAssets, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
+		crashlog.LogError("Companion assets unavailable: %v", err)
+		return false
+	}
+	a.companionMu.Lock()
+	store, err := companion.UserTrustStore()
+	if err != nil {
+		crashlog.LogError("Companion trust path unavailable: %v", err)
+	}
+	a.companionTrust = store
+	a.companionService = companion.NewDesktopService(companionAssets, a.k8sClient, store)
+	a.companionService.OnStatusChanged(func() { a.emitEvent("companion:status-changed") })
+	a.companionClosing = false
+	a.companionMu.Unlock()
+	return true
+}
+
+func (a *App) shutdownCompanion(ctx context.Context) {
+	a.companionMu.Lock()
+	a.companionClosing = true
+	service := a.companionService
+	a.companionMu.Unlock()
+	if service == nil {
+		return
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := service.Shutdown(shutdownCtx); err != nil {
+		crashlog.LogError("Companion shutdown failed: %v", err)
+	}
+}
 
 var saveCompanionTrustFileDialog = runtime.SaveFileDialog
 var openCompanionTLSFileDialog = runtime.OpenFileDialog

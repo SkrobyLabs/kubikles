@@ -1,4 +1,7 @@
 import { createRoot } from 'react-dom/client'
+import { loadPluginRuntime, type PluginStatus } from '../../src/plugins/runtime'
+import { pluginCatalog } from '../../src/plugins/catalog'
+import { PluginHost } from '../../src/plugins/PluginHost'
 import SidebarFooter from '../../src/components/layout/SidebarFooter'
 import type { CompanionConfig, CompanionSession, CompanionTrustMetadata } from '../../src/components/companion/linkPhoneController'
 import '../../src/index.css'
@@ -83,6 +86,7 @@ Object.assign(window, {
   },
   companionFixture: {
     calls, pair,
+    listeners: () => statusListeners.size,
     connect(live: boolean) {
       connected = live
       if (live && sessions[0]) sessions[0].cookieExpiresAt = new Date(Date.now() + 400 * 86400000).toISOString()
@@ -91,12 +95,26 @@ Object.assign(window, {
   },
 })
 
-createRoot(document.getElementById('root')!).render(
-  <aside className="flex h-screen w-64 flex-col justify-end border-r border-border bg-surface">
-    <SidebarFooter version="v1.2.3" copyVersion={() => calls.push('version')}
-      openSettings={() => calls.push('settings')} openPerformance={() => calls.push('performance')}
-      openDebug={query.has('debug') ? () => calls.push('debug') : undefined}
-      showLinkPhone={!query.has('server')} aiOpen={false}
-      toggleAI={query.has('ai') ? () => calls.push('ai') : undefined} />
-  </aside>
-)
+function TestAssistant() {
+  return <button className="h-7 w-7" aria-label="AI Assistant" onClick={() => calls.push('ai')} />
+}
+const statuses: PluginStatus[] = []
+if (!query.has('server')) {
+  const enabled = !query.has('disabled')
+  statuses.push({ id: 'companion', name: 'Companion', active: enabled, enabled, description: '', readOnlyReason: '' })
+}
+if (query.has('ai')) {
+  statuses.push({ id: 'ai', name: 'AI Assistant', active: true, enabled: true, description: '', readOnlyReason: '' })
+}
+
+loadPluginRuntime(async () => statuses, {
+  ...pluginCatalog, ai: async () => ({ default: { Footer: TestAssistant } }),
+}).then(runtime => createRoot(document.getElementById('root')!).render(
+  <PluginHost runtime={runtime}>
+    <aside className="flex h-screen w-64 flex-col justify-end border-r border-border bg-surface">
+      <SidebarFooter version="v1.2.3" copyVersion={() => calls.push('version')}
+        openSettings={() => calls.push('settings')} openPerformance={() => calls.push('performance')}
+        openDebug={query.has('debug') ? () => calls.push('debug') : undefined} />
+    </aside>
+  </PluginHost>
+))

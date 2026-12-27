@@ -390,13 +390,16 @@ func TestIngressProfileAPIAndLegacyStartShareOwnership(t *testing.T) {
 	m.startTimeout = 5 * time.Second
 	tunnels.wait = true
 	profile := saveTestIngressProfile(t, m, "a", "a.example.com")
-	app := &App{ingressProfiles: m, ingressForwardManager: &IngressForwardManager{}}
+	app := ingressPluginApp(t, m)
 	nativeDone := make(chan error, 1)
 	go func() { nativeDone <- app.StartIngressForwardProfile(profile.ID) }()
 	select {
 	case <-tunnels.started:
 	case <-time.After(time.Second):
 		t.Fatal("native profile did not begin startup")
+	}
+	if _, err := app.SetPluginEnabled(ingressForwardingID, false); err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("disable during startup: %v", err)
 	}
 	legacyDone := make(chan error, 1)
 	go func() { legacyDone <- app.StartIngressForward(IngressController{}, nil) }()
@@ -434,7 +437,7 @@ func TestIngressProfileAPIConcurrentStartRemainsCancelable(t *testing.T) {
 	tunnels.wait = true
 	a := saveTestIngressProfile(t, m, "a", "a.example.com")
 	b := saveTestIngressProfile(t, m, "b", "b.example.com")
-	app := &App{ingressProfiles: m}
+	app := ingressPluginApp(t, m)
 	aDone, bDone := make(chan error, 1), make(chan error, 1)
 	awaitTunnels := func() {
 		t.Helper()
@@ -485,7 +488,7 @@ func TestIngressProfileAPIConcurrentStartRemainsCancelable(t *testing.T) {
 func TestIngressProfileAPIDoesNotQueueUnregisteredStartBehindLegacy(t *testing.T) {
 	m, tunnels, _ := newTestIngressProfiles(t)
 	profile := saveTestIngressProfile(t, m, "a", "a.example.com")
-	app := &App{ingressProfiles: m}
+	app := ingressPluginApp(t, m)
 	app.ingressStartMu.Lock()
 	err := app.StartIngressForwardProfile(profile.ID)
 	app.ingressStartMu.Unlock()

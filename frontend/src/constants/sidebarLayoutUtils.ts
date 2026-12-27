@@ -32,8 +32,9 @@ export function renameItemInLayout(
     sectionIdx: number,
     itemId: string,
     newLabel: string,
+    menu = ALL_MENU_ITEMS,
 ): SidebarLayoutSection[] {
-    const originalLabel = ALL_MENU_ITEMS[itemId]?.label;
+    const originalLabel = menu[itemId]?.label;
     return layout.map((s, i) => {
         if (i !== sectionIdx) return s;
         const labels = { ...(s.itemLabels || {}) };
@@ -99,9 +100,9 @@ export function renameSectionInLayout(
 }
 
 /** Check if a layout matches the defaults (for deciding undefined vs value) */
-export function isDefaultLayout(layout: SidebarLayoutSection[], excludedItems?: string[]): boolean {
+export function isDefaultLayout(layout: SidebarLayoutSection[], excludedItems?: string[], menu = ALL_MENU_ITEMS): boolean {
     if (excludedItems && excludedItems.length > 0) return false;
-    const defaults = getDefaultLayout();
+    const defaults = getDefaultLayout(menu);
     return defaults.length === layout.length &&
         defaults.every((defSection, i) => {
             const section = layout[i];
@@ -117,20 +118,21 @@ export function isDefaultLayout(layout: SidebarLayoutSection[], excludedItems?: 
 /** Compute available (hidden) items grouped by their default section */
 export function getAvailableGroups(
     layout: SidebarLayoutSection[],
+    menu = ALL_MENU_ITEMS,
 ): { sectionId: string; title: string; items: { id: string; label: string }[] }[] {
     const visibleIds = new Set<string>();
     for (const section of layout) {
         for (const itemId of section.items) visibleIds.add(itemId);
     }
 
-    const hiddenIds = Object.keys(ALL_MENU_ITEMS)
+    const hiddenIds = Object.keys(menu)
         .filter(id => id !== 'crds' && !visibleIds.has(id));
     if (hiddenIds.length === 0) return [];
 
     // Group by default section, preserving default section order
     const bySection = new Map<string, { id: string; label: string }[]>();
     for (const id of hiddenIds) {
-        const def = ALL_MENU_ITEMS[id];
+        const def = menu[id];
         const sectionId = def.defaultSection;
         if (!bySection.has(sectionId)) bySection.set(sectionId, []);
         bySection.get(sectionId)!.push({ id, label: def.label });

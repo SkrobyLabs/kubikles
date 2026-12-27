@@ -77,7 +77,6 @@ export default function ReplicaSetActionsMenu({ replicaSet, isOpen, menuPosition
                     Scale
                 </button>
             )}
-            <div className="h-px bg-surface-hover my-1" />
             <ComparisonMenuItems
                 kind="replicaset"
                 namespace={replicaSet.metadata?.namespace}

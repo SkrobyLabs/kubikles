@@ -40,11 +40,18 @@ type IngressForwardEvent struct {
 	State IngressForwardState `json:"state"`
 }
 
+type ingressHosts interface {
+	AddEntries([]hosts.Entry) error
+	AddEntriesWithPortRedirect([]hosts.Entry, int, int) error
+	GetManagedEntries() ([]hosts.Entry, error)
+	RemoveEntries() error
+}
+
 // IngressForwardManager manages ingress forwarding with hosts file updates
 type IngressForwardManager struct {
 	app          *App
 	state        IngressForwardState
-	hostsManager *hosts.Manager
+	hostsManager ingressHosts
 	mutex        sync.RWMutex
 }
 
@@ -433,10 +440,16 @@ func (m *IngressForwardManager) Stop() error {
 	// Clean up hosts file
 	if hostsFileUpdated {
 		if err := m.hostsManager.RemoveEntries(); err != nil {
-			m.app.logDebug("IngressForward: Failed to clean hosts file: %v", err)
-		} else {
-			m.app.logDebug("IngressForward: Cleaned up hosts file entries")
+			// Keep ownership and Stop available until cleanup actually succeeds.
+			failure := fmt.Errorf("hosts cleanup required, retry Stop: %w", err)
+			m.mutex.Lock()
+			m.state.PortForwardIDs = nil
+			m.state.Status, m.state.Error = "error", failure.Error()
+			m.mutex.Unlock()
+			m.emitEvent("error")
+			return failure
 		}
+		m.app.logDebug("IngressForward: Cleaned up hosts file entries")
 	}
 
 	// Reset state
@@ -455,7 +468,7 @@ func (m *IngressForwardManager) Stop() error {
 // RefreshHostnames re-collects hostnames and updates the hosts file
 func (m *IngressForwardManager) RefreshHostnames(namespaces []string) error {
 	m.mutex.RLock()
-	if !m.state.Active {
+	if !m.state.Active || m.state.Status != "running" {
 		m.mutex.RUnlock()
 		return fmt.Errorf("ingress forwarding is not active")
 	}

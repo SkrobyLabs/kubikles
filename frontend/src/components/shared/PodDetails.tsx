@@ -1,3 +1,4 @@
+import { usePluginPages } from '~/plugins/pages';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
     LockClosedIcon,
@@ -33,6 +34,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
     const { currentContext } = useK8s();
     const { handleShell, handleEditYaml, handleShowDependencies, handleFiles } = usePodActions();
     const { getDetailTab, setDetailTab, openDiagnostic, openTab } = useUI();
+    const { available, isActive } = usePluginPages();
     const activeTab = getDetailTab('pod', TAB_BASIC);
     const setActiveTab = (tab: any) => setDetailTab('pod', tab);
 
@@ -322,24 +324,32 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                                 <ShareIcon className="w-4 h-4" />
                             </button>
                         </Tooltip>
-                        <Tooltip content="Browse Files">
-                            <button
-                                onClick={() => handleFiles(pod)}
-                                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                            >
-                                <FolderIcon className="w-4 h-4" />
-                            </button>
-                        </Tooltip>
+                        {isActive('pod-files') && (
+                            <Tooltip content="Browse Files">
+                                <button
+                                    aria-label="Browse Files"
+                                    onClick={() => handleFiles(pod)}
+                                    className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                                >
+                                    <FolderIcon className="w-4 h-4" />
+                                </button>
+                            </Tooltip>
+                        )}
                         {/* Diagnostic tools */}
-                        <div className="h-4 w-px bg-border mx-1" />
-                        <Tooltip content="Flow Timeline">
-                            <button
-                                onClick={handleFlowTimeline}
-                                className="p-1.5 text-gray-400 hover:text-blue-400 hover:bg-white/10 rounded transition-colors"
-                            >
-                                <ClockIcon className="w-4 h-4" />
-                            </button>
-                        </Tooltip>
+                        {available('flow-timeline') && (
+                            <>
+                                <div className="h-4 w-px bg-border mx-1" />
+                                <Tooltip content="Flow Timeline">
+                                    <button
+                                        aria-label="Flow Timeline"
+                                        onClick={handleFlowTimeline}
+                                        className="p-1.5 text-gray-400 hover:text-blue-400 hover:bg-white/10 rounded transition-colors"
+                                    >
+                                        <ClockIcon className="w-4 h-4" />
+                                    </button>
+                                </Tooltip>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>

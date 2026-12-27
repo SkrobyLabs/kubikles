@@ -1,3 +1,4 @@
+import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useState, useMemo } from 'react';
 import { LockClosedIcon, ArrowUturnLeftIcon, ArrowPathIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -13,6 +14,7 @@ const TAB_VALUES = 'values';
 const TAB_EVENTS = 'events';
 
 export default function HelmReleaseDetails({ release, tabContext = '', initialTab = TAB_BASIC }: any) {
+    const canWrite = usePluginPermission('helm', 'helm.releases.write');
     const { currentContext } = useK8s();
     const { handleRollback, handleUninstall } = useHelmReleaseActions();
     const [refreshing, setRefreshing] = useState(false);
@@ -100,7 +102,7 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
                                 onClick={() => handleRollback(release)}
                                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                                 title="Rollback"
-                                disabled={isStale}
+                                disabled={isStale || !canWrite}
                             >
                                 <ArrowUturnLeftIcon className="w-4 h-4" />
                             </button>
@@ -109,7 +111,7 @@ export default function HelmReleaseDetails({ release, tabContext = '', initialTa
                             onClick={() => handleUninstall(release)}
                             className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors"
                             title="Uninstall"
-                            disabled={isStale}
+                            disabled={isStale || !canWrite}
                         >
                             <TrashIcon className="w-4 h-4" />
                         </button>

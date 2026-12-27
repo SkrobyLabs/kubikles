@@ -90,10 +90,15 @@ export default defineConfig({
           src: 'node_modules/monaco-editor/min/vs/editor',
           dest: 'monaco-editor/min/vs'
         },
-        // YAML syntax highlighting
-        {
-          src: 'node_modules/monaco-editor/min/vs/basic-languages/yaml',
+        // Match the bundled editor manifest. JavaScript shares its tokenizer
+        // and language service with TypeScript.
+        ...['yaml', 'xml', 'sql', 'shell', 'markdown', 'javascript', 'typescript', 'go'].map(language => ({
+          src: 'node_modules/monaco-editor/min/vs/basic-languages/' + language,
           dest: 'monaco-editor/min/vs/basic-languages'
+        })),
+        {
+          src: 'node_modules/monaco-editor/min/vs/language/typescript',
+          dest: 'monaco-editor/min/vs/language'
         },
         // JSON language support (for schema validation)
         {

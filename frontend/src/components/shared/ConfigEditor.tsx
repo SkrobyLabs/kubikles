@@ -3,7 +3,7 @@ import Editor from '@monaco-editor/react';
 import { useConfig } from '~/context';
 import { XMarkIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import ConfigEditorUI from './config-editor/ConfigEditorUI';
-import { configSchema } from '~/config/configSchema';
+import { useSettingsSchema } from '~/plugins/config';
 
 // Build flat description map from configSchema (single source of truth).
 // Walks the schema tree and collects "path → description" for every typed field.
@@ -22,16 +22,15 @@ function buildDescriptions(schema: any, prefix = ''): Record<string, string> {
     }
     return map;
 }
-const configDescriptions = buildDescriptions(configSchema);
 
 // Convert nested object to flat key=value format with comments
-const flattenConfig = (obj: any, prefix = ''): string[] => {
+const flattenConfig = (obj: any, configDescriptions: Record<string, string>, prefix = ''): string[] => {
     const lines: string[] = [];
     for (const key in obj) {
         const fullKey = prefix ? `${prefix}.${key}` : key;
         const value = obj[key];
         if (value && typeof value === 'object' && !Array.isArray(value)) {
-            lines.push(...flattenConfig(value, fullKey));
+            lines.push(...flattenConfig(value, configDescriptions, fullKey));
         } else if (value !== undefined) {
             // Add description comment if available
             const description = configDescriptions[fullKey];
@@ -117,6 +116,7 @@ const unflattenConfig = (text: string) => {
 };
 
 export default function ConfigEditor() {
+    const schema = useSettingsSchema();
     const {
         config,
         getConfigJson,
@@ -136,7 +136,7 @@ export default function ConfigEditor() {
     // Generate content based on mode
     const generateContent = (cfg: any, targetMode: string) => {
         if (targetMode === 'flat') {
-            return flattenConfig(cfg).join('\n');
+            return flattenConfig(cfg, buildDescriptions(schema)).join('\n');
         }
         return JSON.stringify(cfg, null, 2);
     };

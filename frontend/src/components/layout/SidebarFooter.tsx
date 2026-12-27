@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-    BugAntIcon, ChartBarIcon, Cog6ToothIcon, EllipsisHorizontalIcon, InformationCircleIcon, SparklesIcon,
+    BugAntIcon, ChartBarIcon, Cog6ToothIcon, EllipsisHorizontalIcon, InformationCircleIcon,
 } from '@heroicons/react/24/outline';
-import { LinkPhoneControl } from '../companion/LinkPhoneDialog';
+import { PluginFooter } from '~/plugins/PluginHost';
 
 interface SidebarFooterProps {
     version: string;
@@ -10,13 +10,10 @@ interface SidebarFooterProps {
     openSettings: () => void;
     openPerformance: () => void;
     openDebug?: () => void;
-    showLinkPhone: boolean;
-    toggleAI?: () => void;
-    aiOpen: boolean;
 }
 
 export default function SidebarFooter({
-    version, copyVersion, openSettings, openPerformance, openDebug, showLinkPhone, toggleAI, aiOpen,
+    version, copyVersion, openSettings, openPerformance, openDebug,
 }: SidebarFooterProps) {
     const [open, setOpen] = useState(false);
     const menuId = useId();
@@ -100,15 +97,7 @@ export default function SidebarFooter({
                     </div>
                 )}
             </div>
-            {showLinkPhone && <LinkPhoneControl />}
-            {toggleAI && (
-                <button type="button" onClick={toggleAI} title="AI Assistant" aria-label="AI Assistant" aria-pressed={aiOpen}
-                    className={`flex h-7 w-7 items-center justify-center rounded transition-colors focus-visible:outline-primary ${
-                        aiOpen ? 'text-purple-400 bg-purple-500/15' : 'text-gray-400 hover:text-purple-400 hover:bg-surface-hover'
-                    }`}>
-                    <SparklesIcon className="h-4 w-4" />
-                </button>
-            )}
+            <PluginFooter />
         </div>
     );
 }
