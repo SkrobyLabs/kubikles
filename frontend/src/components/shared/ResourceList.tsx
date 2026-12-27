@@ -1542,7 +1542,7 @@ export default function ResourceList({
                             <SearchSelect options={namespaces} value={currentNamespace} onChange={onNamespaceChange}
                                 placeholder="Select Namespace..." multiSelect={multiSelectNamespaces} onOpen={refreshNamespaces} />
                         </div>}
-                        <RefreshControls />
+                        <RefreshControls listedAtMs={loadState?.phase === 'complete' && !viewPending ? loadState.listedAtMs : undefined} />
                     </div>
                     <div className="resource-filters">
 
@@ -1736,7 +1736,8 @@ export default function ResourceList({
 
                 {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
                 <div className="resource-body relative min-h-0 flex-1 overflow-hidden"
-                    data-fit-node-metrics={resourceType === 'nodes' && !savedColumnWidths.cpu && !savedColumnWidths.memory && !savedColumnWidths.pods || undefined} data-compact={getConfig('ui.compactRows') === true || undefined}>
+                    data-fit-node-metrics={resourceType === 'nodes' && !savedColumnWidths.cpu && !savedColumnWidths.memory && !savedColumnWidths.pods || undefined}
+                    data-compact={getConfig('ui.compactRows') === true || undefined}>
                     {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-500">
                             {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}

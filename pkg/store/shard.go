@@ -52,7 +52,8 @@ type State struct {
 	Expected       int // 0 when the server did not report a remaining count
 	Error          string
 	Forbidden      bool
-	Synced         bool // a LIST has completed since the shard was (re)built
+	Synced         bool  // a LIST has completed since the shard was (re)built
+	ListedAtMS     int64 // last completed LIST, independent of watch events or window reads
 	Degraded       bool
 	DegradedReason string
 	Mode           Mode // what the shard actually holds
@@ -102,6 +103,7 @@ type Shard struct {
 	errMsg     string
 	forbidden  bool
 	synced     bool
+	listedAtMS int64
 	degraded   bool
 	degradeWhy string
 	mode       Mode
@@ -192,7 +194,7 @@ func (s *Shard) State() State {
 func (s *Shard) stateLocked() State {
 	return State{
 		Phase: s.phase, Loaded: s.loaded, Expected: s.expected, Error: s.errMsg,
-		Forbidden: s.forbidden, Synced: s.synced, Degraded: s.degraded, DegradedReason: s.degradeWhy,
+		Forbidden: s.forbidden, Synced: s.synced, ListedAtMS: s.listedAtMS, Degraded: s.degraded, DegradedReason: s.degradeWhy,
 		Mode: s.mode, Requested: s.requested, RV: s.rv, Entries: len(s.entries), Seq: s.seq,
 	}
 }
@@ -355,6 +357,7 @@ func (s *Shard) clearLocked() {
 	s.entries = make(map[string]*Entry)
 	s.byNS = make(map[string]map[string]*Entry)
 	s.synced = false
+	s.listedAtMS = 0
 	s.rv = ""
 	s.colsPtr.Store(nil)
 	s.loaded, s.expected = 0, 0
@@ -1031,6 +1034,7 @@ func (s *Shard) list(ctx context.Context) (string, error) {
 	s.publishLocked(changes)
 	s.rv = rv
 	s.synced = true
+	s.listedAtMS = s.cfg.clock.Now().UnixMilli()
 	s.expected = s.loaded
 	s.phase = PhaseWatching
 	s.errMsg, s.forbidden = "", false

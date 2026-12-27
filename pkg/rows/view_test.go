@@ -1001,3 +1001,41 @@ func TestRegistryValidation(t *testing.T) {
 }
 
 func noSelector(*Row) map[string]string { return nil }
+
+func TestOldestCompletedListAcrossScopes(t *testing.T) {
+	a, b := newFakeShard(), newFakeShard()
+	a.state.ListedAtMS, b.state.ListedAtMS = 2500, 1200
+	v := View{cfg: &compiled{}, core: &core{}, subs: []*viewSub{
+		{lease: &fakeLease{s: a}}, {lease: &fakeLease{s: b}},
+	}}
+	if got := v.stateLocked(false).ListedAtMS; got != 1200 {
+		t.Fatalf("oldest complete list = %d", got)
+	}
+	b.state.Synced = false
+	if got := v.stateLocked(false).ListedAtMS; got != 0 {
+		t.Fatalf("partial scope claimed a complete list at %d", got)
+	}
+	b.state.Synced = true
+	b.state.ListedAtMS = 0
+	if got := v.stateLocked(false).ListedAtMS; got != 0 {
+		t.Fatalf("unknown completion claimed a complete list at %d", got)
+	}
+}
+
+func TestNewListTimeAloneNotifiesWithoutWindowRefetch(t *testing.T) {
+	env := newEnv(t)
+	sh := env.p.shard("configmaps")
+	sh.setState(func(s *store.State) { s.ListedAtMS = 1200 })
+	_, res := openCM(t, env)
+	if res.State.ListedAtMS != 1200 {
+		t.Fatalf("open = %+v", res.State)
+	}
+	env.m.Poll()
+	env.m.TakeNotices()
+	sh.setState(func(s *store.State) { s.ListedAtMS = 2500 })
+	env.m.Poll()
+	n := env.m.TakeNotices()
+	if len(n) != 1 || n[0].ListedAtMS != 2500 || n[0].WindowChanged {
+		t.Fatalf("unchanged rows after relist = %+v", n)
+	}
+}

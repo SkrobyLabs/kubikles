@@ -88,6 +88,28 @@ beforeEach(() => {
 });
 
 describe('namespaced resource fetching and filtering', () => {
+    it('publishes the oldest completed list in scope and keeps it independent of watch activity', async () => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(1200);
+        let finish!: (rows: any[]) => void;
+        try {
+            const list = vi.fn(async (_id, namespace) => namespace === 'ns-1'
+                ? new Promise<any[]>(resolve => { finish = resolve; }) : [item(namespace)]);
+            const view = setup(list, ns(2));
+            expect((await view.flush()).loadState.listedAtMs).toBeUndefined();
+            clock.mockReturnValue(2300);
+            finish([item('ns-1')]);
+            expect((await view.flush()).loadState.listedAtMs).toBe(1200);
+            clock.mockReturnValue(3600);
+            view.event({ type: 'DELETED', context: 'a', resource: item('ns-0') });
+            const updated = await view.flush();
+            expect(updated.pods).toHaveLength(1);
+            expect(updated.loadState.listedAtMs).toBe(1200);
+            expect(view.context('b').loadState.listedAtMs).toBeUndefined();
+            finish([]);
+            await view.flush();
+        } finally { clock.mockRestore(); }
+    });
+
     it('uses unique IDs for ten namespace requests and returns all results', async () => {
         const list = vi.fn(async (_id, namespace) => [item(namespace)]);
         const view = setup(list, ns(10));

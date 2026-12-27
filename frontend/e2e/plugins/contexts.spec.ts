@@ -116,3 +116,25 @@ test('pod inbox groups repeats, retains readiness and marks the observation on E
     await expect(page.locator('.evidence-time')).toBeVisible();
     await expect(page.locator('.object-heading')).toContainText('api');
 });
+
+test('the last list time is stable across filtering and sorting and available in a narrow pane', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await launch(page, 'pods', 'desktop', connections);
+    const list = page.locator('.inspection-list');
+    const time = list.locator('.resource-listed');
+    await expect(time).toBeVisible();
+    await expect(time).toContainText(/Listed .* UTC/);
+    const listed = await time.getAttribute('datetime');
+    await list.getByRole('button', { name: 'Sort by Name', exact: true }).click();
+    await list.getByLabel('Filter pods').first().fill('example-pod');
+    await expect(list.locator('tr[data-index]')).toHaveCount(1);
+    expect(await time.getAttribute('datetime')).toEqual(listed);
+    await page.setViewportSize({ width: 900, height: 710 });
+    await expect(time).toBeHidden();
+    await list.getByRole('button', { name: /Resource refresh mode/ }).click();
+    await expect(list.locator('.resource-listed-menu')).toHaveAttribute('datetime', listed!);
+    await page.keyboard.press('Escape');
+    await list.getByRole('button', { name: 'Refresh now' }).click();
+    await expect(time).not.toHaveAttribute('datetime', listed!);
+    await expect(time).toHaveAttribute('datetime', /Z$/);
+});

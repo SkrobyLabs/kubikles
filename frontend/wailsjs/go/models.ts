@@ -4481,6 +4481,7 @@ export namespace rows {
 	    phase: string;
 	    loaded: number;
 	    expected: number;
+	    listedAtMs?: number;
 	    error?: string;
 	    forbidden?: boolean;
 	    degraded?: boolean;
@@ -4500,6 +4501,7 @@ export namespace rows {
 	        this.phase = source["phase"];
 	        this.loaded = source["loaded"];
 	        this.expected = source["expected"];
+	        this.listedAtMs = source["listedAtMs"];
 	        this.error = source["error"];
 	        this.forbidden = source["forbidden"];
 	        this.degraded = source["degraded"];

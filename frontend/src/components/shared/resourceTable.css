@@ -174,3 +174,10 @@
 .resource-sort:is(:hover,:focus-visible) { color: var(--color-primary); }
 .resource-body [data-virtuoso-scroller] th:focus-within { z-index: 12; }
 .resource-body [data-virtuoso-scroller] :is(button,input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+.resource-listed, .resource-listed-menu {
+    white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--workspace-muted); font-size: 11.5px;
+}
+.resource-listed-menu { display: block; padding: 5px 9px 8px; white-space: normal; border-bottom: 1px solid var(--color-border); }
+@container resources (max-width: 1099px) { .resource-listed { display: none; } }
+@container resources (max-width: 760px) { .resource-watch-label { display: none; } }

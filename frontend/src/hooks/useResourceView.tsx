@@ -267,8 +267,8 @@ export function useResourceView(resourceType: string, opts: UseResourceViewOptio
         [st?.loaded, st?.expected, phase],
     );
     const loadState = useMemo<ResourceLoadState>(
-        () => ({ phase, error, progress: loadingProgress, retry: refetch }),
-        [phase, error, loadingProgress, refetch],
+        () => ({ phase, error, progress: loadingProgress, retry: refetch, listedAtMs: st?.listedAtMs }),
+        [phase, error, loadingProgress, refetch, st?.listedAtMs],
     );
 
     return {

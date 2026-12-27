@@ -99,6 +99,8 @@ export interface ViewState {
     phase: ViewPhase;
     loaded: number;
     expected: number;
+    /** Oldest completed list in the scope. Absent until every source is known. */
+    listedAtMs?: number;
     error?: string;
     forbidden?: boolean;
     degraded?: boolean;
@@ -176,6 +178,8 @@ export interface ViewNotice {
     phase: ViewPhase;
     loaded: number;
     expected: number;
+    /** Oldest completed list in the scope. Absent until every source is known. */
+    listedAtMs?: number;
     closed?: string;
     selectionStale?: string[];
     windowChanged?: boolean;

@@ -214,6 +214,21 @@ describe('range and eviction', () => {
 });
 
 describe('notices', () => {
+    it('publishes a new list time alone without reloading rows or retaining a stale stamp', async () => {
+        backend.add(5);
+        make();
+        await client.open(baseSpec());
+        await flush();
+        backend.windowCalls.length = 0;
+        const base = { version: backend.version, total: 5, filtered: 5 };
+        for (const listedAtMs of [1000, 2000, undefined]) {
+            feed.emit(notice({ ...base, listedAtMs }));
+            await flush();
+            expect(client.getSnapshot().state?.listedAtMs).toBe(listedAtMs);
+        }
+        expect(backend.windowCalls).toHaveLength(0);
+    });
+
     it('refetches when the window changed and only merges counts otherwise', async () => {
         backend.add(5);
         make();
