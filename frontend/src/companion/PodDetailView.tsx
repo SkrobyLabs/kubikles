@@ -5,6 +5,7 @@ import { health } from './ResourceListView'
 import type { CompanionAPI } from './api'
 import type { ViewScope } from './navigation'
 import type { ActionOutcome, PodContainer, ResourceDetail, ResourceEvents } from './types'
+import type { ReviewedAction } from './oncallController'
 import { PodActions } from './PodActions'
 import { ResourceActions, type RetainedResult } from './ResourceActions'
 import { formatAge, formatWhen } from '../utils/formatting'
@@ -21,8 +22,8 @@ type DetailProps = DetailNavigation & {
   onActionUncertain?: () => void
   events?: ResourceEvents
   actionResult?: RetainedResult
-  onActionOutcome?: (outcome: ActionOutcome) => void
-  onActionUnknown?: (requestId: string, identity: ResourceDetail['identity']) => void
+  onActionOutcome?: (outcome: ActionOutcome, review?: ReviewedAction) => void
+  onActionUnknown?: (requestId: string, identity: ResourceDetail['identity'], review?: ReviewedAction) => void
   onActionBusyChange?: (busy: boolean) => void
   renderExtension?: DetailExtension
 }

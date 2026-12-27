@@ -56,7 +56,7 @@ describe('on-call action controller', () => {
 
   it('requires a server selection token and sends only the selected target UID', async () => {
     const selected = { ...target, identity: { ...identity, name: 'web-2', uid: 'target-2' } }
-    const first = { ...preview, actionId: 'operator.restart', mode: 'selected', allowed: false, previewToken: '', expiresAt: '', targets: [target, selected], requiresSelection: true, selectionToken: 'selection' }
+    const first = { ...preview, actionId: 'operator.restart', mode: 'selected', allowed: false, previewToken: '', expiresAt: '2030-01-01T00:00:00Z', targets: [target, selected], requiresSelection: true, selectionToken: 'selection' }
     const requests: RequestInit[] = []
     const api = new CompanionAPI(async (input, init) => { requests.push(init!); return String(input).includes('/resource-actions?') ? response({ ...catalog, actions: [{ ...catalog.actions[0], id: 'operator.restart', requiresReplicas: false, modes: [{ id: 'selected', label: 'Select one', selectTarget: true }] }] }) : String(input).endsWith('/preview') && requests.filter(request => request.method === 'POST').length === 1 ? response(first) : response({ ...preview, actionId: 'operator.restart', mode: 'selected', targets: [selected] }) })
     const controller = new OncallController(api, { now: () => 0 })
@@ -85,9 +85,10 @@ describe('on-call action controller', () => {
     const controller = new OncallController(api, { now: () => 0, requestID: () => outcome.requestId, onUnknown: unknown })
     controller.open(new ScopeManager().replace(1, identity))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    controller.setReplicas(0)
     await controller.prepare(); await controller.confirm()
     expect(controller.snapshot()).toMatchObject({ phase: 'terminal', requestId: outcome.requestId })
-    expect(unknown).toHaveBeenCalledWith(outcome.requestId, identity)
+    expect(unknown).toHaveBeenCalledWith(outcome.requestId, identity, expect.objectContaining({ target, requestedReplicas: 0 }))
     await controller.recover(outcome.requestId)
     expect(calls.filter(value => value.startsWith('POST') && value.includes('/execute'))).toHaveLength(1)
     expect(calls.some(value => value === `GET /companion/api/v1/resource-actions/result?requestId=${outcome.requestId}`)).toBe(true)
@@ -113,11 +114,47 @@ describe('on-call action controller', () => {
     const controller = new OncallController(new CompanionAPI(async input => String(input).includes('/resource-actions?') ? response(catalog) : response(preview)), { now: () => 0, onBusyChange: busy })
     controller.open(new ScopeManager().replace(1, identity))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    controller.setReplicas(0)
     await controller.prepare()
     expect(controller.snapshot().phase).toBe('confirming')
     expect(busy).toHaveBeenLastCalledWith(true)
     controller.cancel()
     expect(busy).toHaveBeenLastCalledWith(false)
+  })
+
+  it('refuses an altered replica request, instance or proposed target before execute', async () => {
+    for (const altered of [
+      { ...preview, requestedReplicas: 4 },
+      { ...preview, targets: [{ ...target, identity: { ...identity, uid: 'other' } }] },
+      { ...preview, targets: [{ ...target, identity: { ...identity, context: 'other' } }] },
+    ]) {
+      const execute = vi.fn()
+      const controller = new OncallController(new CompanionAPI(async input => {
+        if (String(input).includes('/resource-actions?')) return response(catalog)
+        if (String(input).endsWith('/preview')) return response(altered)
+        return execute()
+      }), { now: () => 0 })
+      controller.open(new ScopeManager().replace(1, identity))
+      await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+      controller.setReplicas(0)
+      await controller.prepare()
+      await controller.confirm()
+      expect(controller.snapshot().phase).toBe('unavailable')
+      expect(execute).not.toHaveBeenCalled()
+    }
+  })
+  it('does not replace a recorded outcome when lookup returns a different target', async () => {
+    const unknown = vi.fn()
+    const recorded = vi.fn()
+    const api = new CompanionAPI(async input => String(input).includes('/resource-actions?') ? response(catalog)
+      : response({ ...outcome, target: { ...target, identity: { ...identity, uid: 'other' } } }))
+    const controller = new OncallController(api, { now: () => 0, onUnknown: unknown, onOutcome: recorded })
+    controller.open(new ScopeManager().replace(1, identity))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    await controller.recover(outcome.requestId, { ...preview, target })
+    expect(controller.snapshot().lookupError).toContain('last recorded outcome')
+    expect(unknown).not.toHaveBeenCalled()
+    expect(recorded).not.toHaveBeenCalled()
   })
 
   it('rejects a preview whose source identity no longer matches the visible resource', async () => {

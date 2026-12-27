@@ -13,13 +13,22 @@ export type OncallState = {
   outcome?: ActionOutcome
   requestId?: string
   message?: string
+  lookupError?: string
+}
+
+// Keep the reviewed change with the result, never a preview or selection token.
+export type ReviewedAction = Pick<ActionPreview, 'actionId' | 'label' | 'mode' | 'summary' | 'currentReplicas' | 'requestedReplicas'> & { target: ActionTarget }
+function reviewed(preview?: ActionPreview): ReviewedAction | undefined {
+  if (!preview || preview.targets.length !== 1) return
+  const { actionId, label, mode, summary, currentReplicas, requestedReplicas } = preview
+  return { actionId, label, mode, summary, currentReplicas, requestedReplicas, target: preview.targets[0] }
 }
 
 export type OncallPorts = {
   now?: () => number
   requestID?: () => string
-  onOutcome?: (outcome: ActionOutcome) => void
-  onUnknown?: (requestId: string, identity: ResourceIdentity) => void
+  onOutcome?: (outcome: ActionOutcome, review?: ReviewedAction) => void
+  onUnknown?: (requestId: string, identity: ResourceIdentity, review?: ReviewedAction) => void
   onBusyChange?: (busy: boolean) => void
   onRefresh?: () => void
 }
@@ -29,6 +38,11 @@ const sameSource = (a: ResourceIdentity, b: ResourceIdentity) => a.context === b
 // resourceVersion observed when its preview was made.  Keep preview checks
 // strict, but let a later read of the same UID recover the recorded result.
 const sameResultTarget = (a: ResourceIdentity, b: ResourceIdentity) => a.context === b.context && a.group === b.group && a.version === b.version && a.resource === b.resource && a.namespace === b.namespace && a.name === b.name && a.uid === b.uid
+
+function matchesReview(result: ActionOutcome, review: ReviewedAction | undefined) {
+  return !!result.target?.identity?.uid && (!review || result.actionId === review.actionId &&
+    result.target.kind === review.target.kind && sameResultTarget(result.target.identity, review.target.identity))
+}
 
 // A result lookup must not replace a live selection, preview or submission.
 // A failed catalog refresh still allows a read of the previous request.
@@ -53,7 +67,7 @@ export class OncallController {
   subscribe(listener: (state: OncallState) => void) { this.listeners.add(listener); listener(this.state); return () => this.listeners.delete(listener) }
   snapshot() { return this.state }
   open(scope: ViewScope) {
-    this.cancelRequest(); this.scope = scope; this.replace({ phase: 'loading', catalog: undefined, action: undefined, mode: undefined, preview: undefined, message: undefined, outcome: undefined, requestId: undefined }); const operation = this.begin()
+    this.cancelRequest(); this.scope = scope; this.replace({ phase: 'loading', catalog: undefined, action: undefined, mode: undefined, preview: undefined, message: undefined, outcome: undefined, requestId: undefined, lookupError: undefined }); const operation = this.begin()
     void this.loadCatalog(operation)
   }
   choose(actionId: string, mode: string, replicas?: number) {
@@ -70,7 +84,12 @@ export class OncallController {
       return
     }
     const prior = this.state.preview
-    if (target && (!prior?.requiresSelection || !prior.selectionToken || !prior.targets.some(item => item.identity.uid === target.identity.uid))) return
+    if (target && (!prior?.requiresSelection || !prior.selectionToken ||
+        !prior.targets.some(item => sameResultTarget(item.identity, target.identity)))) return
+    if (target && !(Date.parse(prior!.expiresAt) > this.now())) {
+      this.unavailable('The target selection expired. Refresh details to review again.')
+      return
+    }
     const operation = this.begin(); this.replace({ phase: 'preparing', message: undefined }); this.ports.onBusyChange?.(true)
     try {
       const body: { identity: ResourceIdentity; actionId: string; mode: string; replicas?: number; selectionToken?: string; targetUID?: string } = { identity: this.scope.identity, actionId: action.id, mode }
@@ -80,10 +99,22 @@ export class OncallController {
       if (!this.current(operation)) return
       if (!sameSource(preview.identity, this.scope.identity) || preview.actionId !== action.id || preview.mode !== mode) { this.unavailable('This resource changed. Refresh before requesting an action.'); return }
       if (preview.requiresSelection) {
-        if (preview.allowed || preview.previewToken || !preview.selectionToken || !preview.targets.length) { this.unavailable('The server returned an invalid target selection.'); return }
+        if (target || preview.allowed || preview.previewToken || !preview.selectionToken || !preview.targets.length ||
+            !(Date.parse(preview.expiresAt) > this.now()) || preview.targets.some(item => !item.identity.uid || item.identity.context !== this.scope!.identity.context) ||
+            new Set(preview.targets.map(item => item.identity.uid)).size !== preview.targets.length) {
+          this.unavailable('The server returned an invalid or expired target selection.')
+          return
+        }
         this.replace({ phase: 'selecting', preview }); return
       }
       if (!preview.allowed || !preview.previewToken || !preview.expiresAt || !(Date.parse(preview.expiresAt) > this.now()) || preview.targets.length !== 1) { this.unavailable(preview.reason || 'This action is not available.', preview); return }
+      const proposed = preview.targets[0]
+      if (!proposed.identity.uid || proposed.identity.context !== this.scope.identity.context ||
+          target && (target.kind !== proposed.kind || !sameResultTarget(target.identity, proposed.identity)) ||
+          action.requiresReplicas && (preview.requestedReplicas !== replicas || !sameResultTarget(proposed.identity, this.scope.identity))) {
+        this.unavailable('The target or proposed change no longer matches the request. Refresh details.')
+        return
+      }
       this.replace({ phase: 'confirming', preview })
     } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) this.unavailable(messageFor(error)) }
     finally { if (this.current(operation) && !this.holdsDetailPolling()) this.ports.onBusyChange?.(false) }
@@ -93,12 +124,12 @@ export class OncallController {
     const preview = this.state.preview
     if (this.state.phase !== 'confirming' || !preview) return
     if (!this.validPreview(preview)) { this.unavailable('This confirmation expired. Refresh details to get a new preview.'); return }
-    const requestId = this.state.requestId || this.requestID()
+    const requestId = this.requestID()
     const operation = this.begin(); this.replace({ phase: 'submitting', requestId }); this.ports.onBusyChange?.(true)
     try {
       const outcome = await this.api.request<ActionOutcome>('POST', '/companion/api/v1/resource-actions/execute', { body: { previewToken: preview.previewToken, requestId }, signal: this.abort!.signal })
       if (!this.current(operation)) return
-      if (!sameSource(outcome.identity, this.scope!.identity) || outcome.requestId !== requestId) { this.unknown(requestId); return }
+      if (!sameSource(outcome.identity, this.scope!.identity) || outcome.requestId !== requestId || !matchesReview(outcome, reviewed(preview))) { this.unknown(requestId); return }
       this.finish(outcome)
     } catch (error) {
       if (!this.current(operation) || error instanceof DOMException && error.name === 'AbortError') return
@@ -106,15 +137,25 @@ export class OncallController {
       else this.unknown(requestId)
     }
   }
-  async recover(requestId: string) {
+  async recover(requestId: string, review?: ReviewedAction) {
     if (!this.scope || !requestId || !canCheckOutcome(this.state.phase)) return
-    const operation = this.begin(); this.replace({ phase: 'preparing', requestId, message: 'Checking the recorded outcome…' }); this.ports.onBusyChange?.(true)
+    const rollback = this.state
+    const operation = this.begin()
+    this.replace({ phase: 'preparing', requestId, lookupError: undefined, message: 'Checking the recorded outcome…' })
+    this.ports.onBusyChange?.(true)
+    const unavailable = () => {
+      this.ports.onBusyChange?.(false)
+      this.replace({ ...rollback, lookupError: 'Could not verify this result. The last recorded outcome is still shown.' })
+    }
     try {
       const outcome = await this.api.request<ActionOutcome>('GET', '/companion/api/v1/resource-actions/result', { query: { requestId }, signal: this.abort!.signal })
       if (!this.current(operation)) return
-      if (!sameResultTarget(outcome.identity, this.scope.identity) || outcome.requestId !== requestId) { this.unknown(requestId); return }
-      this.finish(outcome)
-    } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) this.unknown(requestId) }
+      if (!sameResultTarget(outcome.identity, this.scope.identity) || outcome.requestId !== requestId || !matchesReview(outcome, review)) {
+        unavailable()
+        return
+      }
+      this.finish(outcome, review)
+    } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) unavailable() }
   }
   close() {
     const requestId = this.state.requestId
@@ -124,7 +165,7 @@ export class OncallController {
     // Change phase before aborting so close owns the single uncertainty record.
     this.replace({ phase: 'idle' })
     this.cancelRequest(); this.ports.onBusyChange?.(false)
-    if (submitting && !alreadyAborted && requestId && identity) this.ports.onUnknown?.(requestId, identity)
+    if (submitting && !alreadyAborted && requestId && identity) this.ports.onUnknown?.(requestId, identity, reviewed(this.state.preview))
     this.scope = undefined; this.replace({ phase: 'idle', catalog: undefined, action: undefined, mode: undefined, preview: undefined, message: undefined })
   }
   private async loadCatalog(operation: number) {
@@ -137,18 +178,24 @@ export class OncallController {
       this.replace({ phase: 'ready', catalog, action, mode: action?.modes[0]?.id, replicas: action?.requiresReplicas ? action.currentReplicas : undefined, message: catalog.actions.length ? undefined : 'No supported on-call actions are available for this resource.' })
     } catch (error) { if (this.current(operation) && !(error instanceof DOMException && error.name === 'AbortError')) this.unavailable(messageFor(error)) }
   }
-  private finish(outcome: ActionOutcome) { this.abort = undefined; this.ports.onBusyChange?.(false); this.replace({ phase: 'terminal', outcome, message: outcome.message }); this.ports.onOutcome?.(outcome); this.ports.onRefresh?.() }
+  private finish(outcome: ActionOutcome, review = reviewed(this.state.preview)) {
+    this.abort = undefined
+    this.ports.onBusyChange?.(false)
+    this.replace({ phase: 'terminal', outcome, preview: undefined, message: outcome.message })
+    this.ports.onOutcome?.(outcome, review)
+    this.ports.onRefresh?.()
+  }
   private unknown(requestId: string) {
     const identity = this.scope!.identity
-    this.abort = undefined; this.ports.onBusyChange?.(false); this.ports.onUnknown?.(requestId, identity)
-    this.replace({ phase: 'terminal', requestId, message: 'Outcome unknown; check the recorded outcome before deciding whether to try again.' })
+    this.abort = undefined; this.ports.onBusyChange?.(false); this.ports.onUnknown?.(requestId, identity, reviewed(this.state.preview))
+    this.replace({ phase: 'terminal', requestId, preview: undefined, message: 'Outcome unknown; check the recorded outcome before deciding whether to try again.' })
   }
   private failedOutcome(requestId: string, error: unknown): ActionOutcome {
     const apiError = error instanceof CompanionAPIError ? error : undefined
     const preview = this.state.preview!
     return { requestId, outcome: 'failed', identity: this.scope!.identity, target: preview.targets[0], actionId: preview.actionId, label: preview.label, message: messageFor(error), checkedAt: new Date(this.now()).toISOString(), errorCode: apiError?.code }
   }
-  private begin() { this.cancelRequest(); const controller = new AbortController(); this.abort = controller; this.scope!.signal.addEventListener('abort', () => { if (this.abort !== controller) return; const requestId = this.state.requestId; if (this.state.phase === 'submitting' && requestId) this.ports.onUnknown?.(requestId, this.scope!.identity); controller.abort() }, { once: true }); return ++this.operation }
+  private begin() { this.cancelRequest(); const controller = new AbortController(); this.abort = controller; this.scope!.signal.addEventListener('abort', () => { if (this.abort !== controller) return; const requestId = this.state.requestId; if (this.state.phase === 'submitting' && requestId) this.ports.onUnknown?.(requestId, this.scope!.identity, reviewed(this.state.preview)); controller.abort() }, { once: true }); return ++this.operation }
   private cancelRequest() { this.operation++; this.abort?.abort(); this.abort = undefined }
   private current(operation: number) { return operation === this.operation && !this.abort?.signal.aborted && !!this.scope?.isCurrent() }
   private validPreview(preview: ActionPreview) { return this.scope?.isCurrent() && preview.previewToken !== '' && Date.parse(preview.expiresAt) > this.now() && preview.targets.length === 1 }

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReviewedAction } from './oncallController'
 import { DetailTrail } from './detailTrail'
 import { CompanionAPI } from './api'
 import { Icon } from './Icon'
@@ -33,7 +34,7 @@ const logoutStorage = {
 }
 const LogsView = lazy(() => import('./LogsView').then(module => ({ default: module.LogsView })))
 const ResourceDetailView = lazy(() => import('./PodDetailView').then(module => ({ default: module.ResourceDetailView })))
-type ActionNotice = { message: string; sessionGeneration: number; identity: ResourceIdentity; requestId?: string; outcome?: ActionOutcome; uncertain?: boolean }
+type ActionNotice = { message: string; sessionGeneration: number; identity: ResourceIdentity; requestId?: string; outcome?: ActionOutcome; review?: ReviewedAction; uncertain?: boolean }
 
 export function actionNoticeMatches(notice: ActionNotice | undefined, sessionGeneration: number, identity: ResourceIdentity | undefined) {
   return !!notice && !!identity && notice.sessionGeneration === sessionGeneration && notice.identity.context === identity.context && notice.identity.group === identity.group && notice.identity.version === identity.version && notice.identity.resource === identity.resource && notice.identity.namespace === identity.namespace && notice.identity.name === identity.name && notice.identity.uid === identity.uid
@@ -262,14 +263,17 @@ export default function CompanionApp() {
   }, [detail, detailUID, detailName, logsOpen])
   const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail, scope, scopeNonce, sessionState.generation])
   const allowed = sessionState.phase === 'authenticated' && sessionState.connected
-  const matchingActionNotice = actionNotices.find(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity))
+  const relatedNotices = actionNotices.filter(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity)).reverse()
+  const matchingActionNotice = relatedNotices[0]
   const rememberAction = (notice: ActionNotice) => {
     if (notice.requestId && viewScope?.isCurrent()) revealAction.current = { notice, navigation: navigationRequest.current }
     setActionNotices(current => {
-      const retained = current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity))
+      const retained = current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity) ||
+        (notice.requestId && value.requestId && notice.requestId !== value.requestId))
       // Unresolved requests remain locked across list, kind and context changes
       // until explicitly checked or this session ends.
-      const pending = (value: ActionNotice) => value.uncertain || value.requestId && !value.outcome
+      const pending = (value: ActionNotice) => value.uncertain ||
+        (value.requestId && value.outcome?.outcome !== 'failed' && value.outcome?.outcome !== 'accepted')
       return [...retained.filter(pending), ...retained.filter(value => !pending(value)).slice(-19), notice]
     })
   }
@@ -418,7 +422,8 @@ export default function CompanionApp() {
           locked={matchingActionNotice?.uncertain} kinds={readState.kinds} follow={follow} position={trail.restore(detail.identity.uid)}
           actionResult={matchingActionNotice?.requestId ? {
             resultRef: actionResult, requestId: matchingActionNotice.requestId, message: matchingActionNotice.message,
-            outcome: matchingActionNotice.outcome, identity: matchingActionNotice.identity,
+            outcome: matchingActionNotice.outcome, identity: matchingActionNotice.identity, review: matchingActionNotice.review,
+            earlier: relatedNotices.slice(1).flatMap(item => item.outcome ? [{ outcome: item.outcome, review: item.review }] : []),
           } : undefined}
           onOpenLogs={(container, previous, field = 'logs') => {
             trail.remember(detail.identity.uid, field)
@@ -432,12 +437,12 @@ export default function CompanionApp() {
           onRefresh={refreshDetail}
           onActionTerminal={message => rememberAction({ message, sessionGeneration: sessionState.generation, identity: detail.identity })}
           onActionUncertain={() => rememberAction(actionUncertaintyNotice(sessionState.generation, detail.identity))}
-          onActionOutcome={outcome => rememberAction({
-            message: outcome.message, sessionGeneration: sessionState.generation, identity: outcome.identity, requestId: outcome.requestId, outcome,
+          onActionOutcome={(outcome, review) => rememberAction({
+            message: outcome.message, sessionGeneration: sessionState.generation, identity: outcome.identity, requestId: outcome.requestId, outcome, review,
           })}
-          onActionUnknown={(requestId, identity) => rememberAction({
+          onActionUnknown={(requestId, identity, review) => rememberAction({
             message: 'Outcome unknown; check the recorded outcome before deciding whether to try again.',
-            sessionGeneration: sessionState.generation, identity, requestId,
+            sessionGeneration: sessionState.generation, identity, requestId, review,
           })}
           onActionBusyChange={setActionBusy} /></Suspense> : !summary && readState.phase === 'loading' ? <p role="status">Loading resource…</p> : null}
       </section> : <ResourceListView key={JSON.stringify([readState.context, readState.kind?.group, readState.kind?.resource, readState.namespace])}
