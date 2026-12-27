@@ -1,3 +1,4 @@
+import { StatefulPlacement } from './inspection/PlacementPanels';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -343,6 +344,7 @@ export default function StatefulSetDetails({ statefulSet: initialStatefulSet, ta
                     </button>
                 </DetailSection>
 
+                {!isStale && <StatefulPlacement set={statefulSet} />}
                 {/* Details */}
                 <DetailSection title="Details" headerAction={renderSearch('details', 'Search details...')}>
                     {filteredDetailRows.map((row: any) => (

@@ -112,3 +112,10 @@
 .event-bounds > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .event-bounds time { color: var(--workspace-muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: auto; }
 .event-bounds button { font-size: 12px; min-height: 26px; padding: 3px 6px; }
+
+.placement-cell { padding: 9px 10px; font-size: 12px; text-align: left; background: var(--color-background); color: var(--workspace-muted); border-radius: 5px; border-left: 3px solid var(--color-border); }
+.placement-cell strong { display: block; font-weight: 550; color: var(--color-text); overflow-wrap: anywhere; }
+.placement-cell[data-state="Ready"] { border-left-color: var(--color-success); }
+.placement-cell[data-state="Unavailable"] { border-left-color: var(--color-error); }
+.placement-cell[data-state="Unscheduled"] { border-left-color: var(--color-warning); }
+.placement-cell:hover, .placement-cell[aria-pressed=true] { background: var(--workspace-tint); outline: 1px solid var(--color-primary); }

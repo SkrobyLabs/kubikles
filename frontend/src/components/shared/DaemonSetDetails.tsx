@@ -1,3 +1,4 @@
+import { DaemonCoverage } from './inspection/PlacementPanels';
 import React, { useMemo, useState } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -277,6 +278,7 @@ export default function DaemonSetDetails({ daemonSet, tabContext = '' }: { daemo
                     </button>
                 </DetailSection>
 
+                {!isStale && <DaemonCoverage daemon={daemonSet} />}
                 {/* Details */}
                 <DetailSection title="Details" headerAction={renderSearch('details', 'Search details...')}>
                     {filteredDetailRows.map((row: any) => (

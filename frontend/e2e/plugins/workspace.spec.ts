@@ -369,3 +369,48 @@ test('replica owner groups separate missing controller references from retained 
     await expect(page.locator('.event-group')).toHaveCount(1);
     await expect(page.locator('.event-group')).toContainText('No controller reference');
 });
+
+const sts = { kind: 'StatefulSet', metadata: meta('db'),
+    spec: { replicas: 2, ordinals: { start: 3 }, serviceName: 'db', selector: { matchLabels: { app: 'db' } },
+        volumeClaimTemplates: [{ metadata: { name: 'data' } }], template: deployment.spec.template },
+    status: { replicas: 2, readyReplicas: 1, currentRevision: 'db-old', updateRevision: 'db-new' } };
+const claim = { kind: 'PersistentVolumeClaim', metadata: meta('data-db-4'), spec: {
+    resources: { requests: { storage: '2Gi' } }, storageClassName: 'fast',
+}, status: { phase: 'Pending' } };
+const claimEvent = { ...issue, involvedObject: { kind: claim.kind, name: claim.metadata.name, uid: claim.metadata.uid, namespace: 'default' },
+    message: 'Waiting for the volume provisioner' };
+
+test('a nonzero StatefulSet ordinal identifies its revision, binding and events', async ({ page }) => {
+    await launch(page, 'statefulsets', 'desktop', { ListStatefulSets: [sts], GetStatefulSetYaml: JSON.stringify(sts),
+        ListPVCs: [claim], ListEvents: [claimEvent], ListPods: [{ ...pod('db-4'), metadata: { ...meta('db-4', sts), labels: { 'controller-revision-hash': 'db-old' } },
+            spec: { ...pod('db-4').spec, volumes: [{ name: 'data', persistentVolumeClaim: { claimName: 'data-db-4' } }] },
+            status: { phase: 'Pending', conditions: [{ type: 'Ready', status: 'False' }] } }],
+    });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const slots = page.getByRole('region', { name: 'Ordinal placement' });
+    await expect(slots).toContainText('Ordinals · 3–4');
+    await slots.getByText('Slot 4').click();
+    await expect(slots).toContainText('db-old');
+    await expect(slots).toContainText('Mounted reference · Pending');
+    await expect(slots).toContainText('Waiting for the volume provisioner');
+});
+
+test('daemon coverage separates hard mismatches from unscheduled, unavailable and unknown', async ({ page }) => {
+    const daemon = { kind: 'DaemonSet', metadata: meta('agent'),
+        spec: { selector: { matchLabels: { app: 'agent' } }, template: { spec: { nodeSelector: { pool: 'web' }, containers: [] } } },
+        status: { desiredNumberScheduled: 3, currentNumberScheduled: 1, numberReady: 0, numberUnavailable: 3 } };
+    const nodes = [1,2,3,4].map(i => ({ ...node, metadata: { name: 'node-' + i, uid: 'node-' + i, labels: { pool: i === 4 ? 'batch' : 'web' } } }));
+    await launch(page, 'daemonsets', 'desktop', { ListDaemonSets: [daemon], ListNodes: nodes,
+        ListPods: [
+            { ...pod('lost'), metadata: meta('lost', daemon), spec: { nodeName: 'node-1' }, status: { conditions: [{ type: 'Ready', status: 'False' }] } },
+            { ...pod('pending'), metadata: meta('pending', daemon), spec: { affinity: { nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: {
+                nodeSelectorTerms: [{ matchFields: [{ key: 'metadata.name', operator: 'In', values: ['node-2'] }] }] } } } },
+                status: { phase: 'Pending', conditions: [{ type: 'PodScheduled', message: 'Insufficient cpu' }] } },
+        ] });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const placement = page.getByRole('region', { name: 'DaemonSet coverage' });
+    for (const state of ['Unavailable', 'Unscheduled', 'Ineligible', 'Unknown'])
+        await expect(placement.locator('[data-state="' + state + '"]')).toHaveCount(1);
+    await placement.locator('[data-state="Unscheduled"]').click();
+    await expect(placement).toContainText('Insufficient cpu');
+});
