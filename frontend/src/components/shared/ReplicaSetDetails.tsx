@@ -429,7 +429,7 @@ export default function ReplicaSetDetails({ replicaSet: initialReplicaSet, tabCo
                     resourceName={name}
                     namespace={namespace}
                     currentReplicas={replicas}
-                    selector={selector}
+                    workload={replicaSet}
                     onScale={handleScale}
                     onClose={() => setShowScaleModal(false)}
                 />

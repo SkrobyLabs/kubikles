@@ -16,9 +16,10 @@ export function buildPDBViewColumns(deps: PDBViewColumnDeps): ViewColumn[] {
     return defineViewColumns('pdbs', [
         { key: 'name', label: 'Name', render: item => item.metadata.name },
         { key: 'namespace', label: 'Namespace', render: item => item.metadata.namespace },
+        { key: 'allowed', label: 'Allowed Disruptions', render: item => item.cells.allowed },
+        { key: 'observed', label: 'Status', render: item => <span className={item.cells.observed === 'Stale' ? 'inspection-warning' : ''}>{item.cells.observed}</span> },
         { key: 'minAvailable', label: 'Min Available', render: item => item.cells.minAvailable },
         { key: 'maxUnavailable', label: 'Max Unavailable', render: item => item.cells.maxUnavailable },
-        { key: 'allowed', label: 'Allowed Disruptions', render: item => item.cells.allowed },
         { key: 'age', label: 'Age', render: item => formatAge(item.cells.age ?? undefined) },
     ], [{
         key: 'actions',

@@ -49,6 +49,7 @@ export default function HPAList({ isVisible }: { isVisible: boolean }) {
         { key: 'reference', label: 'Reference', render: (item: any) => hpaScaleTarget(item), getValue: hpaSemantics.reference.getValue },
         { key: 'minmax', label: 'Min/Max', render: (item: any) => hpaMinMax(item), getValue: hpaSemantics.minmax.getValue },
         { key: 'replicas', label: 'Replicas', render: (item: any) => hpaReplicas(item), getValue: hpaSemantics.replicas.getValue },
+        { key: 'desired', label: 'Desired', filterType: 'numeric', render: (item: any) => hpaSemantics.desired.getValue(item), getValue: hpaSemantics.desired.getValue },
         { key: 'age', label: 'Age', render: (item: any) => formatAge(item.metadata?.creationTimestamp), getValue: hpaSemantics.age.getValue },
         {
             key: 'actions',

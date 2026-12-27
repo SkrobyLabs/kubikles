@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { LeaseSummary } from '~/components/shared/inspection/PolicyPanels';
+import { ListLeases } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -90,9 +94,14 @@ export default function LeaseList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, leases, selectedNamespaces, ListLeases);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Lease renewal estimates" label="Renewals" scope={selectedNamespaces.join(', ')}>
+                    <LeaseSummary read={grouped.read} />
+                </InspectionAction>}
                 title="Leases"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

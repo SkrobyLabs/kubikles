@@ -553,3 +553,99 @@ test('a timed reveal expires and saving only the reviewed key retains its siblin
     expect(writes).toHaveLength(1);
     expect(JSON.parse(writes[0][2])).toEqual(next);
 });
+
+const autoscaler = { metadata: meta('orders-scale'), spec: { scaleTargetRef: { kind: 'Deployment', name: 'orders' },
+    minReplicas: 1, maxReplicas: 8, metrics: ['cpu', 'memory'].map(name => ({ type: 'Resource', resource: {
+        name, target: { type: 'Utilization', averageUtilization: 65 },
+    } })) }, status: { currentReplicas: 2, desiredReplicas: 3,
+    currentMetrics: [{ type: 'Resource', resource: { name: 'memory', current: { averageUtilization: 80 } } }],
+    conditions: [{ type: 'ScalingActive', reason: 'FailedGetResourceMetric', status: 'False', message: 'No CPU sample' }] } };
+const requestQuota = { metadata: meta('budget'), spec: { hard: { 'requests.cpu': '1', 'requests.memory': '4Gi' } },
+    status: { used: { 'requests.cpu': '900m', 'requests.memory': '2Gi' } } };
+
+test('autoscaler metrics stay paired when the CPU sample is unavailable', async ({ page }) => {
+    await launch(page, 'hpas', 'desktop', { ListHPAs: [autoscaler] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'orders-scale' }).click();
+    const grid = page.getByRole('table', { name: 'Scaling metrics' });
+    await expect(grid.locator('tr').filter({ hasText: 'memory' })).toContainText('80%');
+    await grid.locator('tr').filter({ hasText: 'cpu' }).getByRole('button', { name: 'Unavailable' }).click();
+    await expect(page.locator('.inspection-card').filter({ hasText: 'Observed and target' })).toContainText('FailedGetResourceMetric');
+});
+
+test('stale disruption budgets distinguish expression selectors from all pods', async ({ page }) => {
+    const budget = { metadata: { ...meta('web-slo'), generation: 4 },
+        spec: { minAvailable: 2, selector: { matchExpressions: [{ key: 'tier', operator: 'In', values: ['web'] }] } },
+        status: { observedGeneration: 3, currentHealthy: 1, desiredHealthy: 2, disruptionsAllowed: 0 } };
+    await launch(page, 'pdbs', 'desktop', { ListPDBs: [budget], ListPods: [
+        { metadata: { ...meta('web-1'), labels: { tier: 'web' } } }, { metadata: meta('other-1') },
+    ] });
+    const row = page.locator('.inspection-list tbody tr').filter({ hasText: 'web-slo' });
+    await expect(row).toContainText('Stale');
+    await row.click();
+    const table = page.getByRole('table', { name: 'Related pods' });
+    await expect(table).toContainText('web-1');
+    await expect(table).not.toContainText('other-1');
+    await expect(page.locator('.object-details')).toContainText('tier In (web)');
+});
+
+test('quota comparison orders headroom within a resource and links exact admission messages', async ({ page }) => {
+    const small = { ...requestQuota, metadata: meta('smaller'), status: { used: { 'requests.cpu': '980m' } } };
+    await launch(page, 'resourcequotas', 'desktop', { ListResourceQuotas: [requestQuota, small], ListEvents: [
+        { metadata: meta('rejected'), reason: 'FailedCreate', message: 'exceeded quota: budget, requested: cpu=1' },
+        { metadata: meta('other'), reason: 'FailedCreate', message: 'exceeded quota: budget-dev, requested: cpu=1' },
+    ] });
+    await page.getByRole('button', { name: 'Headroom', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Quota headroom' });
+    await expect(table.locator('tbody tr').first()).toContainText('smaller');
+    await table.getByRole('button', { name: 'budget', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Find admission events' }).click();
+    await expect(page.locator('.object-details:visible')).toContainText('exceeded quota: budget,');
+    await expect(page.locator('.object-details:visible')).not.toContainText('budget-dev');
+});
+
+test('container and claim requests use distinct bounds', async ({ page }) => {
+    await launch(page, 'limitranges', 'desktop', { ListLimitRanges: [{ metadata: meta('defaults'),
+        spec: { limits: [{ type: 'Container', min: { cpu: '50m' }, max: { cpu: '1' } },
+            { type: 'PersistentVolumeClaim', min: { storage: '1Gi' } }] } }] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'defaults' }).click();
+    await page.getByLabel('Container request', { exact: true }).fill('2');
+    await expect(page.getByText('Above maximum', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Claim', exact: true }).click();
+    await page.getByLabel('PersistentVolumeClaim request').fill('500Mi');
+    await expect(page.getByText('Below minimum', { exact: true })).toBeVisible();
+});
+
+test('renewal estimates freeze a common reference across leases', async ({ page }) => {
+    const lease = (name: string, when: string) => ({ metadata: meta(name),
+        spec: { holderIdentity: 'worker', renewTime: when, leaseDurationSeconds: 15 } });
+    await launch(page, 'leases', 'desktop', { ListLeases: [
+        lease('early', '2020-01-01T00:00:00Z'), lease('late', '2090-01-01T00:00:00Z'),
+    ] });
+    await page.getByRole('button', { name: 'Renewals', exact: true }).click();
+    await page.getByRole('button', { name: 'Freeze time' }).click();
+    const table = page.getByRole('table', { name: 'Lease timing' });
+    await expect(table).toContainText('Possible clock skew');
+    await expect(table).toContainText('Past estimate');
+    await expect(page.getByRole('button', { name: 'Resume clock' })).toBeVisible();
+});
+
+test('scale preview shows projected resources and blocks a same-name replacement', async ({ page }) => {
+    const item = { ...deployment, spec: { ...deployment.spec, template: { spec: { containers: [{ name: 'api', image: 'api',
+        resources: { requests: { cpu: '250m', memory: '512Mi' } } }] } } } };
+    await launch(page, 'deployments', 'desktop', { ...rollout, ListDeployments: [item], ListResourceQuotas: [requestQuota],
+        ListHPAs: [autoscaler], GetDeploymentYaml: JSON.stringify(item), ScaleDeployment: { __responses: [null] } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'orders' }).click();
+    await page.getByTitle('Click to scale').click();
+    const dialog = page.getByRole('dialog', { name: 'Scale Deployment' });
+    await dialog.getByLabel('New replica count').fill('4');
+    await expect(dialog).toContainText('+500m');
+    await expect(dialog).toContainText('+1 GiB');
+    await expect(dialog).toContainText('-400m');
+    await expect(dialog).toContainText('orders-scale may override');
+    await page.evaluate((next) => {
+        (window as any).go.app.App.GetDeploymentYaml = async () => JSON.stringify(next);
+    }, { ...item, metadata: { ...meta('orders'), uid: 'replaced' } });
+    await dialog.getByRole('button', { name: 'Scale', exact: true }).click();
+    await expect(dialog).toContainText('another object');
+    expect(await page.evaluate(() => (window as any).fixtureCalls?.ScaleDeployment)).toBeUndefined();
+});

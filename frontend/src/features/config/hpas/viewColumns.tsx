@@ -19,6 +19,7 @@ export function buildHPAViewColumns(deps: HPAViewColumnDeps): ViewColumn[] {
         { key: 'reference', label: 'Reference', render: item => item.cells.reference },
         { key: 'minmax', label: 'Min/Max', render: item => item.cells.minmax },
         { key: 'replicas', label: 'Replicas', render: item => item.cells.replicas },
+        { key: 'desired', label: 'Desired', render: item => item.cells.desired },
         { key: 'age', label: 'Age', render: item => formatAge(item.cells.age ?? undefined) },
     ], [{
         key: 'actions',

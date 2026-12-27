@@ -446,7 +446,7 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
                     resourceName={name}
                     namespace={namespace}
                     currentReplicas={replicas}
-                    selector={selector}
+                    workload={deployment}
                     onScale={handleScale}
                     onClose={() => setShowScaleModal(false)}
                 />

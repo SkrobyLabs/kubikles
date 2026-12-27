@@ -22,5 +22,6 @@ export const hpaSemantics = {
     reference: { getValue: hpaScaleTarget },
     minmax: { getValue: hpaMinMax },
     replicas: { getValue: hpaReplicas },
+    desired: { filterType: 'numeric', getValue: (item: any) => item.status?.desiredReplicas ?? 0 },
     age: { getValue: (item: any) => item.metadata?.creationTimestamp },
 } satisfies SemanticsMap;

@@ -458,7 +458,7 @@ export default function StatefulSetDetails({ statefulSet: initialStatefulSet, ta
                     resourceName={name}
                     namespace={namespace}
                     currentReplicas={replicas}
-                    selector={selector}
+                    workload={statefulSet}
                     onScale={handleScale}
                     onClose={() => setShowScaleModal(false)}
                 />

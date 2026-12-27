@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { MinusIcon, PlusIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { ListPDBs } from 'wailsjs/go/app/App';
+import React, { useState, useEffect, useRef } from 'react';
+import { MinusIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { useK8s } from '~/context';
+import { ScalePreview } from './inspection/ScalePreview';
+import { readNamed } from './inspection/readNamed';
 import { useForm, scaleSchema } from '~/lib/validation';
 
 interface ScaleModalProps {
@@ -8,7 +10,7 @@ interface ScaleModalProps {
     resourceName: string;
     namespace: string;
     currentReplicas: number;
-    selector: Record<string, string>;
+    workload: any;
     onScale: (replicas: number) => Promise<void>;
     onClose: () => void;
 }
@@ -18,12 +20,19 @@ export default function ScaleModal({
     resourceName,
     namespace,
     currentReplicas,
-    selector,
+    workload,
     onScale,
     onClose
 }: ScaleModalProps) {
-    const [pdbMinimum, setPdbMinimum] = useState<number | null>(null);
-    const [pdbName, setPdbName] = useState<string>('');
+    const { currentContext, connectionError } = useK8s();
+    const [original] = useState(() => ({ context: currentContext, workload, currentReplicas }));
+    const alive = useRef(false);
+    const stale = currentContext !== original.context || !!connectionError ||
+        workload.metadata.uid !== original.workload.metadata.uid || currentReplicas !== original.currentReplicas;
+    useEffect(() => {
+        alive.current = !stale;
+        return () => { alive.current = false; };
+    }, [stale]);
 
     const form = useForm({
         schema: scaleSchema,
@@ -33,94 +42,46 @@ export default function ScaleModal({
                 onClose();
                 return;
             }
+            if (stale || !alive.current) return;
+            const latest = await readNamed({ kind: resourceType, name: resourceName, namespace, uid: original.workload.metadata.uid });
+            if (!alive.current) return;
+            if ((latest.spec?.replicas ?? 1) !== currentReplicas ||
+                latest.metadata.generation !== original.workload.metadata.generation) {
+                throw new Error('The workload changed. Reopen Scale to review the current target.');
+            }
             await onScale(values.replicas);
             onClose();
         },
     });
 
-    // Fetch PDBs on mount to check for constraints
-    useEffect(() => {
-        const checkPDBs = async () => {
-            try {
-                const pdbs = await ListPDBs('', namespace);
-
-                // Find PDB that matches this workload's selector
-                for (const pdb of pdbs ?? []) {
-                    const pdbSelector = pdb.spec?.selector?.matchLabels || {};
-
-                    // Check if PDB selector matches workload selector
-                    const matches = Object.entries(pdbSelector).every(
-                        ([key, value]) => selector[key] === value
-                    );
-
-                    if (matches && Object.keys(pdbSelector).length > 0) {
-                        // Calculate minimum replicas from PDB
-                        let minReplicas = 0;
-
-                        if (pdb.spec?.minAvailable !== undefined) {
-                            // Could be int or percentage string like "50%"
-                            const minAvail = pdb.spec.minAvailable;
-                            if (typeof minAvail === 'string' && minAvail.endsWith('%')) {
-                                const percent = parseInt(minAvail);
-                                minReplicas = Math.ceil((currentReplicas * percent) / 100);
-                            } else {
-                                minReplicas = parseInt(minAvail as any) || 0;
-                            }
-                        } else if (pdb.spec?.maxUnavailable !== undefined) {
-                            // maxUnavailable means: currentReplicas - maxUnavailable = minimum
-                            const maxUnav = pdb.spec.maxUnavailable;
-                            if (typeof maxUnav === 'string' && maxUnav.endsWith('%')) {
-                                const percent = parseInt(maxUnav);
-                                const maxUnavCount = Math.floor((currentReplicas * percent) / 100);
-                                minReplicas = currentReplicas - maxUnavCount;
-                            } else {
-                                const maxUnavCount = parseInt(maxUnav as any) || 0;
-                                minReplicas = currentReplicas - maxUnavCount;
-                            }
-                        }
-
-                        setPdbMinimum(minReplicas);
-                        setPdbName(pdb.metadata?.name || 'unknown');
-                        break; // Use first matching PDB
-                    }
-                }
-            } catch (err: any) {
-                // Silently fail - PDB check is optional
-                console.error('Failed to check PDBs:', err);
-            }
-        };
-
-        checkPDBs();
-    }, [namespace, selector, currentReplicas]);
-
     const increment = () => form.setValue('replicas', Math.min(form.values.replicas + 1, 100));
     const decrement = () => form.setValue('replicas', Math.max(form.values.replicas - 1, 0));
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose} role="dialog" aria-modal="true">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => !form.isSubmitting && onClose()} role="dialog" aria-modal="true" aria-label={`Scale ${resourceType}`}>
             <div
-                className="bg-surface border border-border rounded-lg shadow-xl w-96 max-w-full m-4"
+                className="bg-surface border border-border rounded-lg shadow-xl w-[590px] max-w-full max-h-[90vh] flex flex-col m-4"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-border">
                     <h2 className="text-lg font-semibold text-gray-200">Scale {resourceType}</h2>
                     <p className="text-sm text-gray-400 mt-1 selectable">
-                        {namespace}/{resourceName}
+                        {original.context} · {namespace}/{resourceName} · {original.workload.metadata.uid}
                     </p>
                 </div>
 
                 {/* Body */}
-                <div className="px-6 py-6">
+                <div className="px-6 py-4 overflow-auto min-h-0">
                     <div className="space-y-4">
                         {/* Current replicas info */}
                         <div className="text-sm text-gray-400">
-                            Current replicas: <span className="text-gray-200 font-medium">{currentReplicas}</span>
+                            Current replicas <span className="text-gray-200 font-medium">{currentReplicas}</span>
                         </div>
 
                         {/* Replica count control */}
                         <div className="space-y-2">
-                            <label className="block text-sm text-gray-400">New replica count</label>
+                            <label htmlFor="new-replicas" className="block text-sm text-gray-400">New replica count</label>
                             <div className="flex items-center gap-3">
                                 <button
                                     onClick={decrement}
@@ -132,7 +93,7 @@ export default function ScaleModal({
                                 </button>
 
                                 <input
-                                    type="number"
+                                    id="new-replicas" type="number"
                                     value={form.values.replicas}
                                     onChange={(e: any) => form.setValue('replicas', Math.max(0, Math.min(100, parseInt(e.target.value) || 0)))}
                                     onBlur={() => form.setFieldTouched('replicas')}
@@ -151,7 +112,7 @@ export default function ScaleModal({
                                     <PlusIcon className="w-4 h-4 text-gray-300" />
                                 </button>
                             </div>
-                            <p className="text-xs text-gray-500">Valid range: 0-100 replicas</p>
+                            <p className="text-xs text-gray-500">Range of 0 to 100 replicas</p>
                         </div>
 
                         {/* Change indicator */}
@@ -164,16 +125,9 @@ export default function ScaleModal({
                             </div>
                         )}
 
-                        {/* PDB warning when scaling below minimum */}
-                        {pdbMinimum !== null && form.values.replicas < pdbMinimum && (
-                            <div className="flex items-start gap-2 p-3 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-400">
-                                <ExclamationTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-                                <div>
-                                    <strong>PDB Constraint:</strong> PodDisruptionBudget "{pdbName}" requires minimum {pdbMinimum} replica
-                                    {pdbMinimum !== 1 ? 's' : ''}. Pods may not terminate below this threshold.
-                                </div>
-                            </div>
-                        )}
+                        {stale ? <p className="inspection-message warning" role="alert">The target or connection changed. Reopen Scale on the current object.</p> :
+                            <ScalePreview workload={original.workload} kind={resourceType}
+                                current={currentReplicas} desired={form.values.replicas} />}
 
                         {/* Error message */}
                         {form.submitError && (
@@ -195,7 +149,7 @@ export default function ScaleModal({
                     </button>
                     <button
                         onClick={form.handleSubmit}
-                        disabled={form.isSubmitting || form.values.replicas === currentReplicas}
+                        disabled={stale || form.isSubmitting || form.values.replicas === currentReplicas}
                         className="px-4 py-2 text-sm rounded bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium transition-colors"
                     >
                         {form.isSubmitting ? 'Scaling...' : 'Scale'}

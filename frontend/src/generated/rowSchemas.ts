@@ -166,6 +166,7 @@ export interface HpasCells {
     reference: string;
     minmax: string;
     replicas: number | string;
+    desired: number;
     age: string | null;
 }
 
@@ -281,9 +282,10 @@ export interface NodesCells {
 export interface PdbsCells {
     name: string;
     namespace: string | null;
+    allowed: number;
+    observed: string;
     minAvailable: number | string;
     maxUnavailable: number | string;
-    allowed: number;
     age: string | null;
 }
 
@@ -810,7 +812,7 @@ export const rowSchemas = {
     hpas: {
         type: 'hpas',
         namespaced: true,
-        schemaVersion: 'cd469ca6',
+        schemaVersion: '852879b2',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
@@ -818,6 +820,7 @@ export const rowSchemas = {
             { key: 'reference', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'minmax', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'replicas', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'desired', kind: 'number', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [
@@ -1115,14 +1118,15 @@ export const rowSchemas = {
     pdbs: {
         type: 'pdbs',
         namespaced: true,
-        schemaVersion: '92611da2',
+        schemaVersion: '752c7a03',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
+            { key: 'allowed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'observed', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'minAvailable', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'maxUnavailable', kind: 'string', filterType: 'select', predefined: [], volatile: false },
-            { key: 'allowed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [

@@ -1,3 +1,4 @@
+import { LeaseClock } from './inspection/PolicyPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -102,13 +103,13 @@ export default function LeaseDetails({ lease, tabContext = '' }: any) {
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                <LeaseClock leases={[lease]} />
                 {/* Leader Election Info */}
                 {spec.holderIdentity && (
                     <DetailSection title="Leader Election">
                         <div className="bg-background-dark rounded border border-border p-3">
                             <div className="flex items-center gap-2">
-                                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-                                <span className="text-sm text-gray-300">Current leader:</span>
+                                <span className="text-sm text-gray-300">Recorded holder</span>
                                 <CopyableLabel value={spec.holderIdentity} />
                             </div>
                             {spec.leaseTransitions !== undefined && spec.leaseTransitions > 0 && (

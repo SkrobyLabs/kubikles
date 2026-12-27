@@ -1,3 +1,4 @@
+import { LimitPreview } from './inspection/PolicyPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, ArrowsPointingOutIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -91,6 +92,7 @@ export default function LimitRangeDetails({ limitRange, tabContext = '' }: any) 
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                <LimitPreview item={limitRange} />
                 {/* Limits */}
                 <DetailSection title="Limits">
                     {limits.length === 0 ? (

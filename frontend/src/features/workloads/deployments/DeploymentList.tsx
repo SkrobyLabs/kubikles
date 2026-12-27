@@ -248,7 +248,7 @@ export default function DeploymentList({ isVisible }: DeploymentListProps) {
                     resourceName={scaleTarget.metadata?.name || ''}
                     namespace={scaleTarget.metadata?.namespace || ''}
                     currentReplicas={scaleTarget.spec?.replicas ?? 1}
-                    selector={scaleTarget.spec?.selector?.matchLabels || {}}
+                    workload={scaleTarget}
                     onScale={async (replicas: number) => {
                         await ScaleDeployment(scaleTarget.metadata?.namespace || '', scaleTarget.metadata?.name || '', replicas);
                         addNotification({ type: 'success', message: `Scaled ${scaleTarget.metadata?.name} to ${replicas} replicas` });

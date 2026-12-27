@@ -46,9 +46,10 @@ export default function PDBList({ isVisible }: { isVisible: boolean }) {
     const columns = useMemo(() => [
         { key: 'name', label: 'Name', render: (item: any) => item.metadata?.name, getValue: pdbSemantics.name.getValue },
         { key: 'namespace', label: 'Namespace', render: (item: any) => item.metadata?.namespace, getValue: pdbSemantics.namespace.getValue },
+        { key: 'allowed', label: 'Allowed Disruptions', render: (item: any) => pdbAllowedDisruptions(item), getValue: pdbSemantics.allowed.getValue },
+        { key: 'observed', label: 'Status', render: (item: any) => <span className={pdbSemantics.observed.getValue(item) === 'Stale' ? 'inspection-warning' : ''}>{pdbSemantics.observed.getValue(item)}</span>, getValue: pdbSemantics.observed.getValue },
         { key: 'minAvailable', label: 'Min Available', render: (item: any) => pdbMinAvailable(item), getValue: pdbSemantics.minAvailable.getValue },
         { key: 'maxUnavailable', label: 'Max Unavailable', render: (item: any) => pdbMaxUnavailable(item), getValue: pdbSemantics.maxUnavailable.getValue },
-        { key: 'allowed', label: 'Allowed Disruptions', render: (item: any) => pdbAllowedDisruptions(item), getValue: pdbSemantics.allowed.getValue },
         { key: 'age', label: 'Age', render: (item: any) => formatAge(item.metadata?.creationTimestamp), getValue: pdbSemantics.age.getValue },
         {
             key: 'actions',
