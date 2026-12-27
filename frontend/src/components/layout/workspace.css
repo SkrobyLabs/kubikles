@@ -304,3 +304,13 @@ select.workspace-control { padding-right: 28px; }
 .bulk-review .bulk-items code { font-size: 11px; }
 .bulk-review .bulk-items tr td:nth-child(2) { background: var(--workspace-hover); }
 .bulk-review .bulk-danger, .bulk-review .bulk-danger:enabled:hover { color: white; background: #b92f3d; }
+
+.simulation-launch, .simulation header {
+    background-image: repeating-linear-gradient(-45deg,#d990241b 0 5px,transparent 5px 10px);
+}
+.simulation-launch {
+    width: 100%; display: flex; align-items: center; gap: 6px; padding: 9px 16px; font-weight: 600;
+    font-size: 12px; border-block: 1px solid var(--color-border);
+}
+.simulation h3 { font-size: 13px; font-weight: 600; }
+.simulation .draft-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(138px,1fr)); gap: 12px; margin: 8px 0 12px; }

@@ -114,7 +114,8 @@ kubikles/
 │   │   ├── multilog.go         # Multi-resource log streaming
 │   │   ├── namespaces.go       # Namespace operations + resource counts
 │   │   ├── networkpolicies.go  # NetworkPolicies, HPAs, PDBs, Quotas, LimitRanges, Endpoints
-│   │   ├── debugcluster_policy.go  # (debugcluster tag) service accounts, quotas, limit ranges, network policies, HPAs, PDBs and leases of each fake debug namespace
+│   │   ├── debugcluster_test.go    # Simulation sizing against generated workloads, events and supporting objects
+│   │   ├── debugcluster_policy.go  # (debugcluster tag) service accounts, quotas, limit ranges, network policies, HPAs, PDBs, claims and leases of each fake debug namespace
 │   │   ├── debugcluster_network.go # (debugcluster tag) ingresses, endpoints, endpoint slices, roles and role bindings of each fake debug namespace
 │   │   ├── debugcluster_metrics.go # (debugcluster tag) synthetic pod and node metrics when KUBIKLES_DEBUG_METRICS=1
 │   │   ├── nodes.go            # Node operations

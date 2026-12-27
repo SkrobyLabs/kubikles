@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import { IsDebugClusterEnabled } from 'wailsjs/go/app/App';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bars3Icon, CommandLineIcon, FolderIcon, GlobeAltIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useContextTabs, useK8s, useUI } from '~/context';
 import { isNamespacedView, viewLabel } from '~/lib/links/kinds';
@@ -18,6 +19,8 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
     const { tabs, activeTabId, isMulti, activateTab, closeTab } = useContextTabs();
     const { activeView } = useUI();
     const { selectedNamespaces, connectionError, isConnecting } = useK8s();
+    const [hasSimulation, setHasSimulation] = useState(false);
+    useEffect(() => { IsDebugClusterEnabled().then(setHasSimulation).catch(() => {}); }, []);
     const selected = useRef<HTMLDivElement>(null);
     const namespaced = isNamespacedView(activeView);
     const all = selectedNamespaces.includes('*');
@@ -41,7 +44,7 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
             <div className="context-tabs no-drag" role="tablist" aria-label="Context tabs">
                 {tabs.map((tab, index) => {
                     const active = tab.id === activeTabId;
-                    const debug = tab.context === 'debug-cluster';
+                    const debug = hasSimulation && tab.context === 'debug-cluster';
                     return (
                         <div key={tab.id} role="tab" ref={active ? selected : undefined}
                             className="context-tab" data-simulation={debug} tabIndex={active ? 0 : -1}

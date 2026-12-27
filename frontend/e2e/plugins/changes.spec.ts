@@ -101,3 +101,28 @@ test('unverified access is opt-in and backup cancellation locks the confirmation
     const calls = await page.evaluate(() => Object.keys((window as any).fixtureCalls));
     expect(calls).toEqual(['CheckBulkTarget']);
 });
+
+test('simulation separates draft counts, reset and apply, including controller and support objects', async ({ page }) => {
+    const baseline = { namespaces: 1, nodes: 1, pods: 1, deployments: 1, services: 0, configMaps: 0, secrets: 0, statefulSets: 0,
+        daemonSets: 0, jobs: 0, replicaSets: 0 };
+    await launch(page, 'pods', 'desktop', { IsDebugClusterEnabled: true, GetCurrentContext: 'debug-cluster', ListContexts: ['debug-cluster'],
+        GetDebugClusterConfig: { __responses: [baseline, baseline, { ...baseline, pods: 5 }] },
+        SetDebugClusterConfig: { __responses: [null] }, ResetDebugCluster: { __responses: [null] },
+    });
+    await expect(page.locator('.context-tab[data-simulation=true]')).toContainText('Simulation');
+    await page.getByText('Configure simulation').click();
+    const modal = page.getByRole('dialog', { name: 'Simulation' });
+    await expect(modal).toContainText('96 sample objects');
+    await modal.getByLabel('Standalone pods').fill('2');
+    await expect(modal).toContainText('97 sample objects');
+    await modal.getByText('Review reset').click();
+    await expect(modal).toContainText('Reset discards');
+    await expect(modal).toContainText('96 sample objects');
+    await modal.getByText('Reset simulation').click();
+    await expect(modal.getByLabel('Standalone pods')).toHaveValue('1');
+    await modal.getByLabel('Standalone pods').fill('5');
+    await modal.getByText('Review changes').click();
+    await modal.getByText('Apply counts').click();
+    await expect(modal).toContainText('Applied · 100 objects');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.SetDebugClusterConfig)).toEqual([[{ ...baseline, pods: 5 }]]);
+});

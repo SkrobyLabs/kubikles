@@ -1,156 +1,134 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronDownIcon, ChevronRightIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+import React, { useState, useEffect, useRef } from 'react';
+import { WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { GetDebugClusterConfig, SetDebugClusterConfig, ResetDebugCluster } from 'wailsjs/go/app/App';
+import type { k8s } from 'wailsjs/go/models';
+import { useK8s, useNotification } from '~/context';
 
-interface DebugClusterConfig {
-    namespaces: number;
-    pods: number;
-    deployments: number;
-    services: number;
-    configMaps: number;
-    secrets: number;
-    nodes: number;
-    statefulSets: number;
-    daemonSets: number;
-    jobs: number;
-    replicaSets: number;
-}
-
-const FIELDS: { key: keyof DebugClusterConfig; label: string }[] = [
-    { key: 'namespaces', label: 'Namespaces' },
-    { key: 'nodes', label: 'Nodes' },
-    { key: 'pods', label: 'Pods/ns' },
-    { key: 'deployments', label: 'Deploys' },
-    { key: 'services', label: 'Services' },
-    { key: 'configMaps', label: 'CMs' },
-    { key: 'secrets', label: 'Secrets' },
-    { key: 'statefulSets', label: 'STS' },
-    { key: 'daemonSets', label: 'DaemonSets' },
-    { key: 'jobs', label: 'Jobs' },
-    { key: 'replicaSets', label: 'ReplicaSets' },
+type Config = k8s.DebugClusterConfig;
+const fields: [keyof Config, string][] = [
+    ['namespaces', 'Namespaces'], ['nodes', 'Nodes'], ['pods', 'Standalone pods'], ['deployments', 'Deployments'],
+    ['services', 'Services'], ['configMaps', 'ConfigMaps'], ['secrets', 'Secrets'], ['statefulSets', 'StatefulSets'],
+    ['daemonSets', 'DaemonSets'], ['jobs', 'Jobs'], ['replicaSets', 'Standalone ReplicaSets'],
 ];
 
-function estimateTotal(cfg: DebugClusterConfig): number {
-    const ns = cfg.namespaces;
-    // Each deployment creates 1 deploy + 1 RS + 3 pods
-    const perNs =
-        cfg.deployments * 5 +
-        cfg.replicaSets +
-        cfg.statefulSets * 4 + // 1 STS + 3 pods
-        cfg.daemonSets +
-        cfg.pods +
-        cfg.services +
-        cfg.configMaps +
-        cfg.secrets +
-        cfg.jobs +
-        10; // hardcoded events per namespace
-    return cfg.nodes + ns + ns * perNs;
+// The generator also creates 8 policy/storage and 5 network/access kinds,
+// with six fixtures of each kind and ten events in each namespace.
+function estimate(cfg: Config) {
+    const n = cfg.namespaces;
+    const controllers = (cfg.deployments + cfg.statefulSets) * 3;
+    const pods = n * (cfg.pods + controllers);
+    const workload = n * (cfg.deployments * 2 + cfg.statefulSets + cfg.replicaSets + cfg.daemonSets + cfg.jobs);
+    const extra = n * (10 + 6 * (8 + 5));
+    const total = pods + n + cfg.nodes + workload + extra + n * (cfg.services + cfg.configMaps + cfg.secrets);
+    return { pods, total, extra };
 }
 
 export default function DebugClusterPanel() {
-    const [expanded, setExpanded] = useState(false);
-    const [config, setConfig] = useState<DebugClusterConfig | null>(null);
-    const [applying, setApplying] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
+    return <>
+        <button className="simulation-launch" onClick={() => setOpen(true)}>
+            <WrenchScrewdriverIcon className="h-4 w-4"/> Configure simulation
+        </button>
+        {open && <Simulation onClose={() => setOpen(false)}/>}
+    </>;
+}
+
+function Simulation({ onClose }: { onClose: () => void }) {
+    const { currentContext, triggerRefresh } = useK8s();
+    const { addNotification } = useNotification();
+    const modal = useRef<HTMLDialogElement>(null);
+    const [saved, setSaved] = useState<Config | null>(null);
+    const [draft, setDraft] = useState<Config | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [review, setReview] = useState<'reset' | 'apply' | null>(null);
+    const [error, setError] = useState('');
 
     useEffect(() => {
-        GetDebugClusterConfig()
-            .then((cfg: any) => setConfig(cfg))
-            .catch(() => {});
+        const el = modal.current!;
+        el.showModal();
+        let active = true;
+        queueMicrotask(() => {
+            if (!active) return;
+            GetDebugClusterConfig().then((config: Config) => {
+                if (active) { setSaved(config); setDraft(config); }
+            }).catch((e: unknown) => { if (active) setError(String(e)); });
+        });
+        return () => { active = false; el.close(); };
     }, []);
 
-    const handleChange = useCallback((key: keyof DebugClusterConfig, value: string) => {
-        const num = parseInt(value, 10);
-        if (isNaN(num) || num < 0) return;
-        setConfig(prev => prev ? { ...prev, [key]: num } : prev);
-    }, []);
+    const desired = review === 'reset' ? saved : draft;
+    const next = desired && estimate(desired);
+    const original = saved && estimate(saved);
+    const valid = desired && next && fields.every(([key]) => Number.isSafeInteger(desired[key]) && desired[key] >= 0)
+        && Number.isSafeInteger(next.total);
+    const changed = draft && saved && fields.some(([key]) => draft[key] !== saved[key]);
 
-    const handleApply = useCallback(async () => {
-        if (!config) return;
-        setApplying(true);
-        setError(null);
+    async function commit() {
+        if (!review || !desired || !saved || !valid || busy || currentContext !== 'debug-cluster') return;
+        setBusy(true);
+        setError('');
         try {
-            await SetDebugClusterConfig(config);
-        } catch (err: any) {
-            setError(err?.message || 'Failed to apply');
-        } finally {
-            setApplying(false);
-        }
-    }, [config]);
+            if (review === 'reset') await ResetDebugCluster();
+            else await SetDebugClusterConfig(desired);
+            const fresh = await GetDebugClusterConfig();
+            setSaved(fresh);
+            setDraft(fresh);
+            setReview(null);
+            triggerRefresh();
+            addNotification({ title: 'Simulation rebuilt', message: `${estimate(fresh).total.toLocaleString()} sample objects in debug-cluster`, type: 'success' });
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusy(false); }
+    }
 
-    const handleReset = useCallback(async () => {
-        setApplying(true);
-        setError(null);
-        try {
-            await ResetDebugCluster();
-            const cfg = await GetDebugClusterConfig();
-            setConfig(cfg as any);
-        } catch (err: any) {
-            setError(err?.message || 'Failed to reset');
-        } finally {
-            setApplying(false);
-        }
-    }, []);
-
-    if (!config) return null;
-
-    const total = estimateTotal(config);
-
-    return (
-        <div className="border-b border-border">
-            <button
-                onClick={() => setExpanded(e => !e)}
-                className="w-full px-4 py-2 flex items-center gap-2 text-xs font-semibold text-amber-400 hover:bg-white/5 transition-colors"
-            >
-                <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
-                <span className="uppercase tracking-wider">Debug Cluster</span>
-                <span className="ml-auto">
-                    {expanded
-                        ? <ChevronDownIcon className="h-3.5 w-3.5" />
-                        : <ChevronRightIcon className="h-3.5 w-3.5" />
-                    }
-                </span>
-            </button>
-            {expanded && (
-                <div className="px-4 pb-3 space-y-2">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-                        {FIELDS.map(({ key, label }) => (
-                            <label key={key} className="flex items-center gap-1.5 text-xs text-gray-400">
-                                <span className="w-[70px] truncate" title={label}>{label}</span>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    value={config[key]}
-                                    onChange={e => handleChange(key, e.target.value)}
-                                    className="w-full bg-surface-secondary border border-border rounded px-1.5 py-0.5 text-xs text-text tabular-nums focus:outline-none focus:border-primary"
-                                />
-                            </label>
-                        ))}
-                    </div>
-                    <div className="text-[10px] text-gray-500">
-                        ≈ {total.toLocaleString()} total objects
-                    </div>
-                    {error && (
-                        <div className="text-[10px] text-red-400 truncate" title={error}>{error}</div>
-                    )}
-                    <div className="flex gap-2">
-                        <button
-                            onClick={handleApply}
-                            disabled={applying}
-                            className="flex-1 px-2 py-1 text-xs font-medium rounded bg-primary/20 text-primary hover:bg-primary/30 disabled:opacity-50 transition-colors"
-                        >
-                            {applying ? 'Applying…' : 'Apply'}
-                        </button>
-                        <button
-                            onClick={handleReset}
-                            disabled={applying}
-                            className="flex-1 px-2 py-1 text-xs font-medium rounded bg-white/5 text-gray-400 hover:bg-white/10 hover:text-text disabled:opacity-50 transition-colors"
-                        >
-                            Reset
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
+    return <dialog className="workspace-dialog simulation" ref={modal} aria-label="Simulation"
+        onCancel={e => { e.preventDefault(); if (!busy) review ? setReview(null) : onClose(); }}>
+        <header><h2>Simulation</h2><span>debug-cluster · Local sample data</span>
+            <button aria-label="Close simulation" onClick={onClose} disabled={busy}><XMarkIcon/></button>
+        </header>
+        {error && <p className="inspection-message warning" role="alert">{error}</p>}
+        {saved && draft && original && next && desired ? <>
+            <div className="draft-target" aria-live="polite">
+                {valid ? <>
+                    <strong>{next.total.toLocaleString()} sample objects</strong>
+                    <span>{next.pods.toLocaleString()} pods</span>
+                    <span>{next.extra.toLocaleString()} events and supporting objects</span>
+                </> : <span>Enter whole numbers of zero or more.</span>}
+            </div>
+            <div className="overflow-y-auto px-4 py-3">
+                {review ? <>
+                    <h3 className="font-semibold">{review === 'apply' ? 'Rebuild with edited counts?' : 'Reset using applied counts?'}</h3>
+                    <p className="inspection-message">Replace all generated resources in {saved.namespaces} namespaces, including {saved.nodes} nodes and {original.pods} pods. Any manual changes to sample objects will be lost.</p>
+                    {review === 'reset' && changed && <p className="inspection-message warning">Reset discards your unapplied count changes.</p>}
+                    <div className="inspection-table"><table><thead><tr><th>Sample objects</th><th>Applied</th><th>After rebuild</th></tr></thead>
+                        <tbody>{fields.map(([key,label],i) => <tr key={key}><td>{label}{i > 1 && ' per namespace'}</td>
+                            <td>{saved[key]}</td><td className={saved[key] !== desired[key] ? 'text-primary' : ''}>{desired[key]}</td>
+                        </tr>)}</tbody>
+                    </table></div>
+                </> : <>
+                    <h3>Cluster size</h3>
+                    {[fields.slice(0, 2), fields.slice(2)].map((group, i) => <React.Fragment key={i}>
+                        {!!i && <h3>Per namespace</h3>}
+                        <div className="draft-fields">{group.map(([key, label]) => <label key={key}>{label}
+                            <input type="number" className="workspace-filter" min={0} step={1}
+                                value={Number.isNaN(draft[key]) ? '' : draft[key]}
+                                onChange={e => setDraft({ ...draft, [key]: e.target.valueAsNumber })}/>
+                        </label>)}</div>
+                    </React.Fragment>)}
+                    <p className="inspection-message">Each deployment adds a ReplicaSet and three pods. Each StatefulSet adds three pods. Every namespace includes ten events and 78 policy, storage, network and access objects.</p>
+                </>}
+            </div>
+            <footer className="flex-wrap">
+                <span>Applied · {original.total.toLocaleString()} objects</span>
+                {review ? <>
+                    <button disabled={busy} onClick={() => setReview(null)}>Back to counts</button>
+                    <button className="workspace-primary" disabled={busy || !valid} onClick={commit}>
+                        {busy ? 'Rebuilding…' : review === 'reset' ? 'Reset simulation' : 'Apply counts'}
+                    </button>
+                </> : <>
+                    <button onClick={() => setReview('reset')}>Review reset</button>
+                    <button className="workspace-primary" disabled={!valid || !changed} onClick={() => setReview('apply')}>Review changes</button>
+                </>}
+            </footer>
+        </> : !error && <p role="status" className="p-4">Loading counts…</p>}
+    </dialog>;
 }
