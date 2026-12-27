@@ -824,3 +824,26 @@ test('scrolling navigation leaves row actions open until the table itself scroll
     await expect(menu).toHaveCount(0);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('namespace picker supports keyboard filtering, matching selection and Escape without losing focus', async ({ page }) => {
+    const scopes = ['default', 'team-a', 'team-b', 'other'].map(name => ({ metadata: { name, uid: name } }));
+    await launch(page, 'pods', 'desktop', { ListNamespaces: scopes, ListNamespacesForContext: scopes });
+    const picker = page.getByRole('button', { name: 'All Namespaces', exact: true });
+    await picker.press('ArrowDown');
+    const input = page.getByRole('textbox', { name: 'Search · Select Namespace' });
+    await expect(input).toBeFocused();
+    await input.fill('team');
+    const options = page.getByRole('option');
+    await expect(options).toHaveCount(2);
+    await page.getByRole('checkbox', { name: 'Select all matching (2)' }).press('Space');
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(2);
+    await input.press('ArrowDown');
+    await expect(options.first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(options.last()).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'team-a', exact: true })).toBeFocused();
+});

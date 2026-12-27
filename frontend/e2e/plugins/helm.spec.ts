@@ -251,7 +251,15 @@ test('late automatic discovery cannot replace the reviewed manual Helm source', 
     await expect(dialog.getByText(/Searching: slow/)).toBeVisible();
     await dialog.getByText('Manual Mode').click();
     await dialog.getByText('Select source...').click();
-    await dialog.getByText(/^manual\s*priority:/).click();
+    const filter = dialog.getByRole('textbox', { name: 'Search · Select source' });
+    await filter.fill('manual');
+    await filter.press('ArrowDown');
+    await expect(dialog.getByRole('option', { name: /manual/ })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByRole('button', { name: 'Select source...' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await filter.fill('manual');
+    await filter.press('Enter');
     await expect(dialog.getByText('https://manual.example')).toBeVisible();
     await page.evaluate(() => (window as any).finishProbe());
     await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
