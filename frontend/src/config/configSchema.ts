@@ -204,6 +204,7 @@ export const configSchema: Record<string, any> = {
             default: true
         },
         forceHttp1: {
+            effect: 'Next context switch',
             type: 'boolean',
             label: 'Force HTTP/1.1',
             description: 'Use HTTP/1.1 instead of HTTP/2',
@@ -228,6 +229,7 @@ export const configSchema: Record<string, any> = {
             default: true
         },
         viewWorker: {
+            effect: 'New lists',
             type: 'enum',
             label: 'List Worker',
             description: 'Run windowed-list fetching and decoding in a Web Worker',
@@ -246,6 +248,7 @@ export const configSchema: Record<string, any> = {
             default: false
         },
         clientPoolSize: {
+            effect: 'Next context switch',
             type: 'number',
             label: 'Additional Connections',
             description: 'Extra K8s client connections for better parallelism (0 = just main connection). Requires context switch.',

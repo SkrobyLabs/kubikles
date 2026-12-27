@@ -11,6 +11,7 @@ import { usePluginManager } from '~/plugins/usePluginManager';
 import { useSettingsPlugins } from '~/plugins/config';
 import { searchFields } from '~/config/configSchema';
 import SettingsReset from './SettingsReset';
+import PerformancePreview from './PerformancePreview';
 import AppPreview from './AppPreview';
 import LogPreview from './LogPreview';
 import DebugPreview from './DebugPreview';
@@ -94,7 +95,8 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
     const noMatches = !!searchResults && Object.keys(searchResults).length === 0;
     const preview = activeSection === 'app' ? <AppPreview/> :
         activeSection === 'debug' ? <DebugPreview/> :
-        activeSection === 'logs' ? <LogPreview/> : null;
+        activeSection === 'logs' ? <LogPreview/> :
+        activeSection === 'performance' ? <PerformancePreview/> : null;
 
     return <div className="settings-workspace">
         <div className="settings-head">

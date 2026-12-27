@@ -41,6 +41,7 @@ export default function ConfigField({ path, schema, value, onChange, isModified,
         <div>
             <div className="inspection-line">
                 <strong>{label}</strong>
+                {schema.effect && <span className="text-xs inspection-warning">{schema.effect}</span>}
                 {isModified && <span className="preference-modified">Modified</span>}
                 {reset}
             </div>

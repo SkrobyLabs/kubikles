@@ -154,3 +154,32 @@ test('log settings preview centers the search hit as wrapping, timestamps and co
     await dialog.getByRole('button', { name: 'Reset Live line limit' }).click();
     await expect(dialog.getByRole('spinbutton', { name: 'Live line limit' })).toHaveValue('50000');
 });
+
+test('performance settings distinguish requested lists from backend support, time batching and explain reconnection', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', {
+        GetPerformanceMetrics: { __responses: [
+            { timestamp: Date.now(), watchers: { active: 43 } },
+            { timestamp: Date.now(), watchers: { active: 29 } },
+        ] },
+    });
+    const dialog = await openSettings(page, 'Performance');
+    const preview = dialog.locator('.preference-preview');
+    await expect(preview).toContainText('Active watches43');
+    await expect(preview).toContainText('Requested, unavailable on this backend');
+    await expect(preview).toContainText('40 / min');
+    await dialog.getByRole('spinbutton', { name: 'Poll Interval', exact: true }).fill('500');
+    await expect(preview).toContainText('120 / min');
+    await dialog.getByRole('spinbutton', { name: 'Event Coalescer' }).fill('20');
+    await expect(preview).toContainText('50 / s');
+    await dialog.getByRole('button', { name: 'Reset Event Coalescer' }).click();
+    await expect(preview).toContainText('62.5 / s');
+    await dialog.getByRole('switch', { name: 'Force HTTP/1.1' }).check();
+    await dialog.getByRole('button', { name: 'Increase Additional Connections' }).click();
+    await expect(preview).toContainText('Force HTTP/1.1 · 1 extra');
+    await preview.getByRole('button', { name: 'Refresh sample' }).click();
+    await expect(preview).toContainText('Active watches29');
+    await preview.getByText('Open performance panel').click();
+    await expect(page.locator('.app-performance')).toBeVisible();
+    await page.locator('.app-performance').getByText('Tuning').click();
+    await expect(dialog.getByRole('spinbutton', { name: 'Poll Interval' })).toHaveValue('500');
+});

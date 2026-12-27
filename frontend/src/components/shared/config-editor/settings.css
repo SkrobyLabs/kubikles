@@ -126,3 +126,8 @@
 }
 .preference-logs time { color: var(--workspace-muted); }
 .preference-logs mark { background: #ffe698; color: #362600; border-radius: 2px; }
+.preference-rate { margin-block: 12px; }
+.preference-rate .inspection-line { justify-content: space-between; }
+.preference-ticks { position: relative; min-height: 17px; background: var(--workspace-tint); margin-top: 4px; overflow: hidden; }
+.preference-ticks i { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--color-primary); }
+.preference-example > .inspection-link { margin: 0 0 0 auto; }
