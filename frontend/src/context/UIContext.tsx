@@ -45,6 +45,7 @@ export interface DiagnosticParams {
     namespace?: string;
     name?: string;
     initialSubject?: { kind: string; name: string; namespace?: string };
+    initialAction?: { verb?: string; resource?: string; resourceName?: string; namespace?: string; apiGroup?: string };
     initialNamespace?: string;
     initialPodNames?: string[];
     initialLabelSelector?: Record<string, string>;

@@ -1,3 +1,4 @@
+import { RoleGrants } from './inspection/AccessPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -114,6 +115,7 @@ export default function RoleDetails({ role, tabContext = '' }: any) {
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <RoleGrants role={role} />}
                 {/* Details */}
                 <DetailSection title="Details">
                     <DetailRow label="Name" value={name} />

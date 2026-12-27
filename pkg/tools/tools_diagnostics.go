@@ -273,7 +273,9 @@ func toolCheckRBACAccess(client *k8s.Client, args map[string]interface{}) (strin
 	}
 	sb.WriteString("\n\n")
 
-	if result.Allowed {
+	if result.Indeterminate {
+		sb.WriteString("**Result**: INDETERMINATE\n")
+	} else if result.Allowed {
 		sb.WriteString("**Result**: ALLOWED\n")
 	} else {
 		sb.WriteString("**Result**: DENIED\n")
@@ -353,7 +355,7 @@ func checkMultipleRBACPermissions(client *k8s.Client, subjectKind, subjectName, 
 
 		result, err := client.CheckRBACAccess(req)
 		status := "?"
-		if err == nil {
+		if err == nil && !result.Indeterminate {
 			if result.Allowed {
 				status = "Yes"
 			} else {

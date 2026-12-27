@@ -26,9 +26,10 @@ type RBACCheckRequest struct {
 
 // RBACCheckResult contains the permission check result
 type RBACCheckResult struct {
-	Allowed bool            `json:"allowed"`
-	Reason  string          `json:"reason"`
-	Chain   []RBACChainLink `json:"chain"` // How permission was granted/denied
+	Indeterminate bool            `json:"indeterminate"`
+	Allowed       bool            `json:"allowed"`
+	Reason        string          `json:"reason"`
+	Chain         []RBACChainLink `json:"chain"` // How permission was granted/denied
 }
 
 // RBACChainLink represents a step in the RBAC chain
@@ -40,10 +41,54 @@ type RBACChainLink struct {
 	Rule      string `json:"rule"`   // The specific rule that matched
 }
 
+func reviewAttributes(req RBACCheckRequest) *authv1.ResourceAttributes {
+	resource, subresource, _ := strings.Cut(req.Resource, "/")
+	return &authv1.ResourceAttributes{
+		Namespace: req.Namespace, Verb: req.Verb, Resource: resource, Subresource: subresource,
+		Name: req.ResourceName, Group: req.APIGroup,
+	}
+}
+
+func reviewDecision(status authv1.SubjectAccessReviewStatus, err error) *RBACCheckResult {
+	if err != nil {
+		return &RBACCheckResult{Indeterminate: true, Reason: fmt.Sprintf("Failed to check access: %v", err)}
+	}
+	if status.EvaluationError != "" && !status.Allowed && !status.Denied {
+		return &RBACCheckResult{Indeterminate: true, Reason: status.EvaluationError}
+	}
+	result := &RBACCheckResult{Allowed: status.Allowed, Reason: status.Reason}
+	if result.Reason == "" {
+		if result.Allowed {
+			result.Reason = "Access granted"
+		} else {
+			result.Reason = "Access denied"
+		}
+	}
+	if status.EvaluationError != "" {
+		result.Reason += " · " + status.EvaluationError
+	}
+	return result
+}
+
 // CheckRBACAccess checks if a subject has permission to perform an action
 func (c *Client) CheckRBACAccess(req RBACCheckRequest) (*RBACCheckResult, error) {
-	result := &RBACCheckResult{
-		Chain: []RBACChainLink{},
+	// A group alone does not identify an impersonated user. Ask for a
+	// group-specific review so a result can never reflect the caller's identity.
+	if req.SubjectKind == "Group" {
+		cs, err := c.getClientset()
+		if err != nil {
+			return nil, err
+		}
+		review, err := cs.AuthorizationV1().SubjectAccessReviews().Create(context.Background(), &authv1.SubjectAccessReview{
+			Spec: authv1.SubjectAccessReviewSpec{Groups: []string{req.SubjectName}, ResourceAttributes: reviewAttributes(req)},
+		}, metav1.CreateOptions{})
+		var status authv1.SubjectAccessReviewStatus
+		if review != nil {
+			status = review.Status
+		}
+		result := reviewDecision(status, err)
+		result.Chain = c.traceRBACChain(req)
+		return result, nil
 	}
 
 	// Build impersonation config
@@ -67,10 +112,6 @@ func (c *Client) CheckRBACAccess(req RBACCheckRequest) (*RBACCheckResult, error)
 		impConfig.Impersonate = rest.ImpersonationConfig{
 			UserName: req.SubjectName,
 		}
-	case "Group":
-		impConfig.Impersonate = rest.ImpersonationConfig{
-			Groups: []string{req.SubjectName},
-		}
 	default:
 		return nil, fmt.Errorf("invalid subject kind: %s", req.SubjectKind)
 	}
@@ -82,45 +123,13 @@ func (c *Client) CheckRBACAccess(req RBACCheckRequest) (*RBACCheckResult, error)
 		return nil, fmt.Errorf("failed to create impersonated client: %w", err)
 	}
 
-	// Create SelfSubjectAccessReview
-	sar := &authv1.SelfSubjectAccessReview{
-		Spec: authv1.SelfSubjectAccessReviewSpec{
-			ResourceAttributes: &authv1.ResourceAttributes{
-				Namespace: req.Namespace,
-				Verb:      req.Verb,
-				Resource:  req.Resource,
-				Name:      req.ResourceName,
-				Group:     req.APIGroup,
-			},
-		},
+	sar := &authv1.SelfSubjectAccessReview{Spec: authv1.SelfSubjectAccessReviewSpec{ResourceAttributes: reviewAttributes(req)}}
+	review, err := impClient.AuthorizationV1().SelfSubjectAccessReviews().Create(context.Background(), sar, metav1.CreateOptions{})
+	var status authv1.SubjectAccessReviewStatus
+	if review != nil {
+		status = review.Status
 	}
-
-	ctx := context.Background()
-	review, err := impClient.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, sar, metav1.CreateOptions{})
-	if err != nil {
-		// If we can't check via impersonation, try to trace the chain manually
-		result.Allowed = false
-		result.Reason = fmt.Sprintf("Failed to check access: %v", err)
-
-		// Still try to trace the chain for explanation
-		chain := c.traceRBACChain(req)
-		result.Chain = chain
-
-		return result, nil
-	}
-
-	result.Allowed = review.Status.Allowed
-	result.Reason = review.Status.Reason
-	if result.Reason == "" {
-		if result.Allowed {
-			result.Reason = "Access granted"
-		} else {
-			result.Reason = review.Status.EvaluationError
-			if result.Reason == "" {
-				result.Reason = "Access denied"
-			}
-		}
-	}
+	result := reviewDecision(status, err)
 
 	// Trace the chain to explain why
 	result.Chain = c.traceRBACChain(req)
@@ -139,12 +148,12 @@ func (c *Client) traceRBACChain(req RBACCheckRequest) []RBACChainLink {
 	}
 
 	// Build subject matcher
-	subjectMatcher := func(subjects []rbacv1.Subject) bool {
+	subjectMatcher := func(subjects []rbacv1.Subject, bindingNamespace string) bool {
 		for _, s := range subjects {
 			switch req.SubjectKind {
 			case "ServiceAccount":
 				if s.Kind == "ServiceAccount" && s.Name == req.SubjectName {
-					if s.Namespace == "" || s.Namespace == req.SubjectNamespace {
+					if s.Namespace == req.SubjectNamespace || (s.Namespace == "" && req.SubjectNamespace == bindingNamespace) {
 						return true
 					}
 				}
@@ -165,7 +174,7 @@ func (c *Client) traceRBACChain(req RBACCheckRequest) []RBACChainLink {
 	crbs, err := cs.RbacV1().ClusterRoleBindings().List(ctx, metav1.ListOptions{})
 	if err == nil {
 		for _, crb := range crbs.Items {
-			if subjectMatcher(crb.Subjects) {
+			if subjectMatcher(crb.Subjects, "") {
 				// Check if the referenced ClusterRole grants the permission
 				if crb.RoleRef.Kind == "ClusterRole" {
 					cr, err := cs.RbacV1().ClusterRoles().Get(ctx, crb.RoleRef.Name, metav1.GetOptions{})
@@ -196,7 +205,7 @@ func (c *Client) traceRBACChain(req RBACCheckRequest) []RBACChainLink {
 		rbs, err := cs.RbacV1().RoleBindings(req.Namespace).List(ctx, metav1.ListOptions{})
 		if err == nil {
 			for _, rb := range rbs.Items {
-				if subjectMatcher(rb.Subjects) {
+				if subjectMatcher(rb.Subjects, rb.Namespace) {
 					var grants bool
 					var rule string
 
@@ -221,10 +230,14 @@ func (c *Client) traceRBACChain(req RBACCheckRequest) []RBACChainLink {
 					})
 
 					if grants {
+						roleNamespace := ""
+						if rb.RoleRef.Kind == "Role" {
+							roleNamespace = req.Namespace
+						}
 						chain = append(chain, RBACChainLink{
 							Kind:      rb.RoleRef.Kind,
 							Name:      rb.RoleRef.Name,
-							Namespace: req.Namespace,
+							Namespace: roleNamespace,
 							Grants:    true,
 							Rule:      rule,
 						})
@@ -255,7 +268,8 @@ func roleGrantsAccess(rules []rbacv1.PolicyRule, req RBACCheckRequest) (bool, st
 		// Check resources
 		resourceMatch := false
 		for _, r := range rule.Resources {
-			if r == "*" || r == req.Resource {
+			_, subresource, _ := strings.Cut(req.Resource, "/")
+			if r == "*" || r == req.Resource || (subresource != "" && r == "*/"+subresource) {
 				resourceMatch = true
 				break
 			}
@@ -277,7 +291,7 @@ func roleGrantsAccess(rules []rbacv1.PolicyRule, req RBACCheckRequest) (bool, st
 		}
 
 		// Check resource names (if specified)
-		if req.ResourceName != "" && len(rule.ResourceNames) > 0 {
+		if len(rule.ResourceNames) > 0 {
 			nameMatch := false
 			for _, n := range rule.ResourceNames {
 				if n == req.ResourceName {

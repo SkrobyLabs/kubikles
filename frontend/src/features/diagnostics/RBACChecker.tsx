@@ -1,21 +1,10 @@
-import React, { useState, useCallback, useMemo } from 'react';
-import { CheckRBACAccess } from 'wailsjs/go/app/App';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckRBACAccess, ListRoleBindings, ListClusterRoleBindings, ListServiceAccounts } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
-import Tooltip from '~/components/shared/Tooltip';
-import SearchSelect from '~/components/shared/SearchSelect';
-import {
-    ShieldCheckIcon,
-    ShieldExclamationIcon,
-    ArrowPathIcon,
-    XMarkIcon,
-    CheckCircleIcon,
-    XCircleIcon,
-    QuestionMarkCircleIcon,
-    UserIcon,
-    UserGroupIcon,
-    CogIcon,
-    LinkIcon
-} from '@heroicons/react/24/outline';
+import { ObjectLink } from '~/components/shared/inspection/ObjectLink';
+import { bindingSubjects } from '~/components/shared/inspection/access';
+import { useRelated, ReadNotice } from '~/components/shared/inspection/related';
+import { CogIcon, UserGroupIcon, UserIcon } from '@heroicons/react/24/outline';
 
 const SUBJECT_KINDS = [
     { value: 'ServiceAccount', label: 'ServiceAccount', icon: CogIcon },
@@ -48,386 +37,136 @@ const COMMON_RESOURCES = [
     { value: 'clusterrolebindings', label: 'clusterrolebindings', group: 'rbac.authorization.k8s.io' }
 ];
 
-function ChainLink({ link }: any) {
-    const isBinding = link.kind.includes('Binding');
-    const bgColor = link.grants
-        ? 'bg-green-900/20 border-green-800/50'
-        : 'bg-surface border-border';
-
-    return (
-        <div className={`p-3 rounded border ${bgColor}`}>
-            <div className="flex items-center gap-2 mb-1">
-                <LinkIcon className="h-4 w-4 text-gray-500" />
-                <span className="text-sm font-medium text-text">
-                    {link.kind}
-                </span>
-                {link.grants && (
-                    <CheckCircleIcon className="h-4 w-4 text-green-400" />
-                )}
-            </div>
-            <div className="text-xs text-gray-400 space-y-0.5">
-                <div>
-                    <span className="text-gray-500">Name:</span>{' '}
-                    <span className="text-text font-mono">{link.name}</span>
-                </div>
-                {link.namespace && (
-                    <div>
-                        <span className="text-gray-500">Namespace:</span>{' '}
-                        <span className="text-text font-mono">{link.namespace}</span>
-                    </div>
-                )}
-                {link.rule && (
-                    <div className="mt-1 p-1.5 bg-background rounded text-gray-400 font-mono text-xs">
-                        {link.rule}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+function IdentitySuggestions({ kind, ns, target, active }: { kind: string; ns: string; target: string; active: boolean }) {
+    const account = kind === 'ServiceAccount';
+    const accounts = useRelated<any[]>(ns, active && account && !!ns, () => ListServiceAccounts('', ns));
+    const bindings = useRelated<any[]>(target, active && !account && !!target, () => ListRoleBindings('', target));
+    const cluster = useRelated<any[]>('identities', active && !account, () => ListClusterRoleBindings(''));
+    const names: string[] = account ? (accounts.value || []).map(item => item.metadata.name) :
+        [...bindings.value || [], ...cluster.value || []].flatMap(bindingSubjects).filter(s => s.kind === kind).map(s => s.name);
+    return <>
+        <datalist id="rbac-identities">{[...new Set(names)].sort().map(name => <option key={name} value={name} />)}</datalist>
+        <ReadNotice state={accounts} resource="account suggestions" />
+        <ReadNotice state={bindings} resource="namespace suggestions" />
+        <ReadNotice state={cluster} resource="cluster suggestions" />
+    </>;
 }
 
-export default function RBACChecker({
-    initialSubject = {} as any,
-    initialAction = {} as any,
-    onClose
-}: any) {
-    const { currentNamespace } = useK8s();
-
-    // Form state
-    const [subjectKind, setSubjectKind] = useState(initialSubject.kind || 'ServiceAccount');
-    const [subjectName, setSubjectName] = useState(initialSubject.name || '');
-    const [subjectNamespace, setSubjectNamespace] = useState(initialSubject.namespace || currentNamespace || 'default');
+export default function RBACChecker({ initialSubject = {}, initialAction = {}, onClose }: any) {
+    const { currentNamespace, namespaces, currentContext } = useK8s();
+    const defaultNS = currentNamespace && currentNamespace !== '*' ? currentNamespace : 'default';
+    const [kind, setKind] = useState(initialSubject.kind || 'ServiceAccount');
+    const [name, setName] = useState(initialSubject.name || '');
+    const [home, setHome] = useState(initialSubject.namespace || defaultNS);
     const [verb, setVerb] = useState(initialAction.verb || 'get');
     const [resource, setResource] = useState(initialAction.resource || 'pods');
-    const [resourceName, setResourceName] = useState(initialAction.resourceName || '');
-    const [namespace, setNamespace] = useState(initialAction.namespace || currentNamespace || 'default');
-    const [apiGroup, setApiGroup] = useState(initialAction.apiGroup || '');
-    const [customResource, setCustomResource] = useState(false);
-
-    // Result state
-    const [result, setResult] = useState<any>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<any>(null);
-
-    // Handle resource selection
-    const handleResourceSelect = useCallback((value: any) => {
-        const found = COMMON_RESOURCES.find((r: any) => r.value === value);
-        setResource(value);
-        if (found) {
-            setApiGroup(found.group);
-        }
-    }, []);
-
-    // Perform the check
-    const checkAccess = useCallback(async () => {
-        if (!subjectName) {
-            setError('Subject name is required');
-            return;
-        }
-        if (!resource) {
-            setError('Resource is required');
-            return;
-        }
-
-        setLoading(true);
-        setError(null);
-
+    const [object, setObject] = useState(initialAction.resourceName || '');
+    const [target, setTarget] = useState(initialAction.namespace ?? defaultNS);
+    const [group, setGroup] = useState(initialAction.apiGroup ?? COMMON_RESOURCES.find(r => r.value === resource)?.group ?? '');
+    const [suggest, setSuggest] = useState(false);
+    const [response, setResponse] = useState<{ key: string; data: any; at: Date }>();
+    const [pending, setPending] = useState(false);
+    const account = kind === 'ServiceAccount';
+    const subjectNS = account ? home.trim() : '';
+    const scope = target.trim();
+    const subject = name.trim();
+    const query = [kind, subject, subjectNS, verb.trim(), resource.trim(), object.trim(), scope, group.trim()] as const;
+    const key = JSON.stringify([currentContext, ...query]);
+    const version = useRef(0);
+    useEffect(() => {
+        ++version.current;
+        setResponse(undefined);
+        setPending(false);
+        return () => { ++version.current; };
+    }, [key]);
+    const result = response?.key === key && response.data;
+    const unknown = result?.indeterminate || /^Failed to check access/i.test(result?.reason || '');
+    const action = [verb, resource, object, group && '(' + group + ')'].filter(Boolean).join(' ');
+    const valid = !!currentContext && subject && (!account || subjectNS) && resource.trim() && verb.trim();
+    const submit = async () => {
+        if (!valid || pending) return;
+        const request = ++version.current;
+        setPending(true);
+        setResponse(undefined);
         try {
-            const checkResult = await CheckRBACAccess(
-                subjectKind,
-                subjectName,
-                subjectKind === 'ServiceAccount' ? subjectNamespace : '',
-                verb,
-                resource,
-                resourceName,
-                namespace,
-                apiGroup
-            );
-            setResult(checkResult);
-        } catch (err: any) {
-            setError(err.message || 'Failed to check RBAC access');
-            setResult(null);
+            const data = await CheckRBACAccess(...query);
+            if (version.current === request) setResponse({ key, at: new Date(), data: data || { indeterminate: true, reason: 'No response.' } });
+        } catch (error: any) {
+            if (version.current === request) setResponse({ key, at: new Date(),
+                data: { indeterminate: true, reason: error?.message || String(error) } });
         } finally {
-            setLoading(false);
+            if (version.current === request) setPending(false);
         }
-    }, [subjectKind, subjectName, subjectNamespace, verb, resource, resourceName, namespace, apiGroup]);
-
-    return (
-        <div className="h-full flex flex-col bg-background text-text">
-            {/* Header */}
-            <div className="flex-shrink-0 border-b border-border p-4">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold flex items-center gap-2">
-                        <ShieldCheckIcon className="h-5 w-5 text-amber-400" />
-                        RBAC Checker
-                    </h2>
-                    {onClose && (
-                        <button
-                            onClick={onClose}
-                            className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                        >
-                            <XMarkIcon className="h-5 w-5" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Subject Selection */}
-                <div className="mb-4">
-                    <h3 className="text-sm font-medium text-text mb-2 flex items-center gap-2">
-                        <QuestionMarkCircleIcon className="h-4 w-4 text-gray-500" />
-                        Who is checking?
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">Subject Type</label>
-                            <div className="flex gap-1">
-                                {SUBJECT_KINDS.map((sk: any) => (
-                                    <button
-                                        key={sk.value}
-                                        onClick={() => setSubjectKind(sk.value)}
-                                        className={`flex-1 px-2 py-1.5 rounded text-xs flex items-center justify-center gap-1 transition-colors ${
-                                            subjectKind === sk.value
-                                                ? 'bg-primary text-white'
-                                                : 'bg-surface text-gray-300 hover:bg-surface-light'
-                                        }`}
-                                    >
-                                        <sk.icon className="h-3.5 w-3.5" />
-                                        {sk.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">Name</label>
-                            <input
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                type="text"
-                                value={subjectName}
-                                onChange={(e: any) => setSubjectName(e.target.value)}
-                                className="w-full px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                placeholder={subjectKind === 'ServiceAccount' ? 'default' : 'admin'}
-                                autoComplete="off"
-                            />
-                        </div>
-                        {subjectKind === 'ServiceAccount' && (
-                            <div>
-                                <label className="block text-xs text-gray-400 mb-1">SA Namespace</label>
-                                <input
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    value={subjectNamespace}
-                                    onChange={(e: any) => setSubjectNamespace(e.target.value)}
-                                    className="w-full px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                    placeholder="default"
-                                    autoComplete="off"
-                                />
-                            </div>
-                        )}
+    };
+    return <div className="object-details h-full flex flex-col bg-background">
+        <header className="workspace-page-head"><h1>RBAC Checker</h1><span className="text-xs">{currentContext}</span>
+            {onClose && <button onClick={onClose}>Close</button>}
+        </header>
+        <div className="access-review flex-1 min-h-0 overflow-auto p-4">
+            <form onSubmit={event => { event.preventDefault(); void submit(); }}>
+                <section className="inspection-card">
+                    <div className="inspection-line"><h3>Identity</h3></div>
+                    <div className="workspace-segment">
+                        {SUBJECT_KINDS.map(s => <button type="button" key={s.value} aria-pressed={kind === s.value}
+                            onClick={() => { setKind(s.value); setName(''); }}><s.icon className="w-4 h-4" />{s.label}</button>)}
                     </div>
-                </div>
-
-                {/* Action Selection */}
-                <div className="mb-4">
-                    <h3 className="text-sm font-medium text-text mb-2 flex items-center gap-2">
-                        <CogIcon className="h-4 w-4 text-gray-500" />
-                        What action?
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">Verb</label>
-                            <SearchSelect
-                                options={COMMON_VERBS}
-                                value={verb}
-                                onChange={setVerb}
-                                placeholder="Select verb..."
-                                preserveOrder={true}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">
-                                Resource
-                                <button
-                                    onClick={() => setCustomResource(!customResource)}
-                                    className="ml-2 text-primary text-xs hover:underline"
-                                >
-                                    {customResource ? '(use dropdown)' : '(custom)'}
-                                </button>
-                            </label>
-                            {customResource ? (
-                                <input
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    value={resource}
-                                    onChange={(e: any) => setResource(e.target.value)}
-                                    className="w-full px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                    placeholder="pods"
-                                    autoComplete="off"
-                                />
-                            ) : (
-                                <SearchSelect
-                                    options={COMMON_RESOURCES}
-                                    value={resource}
-                                    onChange={handleResourceSelect}
-                                    placeholder="Select resource..."
-                                    getOptionValue={(r: any) => r.value}
-                                    getOptionLabel={(r: any) => r.group ? `${r.label} (${r.group})` : r.label}
-                                    preserveOrder={true}
-                                />
-                            )}
-                        </div>
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">Target Namespace</label>
-                            <input
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                type="text"
-                                value={namespace}
-                                onChange={(e: any) => setNamespace(e.target.value)}
-                                className="w-full px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                placeholder="default (empty=cluster-wide)"
-                                autoComplete="off"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-gray-400 mb-1">Resource Name (optional)</label>
-                            <input
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                type="text"
-                                value={resourceName}
-                                onChange={(e: any) => setResourceName(e.target.value)}
-                                className="w-full px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                placeholder="specific-pod"
-                                autoComplete="off"
-                            />
-                        </div>
+                    <div className="access-fields">
+                        {account && <label>Account namespace
+                            <input className="data-field" list="rbac-namespaces" value={home} onChange={e => setHome(e.target.value)} required />
+                        </label>}
+                        <label>Subject name
+                            <input className="data-field" list="rbac-identities" value={name} required autoComplete="off"
+                                placeholder={account ? 'default' : 'Name'} onFocus={() => setSuggest(true)} onChange={e => setName(e.target.value)} />
+                        </label>
                     </div>
-                    {customResource && (
-                        <div className="mt-2">
-                            <label className="block text-xs text-gray-400 mb-1">API Group</label>
-                            <input
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                type="text"
-                                value={apiGroup}
-                                onChange={(e: any) => setApiGroup(e.target.value)}
-                                className="w-48 px-3 py-2 bg-background border border-border rounded-md text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-                                placeholder="apps (empty=core)"
-                                autoComplete="off"
-                            />
-                        </div>
-                    )}
-                </div>
-
-                <button
-                    onClick={checkAccess}
-                    disabled={loading || !subjectName || !resource}
-                    className="px-4 py-2 bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed rounded text-sm font-medium text-white flex items-center gap-2 transition-colors"
-                >
-                    {loading ? (
-                        <ArrowPathIcon className="h-4 w-4 animate-spin" />
-                    ) : (
-                        <ShieldCheckIcon className="h-4 w-4" />
-                    )}
-                    Check Permission
-                </button>
-            </div>
-
-            {/* Error Display */}
-            {error && (
-                <div className="flex-shrink-0 p-4 bg-red-900/20 border-b border-red-800/50 text-red-400 text-sm">
-                    {error}
-                </div>
-            )}
-
-            {/* Result Display */}
-            <div className="flex-1 min-h-0 overflow-auto p-4">
-                {loading ? (
-                    <div className="flex items-center justify-center h-32">
-                        <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
+                    <IdentitySuggestions kind={kind} ns={subjectNS} target={scope} active={suggest} />
+                </section>
+                <section className="inspection-card">
+                    <div className="inspection-line"><h3>Requested action</h3></div>
+                    <datalist id="rbac-verbs">{COMMON_VERBS.map(v => <option key={v} value={v} />)}</datalist>
+                    <datalist id="rbac-resources">{COMMON_RESOURCES.map(r => <option key={r.value} value={r.value} label={r.group || 'core'} />)}</datalist>
+                    <datalist id="rbac-namespaces">{namespaces.map(n => <option key={n} value={n} />)}</datalist>
+                    <div className="access-fields">
+                        <label>Verb<input className="data-field" required list="rbac-verbs" value={verb} onChange={e => setVerb(e.target.value)} /></label>
+                        <label>Resource
+                            <input className="data-field" required list="rbac-resources" value={resource} onChange={e => {
+                                const next = e.target.value;
+                                setResource(next);
+                                const common = COMMON_RESOURCES.find(r => r.value === next);
+                                if (common) setGroup(common.group);
+                            }} />
+                        </label>
+                        <label>API group<input className="data-field" value={group} placeholder="Core" onChange={e => setGroup(e.target.value)} /></label>
+                        <label>Resource name<input className="data-field" value={object} placeholder="Optional" onChange={e => setObject(e.target.value)} /></label>
+                        <label>Target namespace<input className="data-field" list="rbac-namespaces" value={target} placeholder="Cluster scope"
+                            onChange={e => setTarget(e.target.value)} /></label>
+                        <button type="button" className="workspace-control" aria-pressed={!scope} onClick={() => setTarget(scope ? '' : defaultNS)}>Cluster scope</button>
                     </div>
-                ) : !result ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <ShieldCheckIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>Configure a subject and action to check permissions</p>
+                    <button type="submit" className="workspace-control primary" disabled={pending || !valid}>{pending ? 'Checking…' : 'Check permission'}</button>
+                </section>
+            </form>
+            <section className="inspection-card" aria-live="polite">
+                <h3>Authorization response</h3>
+                <p className="inspection-message">{kind} · {subjectNS && subjectNS + '/'}{subject || 'Choose identity'}</p>
+                <p className="inspection-message">{action} · {scope || 'Cluster scope'}</p>
+                {!result && <p className="inspection-message">{pending ? 'Waiting for the API server…' : 'No decision for this request yet.'}</p>}
+                {result && <>
+                    <div className="inspection-line">
+                        <strong className={unknown ? 'inspection-warning' : result.allowed ? 'inspection-good' : 'inspection-danger'}>
+                            {unknown ? 'Indeterminate' : result.allowed ? 'Allowed' : 'Denied'}
+                        </strong>
+                        <time>{response?.at.toLocaleTimeString()}</time>
                     </div>
-                ) : (
-                    <div className="space-y-4">
-                        {/* Result Banner */}
-                        <div className={`p-4 rounded-lg flex items-center gap-4 ${
-                            result.allowed
-                                ? 'bg-green-900/20 border border-green-800/50'
-                                : 'bg-red-900/20 border border-red-800/50'
-                        }`}>
-                            {result.allowed ? (
-                                <CheckCircleIcon className="h-10 w-10 text-green-400 flex-shrink-0" />
-                            ) : (
-                                <XCircleIcon className="h-10 w-10 text-red-400 flex-shrink-0" />
-                            )}
-                            <div>
-                                <h3 className={`text-lg font-semibold ${
-                                    result.allowed ? 'text-green-400' : 'text-red-400'
-                                }`}>
-                                    {result.allowed ? 'Access Allowed' : 'Access Denied'}
-                                </h3>
-                                <p className="text-sm text-gray-400 mt-1">
-                                    {result.reason}
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Query Summary */}
-                        <div className="p-3 bg-surface rounded border border-border">
-                            <h4 className="text-sm font-medium text-text mb-2">Query</h4>
-                            <div className="text-xs font-mono text-gray-400">
-                                Can{' '}
-                                <span className="text-blue-400">{subjectKind}/{subjectName}</span>
-                                {subjectKind === 'ServiceAccount' && (
-                                    <span className="text-gray-500"> (ns: {subjectNamespace})</span>
-                                )}
-                                {' '}<span className="text-amber-400">{verb}</span>{' '}
-                                <span className="text-green-400">{resource}</span>
-                                {resourceName && (
-                                    <span className="text-purple-400">/{resourceName}</span>
-                                )}
-                                {apiGroup && (
-                                    <span className="text-gray-500"> (group: {apiGroup})</span>
-                                )}
-                                {namespace ? (
-                                    <span className="text-gray-500"> in namespace <span className="text-cyan-400">{namespace}</span></span>
-                                ) : (
-                                    <span className="text-gray-500"> (cluster-wide)</span>
-                                )}
-                                ?
-                            </div>
-                        </div>
-
-                        {/* RBAC Chain */}
-                        {result.chain && result.chain.length > 0 && (
-                            <div>
-                                <h4 className="text-sm font-medium text-text mb-2 flex items-center gap-2">
-                                    <LinkIcon className="h-4 w-4 text-gray-500" />
-                                    Authorization Chain
-                                </h4>
-                                <div className="space-y-2">
-                                    {result.chain.map((link: any, index: number) => (
-                                        <ChainLink key={index} link={link} />
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
+                    <p className="text-sm">{result.reason}</p>
+                    <div className="inspection-line mt-4"><h3>Visible bindings and rules</h3></div>
+                    <p className="inspection-message">The explanation uses visible direct bindings and can be incomplete. The API server decides the request.</p>
+                    {(result.chain || []).map((link: any, index: number) => <div key={index} className="border-t border-border py-2 text-xs">
+                        {link.kind} · <ObjectLink kind={link.kind} name={link.name} namespace={link.namespace} />
+                        <span className="ml-2">{link.namespace || 'Cluster'} · {link.grants ? 'Rule matches' : 'No rule match shown'}</span>
+                        <p className="inspection-message">{link.rule}</p>
+                    </div>)}
+                </>}
+            </section>
         </div>
-    );
+    </div>;
 }

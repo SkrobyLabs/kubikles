@@ -129,7 +129,7 @@ kubikles/
 │   │   ├── table.go            # Server-side Table list (ListTable), RESTClientOf, ResourcePath; shared by secrets list and the store
 │   │   ├── storeread.go        # StoreReader seam, WithStoreRead, StoreList[T], NewClientWithClientset
 │   │   ├── store_clients.go    # KubeClient/DynamicClient/MetadataClient accessors for the store, APIPodNodeSource
-│   │   ├── rbac.go             # RBAC permission checking
+│   │   ├── rbac.go, rbac_review_test.go # RBAC decisions, review attributes and binding explanations
 │   │   ├── rbacresources.go    # Roles, ClusterRoles, Bindings CRUD
 │   │   ├── replicasets.go      # ReplicaSet operations
 │   │   ├── scheduling.go       # PriorityClasses & Leases

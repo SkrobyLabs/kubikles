@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { AdmissionRules } from '~/components/shared/inspection/Admission';
+import { ListMutatingWebhookConfigurations } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -78,9 +82,14 @@ export default function MutatingWebhookList({ isVisible }: { isVisible: boolean 
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, mutatingWebhookConfigurations, ['*'], () => ListMutatingWebhookConfigurations(''));
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Mutating rules" label="Rules" scope="Cluster">
+                    <AdmissionRules read={grouped.read} mutating />
+                </InspectionAction>}
                 title="Mutating Webhook Configurations"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

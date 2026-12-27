@@ -1,4 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { SubjectsByBinding } from '~/components/shared/inspection/AccessPanels';
+import { ListRoleBindings } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -95,9 +99,14 @@ export default function RoleBindingList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, openBulkDelete]);
 
+    const grouped = useListed(view, roleBindings, selectedNamespaces, ListRoleBindings);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Bound identities" label="Bound identities" scope={selectedNamespaces.join(', ')}>
+                    <SubjectsByBinding read={grouped.read} />
+                </InspectionAction>}
                 title="Role Bindings"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

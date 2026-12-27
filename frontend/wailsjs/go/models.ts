@@ -3704,6 +3704,7 @@ export namespace k8s {
 	    }
 	}
 	export class RBACCheckResult {
+	    indeterminate: boolean;
 	    allowed: boolean;
 	    reason: string;
 	    chain: RBACChainLink[];
@@ -3714,6 +3715,7 @@ export namespace k8s {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.indeterminate = source["indeterminate"];
 	        this.allowed = source["allowed"];
 	        this.reason = source["reason"];
 	        this.chain = this.convertValues(source["chain"], RBACChainLink);
