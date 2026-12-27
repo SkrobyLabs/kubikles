@@ -10,13 +10,15 @@ interface RowActionsProps {
     menuPosition: MenuPosition;
     onOpenChange: (open: boolean, button?: HTMLElement | null) => void;
     children: ReactNode;
+    /** A separate trigger, such as a pod square in topology. */
+    anchor?: HTMLElement;
 }
 
 const enabled = 'button:not(:disabled), a[href]';
 
 /** All resource menus share placement, keyboard navigation and dismissal.
  * Keep native buttons so every action exposes its own name and disabled state. */
-export default function RowActions({ name, namespace, isOpen, menuPosition, onOpenChange, children }: RowActionsProps) {
+export default function RowActions({ name, namespace, isOpen, menuPosition, onOpenChange, children, anchor }: RowActionsProps) {
     const trigger = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
     const id = useId();
@@ -24,7 +26,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
 
     useLayoutEffect(() => {
         if (isOpen) panel.current?.querySelector<HTMLElement>(enabled)?.focus({ preventScroll: true });
-    }, [isOpen]);
+    }, [isOpen, anchor]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -32,8 +34,8 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
             const target = event.target;
             // Only scrolling an ancestor of the row moves the anchor.
             // The sidebar may still be revealing its active item.
-            if (event.type === 'scroll' && target instanceof Node && !target.contains(trigger.current)) return;
-            if (target instanceof Node && (panel.current?.contains(target) || trigger.current?.contains(target))) return;
+            if (event.type === 'scroll' && target instanceof Node && !target.contains(anchor ?? trigger.current)) return;
+            if (target instanceof Node && (panel.current?.contains(target) || (anchor ?? trigger.current)?.contains(target))) return;
             onOpenChange(false);
         }
         document.addEventListener('pointerdown', dismiss);
@@ -46,7 +48,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
             window.removeEventListener('scroll', dismiss, true);
             window.removeEventListener('resize', dismiss);
         };
-    }, [isOpen, onOpenChange]);
+    }, [isOpen, onOpenChange, anchor]);
 
     function navigate(event: KeyboardEvent<HTMLDivElement>) {
         const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(enabled));
@@ -55,7 +57,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
             // Tab continues from the row instead of the end of the portal.
             if (event.key === 'Escape' || event.shiftKey) event.preventDefault();
             event.stopPropagation();
-            trigger.current?.focus({ preventScroll: true });
+            (anchor ?? trigger.current)?.focus({ preventScroll: true });
             onOpenChange(false);
             return;
         }
@@ -68,7 +70,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
     }
 
     return <>
-        <button type="button" ref={trigger} aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
+        {!anchor && <button type="button" ref={trigger} aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
             aria-description={namespace ? `Namespace ${namespace}` : undefined}
             title={namespace ? `${label} · ${namespace}` : label}
             onClick={event => {
@@ -77,7 +79,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
             }}
             className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
             <EllipsisVerticalIcon className="h-5 w-5" />
-        </button>
+        </button>}
         {isOpen && createPortal(
             <div id={id} ref={panel} role="group" aria-label={label}
                 className="w-48 bg-surface-light border border-border rounded-md shadow-lg py-1"

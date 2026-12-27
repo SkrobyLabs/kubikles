@@ -35,22 +35,24 @@ export function getZoomLevel(zoom: number): ZoomLevel {
     return 'close';
 }
 
-/** Compute simple grid positions for N nodes */
-export function computeGridPositions(
-    nodeCount: number,
-    nodeWidth: number = 300,
-    nodeHeight: number = 220,
-    hSpacing: number = 400,
-    vSpacing: number = 350,
-): { x: number; y: number }[] {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
+/** Keep a row stable while zooming. Reserve space for the tallest pod grid
+ * plus namespace labels at close zoom. Sparse nodes get smaller gaps. */
+export function computeGridPositions(podCounts: number[]): { x: number; y: number }[] {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(podCounts.length)));
     const positions: { x: number; y: number }[] = [];
-    for (let i = 0; i < nodeCount; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        positions.push({ x: col * hSpacing, y: row * vSpacing });
+    let y = 0;
+    for (let row = 0; row < podCounts.length; row += cols) {
+        const counts = podCounts.slice(row, row + cols);
+        counts.forEach((_, col) => positions.push({ x: col * (NODE_WIDTH + 32), y }));
+        const max = Math.max(...counts);
+        y += 28 + Math.max(cardHeight(max, 'medium'), cardHeight(max, 'close'));
     }
     return positions;
+}
+
+export function cardHeight(podCount: number, level: ZoomLevel) {
+    const namespaceSpace = level === 'close' && podCount ? 48 : 0;
+    return 120 + computePodGridHeight(podCount, level) + namespaceSpace;
 }
 
 /** Node card layout constants */

@@ -68,7 +68,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
 
     const topologyOnView = !!view && viewMode === 'topology';
     const viewNodes = useAllViewObjects(view ?? null, viewSnapshot ?? null, isVisible && topologyOnView);
-    // The topology draws every node: the view's search and column filters were set by the list
+    // The topology applies search locally to full objects. The view filters were set by the list
     // ResourceList, which is unmounted in topology mode, so clear them (the list pushes its own
     // values again when it mounts).
     useEffect(() => {
@@ -359,10 +359,12 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                 onRowClick={view ? showDetails : handleShowDetails}
                 volatileInputs={metrics}
                 customHeaderActions={viewToggle}
-                customBody={
+                customBody={visibleNodes =>
                     <NodeTopology
+                        key={currentContext}
                         isVisible={isVisible}
-                        nodes={nodes}
+                        nodes={visibleNodes}
+                        filtered={visibleNodes.length < nodes.length}
                         nodesLoading={nodesLoading}
                         metrics={metrics}
                         metricsAvailable={metricsAvailable}

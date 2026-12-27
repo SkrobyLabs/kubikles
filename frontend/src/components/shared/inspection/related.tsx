@@ -41,10 +41,10 @@ export function ReadNotice({ state, resource }: { state: ReadState<unknown>; res
     </div>;
 }
 
-export function Bar({ value, max, label }: { value: number | null | undefined; max: number; label: string }) {
+export function Bar({ value, max, label, kind }: { value: number | null | undefined; max: number; label: string; kind?: 'cpu' | 'memory' }) {
     const ratio = value != null && Number.isFinite(value) && max > 0 ? value / max : null;
     if (ratio == null) return <span title="No reading">—</span>;
-    return <span className="inspection-bar" role="img" aria-label={`${label} · ${Math.round(ratio * 100)}%`}
+    return <span className="inspection-bar" data-kind={kind} role="img" aria-label={`${label} · ${Math.round(ratio * 100)}%`}
         title={`${label} · ${Math.round(ratio * 100)}%`} data-high={ratio >= .9}>
         <span style={{ width: `${Math.min(Math.max(ratio * 100, 0), 100)}%` }} />
     </span>;

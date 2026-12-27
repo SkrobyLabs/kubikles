@@ -1,0 +1,37 @@
+/* Each band extends the previous measurement to its cumulative percentage.
+   Patterns distinguish commitments independently of color. */
+.resource-meter, .resource-meter-key {
+    --meter-color: var(--meter-cpu);
+    --meter-reserved: color-mix(in srgb, var(--meter-color) 42%, var(--color-surface));
+    font-variant-numeric: tabular-nums;
+}
+.resource-meter[data-kind=memory] { --meter-color: var(--meter-memory); }
+.resource-meter[data-kind=pods], .resource-meter-key { --meter-color: var(--workspace-muted); }
+.resource-meter-track {
+    background: var(--workspace-rule);
+    height: 7px;
+    min-width: 0;
+    border-radius: 5px;
+}
+.meter-usage { background: var(--meter-color); }
+.meter-request { background: var(--meter-reserved); }
+.meter-commit {
+    background: repeating-linear-gradient(120deg, var(--meter-color) 0 2px, var(--meter-reserved) 2px 4px);
+}
+.resource-meter > span {
+    color: var(--workspace-ink);
+    font-size: 11.5px;
+    min-width: 3ch;
+    text-align: right;
+    flex: none;
+}
+.resource-meter[data-over] > span { color: var(--color-warning); font-weight: 600; }
+.resource-meter-key {
+    display: flex;
+    gap: 6px 20px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    margin-top: 12px;
+    color: var(--workspace-ink);
+}
+.resource-meter-key i { display: inline-block; width: 17px; height: 8px; margin-right: 6px; border-radius: 2px; }

@@ -1,26 +1,11 @@
 import React, { memo, useContext } from 'react';
 import { MetricSourceContext } from './metrics/MetricSourceContext';
+import './resourceMeter.css';
 
-// Tooltip text for over-committed resources
-const OVERCOMMIT_TOOLTIP = "Over-committed: Some containers use more than their requests. Works because other pods aren't using full reservations.";
+export const OVERCOMMIT_TOOLTIP = 'Over-committed · Commitments exceed capacity. Check requests and current usage.';
 
-/**
- * Aggregate bar showing usage, reserved (optional), and committed as stacked segments
- *
- * @param {number} usagePercent - Actual usage percentage
- * @param {number} reservedPercent - Reserved/requested percentage (optional, for nodes)
- * @param {number} committedPercent - Committed percentage (max of usage, reserved per container)
- * @param {number} displayPercent - Percentage shown next to the bar. Defaults to committed when available.
- * @param {string} type - "cpu" or "memory" (currently unused, kept for future use)
- * @param {string} label - Optional label prefix for tooltip
- * @param {boolean} showPercent - Whether to show percentage text next to bar (default: true)
- * @param {string} barClassName - Custom class for bar width/height (default: "w-16 h-3")
- * @param {number} usageValue - Raw usage value for tooltip display
- * @param {number} reservedValue - Raw reserved value for tooltip display
- * @param {number} committedValue - Raw committed value for tooltip display
- * @param {number} capacityValue - Raw capacity value for tooltip display
- * @param {function} formatValue - Function to format raw values (e.g., formatCpu, formatBytes)
- */
+/** Percentages share a scale. The visible number defaults to commitment
+ * (based on the larger of usage and request for each pod) when available. */
 interface AggregateResourceBarProps {
     usagePercent?: number;
     reservedPercent?: number;
@@ -34,7 +19,8 @@ interface AggregateResourceBarProps {
     reservedValue?: number;
     committedValue?: number;
     capacityValue?: number;
-    formatValue?: (val: any) => string;
+    capacityLabel?: string;
+    formatValue?: (val: number) => string;
 }
 
 const AggregateResourceBar = memo(function AggregateResourceBar({
@@ -45,11 +31,12 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     type = 'cpu',
     label = '',
     showPercent = true,
-    barClassName = 'w-16 h-3',
+    barClassName = 'w-16',
     usageValue,
     reservedValue,
     committedValue,
     capacityValue,
+    capacityLabel = 'Capacity',
     formatValue
 }: AggregateResourceBarProps) {
     // Clamp values
@@ -64,23 +51,29 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     const baseForCommitted = reserved != null ? Math.max(usage, reserved) : usage;
     const committedExcess = committed != null ? Math.max(0, Math.min(100, committed) - baseForCommitted) : 0;
 
-    // Check if over-committed
-    const isOverCommitted = committed != null && committed > 100;
+    // Source percentages are rounded. A small excess can still round to 100%.
+    const isOverCommitted = committed != null && (committed > 100 ||
+        (capacityValue != null && capacityValue > 0 && committedValue != null && committedValue > capacityValue));
 
     // Helper to format value if formatValue function is provided
-    const fmtVal = (val: any) => formatValue && val != null ? ` (${formatValue(val)})` : '';
+    const fmtVal = (val?: number) => formatValue && val != null ? ` (${formatValue(val)})` : '';
 
     // Build tooltip lines
     const source = useContext(MetricSourceContext);
     const tooltipLines = [];
-    if (label) tooltipLines.push(label);
-    tooltipLines.push(`Usage: ${Math.round(usage)}%${fmtVal(usageValue)}`);
-    if (reserved != null) tooltipLines.push(`Reserved: ${Math.round(reserved)}%${fmtVal(reservedValue)}`);
+    const showsCommitment = displayPercent == null && committed != null;
+    if (label) tooltipLines.push(showPercent
+        ? `${label} · ${showsCommitment ? 'Committed' : 'Usage'} shown`
+        : label);
+    tooltipLines.push(`Usage: ${Math.round(usagePercent)}%${fmtVal(usageValue)}`);
+    if (reservedPercent != null) tooltipLines.push(`Reserved: ${Math.round(reservedPercent)}%${fmtVal(reservedValue)}`);
     if (committed != null) {
         tooltipLines.push(`Committed: ${Math.round(committed)}%${fmtVal(committedValue)}${isOverCommitted ? ' *' : ''}`);
     }
     if (capacityValue != null && formatValue) {
-        tooltipLines.push(`Capacity: ${formatValue(capacityValue)}`);
+        tooltipLines.push(`${capacityLabel}: ${formatValue(capacityValue)}`);
+    } else if (capacityLabel !== 'Capacity') {
+        tooltipLines.push(`Share of ${capacityLabel.toLowerCase()}`);
     }
     if (isOverCommitted) {
         tooltipLines.push('');
@@ -90,38 +83,23 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     if (source) tooltipLines.push(source);
     const tooltip = tooltipLines.join('\n');
 
-    // Always use blue for usage (consistent across CPU and memory)
-    const usageColor = 'bg-blue-500';
-
-    // Display percentage (show committed if available, otherwise usage)
-    const visiblePercent = displayPercent != null ? Math.round(displayPercent) : (committed != null ? Math.round(committed) : Math.round(usage));
+    const visiblePercent = Math.round(displayPercent ?? committed ?? usagePercent);
 
     return (
-        <div className="flex items-center gap-1.5" title={tooltip}>
-            <div className={`${barClassName} bg-gray-700 rounded-sm overflow-hidden relative flex`}>
-                {/* Usage (blue) */}
-                <div
-                    className={`h-full ${usageColor} shrink-0`}
-                    style={{ width: `${usage}%` }}
-                />
-                {/* Reserved excess (yellow) - only shows if reserved > usage */}
+        <div className="resource-meter flex items-center gap-1.5" data-kind={type} data-over={isOverCommitted || undefined}
+            role="img" title={tooltip} aria-label={tooltip}>
+            <div className={`resource-meter-track ${barClassName} overflow-hidden relative flex`}>
+                <div className="meter-usage h-full shrink-0" style={{ width: `${usage}%` }} />
                 {reservedExcess > 0 && (
-                    <div
-                        className="h-full bg-yellow-500 shrink-0"
-                        style={{ width: `${Math.min(100 - usage, reservedExcess)}%` }}
-                    />
+                    <div className="meter-request h-full shrink-0" style={{ width: `${reservedExcess}%` }} />
                 )}
-                {/* Committed excess (red) - shows committed beyond usage and reserved */}
                 {committedExcess > 0 && (
-                    <div
-                        className="h-full bg-red-500 shrink-0"
-                        style={{ width: `${committedExcess}%` }}
-                    />
+                    <div className="meter-commit h-full shrink-0" style={{ width: `${committedExcess}%` }} />
                 )}
             </div>
             {showPercent && (
-                <span className={`text-[10px] w-8 text-right ${isOverCommitted ? 'text-yellow-400' : 'text-gray-400'}`}>
-                    {visiblePercent}%{isOverCommitted && displayPercent == null && '*'}
+                <span>
+                    {visiblePercent}%{isOverCommitted && '*'}
                 </span>
             )}
         </div>

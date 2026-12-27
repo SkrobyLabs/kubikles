@@ -38,7 +38,8 @@ export const ConditionsCell = memo(function ConditionsCell({ node }: { node: any
 
 /** The same cell from the Conditions column value ("Ready" or the issue types joined with commas). */
 export const ConditionsTextCell = memo(function ConditionsTextCell({ text }: { text: string | null | undefined }) {
-    const issues: ConditionIssue[] = !text || text === 'Ready'
+    if (!text) return <span className="text-gray-400">Unknown</span>;
+    const issues: ConditionIssue[] = text === 'Ready'
         ? []
         : text.split(',').map(type => ({ type, severity: type === 'SchedulingDisabled' ? 'warning' : 'error' }));
     return <ConditionBadges issues={issues} />;

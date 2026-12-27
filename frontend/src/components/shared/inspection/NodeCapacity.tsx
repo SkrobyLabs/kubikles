@@ -68,7 +68,7 @@ export function NodeCapacity({ node, stale, onHistory }: { node: any; stale: boo
                     <th scope="row">{row.label}</th>
                     {!stale && <>
                         <td>{row.value == null ? '—' : row.format(row.value)}{' '}
-                            {row.value != null && row.total > 0 && <Bar value={row.value} max={row.total} label={row.label} />}</td>
+                            {row.value != null && row.total > 0 && <Bar kind={row.label === 'CPU' ? 'cpu' : row.label === 'Memory' ? 'memory' : undefined} value={row.value} max={row.total} label={row.label} />}</td>
                         <td>{row.requests == null ? '—' : row.format(row.requests)}</td>
                     </>}
                     <td>{row.total ? row.format(row.total) : '—'}</td>
@@ -77,6 +77,24 @@ export function NodeCapacity({ node, stale, onHistory }: { node: any; stale: boo
             </table>
         </div>
         {!stale && <>
+            {(metric?.cpuCommitted != null || metric?.memCommitted != null) && (
+                <details className="mt-2">
+                    <summary className="inspection-summary">
+                        Committed
+                        {metric.cpuCommitted != null && ` · CPU ${formatCpu(metric.cpuCommitted)}`}
+                        {metric.memCommitted != null && ` · Memory ${formatBytes(metric.memCommitted)}`}
+                    </summary>
+                    <p className="inspection-message">
+                        The node list shows usage as a percentage of allocatable resources. Solid bars show usage,
+                        lighter segments show additional requests and stripes show further commitments.
+                        An asterisk marks commitments above the allocatable amount.
+                    </p>
+                    <p className="inspection-message">
+                        For each resource, add the higher of usage and request for each pod.
+                        If the node itself uses more, its usage sets the total.
+                    </p>
+                </details>
+            )}
             <p className="inspection-message">{usageSource(live, !!metric)}</p>
             <div className="inspection-line">
                 <h3>Resident pods {residents.value && `· ${ranked.length}`}</h3>
@@ -100,7 +118,7 @@ export function NodeCapacity({ node, stale, onHistory }: { node: any; stale: boo
                         content: <PodDetails pod={p} tabContext={currentContext} />,
                     })}>
                     <span className="truncate">{id}</span>
-                    <Bar value={value} max={sortingCPU ? cpu : memory} label={`${basis} of allocatable ${by}`} />
+                    <Bar kind={by} value={value} max={sortingCPU ? cpu : memory} label={`${basis} of allocatable ${by}`} />
                     <span>{value == null ? '—' : format(value)}</span>
                 </button>)}
             {ranked.length > 6 && <button className="inspection-link" onClick={() => setAll(!all)}>{all ? 'Show top six' : `Show all ${ranked.length}`}</button>}

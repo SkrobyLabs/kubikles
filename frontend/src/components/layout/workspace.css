@@ -9,6 +9,8 @@
     --workspace-rule: color-mix(in srgb, var(--color-border) 78%, var(--color-surface));
     --workspace-shadow: 0 1px 2px rgb(9 26 57 / .07);
     --workspace-strip: 46px;
+    --meter-cpu: color-mix(in srgb, var(--color-primary) 83%, var(--color-surface));
+    --meter-memory: color-mix(in srgb, #14937f 76%, var(--color-text));
 }
 .kubikles-workspace { font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 .kubikles-workspace :where(button, a, [tabindex="0"]):focus-visible {

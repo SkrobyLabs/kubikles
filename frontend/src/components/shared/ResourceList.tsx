@@ -155,7 +155,8 @@ interface ResourceListProps {
     onRowClick?: ((item: any) => void) | null;
     onRefresh?: (() => void) | null;
     customHeaderActions?: React.ReactNode | null;
-    customBody?: React.ReactNode | null;
+    /** Alternate rendering of the same filtered and sorted local rows. */
+    customBody?: ((rows: any[]) => React.ReactNode) | null;
     selection?: SelectionState | null;
     selectable?: boolean;
     onBulkDelete?: ((items: any[]) => void) | null;
@@ -1738,7 +1739,7 @@ export default function ResourceList({
                 <div className="resource-body relative min-h-0 flex-1 overflow-hidden"
                     data-fit-node-metrics={resourceType === 'nodes' && !savedColumnWidths.cpu && !savedColumnWidths.memory && !savedColumnWidths.pods || undefined}
                     data-compact={getConfig('ui.compactRows') === true || undefined}>
-                    {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
+                    {customBody ? customBody(sortedData) : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-500">
                             {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}
                         </div>

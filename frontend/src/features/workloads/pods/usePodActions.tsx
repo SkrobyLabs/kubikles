@@ -2,7 +2,8 @@ import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
 import { useNotification } from '~/context';
-import { DeletePod, EvictPod, EvictPodWithUID, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID, GetPodEvictionInfo } from 'wailsjs/go/app/App';
+import { usePodEviction } from '~/components/shared/inspection/usePodEviction';
+import { DeletePod, ForceDeletePod, ForceDeletePodWithUID, DeleteObjectWithUID } from 'wailsjs/go/app/App';
 import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import LogViewer from '~/components/shared/log-viewer';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '~/components/lazy';
@@ -275,75 +276,7 @@ export const usePodActions = (): any => {
         });
     };
 
-    const handleEvict = async (pod: K8sPod): Promise<void> => {
-        const namespace = pod.metadata?.namespace;
-        const name = pod.metadata?.name;
-        if (!namespace || !name) return;
-        const uid = selectedUid(pod);
-
-        Logger.info("Action: Evict Pod", { namespace, name, context: currentContext }, 'k8s');
-
-        let info: { category?: string; ownerKind?: string; ownerName?: string };
-        try {
-            info = await GetPodEvictionInfo(namespace, name);
-        } catch (err: any) {
-            Logger.error("Failed to get pod eviction info", err, 'k8s');
-            addNotification({ type: 'error', title: 'Failed to get eviction info', message: String(err) });
-            return;
-        }
-
-        const ownerLabel = info.ownerKind ? `${info.ownerKind}/${info.ownerName}` : '';
-        const doEvict = async () => {
-            closeModal();
-            try {
-                await (uid ? EvictPodWithUID(namespace, name, uid) : EvictPod(namespace, name));
-                Logger.info("Pod evicted successfully", { namespace, name }, 'k8s');
-                addNotification({ type: 'success', message: `Pod "${name}" evicted` });
-            } catch (err: any) {
-                if (isReplacedError(err)) {
-                    addNotification({ type: 'warning', title: 'Pod not evicted', message: String(err.message || err) });
-                    return;
-                }
-                Logger.error("Failed to evict pod", err, 'k8s');
-                addNotification({ type: 'error', title: 'Eviction failed', message: String(err) });
-            }
-        };
-
-        if (info.category === 'daemon') {
-            openModal({
-                title: `Cannot Evict "${name}"`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>Managed by <span className="font-medium text-white">{ownerLabel}</span>. Evicting will just respawn it on this node.</p>
-                    </div>
-                ),
-            });
-        } else if (info.category === 'killable') {
-            const desc = info.ownerKind === 'Job' ? 'a Job pod' : 'a standalone pod';
-            openModal({
-                title: `Kill Pod "${name}"?`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>This is {desc}. It will <span className="font-medium text-red-400">NOT</span> be rescheduled.</p>
-                    </div>
-                ),
-                confirmText: 'Kill',
-                confirmStyle: 'danger',
-                onConfirm: doEvict,
-            });
-        } else {
-            openModal({
-                title: `Evict Pod "${name}"?`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>Managed by <span className="font-medium text-white">{ownerLabel}</span>. A new pod will be scheduled on another node.</p>
-                    </div>
-                ),
-                confirmText: 'Evict',
-                onConfirm: doEvict,
-            });
-        }
-    };
+    const handleEvict = usePodEviction();
 
     // Kubikles links open these tabs through the same handlers (logs: PodList, for the siblings).
     useLinkOpener(viewForKind('Pod'), 'details', handleShowDetails);

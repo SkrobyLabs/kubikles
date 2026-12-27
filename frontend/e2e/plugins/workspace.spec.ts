@@ -110,12 +110,12 @@ const node = {
 const nodes = {
     ListNodes: [node], ListPodsForNode: [pod('cpu-pod', '2'), pod('mem-pod', '100m', '2Gi')],
     GetLivePodMetrics: { available: true, source: 'k8s', metrics: [
-        { namespace: 'default', name: 'cpu-pod', cpuUsage: 1500, memoryUsage: 8000000, cpuCommitted: 2000, memCommitted: 31457280 },
-        { namespace: 'default', name: 'mem-pod', cpuUsage: 150, memoryUsage: 512000000, cpuCommitted: 150, memCommitted: 2147483648 },
+        { namespace: 'default', name: 'cpu-pod', nodeCpuCapacity: 4000, nodeMemCapacity: 8589934592, cpuUsage: 1500, memoryUsage: 8000000, cpuCommitted: 2000, memCommitted: 31457280 },
+        { namespace: 'default', name: 'mem-pod', nodeCpuCapacity: 4000, nodeMemCapacity: 8589934592, cpuUsage: 150, memoryUsage: 512000000, cpuCommitted: 150, memCommitted: 2147483648 },
     ] },
     GetLiveNodeMetrics: { available: true, source: 'k8s', metrics: [
-        { name: 'worker-1', cpuUsage: 1650, memoryUsage: 520000000, cpuCapacity: 4000, memCapacity: 8589934592,
-            cpuRequested: 2100, memRequested: 2178940928, cpuCommitted: 2150, memCommitted: 2178940928, podCount: 2, podCapacity: 80 },
+        { name: 'worker-1', cpuUsage: 1650, memoryUsage: 520000000, cpuCapacity: 3500, memCapacity: 7516192768,
+            cpuRequested: 2100, memRequested: 2178940928, cpuCommitted: 2150, memCommitted: 2178940928, podCount: 2, podCapacity: 74 },
     ] },
     GetMetricsEventMarkers: [],
     ReadMetricsHistory: {
@@ -183,6 +183,7 @@ test('topology exposes request modes, actual usage and keyboard inspection', asy
     const tooltip = page.getByRole('tooltip').filter({ hasText: 'cpu-pod' });
     await expect(tooltip).toContainText('Requested');
     await expect(tooltip).toContainText('Usage');
+    await expect(tooltip).toContainText('Committed');
     await page.getByRole('button', { name: 'Memory requests' }).click();
     await square.press('Enter');
     await expect(page.locator('.object-title')).toContainText('cpu-pod');
@@ -197,8 +198,10 @@ test('metrics overview ranks pod usage, distinguishes fetch and sample age and o
     const live = page.getByRole('region', { name: 'Live consumption' });
     await expect(live).toContainText('Oldest sample 5m ago');
     await expect(live).toContainText('1 of 2 listed nodes reporting');
+    await expect(live).toContainText('allocatable resources on each node');
     await live.getByRole('button', { name: 'Pods', exact: true }).click();
     await expect(live).toContainText('2 of 3 listed pods reporting');
+    await expect(live).toContainText('total node capacity');
     await expect(live).toContainText('Sample age unknown');
     const first = live.locator('tbody tr').first();
     await expect(first).toContainText('cpu-pod');
@@ -723,7 +726,17 @@ test('node readings fit beside the inspector and the list returns to the same ro
     const grid = page.locator('.inspection-workspace');
     await expect(grid).toHaveAttribute('data-layout', 'side');
     const count = row.locator('.node-pod-count');
-    await expect(count).toHaveText('2 / 80');
+    await expect(count).toHaveText('2 / 74');
+    const cpu = row.locator('td[data-field=cpu]').getByRole('img');
+    const memory = row.locator('td[data-field=memory]').getByRole('img');
+    await expect(cpu).toHaveAccessibleName(/CPU · Usage shown.*Usage: 47%.*Reserved: 60%.*Committed: 61%.*Node allocatable: 3.5 cores/);
+    await expect(cpu).toHaveText('47%');
+    await expect(memory).toHaveAccessibleName(/Memory · Usage shown.*Usage: 7%.*Reserved: 29%.*Committed: 29%.*Node allocatable:/);
+    await expect(memory).toHaveText('7%');
+    const commitment = grid.locator('summary').filter({ hasText: /Committed · CPU .* cores · Memory .* GB/ });
+    await commitment.click();
+    await expect(grid.getByText('The node list shows usage', { exact: false })).toBeVisible();
+    await commitment.click();
     await expect.poll(() => row.evaluate(el =>
         el.querySelector('.node-pod-count')!.getBoundingClientRect().right <=
             el.querySelector('.sticky')!.getBoundingClientRect().left)).toBe(true);
@@ -846,4 +859,86 @@ test('namespace picker supports keyboard filtering, matching selection and Escap
     await page.keyboard.press('Escape');
     await expect(input).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'team-a', exact: true })).toBeFocused();
+});
+
+test('topology filters nodes and distinguishes unavailable pods from an empty node', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', {
+        ...nodes,
+        ListPodsForNode: { __responses: [{ __fail: 'Pod list denied' }, nodes.ListPodsForNode] },
+    });
+    await page.getByTitle('Topology view').click();
+    const card = page.locator('.topology-card');
+    const retry = card.getByRole('button', { name: 'Pods unavailable · Retry' });
+    await expect(retry).toHaveAttribute('title', /Pod list denied/);
+    await expect(card).not.toContainText('0 pods');
+    await retry.click();
+    await expect(card).toContainText('2 pods');
+    await expect(card).toContainText('Ready');
+    await expect(card).toContainText('MemoryPressure');
+    await expect(card).toContainText('eu-b');
+    await expect(card.locator('.resource-meter[data-kind=cpu]')).toHaveText('47%');
+    await expect(card.locator('.resource-meter[data-kind=memory]')).toHaveText('7%');
+    const reset = page.getByRole('button', { name: 'Actual size' });
+    await reset.click();
+    await expect(reset).toHaveText('100%');
+    await page.locator('.react-flow__controls-fitview').click();
+    const input = page.locator('.inspection-list input[type=text]').first();
+    await input.fill('worker-missing');
+    await expect(card).toHaveCount(0);
+    await expect(page.getByText('No nodes match the current filters')).toBeVisible();
+    await input.fill('');
+    await expect(card).toHaveCount(1);
+    await card.getByRole('button', { name: 'worker-1', exact: true }).click();
+    await expect(page.locator('.object-title')).toContainText('worker-1');
+    await page.getByTitle('List view').click();
+    await expect(page.locator('.inspection-list tbody').getByText('worker-1')).toBeVisible();
+});
+
+test('topology offers keyboard and pointer pod actions with node-bound refusal and UID-checked eviction', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', {
+        ...nodes, GetPodEvictionInfo: { __responses: [
+            { category: 'daemon', ownerKind: 'DaemonSet', ownerName: 'agent' },
+            { category: 'reschedulable', ownerKind: 'Deployment', ownerName: 'worker' },
+        ] },
+        EvictPodWithUID: { __responses: [null] }, EvictPod: { __responses: [null] },
+    });
+    await page.getByTitle('Topology view').click();
+    const square = page.locator('[data-pod-uid="uid-cpu-pod"]');
+    await square.press('Shift+F10');
+    const actions = page.getByRole('group', { name: 'Actions for cpu-pod' });
+    await expect(actions.getByRole('button', { name: 'View details' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(square).toBeFocused();
+    await square.click();
+    await actions.getByRole('button', { name: 'Evict pod…' }).click();
+    const review = page.getByRole('dialog');
+    await expect(review).toContainText('DaemonSet/agent');
+    await expect(review.getByRole('button')).toHaveCount(1);
+    await review.getByRole('button', { name: 'Cancel' }).click();
+    const second = page.locator('[data-pod-uid="uid-mem-pod"]');
+    await second.click();
+    await page.getByRole('button', { name: 'Evict pod…' }).click();
+    await expect(review).toContainText('Deployment/worker');
+    await expect(review).toContainText('example · default/mem-pod');
+    await expect(review).toContainText('uid-mem-pod');
+    await review.getByRole('button', { name: 'Evict', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.EvictPodWithUID))
+        .toEqual([['default', 'mem-pod', 'uid-mem-pod']]);
+    expect(await page.evaluate(() => (window as any).fixtureCalls.EvictPod)).toBeUndefined();
+});
+
+test('pod table reviews a standalone pod and warns when the selected UID was replaced', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', {
+        ListPods: [pod('solo')], GetPodEvictionInfo: { category: 'killable' },
+        EvictPodWithUID: { __responses: [{ __fail: 'Pod solo was replaced since it was selected' }] },
+    });
+    await page.getByRole('button', { name: 'Actions for solo', exact: true }).click();
+    await page.getByRole('button', { name: 'Evict', exact: true }).click();
+    const review = page.getByRole('dialog');
+    await expect(review).toContainText('standalone pod has no controller');
+    await expect(review).toContainText('example · default/solo');
+    await review.getByRole('button', { name: 'Kill', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.EvictPodWithUID))
+        .toEqual([['default', 'solo', 'uid-solo']]);
+    await expect(page.getByText(/solo was replaced since it was selected/).first()).toBeVisible();
 });

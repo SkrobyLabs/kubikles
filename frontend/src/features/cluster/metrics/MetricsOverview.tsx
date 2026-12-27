@@ -8,7 +8,7 @@ import {
     ExclamationTriangleIcon,
     ArrowPathIcon,
 } from '@heroicons/react/24/outline';
-import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
+import AggregateResourceBar, { OVERCOMMIT_TOOLTIP } from '~/components/shared/AggregateResourceBar';
 import { useClusterMetrics } from '~/hooks/useClusterMetrics';
 import { useK8s, useUI } from '~/context';
 import { usePodMetrics } from '~/hooks/usePodMetrics';
@@ -20,15 +20,12 @@ import '~/components/shared/inspection/details.css';
 import './MetricsList.css';
 import { formatBytes, formatCpu } from '~/utils/formatting';
 
-// Tooltip text for over-committed resources
-const OVERCOMMIT_TOOLTIP = "Over-committed: Some containers are using more CPU/memory than their requests. This works because other pods aren't using their full reservations. Under contention, pods would be throttled to their guaranteed amounts.";
-
 // Percentage display with tooltip for over-committed values (>100%)
 const PercentValue = ({ value, className = "" }: any) => {
     const isOverCommitted = value > 100;
     return (
         <span
-            className={`${className} ${isOverCommitted ? 'cursor-help' : ''}`}
+            className={`${className} ${isOverCommitted ? 'cursor-help text-yellow-400 font-semibold' : ''}`}
             title={isOverCommitted ? OVERCOMMIT_TOOLTIP : undefined}
         >
             {value}%{isOverCommitted && <span className="text-yellow-500 ml-0.5">*</span>}
@@ -40,9 +37,9 @@ const PercentValue = ({ value, className = "" }: any) => {
 const MetricRow = ({ label, usage, reserved, committed, capacity, formatFn, usagePercent, reservedPercent, committedPercent }: any) => (
     <tr className="border-b border-border/50 last:border-0">
         <td className="py-2 text-sm font-medium text-text">{label}</td>
-        <td className="py-2 text-sm text-right text-blue-400">{formatFn(usage)}</td>
-        <td className="py-2 text-sm text-right text-yellow-400">{reserved != null ? formatFn(reserved) : '-'}</td>
-        <td className="py-2 text-sm text-right text-red-400">{committed != null ? formatFn(committed) : '-'}</td>
+        <td className="py-2 text-sm text-right text-text">{formatFn(usage)}</td>
+        <td className="py-2 text-sm text-right text-text">{reserved != null ? formatFn(reserved) : '-'}</td>
+        <td className="py-2 text-sm text-right text-text">{committed != null ? formatFn(committed) : '-'}</td>
         <td className="py-2 text-sm text-right text-gray-400">{formatFn(capacity)}</td>
         <td className="py-2 pl-4 w-48">
             <AggregateResourceBar
@@ -50,7 +47,15 @@ const MetricRow = ({ label, usage, reserved, committed, capacity, formatFn, usag
                 reservedPercent={reservedPercent}
                 committedPercent={committedPercent}
                 showPercent={false}
-                barClassName="w-full h-4"
+                barClassName="w-full"
+                type={label.toLowerCase()}
+                label={label}
+                usageValue={usage}
+                reservedValue={reserved}
+                committedValue={committed}
+                capacityValue={capacity}
+                capacityLabel="Reporting nodes · allocatable"
+                formatValue={formatFn}
             />
         </td>
     </tr>
@@ -82,10 +87,10 @@ const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
                             <thead>
                                 <tr className="text-xs text-gray-500 uppercase tracking-wider">
                                     <th className="text-left pb-2 font-medium">Resource</th>
-                                    <th className="text-right pb-2 font-medium text-blue-400">Usage</th>
-                                    <th className="text-right pb-2 font-medium text-yellow-400">Reserved</th>
-                                    <th className="text-right pb-2 font-medium text-red-400">Committed</th>
-                                    <th className="text-right pb-2 font-medium">Capacity</th>
+                                    <th className="text-right pb-2 font-medium text-text">Usage</th>
+                                    <th className="text-right pb-2 font-medium text-text">Reserved</th>
+                                    <th className="text-right pb-2 font-medium text-text">Committed</th>
+                                    <th className="text-right pb-2 font-medium">Allocatable</th>
                                     <th className="text-left pb-2 pl-4 font-medium">Distribution</th>
                                 </tr>
                             </thead>
@@ -123,20 +128,10 @@ const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
                         </table>
                     </div>
 
-                    {/* Legend */}
-                    <div className="flex items-center gap-6 mt-4 text-xs text-gray-500">
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-3 bg-primary rounded"></span>
-                            Usage (actual)
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-3 bg-yellow-500 rounded"></span>
-                            Reserved excess
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-3 bg-red-500 rounded"></span>
-                            Committed
-                        </span>
+                    <div className="resource-meter-key">
+                        <span><i className="meter-usage" />Usage</span>
+                        <span><i className="meter-request" />Additional requests</span>
+                        <span><i className="meter-commit" />Further commitments</span>
                     </div>
                 </>
             )}
@@ -147,12 +142,12 @@ const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
 // Column definitions for nodes table
 const nodeColumns = [
     { key: 'name', label: 'Node', align: 'left', getValue: (n: any) => n.name },
-    { key: 'cpuPercent', label: 'CPU Used', align: 'right', color: 'text-blue-400', getValue: (n: any) => n.cpuPercent },
-    { key: 'cpuReservedPercent', label: 'CPU Rsv', align: 'right', color: 'text-yellow-400', getValue: (n: any) => n.cpuReservedPercent },
-    { key: 'cpuCommittedPercent', label: 'CPU Comm', align: 'right', color: 'text-red-400', getValue: (n: any) => n.cpuCommittedPercent },
-    { key: 'memPercent', label: 'Mem Used', align: 'right', color: 'text-blue-400', getValue: (n: any) => n.memPercent },
-    { key: 'memReservedPercent', label: 'Mem Rsv', align: 'right', color: 'text-yellow-400', getValue: (n: any) => n.memReservedPercent },
-    { key: 'memCommittedPercent', label: 'Mem Comm', align: 'right', color: 'text-red-400', getValue: (n: any) => n.memCommittedPercent },
+    { key: 'cpuPercent', label: 'CPU Used', align: 'right', color: 'font-medium', getValue: (n: any) => n.cpuPercent },
+    { key: 'cpuReservedPercent', label: 'CPU Rsv', align: 'right', getValue: (n: any) => n.cpuReservedPercent },
+    { key: 'cpuCommittedPercent', label: 'CPU Comm', align: 'right', getValue: (n: any) => n.cpuCommittedPercent },
+    { key: 'memPercent', label: 'Mem Used', align: 'right', color: 'font-medium', getValue: (n: any) => n.memPercent },
+    { key: 'memReservedPercent', label: 'Mem Rsv', align: 'right', getValue: (n: any) => n.memReservedPercent },
+    { key: 'memCommittedPercent', label: 'Mem Comm', align: 'right', getValue: (n: any) => n.memCommittedPercent },
     { key: 'podPercent', label: 'Pods', align: 'right', color: 'text-gray-300', getValue: (n: any) => n.podPercent },
 ];
 
@@ -394,14 +389,14 @@ export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
                                             <td><button className="inspection-link" onClick={() => showHistory(row)}>
                                                 {row.namespace && <span className="text-gray-400">{row.namespace} / </span>}{row.name}
                                             </button></td>
-                                            <td><Bar value={row.cpuUsage} max={row.cpuCapacity} label="Share of node CPU" />{formatCpu(row.cpuUsage)}</td>
-                                            <td><Bar value={row.memoryUsage} max={row.memCapacity} label="Share of node memory" />{formatBytes(row.memoryUsage)}</td>
+                                            <td><Bar value={row.cpuUsage} max={row.cpuCapacity} kind="cpu" label="Share of node CPU" />{formatCpu(row.cpuUsage)}</td>
+                                            <td><Bar value={row.memoryUsage} max={row.memCapacity} kind="memory" label="Share of node memory" />{formatBytes(row.memoryUsage)}</td>
                                             <td><button className="inspection-link" onClick={() => showHistory(row)}>History →</button></td>
                                         </tr>)}</tbody>
                                     </table>
                                     {!ranked.length && <p className="inspection-message">{count ? 'No matching readings.' : 'No paired CPU and memory readings.'}</p>}
                                     {ranked.length > limit && <button className="inspection-link mt-2" onClick={() => setLimit(n => n + 40)}>More · {limit} of {ranked.length}</button>}
-                                    {ranked.length > 0 && <p className="inspection-message">Bars show share of node allocatable capacity. Open History to inspect and pin a sample.</p>}
+                                    {ranked.length > 0 && <p className="inspection-message">Bars show share of {scope === 'Pods' ? 'total node capacity' : 'allocatable resources on each node'}. Open History to inspect and pin a sample.</p>}
                                 </div>}
                         </>}
                     </section>

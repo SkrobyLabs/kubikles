@@ -149,12 +149,14 @@ kubikles/
 │   │   └── session_windows.go # Windows conpty
 │   ├── helm/
 │   │   ├── client.go       # Helm operations (//go:build helm)
+│   │   ├── values_validation_test.go # SDK preflight for active and disabled dependency schemas
 │   │   ├── client_stub.go  # CLI client for lite builds (//go:build !helm)
 │   │   ├── types.go        # Pure data types (no build tag)
 │   │   ├── source.go, source_test.go # Cached chart versions and index and OCI read previews
 │   │   ├── oci.go          # OCI registry (//go:build helm)
 │   │   └── repo.go         # Repository management (//go:build helm)
 │   ├── companion/          # Isolated HTTPS service for paired phones, managed certificates and Kubernetes actions
+│   │   └── scope_access.go, scope_access_test.go # Per-scope reviews for pods, logs and eviction
 │   ├── bulk/               # Same-origin GET bulk transport under /_kubikles/v1/ (no Wails imports)
 │   │   ├── handler.go      # NewHandler, call route (allowlisted reads, NDJSON for slices), Chain for the Wails asset middleware
 │   │   ├── allowlist.go    # Read-method allowlist (mirrored by frontend/src/lib/bulk/bulkMethods.ts)
@@ -184,6 +186,7 @@ kubikles/
 │   │   └── watchevents.go  # watcher-status / watcher-error payload types shared by watcher manager and store
 │   ├── rows/               # Windowed list engine over store shards (no internal/app imports); migrated type == registered Spec
 │   │   ├── spec.go         # Spec, Column, Row, Preset, Derived, Overlay, SchemaVersion
+│   │   ├── attention_test.go # Node attention filters
 │   │   ├── registry.go     # Register (validation), Lookup, Types
 │   │   ├── spec_common.go  # Shared metadata columns and common search fields
 │   │   ├── spec_crd.go     # GenericCRDSpec: row spec of any custom resource from its printer columns (JSONPath via client-go, Table cells when present); CRDDescriptor, CRDResolver
@@ -212,6 +215,7 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
+│   │   ├── provider_check.go, provider_check_test.go # Provider identity and read-only connection tests
 │   │   ├── provider.go     # Provider interface, Request, StreamEvent
 │   │   ├── registry.go     # Provider registry, static (fallback) model list per provider, GetModels with runtime model lists (parallel, 5 s timeout, 1 h cache per provider, InvalidateModels)
 │   │   ├── model_list.go   # ModelLister interface and runtime model sources: Anthropic Models API, OpenAI/DeepSeek GET /models (OpenAI filtered to chat models), Gemini models.list (generateContent only), Bedrock ListInferenceProfiles (Claude profiles), `codex debug models --bundled` (temp CODEX_HOME)
@@ -317,6 +321,7 @@ kubikles/
 │   │   │   └── topology/
 │   │   │       ├── NodeTopology.tsx          # Main topology canvas with React Flow
 │   │   │       ├── TopologyNodeComponent.tsx # Custom React Flow node for K8s nodes
+│   │   │       ├── topology.css             # Card, toolbar and canvas themes
 │   │   │       └── topologyUtils.ts         # Layout and pod grouping utilities
 │   │   ├── config/         # configmaps/, secrets/, hpas/, pdbs/, resourcequotas/,
 │   │   │                   # leases/, limitranges/
@@ -635,7 +640,7 @@ make build-pgo        # Build with PGO
 
 ### Build Tags
 - `helm` (default): Includes full Helm support. Controlled by `BUILD_TAGS` Makefile variable.
-- `!helm` (lite): Stubs return `ErrHelmNotAvailable`. Build with `make build-lite`.
+- `!helm` (lite) uses the Helm CLI on the host. SDK-only operations such as chart schema preflight return `ErrOperationNotSupported`. Build with `make build-lite`.
 - Pattern follows `debugcluster` / `debugcluster_stub` convention.
 
 ### Generated Dispatcher

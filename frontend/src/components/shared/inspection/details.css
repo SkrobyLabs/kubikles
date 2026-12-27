@@ -53,6 +53,8 @@
     border: 0; vertical-align: middle; border-radius: 6px; overflow: hidden;
 }
 .inspection-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.inspection-bar[data-kind="cpu"] > span { background: var(--meter-cpu); }
+.inspection-bar[data-kind="memory"] > span { background: var(--meter-memory); }
 .inspection-bar[data-high="true"] > span { background: var(--color-warning); }
 .inspection-table td .inspection-bar { width: 40px; }
 .resident-entry {

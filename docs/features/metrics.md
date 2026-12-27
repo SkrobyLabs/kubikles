@@ -3,6 +3,19 @@
 
 Use **Metrics → Overview** to see current CPU and memory usage alongside requests, commitments and capacity. Open **Metrics** on a pod, controller, namespace or node to see when its usage changed. The **Diagnostics** tab on a node adds memory pressure, allocation, contributors and lifecycle events. Kubikles reads retained samples from the cluster’s monitoring system and keeps no separate time-series database.
 
+## Read the meters
+
+| View | Number beside the meter | Denominator |
+| --- | --- | --- |
+| Nodes and node topology | Measured usage | Resources allocatable to workloads on that node |
+| Pods | Commitment | Total capacity of the pod’s node |
+| Namespaces | Combined pod commitments | Allocatable resources on reporting nodes |
+| Overview, live consumption | Measured usage in cores or bytes | Node rows use allocatable resources. Pod rows use total node capacity. |
+
+The solid segment shows usage. A lighter extension shows requests above usage, and stripes show any remaining commitment. Point at a meter for the amounts and percentages. An asterisk marks a commitment that exceeds the denominator. The displayed usage on a node can still be low. In **Pods**, sorting CPU or memory ranks commitment. Numeric filters compare measured usage.
+
+For each pod, Kubikles takes the larger of usage and the effective request separately for CPU and memory. Each node’s committed amount is the sum of its pods’ commitments or measured node usage, whichever is larger. Requests provide a fallback when individual usage is unavailable. Open a node and expand **Committed** to check the calculation. In **Resident pods**, choose **CPU** or **Memory** and **Requests** or **Usage** to see which pods contribute most.
+
 ## Choose sources for a context
 
 **Metrics → Settings** shows the current Kubernetes context, the live source and the history source. Each selection is independent. You can keep the Kubernetes Metrics API for live numbers while using Prometheus or VictoriaMetrics for history.

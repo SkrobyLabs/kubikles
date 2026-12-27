@@ -148,6 +148,7 @@ describe('node view columns', () => {
         expect(badges).toContain('SchedulingDisabled');
         expect(badges).toContain('bg-yellow-500/20');
         expect(renderToStaticMarkup(byKey(nodeCols, 'conditions').render(rowItem({ ...nodeCells, conditions: 'Ready' })))).toContain('Ready');
+        expect(renderToStaticMarkup(byKey(nodeCols, 'conditions').render(rowItem({ ...nodeCells, conditions: '' })))).toContain('Unknown');
         const taints = renderToStaticMarkup(byKey(nodeCols, 'taints').render(item));
         expect(taints).toContain('a=b:NoSchedule');
         expect(taints).toContain('c:NoExecute');

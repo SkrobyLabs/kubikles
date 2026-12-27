@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPodResourceRequests, computeResourceMaxes, sortPods, getPodSquareColor } from './topologyUtils';
+import { cardHeight, computeGridPositions, getPodResourceRequests, computeResourceMaxes, sortPods, getPodSquareColor } from './topologyUtils';
 
 describe('getPodResourceRequests', () => {
     it('includes pod-level requests and overhead', () => {
@@ -102,4 +102,17 @@ it('keeps CPU and memory request maps distinct from live commitment', () => {
     expect(sortPods(pods, 'memory', max, metrics)[0]).toBe(memoryPod);
     expect(getPodSquareColor(memoryPod, 'cpu', max, metrics)).toBe('#3b82f6');
     expect(getPodSquareColor(memoryPod, 'memory', max, metrics)).toBe('#ef4444');
+});
+
+describe('topology grid', () => {
+    it('leaves room for the busiest node in a row at either zoom level', () => {
+        const grid = computeGridPositions([1, 100, 0, 1, 3, 5, 8]);
+        expect(grid).toHaveLength(7);
+        expect(grid[0].y).toBe(0);
+        expect(grid[1].x).toBeGreaterThan(280);
+        expect(grid[3].y).toBeGreaterThan(cardHeight(100, 'medium'));
+        expect(grid[3].y).toBeGreaterThan(cardHeight(100, 'close'));
+        expect(grid[6].y - grid[3].y).toBeLessThan(grid[3].y);
+        expect(computeGridPositions([])).toEqual([]);
+    });
 });
