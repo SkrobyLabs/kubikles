@@ -86,9 +86,8 @@ interface UIContextValue {
     togglePinTab: (tabId: string) => void;
     isTabStale: (tab: BottomTab) => boolean;
 
-    // Panel state
-    panelHeight: number;
-    setPanelHeight: React.Dispatch<React.SetStateAction<number>>;
+    // Includes requests to reopen the currently selected tab from a minimized inspector.
+    inspectionRequest: number;
 
     // Search navigation
     pendingSearch: string | null;
@@ -133,7 +132,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     const activeView = available(requestedView) ? requestedView : 'pods';
     const [bottomTabs, setBottomTabs] = useState<BottomTab[]>([]);
     const [activeTabId, setActiveTabId] = useState<string | null>(null);
-    const [panelHeight, setPanelHeight] = useState<number>(40);
+    const [inspectionRequest, requestInspection] = useState(0);
     const [pendingSearch, setPendingSearch] = useState<string | null>(null);
     const [modal, setModal] = useState<ModalConfig | null>(null);
 
@@ -304,6 +303,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             return [...prev, { ...tab, context: tabContext }];
         });
         setActiveTabId(tab.id);
+        requestInspection(n => n + 1);
     }, [currentContext]);
 
     const togglePinTab = useCallback((tabId: string): void => {
@@ -413,8 +413,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         reorderTabs,
         togglePinTab,
         isTabStale,
-        panelHeight,
-        setPanelHeight,
+        inspectionRequest,
         pendingSearch,
         navigateWithSearch,
         consumePendingSearch,
@@ -441,7 +440,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         reorderTabs,
         togglePinTab,
         isTabStale,
-        panelHeight,
+        inspectionRequest,
         pendingSearch,
         navigateWithSearch,
         consumePendingSearch,

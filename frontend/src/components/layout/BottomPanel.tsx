@@ -55,6 +55,8 @@ interface BottomPanelProps {
     /** Colour marker of the tab's context; null hides it (one context tab). */
     contextColorOf?: (context: string | null | undefined) => string | null;
     height?: string;
+    tools?: React.ReactNode;
+    minimized?: boolean;
 }
 
 export default function BottomPanel({
@@ -69,6 +71,8 @@ export default function BottomPanel({
     onTogglePin,
     isTabStale,
     contextColorOf,
+    tools,
+    minimized = false,
     height = '40%'
 }: BottomPanelProps) {
     // Filter out stale tabs unless they are pinned
@@ -204,10 +208,10 @@ export default function BottomPanel({
         e.preventDefault();
         if (draggedIndex !== null && draggedIndex !== toIndex && onReorder) {
             // Prevent dragging between pinned and unpinned sections
-            const draggedTab = tabs[draggedIndex];
-            const targetTab = tabs[toIndex];
+            const draggedTab = visibleTabs[draggedIndex];
+            const targetTab = visibleTabs[toIndex];
             if (draggedTab?.pinned === targetTab?.pinned) {
-                onReorder(draggedIndex, toIndex);
+                onReorder(tabs.indexOf(draggedTab), tabs.indexOf(targetTab));
             }
         }
         setDraggedIndex(null);
@@ -249,10 +253,11 @@ export default function BottomPanel({
 
     return (
         <div
-            className="border-t border-border bg-surface flex flex-col"
+            className="inspection-panel bg-surface flex flex-col min-w-0"
             style={{ height: height }}
         >
-            <div className="flex items-center bg-background border-b border-border overflow-x-auto" role="tablist">
+            <div className="inspection-header">
+            <div className="flex items-stretch flex-1 min-w-0 overflow-x-auto" role="tablist" aria-label="Inspector tabs">
                 {visibleTabs.map((tab: any, index: number) => {
                     const stale = isTabStale?.(tab);
                     const markerColor = contextColorOf?.(tab.context) ?? null;
@@ -321,6 +326,7 @@ export default function BottomPanel({
                             </span>
                             {!tab.pinned && (
                                 <button
+                                    aria-label={`Close ${tab.title}`}
                                     onClick={(e) => { e.stopPropagation(); onTabClose(tab.id); }}
                                     className="text-gray-500 hover:text-red-400"
                                 >
@@ -331,6 +337,8 @@ export default function BottomPanel({
                     );
                 })}
             </div>
+            {tools}
+            </div>
             {/* Render strategy based on tab.keepAlive:
                 - keepAlive: true  -> always mounted, use CSS display to hide (Terminal, LogViewer)
                 - keepAlive: false -> only mount when active (YamlEditor, DependencyGraph, etc.)
@@ -338,9 +346,10 @@ export default function BottomPanel({
             <div className="flex-1 overflow-hidden relative">
                 {tabs.map((tab) => {
                     const isVisible = visibleTabs.some((visibleTab: any) => visibleTab.id === tab.id);
-                    const isActive = isVisible && tab.id === activeTabId;
+                    const selected = isVisible && tab.id === activeTabId;
+                    const isActive = selected && !minimized;
                     // keepAlive tabs stay mounted, others only render when active
-                    if (!tab.keepAlive && !isActive) return null;
+                    if (!tab.keepAlive && !selected) return null;
                     return (
                         <div
                             key={tab.id}

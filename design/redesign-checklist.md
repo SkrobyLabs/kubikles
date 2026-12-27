@@ -6,8 +6,8 @@ A checked item means its production surface has been implemented and checked. Th
 
 - [x] Inventory the current product and map the audited views to source. · 117 entries linked to production source.
 - [x] Record the starting type check and test baseline. · Type check passed. All 2,373 tests passed across 182 files.
-- [ ] Build the responsive shell, shared controls, typography, scope indicators and theme support.
-- [ ] Provide a resizable side or lower inspector, full view, explicit return to list and independent scrolling.
+- [x] Build the responsive shell, shared controls, typography, scope indicators and theme support. · Context strip, collapsible navigation, current scope, simulation marker, command shortcut and dark and light palettes. Classic Dark remains available.
+- [x] Provide a resizable side or lower inspector, full view, explicit return to list and independent scrolling. · Passed the Chromium test for pod filtering, keyboard resizing, changing docks, expanding, returning to the same row and reopening at 584 px.
 - [ ] Keep pinned evidence tied to its context, identity and selected time.
 
 ## Shared workspace

@@ -10,7 +10,8 @@ import {
     ThemeProvider
 } from '~/context';
 import Sidebar from '~/components/layout/Sidebar';
-import BottomPanel from '~/components/layout/BottomPanel';
+import InspectionWorkspace from '~/components/layout/InspectionWorkspace';
+import '~/components/layout/workspace.css';
 import ContextTabStrip from '~/components/layout/ContextTabStrip';
 import { PluginPageOutlet } from '~/plugins/PluginPageOutlet';
 import { usePluginPages } from '~/plugins/pages';
@@ -429,18 +430,8 @@ function MainLayout() {
     const {
         activeView,
         setActiveView,
-        bottomTabs,
         activeTabId,
-        setActiveTabId,
         closeTab,
-        closeOtherTabs,
-        closeTabsToRight,
-        closeAllTabs,
-        reorderTabs,
-        togglePinTab,
-        isTabStale,
-        panelHeight,
-        setPanelHeight,
     } = useUI();
     const { offline } = usePluginPages();
 
@@ -464,7 +455,27 @@ function MainLayout() {
 
     const { getConfig, showConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
-    const isDragging = useRef(false);
+    const [navigation, setNavigation] = useState(() => window.matchMedia('(min-width: 870px)').matches);
+    const [compact, setCompact] = useState(!window.matchMedia('(min-width: 870px)').matches);
+    useEffect(() => {
+        const media = window.matchMedia('(min-width: 870px)');
+        const onWidthChange = () => {
+            setCompact(!media.matches);
+            setNavigation(media.matches);
+        };
+        media.addEventListener('change', onWidthChange);
+        return () => media.removeEventListener('change', onWidthChange);
+    }, []);
+    useEffect(() => {
+        if (!navigation || !compact) return;
+        const dismiss = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"],[role="listbox"]')) {
+                setNavigation(false);
+            }
+        };
+        window.addEventListener('keydown', dismiss);
+        return () => window.removeEventListener('keydown', dismiss);
+    }, [navigation, compact]);
     const lastSelectableRegion = useRef<HTMLElement | null>(null);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
     const [showGenericCreateModal, setShowGenericCreateModal] = useState(false);
@@ -540,34 +551,6 @@ function MainLayout() {
     useEffect(() => {
         SetExtraKubeconfigPaths(extraKubeconfigPaths);
     }, [JSON.stringify(extraKubeconfigPaths)]);
-
-    // Resizing Logic
-    const handleMouseDown = (e: React.MouseEvent) => {
-        e.preventDefault();
-        isDragging.current = true;
-        document.body.style.userSelect = 'none';
-        document.body.style.cursor = 'row-resize';
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-        if (!isDragging.current) return;
-        const windowHeight = window.innerHeight;
-        const newHeight = ((windowHeight - e.clientY) / windowHeight) * 100;
-        // Limit height between 20% and 80%
-        if (newHeight > 20 && newHeight < 80) {
-            setPanelHeight(newHeight);
-        }
-    };
-
-    const handleMouseUp = () => {
-        isDragging.current = false;
-        document.body.style.userSelect = '';
-        document.body.style.cursor = '';
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-    };
 
     // Track last-clicked selectable region for Cmd+A scoping
     useEffect(() => {
@@ -723,10 +706,14 @@ function MainLayout() {
 
     return (
         <>
-            <div className="flex h-full bg-background text-text font-sans">
+            <div className="kubikles-workspace flex h-full bg-background text-text font-sans" data-navigation={navigation ? 'open' : 'closed'}>
+                {compact && navigation && <button type="button" className="workspace-shade" aria-label="Close navigation" onClick={() => setNavigation(false)} />}
                 <Sidebar
                     activeView={activeView}
-                    onViewChange={setActiveView}
+                    onViewChange={view => {
+                        setActiveView(view);
+                        if (compact) setNavigation(false);
+                    }}
                     contexts={sortedContexts}
                     currentContext={currentContext}
                     onContextChange={handleContextChange}
@@ -735,7 +722,8 @@ function MainLayout() {
                     contextColor={currentContextColor}
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
-                    <ContextTabStrip />
+                    <ContextTabStrip navigation={navigation} onNavigation={() => setNavigation(!navigation)}
+                        onCommands={() => setCommandPaletteOpen(true)} />
                     {!offline.has(activeView) && isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">
@@ -752,46 +740,13 @@ function MainLayout() {
                             isRetrying={isConnecting}
                         />
                     ) : (
-                        /* Split View Container */
-                        <div className="flex-1 flex flex-col overflow-hidden">
-                            {/* Top Pane: Resource List */}
-                            <div
-                                className="flex-1 overflow-hidden"
-                                style={{ height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%' }}
-                                {...mainLinkAttrs}
-                                data-selectable-region
-                                tabIndex={-1}
-                            >
+                        <InspectionWorkspace>
+                            <div className="h-full min-w-0 overflow-hidden" {...mainLinkAttrs} data-selectable-region tabIndex={-1}>
                                 <MainListContext.Provider value={mainListInfo}>
                                     <PluginPageOutlet view={activeView} renderCore={renderContent} />
                                 </MainListContext.Provider>
                             </div>
-
-                            {/* Bottom Pane */}
-                            {bottomTabs.length > 0 && (
-                                <>
-                                    {/* Drag Handle */}
-                                    <div
-                                        className="h-1 bg-border hover:bg-primary cursor-row-resize transition-colors"
-                                        onMouseDown={handleMouseDown}
-                                    />
-                                    <BottomPanel
-                                        tabs={bottomTabs}
-                                        activeTabId={activeTabId}
-                                        onTabChange={setActiveTabId}
-                                        onTabClose={closeTab}
-                                        onCloseOthers={closeOtherTabs}
-                                        onCloseToRight={closeTabsToRight}
-                                        onCloseAll={closeAllTabs}
-                                        onReorder={reorderTabs}
-                                        onTogglePin={togglePinTab}
-                                        isTabStale={isTabStale}
-                                        contextColorOf={colorOf}
-                                        height={`${panelHeight}%`}
-                                    />
-                                </>
-                            )}
-                        </div>
+                        </InspectionWorkspace>
                     )}
                 </main>
                 <PluginPanel />

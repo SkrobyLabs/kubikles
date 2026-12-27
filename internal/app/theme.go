@@ -111,14 +111,14 @@ func NewThemeManager(app *App, configDir string) *ThemeManager {
 
 // loadBuiltinThemes loads the built-in themes
 func (m *ThemeManager) loadBuiltinThemes() {
-	// Default Dark theme (current VS Code-inspired theme)
-	m.themes["default-dark"] = &Theme{
-		ID:          "default-dark",
-		Name:        "Default Dark",
+	// Keep the previous neutral palette available for existing workspaces.
+	m.themes["classic-dark"] = &Theme{
+		ID:          "classic-dark",
+		Name:        "Classic Dark",
 		Type:        "dark",
 		Version:     "1.0.0",
 		Author:      "Kubikles",
-		Description: "The default dark theme inspired by VS Code",
+		Description: "Original neutral charcoal palette",
 		IsBuiltin:   true,
 		Colors: ThemeColors{
 			Background:          "#1e1e1e",
@@ -147,6 +147,31 @@ func (m *ThemeManager) loadBuiltinThemes() {
 			Mono: ThemeFontConfig{Family: "'JetBrains Mono', 'Menlo', 'Monaco', 'Consolas', monospace"},
 		},
 	}
+
+	dark := *m.themes["classic-dark"]
+	dark.ID, dark.Name = "default-dark", "Default Dark"
+	dark.Description = "Navy surfaces with high-contrast blue controls"
+	dark.Colors.Background, dark.Colors.BackgroundDark = "#101826", "#0b1220"
+	dark.Colors.Surface, dark.Colors.SurfaceLight, dark.Colors.SurfaceHover = "#172234", "#202e43", "#293a54"
+	dark.Colors.Primary, dark.Colors.Text, dark.Colors.TextMuted, dark.Colors.Border = "#87acff", "#e7edf8", "#a4b3ca", "#32435c"
+	dark.Colors.ScrollbarTrack, dark.Colors.ScrollbarThumb, dark.Colors.ScrollbarThumbHover = "#172234", "#32435c", "#87acff"
+	m.themes[dark.ID] = &dark
+
+	light := dark
+	light.ID, light.Name, light.Type = "default-light", "Default Light", "light"
+	light.Description = "White surfaces with slate labels and cobalt controls"
+	light.Colors = ThemeColors{
+		Background: "#f7f9fc", BackgroundDark: "#ecf0f6",
+		Surface: "#ffffff", SurfaceLight: "#f1f4f9", SurfaceHover: "#eaf1ff",
+		Primary: "#244ed0", Text: "#192439", TextMuted: "#53647f", Border: "#d6dfed",
+		Success: "#197755", SuccessDark: "#125139", Error: "#b62a37", ErrorDark: "#942434",
+		Warning: "#93580e", WarningDark: "#794604", RedOrange: "#b34212", RedOrangeDark: "#933712",
+		ScrollbarTrack: "#f7f9fc", ScrollbarThumb: "#c3cede", ScrollbarThumbHover: "#8798b5",
+		Gray50: "#101a30", Gray100: "#17233b", Gray200: "#22304a", Gray300: "#3d4f6e",
+		Gray400: "#52627c", Gray500: "#62718b", Gray600: "#93a3bf", Gray700: "#c4cfe1",
+		Gray800: "#e7ecf5", Gray900: "#f3f6fb", Gray950: "#ffffff",
+	}
+	m.themes[light.ID] = &light
 
 	// Solarized Dark theme - Ethan Schoonover's palette
 	m.themes["solarized-dark"] = &Theme{

@@ -84,20 +84,20 @@ const applyThemeColors = (theme: Theme | null): void => {
     root.setAttribute('data-theme-type', theme.type || 'dark');
 
     // Apply color variables
-    root.style.setProperty('--color-background', colors.background || '#1e1e1e');
-    root.style.setProperty('--color-background-dark', colors.backgroundDark || '#1a1a1a');
-    root.style.setProperty('--color-surface', colors.surface || '#252526');
-    root.style.setProperty('--color-surface-light', colors.surfaceLight || '#2d2d2d');
-    root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#3d3d3d');
-    const primary = colors.primary || '#007acc';
+    root.style.setProperty('--color-background', colors.background || '#101826');
+    root.style.setProperty('--color-background-dark', colors.backgroundDark || '#0b1220');
+    root.style.setProperty('--color-surface', colors.surface || '#172234');
+    root.style.setProperty('--color-surface-light', colors.surfaceLight || '#202e43');
+    root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#293a54');
+    const primary = colors.primary || '#87acff';
     const action = primaryActionColors(primary);
     root.style.setProperty('--color-primary', primary);
     root.style.setProperty('--color-on-primary', action.text);
     root.style.setProperty('--color-primary-hover', action.hover);
-    root.style.setProperty('--color-text', colors.text || '#cccccc');
-    root.style.setProperty('--color-text-muted', colors.textMuted || '#808080');
-    root.style.setProperty('--color-border', colors.border || '#3e3e42');
-    root.style.setProperty('--color-border-rgb', hexToRgbTriplet(colors.border || '#3e3e42') || '62 62 66');
+    root.style.setProperty('--color-text', colors.text || '#e7edf8');
+    root.style.setProperty('--color-text-muted', colors.textMuted || '#a4b3ca');
+    root.style.setProperty('--color-border', colors.border || '#32435c');
+    root.style.setProperty('--color-border-rgb', hexToRgbTriplet(colors.border || '#32435c') || '50 67 92');
     root.style.setProperty('--color-success', colors.success || '#4CC38A');
     root.style.setProperty('--color-success-dark', colors.successDark || '#3AA876');
     root.style.setProperty('--color-error', colors.error || '#E5484D');
@@ -106,9 +106,9 @@ const applyThemeColors = (theme: Theme | null): void => {
     root.style.setProperty('--color-warning-dark', colors.warningDark || '#D98C1C');
     root.style.setProperty('--color-red-orange', colors.redOrange || '#E66B2F');
     root.style.setProperty('--color-red-orange-dark', colors.redOrangeDark || '#C75A27');
-    root.style.setProperty('--color-scrollbar-track', colors.scrollbarTrack || '#252526');
-    root.style.setProperty('--color-scrollbar-thumb', colors.scrollbarThumb || '#3e3e42');
-    root.style.setProperty('--color-scrollbar-thumb-hover', colors.scrollbarThumbHover || '#007acc');
+    root.style.setProperty('--color-scrollbar-track', colors.scrollbarTrack || '#172234');
+    root.style.setProperty('--color-scrollbar-thumb', colors.scrollbarThumb || '#32435c');
+    root.style.setProperty('--color-scrollbar-thumb-hover', colors.scrollbarThumbHover || '#87acff');
 
     // Apply gray palette if theme provides one (otherwise CSS defaults apply)
     const grayShades: [string, string | undefined][] = [

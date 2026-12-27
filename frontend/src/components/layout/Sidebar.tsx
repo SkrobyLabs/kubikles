@@ -256,20 +256,20 @@ export default function Sidebar({
 
     return (
         <div
-            className="w-64 bg-surface border-r border-border flex flex-col h-full relative"
+            id="workspace-navigation" className="workspace-sidebar bg-surface border-r border-border flex flex-col h-full relative"
             style={contextColor ? { borderLeft: `4px solid ${contextColor}` } : undefined}
             data-context-color={contextColor ?? undefined}
         >
             {/* Header - pl-20 on macOS for traffic light buttons, pl-4 for server mode or non-macOS */}
-            <div className={`h-14 shrink-0 flex items-center border-b border-border ${isServerMode ? 'pl-4' : `${isMac ? 'pl-20' : 'pl-4'} titlebar-drag`}`}>
-                <div className="flex items-center gap-2 text-primary font-bold text-lg select-none">
+            <div className={`workspace-brand shrink-0 flex items-center ${isServerMode ? 'pl-4' : `${isMac ? 'pl-20' : 'pl-4'} titlebar-drag`}`}>
+                <div className="flex items-center gap-2 font-semibold select-none">
                     <img src={appIcon} alt="" className="h-6 w-6 rounded-full" />
                     <span>Kubikles</span>
                 </div>
             </div>
 
             {/* Context Selector */}
-            <div className="p-4 border-b border-border shrink-0">
+            <div className="px-3 py-2 border-b border-border shrink-0">
                 <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                         Context
@@ -306,7 +306,7 @@ export default function Sidebar({
             )}
 
             {/* Navigation */}
-            <nav className="flex-1 overflow-y-auto">
+            <nav aria-label="Resources and tools" className="flex-1 overflow-y-auto">
                 <div className="sticky top-0 z-10 bg-surface px-3 py-3">
                     <div className="relative">
                         <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -326,7 +326,7 @@ export default function Sidebar({
                             }}
                             placeholder="Search menu..."
                             aria-label="Search menu"
-                            className="w-full rounded-md border border-border bg-surface-light py-1.5 pl-8 pr-8 text-sm text-white placeholder-gray-500 transition-colors focus:border-primary focus:outline-none"
+                            className="w-full rounded-md border border-border bg-surface-light py-1.5 pl-8 pr-8 text-xs text-text placeholder-gray-500 transition-colors focus:border-primary focus:outline-none"
                         />
                         {menuSearch && (
                             <button
@@ -364,7 +364,7 @@ export default function Sidebar({
                                     <div className="px-2 mt-1">
                                         {showCRDDefinitions && (
                                             <button
-                                                ref={activeView === 'crds' ? activeItemRef : undefined}
+                                                aria-current={activeView === 'crds' ? 'page' : undefined} ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
                                                 {...menuLinkAttrs('crds')}
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
@@ -405,7 +405,7 @@ export default function Sidebar({
                                                                 return (
                                                                     <li key={res.kind}>
                                                                         <button
-                                                                            ref={activeView === viewId ? activeItemRef : undefined}
+                                                                            aria-current={activeView === viewId ? 'page' : undefined} ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
                                                                             {...menuLinkAttrs(viewId)}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
@@ -433,6 +433,7 @@ export default function Sidebar({
                     return (
                         <div key={group.title} className="mb-2">
                             <button
+                                aria-expanded={!isCollapsed}
                                 onClick={() => toggleGroup(group.title)}
                                 className="w-full px-4 py-1.5 flex items-center justify-between hover:bg-white/5 transition-colors"
                             >
@@ -452,7 +453,7 @@ export default function Sidebar({
                                         return (
                                             <li key={item.id}>
                                                 <button
-                                                    ref={activeView === item.id ? activeItemRef : undefined}
+                                                    aria-current={activeView === item.id ? 'page' : undefined} ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
                                                     {...menuLinkAttrs(item.id)}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id

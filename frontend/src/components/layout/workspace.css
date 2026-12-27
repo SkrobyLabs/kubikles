@@ -1,0 +1,150 @@
+/* Shared desktop and browser workspace. Only the context bar has a fixed
+   palette. Content and controls use the selected theme, including user themes. */
+:root {
+    --workspace-navy: #152844;
+    --workspace-ink: color-mix(in srgb, var(--color-text) 78%, var(--color-surface));
+    --workspace-muted: color-mix(in srgb, var(--color-text) 69%, var(--color-surface));
+    --workspace-tint: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    --workspace-hover: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+    --workspace-rule: color-mix(in srgb, var(--color-border) 78%, var(--color-surface));
+    --workspace-shadow: 0 1px 2px rgb(9 26 57 / .07);
+    --workspace-strip: 46px;
+}
+.kubikles-workspace { font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.kubikles-workspace :where(button, a, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+}
+.kubikles-workspace :where(button) { transition: background-color .12s, color .12s, border-color .12s; }
+.bg-primary.text-white, .bg-primary.text-text { color: var(--color-on-primary); }
+.bg-primary.hover\:bg-blue-600:hover { color: white; }
+.kubikles-workspace :where(button:disabled) { cursor: not-allowed; }
+.workspace-sidebar { flex: 0 0 clamp(204px, 15.2vw, 244px); min-width: 0; }
+[data-navigation="closed"] > .workspace-sidebar { display: none; }
+.workspace-brand, .context-strip {
+    background: var(--workspace-navy);
+    color: #f6f9ff;
+    height: var(--workspace-strip);
+    min-height: var(--workspace-strip);
+    display: flex;
+    align-items: center;
+    user-select: none;
+}
+.workspace-brand { font-size: 15px; letter-spacing: -.02em; }
+.workspace-brand img { height: 23px; width: 23px; }
+.workspace-sidebar nav :is(ul, li) { margin-top: 1px; }
+.workspace-sidebar nav li > button {
+    font-size: 12.5px;
+    line-height: 1.35;
+    padding-block: 7px;
+    gap: 9px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    color: var(--workspace-ink);
+}
+.workspace-sidebar nav li > button[aria-current="page"] {
+    background: var(--workspace-tint);
+    color: var(--color-primary);
+    font-weight: 600;
+}
+.workspace-sidebar nav li > button:hover { background: var(--workspace-hover); color: var(--color-text); }
+.workspace-sidebar nav li > button > svg { height: 16px; width: 16px; flex-shrink: 0; }
+.workspace-sidebar nav .uppercase, .workspace-sidebar label.uppercase {
+    color: var(--workspace-muted);
+    font-size: 10px;
+    letter-spacing: .07em;
+    font-weight: 600;
+}
+.workspace-sidebar nav > .sticky { padding-block: 10px; }
+.workspace-sidebar nav input[type="search"] { background: var(--color-background); font-size: 12px; }
+.workspace-shade {
+    position: fixed; inset: 0; z-index: 39;
+    background: rgb(6 17 38 / .46);
+}
+.context-strip { padding-inline: 5px 12px; gap: 5px; font-size: 12px; }
+[data-navigation="closed"] .context-strip[data-native-mac="true"] { padding-left: 78px; }
+.context-strip :is(button, [role="tab"]):focus-visible { outline-color: #a8caff; }
+.context-strip svg { width: 17px; height: 17px; flex: none; }
+.strip-button, .context-scope, .context-tab, .context-tabs { display: flex; align-items: center; min-width: 0; }
+.context-tabs { height: 100%; overflow-x: auto; scrollbar-width: thin; }
+.context-tab {
+    gap: 9px; min-width: min(128px, 100%); max-width: 280px; height: 100%; padding-inline: 14px;
+    flex: 0 0 auto;
+    color: #c1d0e5; font-weight: 500; cursor: pointer;
+}
+.context-tab[aria-selected="true"] {
+    color: white;
+    background: #213a60;
+    box-shadow: inset 0 -3px #80abff;
+}
+.context-tab[data-simulation="true"] { background-image: repeating-linear-gradient(-45deg,#d9902421 0 5px, transparent 5px 10px); }
+.context-tab strong { font-size: 10px; color: #ffdd9b; }
+.context-tab button { color: #b4c6df; padding: 2px; border-radius: 4px; }
+.context-tab button svg { width: 14px; height: 14px; }
+.context-swatch { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); flex: none; }
+.strip-button { gap: 7px; padding: 6px 8px; color: #ecf2ff; flex: none; border-radius: 5px; }
+.strip-button:hover, .context-tab:hover, .context-tab button:hover { background-color: #2b456b; color: white; }
+.context-scope { gap: 6px; color: #c0cfe4; padding-inline: 12px; max-width: 25%; }
+.context-scope svg { width: 15px; }
+.strip-commands kbd { font: inherit; font-size: 10px; padding: 1px 5px; border: 1px solid #556987; border-radius: 4px; }
+@media (max-width: 869px) {
+    .workspace-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(300px,85%); box-shadow: 8px 0 40px #05112630; }
+    .strip-commands kbd { display: none; }
+}
+@media (max-width: 640px) {
+    .strip-commands span, .context-scope { display: none; }
+}
+
+/* Keep the list mounted and measurable behind expanded details. Hiding the
+   virtual scroller with display:none would lose its viewport and scroll offset. */
+.inspection-workspace {
+    position: relative; flex: 1; min-height: 0; min-width: 0; display: grid; overflow: hidden;
+    grid-template: minmax(0,1fr) / minmax(0,1fr);
+}
+.inspection-workspace[data-layout="below"] { grid-template-rows: minmax(0,1fr) 6px var(--pane); }
+.inspection-workspace[data-layout="side"] { grid-template-columns: minmax(0,1fr) 6px var(--pane); }
+.inspection-workspace[data-layout="list"] { grid-template-rows: minmax(0,1fr) 40px; }
+.inspection-list, .inspection-detail, .inspection-panel { overflow: hidden; min-width: 0; min-height: 0; }
+.inspection-list:focus { outline: none; }
+.inspection-workspace[data-layout="full"] > .inspection-list {
+    position: absolute; inset: 0; visibility: hidden; pointer-events: none;
+}
+.inspection-detail:not([hidden]) { display: flex; flex-direction: column; }
+.inspection-panel { flex: 1; }
+.inspection-return, .inspection-header, .inspection-tools, .inspection-tools button, .inspection-return button {
+    display: flex; align-items: center; flex: none;
+}
+.inspection-header {
+    min-width: 0; height: 40px; background: var(--color-background);
+    box-shadow: inset 0 -1px 0 var(--color-border);
+}
+.inspection-workspace[data-layout="list"] .inspection-header { border-top: 1px solid var(--color-border); }
+.inspection-header [role="tablist"] { height: 100%; scrollbar-width: thin; }
+.inspection-header [role="tab"] { min-width: min(138px,100%); padding-inline: 12px; flex-shrink: 0; }
+.inspection-tools { padding: 0 6px; border-left: 1px solid var(--color-border); gap: 2px; }
+.inspection-tools button { justify-content: center; height: 28px; width: 28px; border-radius: 5px; color: var(--workspace-ink); }
+.inspection-tools button:hover, .inspection-tools button[aria-pressed="true"] { color: var(--color-primary); background: var(--workspace-tint); }
+.inspection-tools button[aria-pressed="true"] svg { fill: currentColor; }
+.inspection-tools svg { height: 16px; width: 16px; stroke-width: 1.7; }
+.inspection-return {
+    background: var(--color-surface); font-size: 12px; border-bottom: 1px solid var(--color-border);
+    padding: 0 16px; gap: 14px; color: var(--workspace-ink); min-height: 38px;
+}
+.inspection-return button { font-weight: 600; color: var(--color-primary); gap: 6px; max-width: 60%; min-height: 30px; }
+.inspection-return button:hover { text-decoration: underline; }
+.inspection-return > span { padding-left: 14px; border-left: 1px solid var(--color-border); }
+.inspection-divider {
+    position: relative; cursor: row-resize; background: var(--color-background); touch-action: none;
+    border-block: 1px solid var(--color-border);
+}
+.inspection-divider::after {
+    content: ""; position: absolute; inset: 0; margin: auto; height: 3px; width: 54px;
+    border-radius: 2px; background: var(--color-border);
+}
+.inspection-divider[aria-orientation="vertical"] { cursor: col-resize; border-block: 0; border-inline: 1px solid var(--color-border); }
+.inspection-divider[aria-orientation="vertical"]::after { height: 54px; width: 3px; }
+.inspection-divider:is(:hover,:focus-visible,:active) { background: var(--workspace-tint); }
+.inspection-divider:is(:hover,:focus-visible,:active)::after { background: var(--color-primary); }
+@media (prefers-reduced-motion: reduce) {
+    .kubikles-workspace :where(button) { transition: none; }
+}

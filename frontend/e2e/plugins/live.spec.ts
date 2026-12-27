@@ -1588,3 +1588,37 @@ test('Metrics accepts a manual Service without discovery and invalidates a test 
     await page.getByRole('button', { name: 'Manage plugins' }).click();
     await expect(page.getByRole('switch', { name: 'VictoriaMetrics' })).toBeVisible();
 });
+
+test('inspector keeps the same pod, filter and tab when resizing, expanding and returning', async ({ page }) => {
+    await launch(page, 'pods');
+    const grid = page.locator('.inspection-workspace');
+    const search = grid.locator('.inspection-list input[type=text]').first();
+    await search.fill('example-pod');
+    const row = grid.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(grid.locator('tbody tr').filter({ hasText: 'second-pod' })).toHaveCount(0);
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    const tab = grid.getByRole('tab', { name: /example-pod/ });
+    await expect(tab).toBeVisible();
+    const divider = grid.getByRole('separator', { name: 'Resize inspector' });
+    const size = Number(await divider.getAttribute('aria-valuenow'));
+    await divider.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(size + 32));
+    await grid.getByRole('button', { name: 'Dock below list' }).click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await grid.getByRole('button', { name: 'Expand inspector' }).click();
+    await expect(row).toBeHidden();
+    await grid.getByRole('button', { name: 'Back to Pods' }).click();
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await page.setViewportSize({ width: 584, height: 690 });
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(tab).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await tab.click();
+    await expect(grid.getByRole('button', { name: 'Back to Pods' })).toBeVisible();
+});

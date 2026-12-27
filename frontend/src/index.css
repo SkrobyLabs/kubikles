@@ -146,18 +146,18 @@ input[type="number"]::-webkit-inner-spin-button {
 /* Theme CSS Variables - Default Dark theme (can be overridden at runtime) */
 :root {
   /* Core colors */
-  --color-background: #1e1e1e;
-  --color-background-dark: #1a1a1a;
-  --color-surface: #252526;
-  --color-surface-light: #2d2d2d;
-  --color-surface-hover: #3d3d3d;
-  --color-primary: #007acc;
-  --color-on-primary: #fff;
-  --color-primary-hover: #0069af;
-  --color-text: #cccccc;
-  --color-text-muted: #808080;
-  --color-border: #3e3e42;
-  --color-border-rgb: 62 62 66;
+  --color-background: #101826;
+  --color-background-dark: #0b1220;
+  --color-surface: #172234;
+  --color-surface-light: #202e43;
+  --color-surface-hover: #293a54;
+  --color-primary: #87acff;
+  --color-on-primary: #101826;
+  --color-primary-hover: #9dbbff;
+  --color-text: #e7edf8;
+  --color-text-muted: #a4b3ca;
+  --color-border: #32435c;
+  --color-border-rgb: 50 67 92;
 
   /* Status colors */
   --color-success: #4CC38A;
@@ -170,9 +170,9 @@ input[type="number"]::-webkit-inner-spin-button {
   --color-red-orange-dark: #C75A27;
 
   /* Scrollbar */
-  --color-scrollbar-track: #252526;
-  --color-scrollbar-thumb: #3e3e42;
-  --color-scrollbar-thumb-hover: #007acc;
+  --color-scrollbar-track: #172234;
+  --color-scrollbar-thumb: #32435c;
+  --color-scrollbar-thumb-hover: #87acff;
 
   /* Fonts */
   --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

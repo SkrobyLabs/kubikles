@@ -76,7 +76,8 @@ kubikles/
 │   │   ├── ingressforward.go       # Ingress forwarding types
 │   │   ├── metricsrequests.go      # Prometheus metrics handling
 │   │   ├── listrequests.go         # Cancellable K8s list requests
-│   │   ├── theme.go                # Theme manager types
+│   │   ├── theme.go                # Theme manager and built-in palettes
+│   │   ├── theme_test.go           # Workspace theme selection and persistence
 │   │   └── version.go              # Version info (ldflags: -X kubikles/internal/app.GitCommit)
 │   └── e2ehook/            # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
 │       ├── hook.go                 # The hook; binds E2EBridge (window.go.e2ehook.E2EBridge)
