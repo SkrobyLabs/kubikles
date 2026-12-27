@@ -415,3 +415,78 @@ test('settings shows line errors and protects a bad draft against switches, clos
     await expect(panel.locator('[data-setting="logs.lineWrap"]')).toBeFocused();
     await expect(panel.locator('[data-setting="logs.lineWrap"]').getByRole('switch')).not.toBeChecked();
 });
+
+test('Kubernetes settings scope defaults and overrides to the named context and test only the active cluster', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', {
+        ListContexts: ['example', 'other.eu-1'],
+        TestConnection: { __responses: [null, { __fail: 'x509: certificate from https://ops:private@dev is invalid' }] },
+        SetConnectionTestTimeouts: { __responses: [null] }, SetK8sAPITimeout: { __responses: [null] },
+        SwitchContext: { __responses: [null] },
+    });
+    const panel = await openSettings(page, 'Kubernetes');
+    const calls = (key: string) => page.evaluate(method => (window as any).fixtureCalls?.[method] || [], key);
+    const compare = panel.getByLabel('Compare context');
+    const api = panel.getByLabel('API Timeout', { exact: true });
+    const test = panel.getByRole('button', { name: 'Test connection' });
+    await api.fill('65000');
+    await expect.poll(() => calls('SetK8sAPITimeout')).toContainEqual([65000]);
+    await compare.selectOption('other.eu-1');
+    await expect(test).toHaveCount(0);
+    await panel.getByText('This context', { exact: true }).click();
+    await api.fill('70000');
+    const timeout = panel.getByLabel('Connection Test Timeout', { exact: true });
+    await timeout.fill('17');
+    await timeout.blur();
+    await expect.poll(() => calls('SetConnectionTestTimeouts')).toContainEqual([5, { 'other.eu-1': 17 }]);
+    expect(await calls('SetK8sAPITimeout')).not.toContainEqual([70000]);
+    const matrix = panel.getByRole('table', { name: 'Effective connection settings' });
+    await expect(matrix.getByText('Override', { exact: true })).toHaveCount(2);
+    await compare.selectOption('example');
+    await expect(api).toHaveValue('65000');
+    await expect(matrix.getByText('Inherited')).toHaveCount(4);
+    await timeout.fill('10');
+    await test.click();
+    await expect(panel.getByText(/API reachable/)).toBeVisible();
+    expect(await calls('TestConnection')).toEqual([[10]]);
+    await panel.getByRole('button', { name: 'Reset Connection Test Timeout' }).click();
+    await test.click();
+    await expect(panel.getByText(/TLS verification/)).toBeVisible();
+    await expect(panel).not.toContainText('private');
+    expect(await calls('TestConnection')).toEqual([[10], [5]]);
+    expect(await calls('SwitchContext')).toHaveLength(0);
+    await compare.selectOption('other.eu-1');
+    await expect(api).toHaveValue('70000');
+    await expect(timeout).toHaveValue('17');
+    await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+    expect(JSON.parse(await settingsDraft(page, 'json')).kubernetes.contextOverrides).toEqual({
+        'other.eu-1': { apiTimeoutMs: 70000, connectionTestTimeoutSeconds: 17 },
+    });
+});
+
+test('Kubernetes settings review file precedence, preserve the session and find settings by path', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', {
+        SetExtraKubeconfigPaths: { __responses: [null] },
+        SelectKubeconfigFile: { __responses: ['/dev-A', '/dev-B'] },
+    });
+    const panel = await openSettings(page);
+    await panel.getByLabel('Search settings').fill('kubernetes.metricsPollIntervalMs');
+    await expect(panel.getByLabel('Metrics Poll Interval', { exact: true })).toBeVisible();
+    await panel.getByLabel('Clear search').click();
+    await panel.getByText('Additional kubeconfigs', { exact: false }).first().click();
+    const calls = () => page.evaluate(() => (window as any).fixtureCalls.SetExtraKubeconfigPaths);
+    const initial = await calls();
+    const choose = panel.getByText('Choose kubeconfig');
+    await choose.click();
+    await expect(panel).toContainText('Switch away and back');
+    await choose.click();
+    await panel.getByLabel('Move up /dev-B').click();
+    expect(await calls()).toEqual(initial);
+    await panel.getByText('Apply file order').click();
+    await expect.poll(calls).toContainEqual([['/dev-B', '/dev-A']]);
+    await panel.getByLabel('Remove /dev-A').click();
+    await panel.locator('.connection-files').getByText('Cancel').click();
+    await expect(panel.getByLabel('Remove /dev-A')).toBeVisible();
+    await panel.getByText('Metrics sources', { exact: true }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Metrics settings', exact: true })).toBeVisible();
+});

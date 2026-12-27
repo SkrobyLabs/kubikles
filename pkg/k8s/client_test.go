@@ -1389,3 +1389,22 @@ func TestPodFilesTransferGuards(t *testing.T) {
 		t.Fatal(len(prefix.data))
 	}
 }
+
+func TestConnectionTestTimeouts(t *testing.T) {
+	c := newTestClient()
+	if got := c.checkTimeoutLocked("prod"); got != 5*time.Second {
+		t.Fatal(got)
+	}
+	overrides := map[string]int{"prod": 22, "bad": 90}
+	c.SetConnectionTestTimeouts(10, overrides)
+	overrides["prod"] = 1
+	for name, seconds := range map[string]int{"prod": 22, "dev": 10, "bad": 10} {
+		if got := c.checkTimeoutLocked(name); got != time.Duration(seconds)*time.Second {
+			t.Errorf("%s received %v", name, got)
+		}
+	}
+	c.SetConnectionTestTimeouts(-1, nil)
+	if got := c.checkTimeoutLocked("prod"); got != 5*time.Second {
+		t.Fatal(got)
+	}
+}

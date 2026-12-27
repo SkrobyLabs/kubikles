@@ -5,7 +5,7 @@ import SettingsHeader, { type Navigate } from './SettingsHeader';
 import type { PreferenceSource } from './usePreferences';
 
 export function hasControl(row: Preference) {
-    return row.path.startsWith('ui.sidebar.') || row.path === 'kubernetes.extraKubeconfigPaths' ||
+    return row.path.startsWith('ui.sidebar.') || row.path.startsWith('kubernetes.') ||
         (row.field.type !== 'hidden' && !!row.field.type);
 }
 

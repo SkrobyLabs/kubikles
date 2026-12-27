@@ -83,3 +83,11 @@ describe('live settings projection', () => {
         expect(displaySetting('ai.apiKey', 'do-not-show')).toBe('[masked]');
     });
 });
+
+it('round trips dotted context names without splitting them into group paths', () => {
+    const input = { kubernetes: { contextOverrides: { 'work.east': { apiTimeoutMs: 20000 } } } };
+    const draft = checkSettings('flat', encodeSettings('flat', input, rows), rows);
+    expect(draft.errors).toEqual([]);
+    expect(draft.data).toEqual(input);
+    expect(checkSettings('flat', 'kubernetes.contextOverrides = {"work.east":{"apiTimeoutMs":1}}', rows).errors).toHaveLength(1);
+});

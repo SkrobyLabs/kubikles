@@ -64,7 +64,9 @@ const CRDList = lazy(() => import('~/features/customresources/definitions/CRDLis
 const CustomResourceList = lazy(() => import('~/features/customresources/instances/CustomResourceList'));
 const PortForwardList = lazy(() => import('~/features/portforwards/PortForwardList'));
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
-import { LogMessage, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
+import Logger from '~/utils/Logger';
+import { checkOverrides, connectionSetting } from '~/utils/contextPreferences';
+import { LogMessage, SetConnectionTestTimeouts, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';
@@ -204,15 +206,29 @@ function MainLayout() {
     }, [eventCoalescerMs]);
 
     // Apply Kubernetes API timeout from config
-    const apiTimeoutMs = getConfig('kubernetes.apiTimeoutMs') || 60000;
+    const apiTimeoutMs = connectionSetting(getConfig, currentContext, 'apiTimeoutMs') || 60000;
     useEffect(() => {
         SetK8sAPITimeout(apiTimeoutMs);
     }, [apiTimeoutMs]);
 
+    const testTimeout = getConfig('kubernetes.connectionTestTimeoutSeconds') || 5;
+    const testOverrides = checkOverrides(getConfig('kubernetes.contextOverrides'));
+    useEffect(() => {
+        SetConnectionTestTimeouts(testTimeout, testOverrides).catch((error: unknown) =>
+            Logger.warn('Unable to update connection check timeouts', error, 'k8s'));
+    }, [testTimeout, JSON.stringify(testOverrides)]);
+
     // Apply extra kubeconfig paths from config
     const extraKubeconfigPaths = getConfig('kubernetes.extraKubeconfigPaths') || [];
+    const hadExtraPaths = useRef(false);
     useEffect(() => {
-        SetExtraKubeconfigPaths(extraKubeconfigPaths);
+        let current = true;
+        const changed = hadExtraPaths.current || extraKubeconfigPaths.length > 0;
+        hadExtraPaths.current = extraKubeconfigPaths.length > 0;
+        SetExtraKubeconfigPaths(extraKubeconfigPaths).then(() => {
+            if (current && changed) void refreshContextsIfChanged();
+        }).catch((error: unknown) => Logger.warn('Unable to update kubeconfig paths', error, 'k8s'));
+        return () => { current = false; };
     }, [JSON.stringify(extraKubeconfigPaths)]);
 
     // Track last-clicked selectable region for Cmd+A scoping

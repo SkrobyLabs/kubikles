@@ -195,3 +195,17 @@
     .settings-scope > span { display: none; }
     .settings-foot > span { flex: 1 1 112px; }
 }
+
+.connection-preferences table { width: 100%; margin-block: 14px; font-size: 12px; }
+.connection-preferences table :is(td,th) { padding: 7px 4px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--workspace-rule); }
+.connection-preferences table th { color: var(--workspace-muted); font-weight: 500; }
+.connection-preferences table { table-layout: fixed; }
+.connection-preferences table th:first-child { width: 36%; }
+.connection-preferences table small { display: block; font-size: 11px; color: var(--workspace-muted); }
+.connection-preferences table small[data-override=true] { color: var(--color-primary); }
+.connection-scope, .connection-files { padding-block: 14px; }
+.connection-files summary { cursor: pointer; font-weight: 550; color: var(--color-text); }
+.connection-scope p, .connection-files p { font-size: 12px; color: var(--workspace-muted); margin-top: 8px; overflow-wrap: anywhere; }
+.connection-files .inspection-line, .connection-test { margin: 12px 0 0; }
+.connection-preferences select { width: 100%; min-width: 0; }
+.connection-preferences .preference-preview { max-height: min(720px,70vh); overflow: auto; }

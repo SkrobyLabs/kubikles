@@ -3663,6 +3663,17 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		c.app.SetClientPoolSize(p0)
 		return nil, nil
+	case "SetConnectionTestTimeouts":
+		p0, err := unmarshalArg[int](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[map[string]int](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		c.app.SetConnectionTestTimeouts(p0, p1)
+		return nil, nil
 	case "SetDebugClusterConfig":
 		p0, err := unmarshalArg[k8s.DebugClusterConfig](args, 0)
 		if err != nil {

@@ -14,6 +14,7 @@ import { searchFields } from '~/config/configSchema';
 import SettingsHeader, { type Navigate } from './SettingsHeader';
 import PerformancePreview from './PerformancePreview';
 import AppearancePreview from './AppearancePreview';
+import KubernetesSettings from './KubernetesSettings';
 import AppPreview from './AppPreview';
 import LogPreview from './LogPreview';
 import DebugPreview from './DebugPreview';
@@ -150,7 +151,8 @@ export default function ConfigEditorUI({ source, navigate, path }: { source: Pre
                 <button className="inspection-link mt-2" onClick={clearSearch}>Show all settings</button>
             </div>}
             <div ref={content} hidden={noMatches} className="preference-content" key={activeSection}>
-                {activeSection === 'sidebar' ? <SidebarLayoutEditor value={values.ui.sidebar}
+                {activeSection === 'kubernetes' ? <KubernetesSettings {...sectionProps} focus={path}/> :
+                activeSection === 'sidebar' ? <SidebarLayoutEditor value={values.ui.sidebar}
                     onChange={next => onFieldChange('ui.sidebar', next)}/> :
                 activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
                     <Suspense fallback={<span>Opening settings…</span>}>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { connectionSetting } from '~/utils/contextPreferences';
 import { useConfig, useK8s } from '../context';
 import { startVisibleInterval } from '../utils/windowVisibility';
 import { useMetricsRevision } from './useMetricSources';
@@ -36,7 +37,7 @@ export function useLiveMetrics<R extends LiveResult, M extends Record<string, ob
     const { getConfig } = useConfig();
     const revision = useMetricsRevision(currentContext);
     const preferred = getConfig('metrics.preferredSource') ?? 'auto';
-    const interval = getConfig('kubernetes.metricsPollIntervalMs') ?? 30000;
+    const interval = connectionSetting(getConfig, currentContext, 'metricsPollIntervalMs') ?? 30000;
     const key = JSON.stringify([currentContext, revision, preferred]);
     const sequence = useRef(0);
     const empty = useRef({} as M);

@@ -152,7 +152,7 @@ export const configSchema: Record<string, any> = {
         connectionTestTimeoutSeconds: {
             type: 'number',
             label: 'Connection Test Timeout',
-            description: 'When switching contexts, a connectivity check runs first to fail fast if cluster is unreachable',
+            description: 'Deadline for the background API check when switching contexts and the manual connection test.',
             subtext: 'Increase for high-latency clusters. Decrease for faster failure detection.',
             min: 1,
             max: 30,
@@ -166,6 +166,12 @@ export const configSchema: Record<string, any> = {
             description: 'Default container image for node debug shell sessions',
             placeholder: 'e.g., alpine:latest, nicolaka/netshoot:latest',
             default: 'alpine:latest'
+        },
+        contextOverrides: {
+            type: 'hidden',
+            label: 'Context overrides',
+            description: 'Change connection preferences for an individual Kubernetes context.',
+            default: {}
         },
         extraKubeconfigPaths: {
             type: 'hidden',
@@ -466,7 +472,7 @@ export const searchFields = (query: string, schema = configSchema) => {
                 const description = (value.description || '').toLowerCase();
                 const fieldKey = `${sectionKey}.${prefix}${key}`.toLowerCase();
 
-                if (label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery) || (value.subtext || '').toLowerCase().includes(lowerQuery)) {
+                if ((sectionKey + '.' + prefix + key).toLowerCase().includes(lowerQuery) || label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery) || (value.subtext || '').toLowerCase().includes(lowerQuery)) {
                     if (!results[sectionKey]) results[sectionKey] = [];
                     results[sectionKey].push(`${prefix}${key}`);
                 }

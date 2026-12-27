@@ -749,6 +749,8 @@ export function SetBulkTransport(arg1:string):Promise<void>;
 
 export function SetClientPoolSize(arg1:number):Promise<void>;
 
+export function SetConnectionTestTimeouts(arg1:number,arg2:Record<string, number>):Promise<void>;
+
 export function SetDebugClusterConfig(arg1:k8s.DebugClusterConfig):Promise<void>;
 
 export function SetDebugEnabled(arg1:boolean):Promise<void>;

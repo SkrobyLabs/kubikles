@@ -28,6 +28,13 @@ func (a *App) SetK8sAPITimeout(ms int) {
 	}
 }
 
+// SetConnectionTestTimeouts updates the deadline for background cluster checks.
+func (a *App) SetConnectionTestTimeouts(seconds int, overrides map[string]int) {
+	if a.k8sClient != nil {
+		a.k8sClient.SetConnectionTestTimeouts(seconds, overrides)
+	}
+}
+
 // SetForceHTTP1 enables or disables forcing HTTP/1.1 instead of HTTP/2.
 // HTTP/1.1 opens multiple connections for parallel requests, avoiding
 // HTTP/2 flow control bottlenecks. Requires context switch to take effect.

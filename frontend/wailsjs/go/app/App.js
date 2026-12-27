@@ -1474,6 +1474,10 @@ export function SetClientPoolSize(arg1) {
   return window['go']['app']['App']['SetClientPoolSize'](arg1);
 }
 
+export function SetConnectionTestTimeouts(arg1, arg2) {
+  return window['go']['app']['App']['SetConnectionTestTimeouts'](arg1, arg2);
+}
+
 export function SetDebugClusterConfig(arg1) {
   return window['go']['app']['App']['SetDebugClusterConfig'](arg1);
 }

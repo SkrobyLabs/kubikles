@@ -95,11 +95,16 @@ const uiConfigSchema = z.object({
 });
 
 // Kubernetes config
-const kubernetesConfigSchema = z.object({
+const connectionFields = z.strictObject({
   apiTimeoutMs: z.number().int().min(10000).max(300000).optional(),
   metricsPollIntervalMs: z.number().int().min(5000).max(300000).optional(),
   connectionTestTimeoutSeconds: z.number().int().min(1).max(30).optional(),
-  nodeDebugImage: z.string().optional(),
+  nodeDebugImage: z.string().trim().min(1).optional(),
+});
+
+const kubernetesConfigSchema = z.object({
+  ...connectionFields.shape,
+  contextOverrides: z.record(z.string().min(1), connectionFields).optional(),
   extraKubeconfigPaths: z.array(z.string().trim().min(1)).optional(),
 });
 

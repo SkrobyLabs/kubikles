@@ -151,6 +151,9 @@ type Client struct {
 	mu                      sync.RWMutex
 	apiTimeout              time.Duration
 	warmupDone              chan struct{} // Closed when connection warmup completes
+	warmupLimit             time.Duration
+	checkTimeout            time.Duration
+	checkOverrides          map[string]time.Duration
 
 	// HTTP protocol settings
 	// When true, forces HTTP/1.1 instead of HTTP/2. HTTP/1.1 opens multiple TCP
@@ -448,6 +451,34 @@ func applyProtobuf(config *rest.Config) {
 	config.AcceptContentTypes = protobufContentType + "," + jsonContentType
 }
 
+// SetConnectionTestTimeouts configures the lightweight check on subsequent
+// context switches. The timeout for a running check stays fixed.
+func (c *Client) SetConnectionTestTimeouts(seconds int, overrides map[string]int) {
+	if seconds < 1 || seconds > 30 {
+		seconds = 5
+	}
+	byContext := make(map[string]time.Duration, len(overrides))
+	for name, value := range overrides {
+		if name != "" && value >= 1 && value <= 30 {
+			byContext[name] = time.Duration(value) * time.Second
+		}
+	}
+	c.mu.Lock()
+	c.checkTimeout = time.Duration(seconds) * time.Second
+	c.checkOverrides = byContext
+	c.mu.Unlock()
+}
+
+func (c *Client) checkTimeoutLocked(name string) time.Duration {
+	if override := c.checkOverrides[name]; override > 0 {
+		return override
+	}
+	if c.checkTimeout > 0 {
+		return c.checkTimeout
+	}
+	return 5 * time.Second
+}
+
 func (c *Client) SwitchContext(contextName string) error {
 	if IsDebugClusterContext(contextName) {
 		if err := c.switchToDebugCluster(); err != nil {
@@ -470,6 +501,9 @@ func (c *Client) SwitchContext(contextName string) error {
 	c.mu.Lock()
 	c.warmupDone = make(chan struct{})
 	warmupChan := c.warmupDone
+	limit := c.checkTimeoutLocked(contextName)
+	c.warmupLimit = limit
+	cs := c.clientset
 	c.mu.Unlock()
 
 	// Warm up the connection by making a lightweight API call in the background.
@@ -478,25 +512,24 @@ func (c *Client) SwitchContext(contextName string) error {
 	go func() {
 		defer close(warmupChan)
 		start := time.Now()
-		cs, err := c.getClientset()
-		if err != nil {
-			log.Printf("[Warmup] Failed to get clientset: %v", err)
+		if cs == nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		// RESTClient().Get() is a lightweight call that warms up the connection
-		err = cs.CoreV1().RESTClient().Get().AbsPath("/api/v1").Do(ctx).Error()
+		err := cs.CoreV1().RESTClient().Get().AbsPath("/api/v1").Do(ctx).Error()
 		log.Printf("[Warmup] Connection warmup took %v, err=%v", time.Since(start), err)
 	}()
 
 	return nil
 }
 
-// WaitForWarmup waits for connection warmup to complete (max 15 seconds)
+// WaitForWarmup waits at most the timeout captured when the check began.
 func (c *Client) WaitForWarmup() {
 	c.mu.RLock()
 	warmupChan := c.warmupDone
+	limit := c.warmupLimit
 	c.mu.RUnlock()
 
 	if warmupChan == nil {
@@ -506,7 +539,7 @@ func (c *Client) WaitForWarmup() {
 	select {
 	case <-warmupChan:
 		// Warmup completed
-	case <-time.After(15 * time.Second):
+	case <-time.After(limit):
 		// Timeout waiting for warmup
 		log.Printf("[Warmup] Timeout waiting for warmup to complete")
 	}

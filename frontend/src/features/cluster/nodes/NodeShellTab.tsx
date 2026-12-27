@@ -3,6 +3,7 @@ import { LazyTerminal as Terminal } from '~/components/lazy';
 import { CreateNodeDebugPod, CleanupNodeDebugPod, CheckShellTarget } from 'wailsjs/go/app/App';
 import { useConfig, useK8s, useNotification } from '~/context';
 import type { app } from 'wailsjs/go/models';
+import { connectionSetting } from '~/utils/contextPreferences';
 import { diagnosticText } from '~/utils/diagnosticText';
 
 // Preset debug images
@@ -20,7 +21,7 @@ export default function NodeShellTab({ nodeName, context, uid }: Props) {
     const { getConfig } = useConfig();
     const { currentContext, connectionError, isConnecting } = useK8s();
     const { addNotification } = useNotification();
-    const [image, setImage] = useState(() => String(getConfig('kubernetes.nodeDebugImage') || 'alpine:latest'));
+    const [image, setImage] = useState(() => String(connectionSetting(getConfig, context, 'nodeDebugImage') || 'alpine:latest'));
     const [stage, setStage] = useState<Stage>('choose');
     const [error, setError] = useState('');
     const [state, setState] = useState('');

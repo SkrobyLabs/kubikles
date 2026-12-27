@@ -459,6 +459,7 @@ export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(.
 export function SetAPIKey(...args) { return AppProxy.SetAPIKey(...args); }
 export function SetVertexConfig(...args) { return AppProxy.SetVertexConfig(...args); }
 export function SetClientPoolSize(...args) { return AppProxy.SetClientPoolSize(...args); }
+export function SetConnectionTestTimeouts(...args) { return AppProxy.SetConnectionTestTimeouts(...args); }
 export function SetDebugClusterConfig(...args) { return AppProxy.SetDebugClusterConfig(...args); }
 export function SetDebugEnabled(...args) { return AppProxy.SetDebugEnabled(...args); }
 export function SetEventCoalescerFrameInterval(...args) { return AppProxy.SetEventCoalescerFrameInterval(...args); }

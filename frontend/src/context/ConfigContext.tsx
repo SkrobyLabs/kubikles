@@ -4,6 +4,7 @@ import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBul
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
 import { validateConfig } from '~/lib/validation';
+import type { ConnectionDefaults, ContextOverrides } from '~/utils/contextPreferences';
 import type { SidebarLayoutSection } from '~/constants/menuStructure';
 
 interface LogSearchConfig {
@@ -36,11 +37,8 @@ interface UIConfig {
     };
 }
 
-interface KubernetesConfig {
-    apiTimeoutMs: number;
-    metricsPollIntervalMs: number;
-    connectionTestTimeoutSeconds: number;
-    nodeDebugImage: string;
+interface KubernetesConfig extends ConnectionDefaults {
+    contextOverrides?: ContextOverrides;
     extraKubeconfigPaths?: string[];
 }
 
