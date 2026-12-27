@@ -100,3 +100,30 @@ test('pod files preview text, show read-only mounts and require overwrite approv
     expect(calls.UploadFileToPod).toEqual([[{ uid: 'store-uid', pod: 'store', namespace: 'default', context: 'example', container: 'main', mode: 'direct' },
         '/local/info.txt', '/work/', true]]);
 });
+
+test('closing a node shell while the helper is starting still cleans up only the returned UID', async ({ page }) => {
+    const node = { metadata: meta('worker', ''), spec: {}, status: { conditions: [{ type: 'Ready', status: 'True' }] } };
+    const target = { namespace: 'default', podName: 'helper-created-late', uid: 'helper-late-uid' };
+    await launch(page, 'nodes', 'desktop', { ...terminal, ListNodes: [node],
+        CleanupNodeDebugPod: { __responses: [{ __fail: 'temporary outage' }, null] },
+    });
+    await openShell(page, 'worker');
+    const panel = page.locator('.host-session');
+    await page.evaluate(() => {
+        const host = window as any;
+        host.go.app.App.CreateNodeDebugPod = () => new Promise(resolve => { host.createdHelper = resolve; });
+    });
+    await panel.getByText('Review host access').click();
+    await panel.getByText('Create helper and connect').click();
+    await expect(panel).toContainText('Creating helper');
+    await page.getByRole('tablist', { name: 'Inspector tabs' }).getByRole('tab', { selected: true }).press('Delete');
+    await expect(panel).toHaveCount(0);
+    await page.evaluate(helper => (window as any).createdHelper(helper), target);
+    await expect(page.getByText('Node helper cleanup failed').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Retry cleanup' }).first().click();
+    await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.CleanupNodeDebugPod))
+        .toEqual(Array(2).fill(['example', target.podName, target.uid]));
+    const calls = await page.evaluate(() => (window as any).fixtureCalls);
+    expect(calls.StartTerminalSession).toBeUndefined();
+    expect(calls.CheckShellTarget).toBeUndefined();
+});

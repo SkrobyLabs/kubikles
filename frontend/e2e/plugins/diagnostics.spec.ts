@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createServer } from 'node:http';
 import { launch } from './bridge';
 
 const meta = (name: string, namespace = 'default') => ({ name, namespace, uid: name + '-uid', resourceVersion: '12', creationTimestamp: '2026-05-01T00:00:00Z' });
@@ -127,4 +128,47 @@ test('a failed browser listener keeps its original pod and Stop available', asyn
     await expect(page.locator('iframe[title="Embedded Browser"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Open Port Forwards' }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('kubikles_active_view'))).toBe('portforwards');
+});
+
+test('embedded browser preserves an active page through listener refresh and supports explicit reload and cleanup', async ({ page }) => {
+    // Use a real loopback document so typing, navigation and reload cross an iframe origin.
+    const server = createServer((req, res) => {
+        res.setHeader('Content-Type', 'text/html');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(req.url === '/result?filter=orders'
+            ? '<h1>Orders service</h1>'
+            : '<form action="/result"><label>Service <input name="filter"></label><button>Find</button></form>');
+    });
+    await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+        const addr = server.address();
+        if (!addr || typeof addr === 'string') throw new Error('Missing test listener');
+        const running = { status: 'running', context: 'example', podName: 'browser-x', podUID: 'helper-1',
+            namespace: 'default', localPort: addr.port, listener: 'running', forwardID: 'browser-listener' };
+        await page.clock.install();
+        await launch(page, 'embedded-browser', 'desktop', {
+            GetEmbeddedBrowserStatus: { __responses: [running] }, StopEmbeddedBrowser: { __responses: [null] },
+        });
+        const frame = page.frameLocator('iframe[title="Embedded Browser"]');
+        const field = frame.getByLabel('Service');
+        await field.click();
+        await field.fill('orders');
+        await page.clock.fastForward(5300);
+        await expect.poll(() => page.evaluate(() => (window as any).fixtureCalls.GetEmbeddedBrowserStatus.length)).toBeGreaterThan(1);
+        await expect(field).toHaveValue('orders');
+        await frame.getByRole('button', { name: 'Find' }).click();
+        await expect(frame.getByRole('heading', { name: 'Orders service' })).toBeVisible();
+        await page.getByRole('button', { name: 'Reload', exact: true }).click();
+        await expect(field).toHaveValue('');
+        await page.getByRole('button', { name: 'Stop Browser' }).click();
+        await expect(page.locator('iframe[title="Embedded Browser"]')).toHaveCount(0);
+        await expect(page.getByText(/Listener stopped.*example.*browser-x/)).toBeVisible();
+        expect(await page.evaluate(() => (window as any).fixtureCalls.StopEmbeddedBrowser)).toEqual([[]]);
+    } finally {
+        server.closeAllConnections();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+    }
 });

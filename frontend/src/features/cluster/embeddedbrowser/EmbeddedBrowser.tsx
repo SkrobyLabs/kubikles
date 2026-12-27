@@ -18,6 +18,7 @@ export default function EmbeddedBrowser() {
     const [error, setError] = useState('');
     const [stopped, setStopped] = useState('');
     const [iframeKey, setIframeKey] = useState(0);
+    const viewer = useRef<HTMLIFrameElement>(null);
     const [clipboardOpen, setClipboardOpen] = useState(false);
     const [text, setText] = useState('');
     const [transfer, setTransfer] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
@@ -60,12 +61,25 @@ export default function EmbeddedBrowser() {
         return () => clearTimeout(timer);
     }, [session, ready, busy, running, error]);
 
-    // KasmVNC sometimes accepts a connection before its WebSocket is ready.
+    // The initial listener can open before KasmVNC is ready. Allow a
+    // single retry, but never replace a viewer someone has started using.
     useEffect(() => {
-        if (!url) return;
-        const timer = setTimeout(() => setIframeKey(k => k + 1), 2000);
-        return () => clearTimeout(timer);
-    }, [url]);
+        const frame = viewer.current;
+        if (!url || !frame || stale) return;
+        const timer = setTimeout(() => {
+            if (frame === viewer.current && document.activeElement !== frame) setIframeKey(k => k + 1);
+        }, 2000);
+        const cancel = () => clearTimeout(timer);
+        frame.addEventListener('pointerenter', cancel);
+        frame.addEventListener('focus', cancel);
+        window.addEventListener('blur', cancel);
+        return () => {
+            cancel();
+            frame.removeEventListener('pointerenter', cancel);
+            frame.removeEventListener('focus', cancel);
+            window.removeEventListener('blur', cancel);
+        };
+    }, [url, stale]);
 
     useEffect(() => {
         if (showText) return;
@@ -126,8 +140,8 @@ export default function EmbeddedBrowser() {
     return <section className="h-full flex flex-col bg-background text-text overflow-auto">
         <header className="workspace-page-head">
             <h1 className="flex items-center gap-2"><GlobeAltIcon className="h-5 w-5 text-primary"/>Embedded Browser</h1>
-            {ready && <>
-                {canSend && !stale && <button aria-pressed={clipboardOpen} onClick={() => setClipboardOpen(value => !value)}>Clipboard</button>}
+            {ready && !stale && <>
+                {canSend && <button aria-pressed={clipboardOpen} onClick={() => setClipboardOpen(value => !value)}>Clipboard</button>}
                 <button disabled={busy} onClick={() => setIframeKey(k => k + 1)}>Reload</button>
             </>}
             {(running || cleanup) && <button className="workspace-control inspection-danger" onClick={() => perform(false)} disabled={busy}>
@@ -159,7 +173,7 @@ export default function EmbeddedBrowser() {
         {showText && <div className="p-3 border-b border-border">
             <p className="text-xs mb-2">Send text to Chromium on {owner}. Paste with Ctrl+V in the remote browser.</p>
             <div className="inspection-line">
-                <textarea autoFocus className="data-field flex-1 font-mono text-xs" rows={3} placeholder="Paste here…"
+                <textarea aria-label="Text for the browser pod" autoFocus className="data-field flex-1 font-mono text-xs" rows={3} placeholder="Paste here…"
                     value={text} onChange={event => { setText(event.target.value); setTransfer('idle'); }}/>
                 <button className="workspace-control primary" disabled={!text || transfer === 'sending'} onClick={send}>
                     {transfer === 'sending' ? 'Sending…' : transfer === 'sent' ? 'Sent' : 'Send to Browser'}
@@ -168,7 +182,7 @@ export default function EmbeddedBrowser() {
             </div>
             {transfer === 'failed' && <p role="alert">Could not send text. Check the browser pod and retry.</p>}
         </div>}
-        {url && !stale ? <iframe key={iframeKey} src={url} title="Embedded Browser" className="w-full flex-1 min-h-44 border-0"
+        {url && !stale ? <iframe ref={viewer} key={iframeKey} src={url} title="Embedded Browser" className="w-full flex-1 min-h-44 border-0"
             allow={canSend ? 'clipboard-read; clipboard-write' : undefined} /> :
             <div className="flex-1 flex items-center justify-center p-5">
                 <section className="inspection-card w-full max-w-lg">
