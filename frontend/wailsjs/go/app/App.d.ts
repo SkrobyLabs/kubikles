@@ -753,6 +753,8 @@ export function SetDebugClusterConfig(arg1:k8s.DebugClusterConfig):Promise<void>
 
 export function SetDebugEnabled(arg1:boolean):Promise<void>;
 
+export function SetDebugEnabledUntil(arg1:number):Promise<void>;
+
 export function SetEmitter(arg1:events.Emitter):Promise<void>;
 
 export function SetEventCoalescerFrameInterval(arg1:number):Promise<void>;

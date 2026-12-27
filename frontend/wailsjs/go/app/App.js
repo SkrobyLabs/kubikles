@@ -1482,6 +1482,10 @@ export function SetDebugEnabled(arg1) {
   return window['go']['app']['App']['SetDebugEnabled'](arg1);
 }
 
+export function SetDebugEnabledUntil(arg1) {
+  return window['go']['app']['App']['SetDebugEnabledUntil'](arg1);
+}
+
 export function SetEmitter(arg1) {
   return window['go']['app']['App']['SetEmitter'](arg1);
 }

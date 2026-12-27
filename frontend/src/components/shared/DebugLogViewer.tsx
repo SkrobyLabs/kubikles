@@ -37,7 +37,7 @@ const LogRow = memo(function LogRow({ entry, pause, mark }: { entry: DebugLogEnt
 const batchSize = 150;
 
 export default function DebugLogViewer() {
-    const { logs, clearLogs, isDebugMode, toggleDebugMode } = useDebug();
+    const { logs, clearLogs, isDebugMode, toggleDebugMode, captureUntil, captureError } = useDebug();
     const list = useRef<HTMLDivElement>(null);
     const [snapshot, setSnapshot] = useState<DebugLogEntry[] | null>(null);
     const [review, setReview] = useState<{ matching: DebugLogEntry[]; buffer: DebugLogEntry[] } | null>(null);
@@ -122,6 +122,8 @@ export default function DebugLogViewer() {
             <span className={snapshot || !isDebugMode ? 'inspection-warning' : 'inspection-good'}>
                 {snapshot ? 'Paused' : isDebugMode ? 'Following' : 'Capture stopped'}
             </span>
+            {!!captureUntil && <span>Stops at {new Date(captureUntil).toLocaleTimeString()}</span>}
+            {captureError && <span className="inspection-warning">Backend capture unconfirmed</span>}
             {snapshot && !isDebugMode && <span>Capture stopped</span>}
             {matching.length} of {entries.length} entries · Newest first
             <span title="Severity estimated from the error field or message">* Inferred level</span>

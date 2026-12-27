@@ -462,6 +462,7 @@ export function SetClientPoolSize(...args) { return AppProxy.SetClientPoolSize(.
 export function SetDebugClusterConfig(...args) { return AppProxy.SetDebugClusterConfig(...args); }
 export function SetDebugEnabled(...args) { return AppProxy.SetDebugEnabled(...args); }
 export function SetEventCoalescerFrameInterval(...args) { return AppProxy.SetEventCoalescerFrameInterval(...args); }
+export function SetDebugEnabledUntil(...args) { return AppProxy.SetDebugEnabledUntil(...args); }
 export function SetEmitter(...args) { return AppProxy.SetEmitter(...args); }
 export function SetExtraKubeconfigPaths(...args) { return AppProxy.SetExtraKubeconfigPaths(...args); }
 export function SetForceHTTP1(...args) { return AppProxy.SetForceHTTP1(...args); }

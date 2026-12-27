@@ -97,6 +97,8 @@ export default function SidebarFooter({
                     </div>
                 )}
             </div>
+            {openDebug && <button type="button" className="flex h-7 w-7 items-center justify-center rounded text-text-muted hover:bg-surface-hover"
+                aria-label="Open debug logs" title="Open debug logs" onClick={openDebug}><BugAntIcon className="h-4 w-4"/></button>}
             <PluginFooter />
         </div>
     );

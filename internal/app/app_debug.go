@@ -45,6 +45,11 @@ func (a *App) SetDebugEnabled(enabled bool) {
 	pkgdebug.SetEnabled(enabled)
 }
 
+// SetDebugEnabledUntil sets an absolute expiration for a temporary capture.
+func (a *App) SetDebugEnabledUntil(expiresAt int64) {
+	pkgdebug.SetEnabledUntil(time.UnixMilli(expiresAt))
+}
+
 // SaveDebugLogs opens a native save dialog and writes JSON debug logs to the selected file
 func (a *App) SaveDebugLogs(jsonContent, defaultFilename string) (bool, error) {
 	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{

@@ -115,3 +115,7 @@
 .settings-dialog :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .settings-dialog .settings-search input:focus { outline: none; box-shadow: none; }
 .settings-dialog select.workspace-control { display: block; appearance: auto; }
+.preference-preview pre {
+    font: 12px/1.55 var(--font-mono); padding: 9px; border-radius: 6px; color: var(--color-text);
+    background: var(--color-surface-light); overflow-wrap: anywhere; white-space: pre-wrap;
+}

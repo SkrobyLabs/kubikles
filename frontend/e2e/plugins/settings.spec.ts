@@ -99,3 +99,30 @@ test('restores inactive tabs and named pins without loading inactive clusters or
     await page.getByRole('tablist', { name: 'Inspector tabs' }).getByRole('tab').first().click();
     await expect(page.getByText(/Saved reference · example/)).toBeVisible();
 });
+
+test('debug settings keep timed capture separate from the footer shortcut and container source markers', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-17T12:00:00Z') });
+    await launch(page, 'pods', 'desktop', {
+        SetDebugEnabledUntil: { __responses: [null] }, SetDebugEnabled: { __responses: [null] },
+    });
+    const dialog = await openSettings(page, 'Debug');
+    const preview = dialog.locator('.preference-preview');
+    await expect(preview).toContainText('Source markers off');
+    await expect(preview).not.toContainText('demo-value');
+    await dialog.getByRole('switch', { name: 'Show Log Source Markers' }).check();
+    await expect(preview).toContainText('[BEFORE] Loaded configuration');
+    await dialog.getByRole('switch', { name: 'Show Debug Icon' }).check();
+    await dialog.getByRole('button', { name: 'Start timed capture' }).click();
+    await expect(preview).toContainText('15 min left');
+    const deadline = await page.evaluate(() => (window as any).fixtureCalls.SetDebugEnabledUntil[0][0]);
+    expect(deadline).toBeGreaterThan(Date.parse('2026-03-17T12:14:00Z'));
+    await page.clock.fastForward(6 * 60000);
+    await expect(preview).toContainText('9 min left');
+    await dialog.getByText('Open debug logs', { exact: true }).click();
+    await expect(page.locator('.debug-status')).toContainText('Stops at');
+    await page.clock.fastForward(10 * 60000);
+    await expect(page.locator('.debug-status')).toContainText('Capture stopped');
+    await expect(page.getByRole('button', { name: 'Open debug logs' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).fixtureCalls.SetDebugEnabled.at(-1))).toEqual([false]);
+    expect(await page.evaluate(() => localStorage.getItem('kubikles-debug-enabled'))).toBe('false');
+});

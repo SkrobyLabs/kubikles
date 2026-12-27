@@ -3676,6 +3676,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		c.app.SetDebugEnabled(p0)
 		return nil, nil
+	case "SetDebugEnabledUntil":
+		p0, err := unmarshalArg[int64](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		c.app.SetDebugEnabledUntil(p0)
+		return nil, nil
 	case "SetEmitter":
 		p0, err := unmarshalArg[events.Emitter](args, 0)
 		if err != nil {
