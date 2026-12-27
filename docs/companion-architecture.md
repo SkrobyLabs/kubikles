@@ -1,19 +1,16 @@
 # Kubikles Companion v1 architecture
 
-This document is the implementation contract for the Companion v1 delivery
-sequence. It implements the accepted [PRD](companion-v1-prd.md) and records the
-boundaries that each delivery story must preserve. WQ-2 establishes only these
-contracts and an inert browser build entry; it provides no companion listener,
-desktop control, pairing, or Kubernetes access.
+The running desktop serves a phone browser site over HTTPS. The
+[original delivery plan](companion-v1-prd.md) covers pairing, browsing, logs
+and pod eviction. The [current inventory](capabilities.md#companion) also
+covers reviewed single-target controller actions.
 
 ## Product boundary
 
-The companion is a phone browser site served by a running desktop Kubikles
-instance. It supports COMP-01 through COMP-08: pairing, a phone-friendly shell,
-resource navigation and details, desktop revocation, phone logout, pod logs, and
-the existing Evict/Kill meaning. It uses the desktop's existing Kubernetes
-permissions and never adds a Kubernetes identity or expands desktop feature
-parity.
+The desktop manages invitations, trust and revocation. A paired device can
+browse supported resources, inspect details, read pod logs, review allowed
+actions and sign out. Requests use the desktop’s Kubernetes credentials and
+the selected context. The phone does not create a new Kubernetes identity.
 
 Desktop and phone selections are independent. A phone request must not switch
 the desktop context, stop desktop watchers or forwards, alter desktop event
@@ -189,14 +186,26 @@ gap/reconnect state. Stop, Back, unmount, logout, revoke, and suspension cancel
 the stream. Pod replacement is checked around stream opening/restart; Kubernetes
 has no atomic UID precondition for logs.
 
-ACT owns the only companion mutation. Preview is session-bound, single-use and
+ACT handles two kinds of reviewed changes. A pod eviction preview is session-bound, single-use and
 expires after 60 seconds with exact context/GVR/name/namespace/UID/resourceVersion,
 category and owner. It denies completed, terminating, mirror and DaemonSet pods.
 Submission re-fetches/revalidates the same object, records request outcomes per
 session for ten minutes, and makes one policy/v1 Eviction API attempt with UID
 and resourceVersion deletion preconditions and `MaxRetries(0)`. Both Evict and
-Kill labels use eviction; Force Delete is excluded. 403, PDB 429, accepted, and
+Kill labels use eviction. Force Delete is excluded. 403, PDB 429, accepted, and
 uncertain transport outcomes remain distinct and are never silently retried.
+
+For [controller actions](../pkg/companion/actions.go), the server builds a
+catalog from the current resource. Deployments and StatefulSets can restart or
+scale. DaemonSets can restart. CronJobs can run once, suspend or resume.
+Eligible operator commands can offer a choice of targets. The server excludes
+all-target and cluster modes and accepts one reviewed target per request.
+
+[Selection and preview records](../pkg/companion/action_store.go) belong to a
+session and expire after one minute. A changed identity, replica request or
+target requires another preview. The phone can check a request ID for up to
+ten minutes without resubmitting the operation. An uncertain response stays
+distinct from a confirmed failure or an accepted request.
 
 ## Delivery map and verification
 

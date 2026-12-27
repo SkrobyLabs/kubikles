@@ -21,6 +21,8 @@ solution-docs markers, so a docs run keeps it. The demo workload is docs/images/
   </tr>
 </table>
 
+[Explore what Kubikles can do](docs/capabilities.md) · Browse workflows by task, check availability and find the source for each view.
+
 <!-- solution-docs:begin readme -->
 # Kubikles™
 

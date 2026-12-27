@@ -1,10 +1,17 @@
 # Kubikles redesign checklist
 
-Use the [capability inventory](../docs/capabilities.md) to protect existing workflows, the [audit](capability-review.md) to check losses and the [Final design](kubikles-review.html) for interaction and layout. The application must continue to use real data, existing permissions and the available platform integrations. Sample data, simulated writes, proposal controls and reviewer notes belong only in the design file.
+**117 of 117 views implemented** · 5 shared tasks complete · 4 release checks complete
 
-A checked item means its production surface has been implemented and checked. The short note records evidence or a deliberate adaptation. Shared work is listed once. Leave a view open if its remaining work materially affects the workflow.
+The [capability inventory](../docs/capabilities.md) maps operator workflows to current source. The [audit](capability-review.md) and [interactive design](kubikles-review.html) record the starting point. Each numbered item links to the proposed view, followed by the design goal and an implementation or verification note. The numbers match across all three documents.
 
-- [x] Inventory the current product and map the audited views to source. · 117 entries linked to production source.
+- **Browse and inspect** · [Workspace](#shared-workspace) · [Lists](#inventory-and-resource-lists) · [Inspection and metrics](#inspection-and-metrics)
+- **Investigate and act** · [Logs and diagnostics](#logs-consoles-files-and-diagnostics) · [Changes and forwarding](#editors-changes-and-forwarding) · [Helm](#helm)
+- **Configure and extend** · [Tools and preferences](#tools-and-preferences) · [Plugins](#plugins) · [Companion](#desktop-and-phone-companion)
+- **Verify** · [Release checks](#release-checks) · [Implementation differences](#how-the-implementation-differs-from-the-prototype) · [Reproduce checks](#reproduce-the-release-checks)
+
+## Shared tasks
+
+- [x] Inventory the current product and map the audited views to source. · 117 entries with links to 190 distinct production source files.
 - [x] Record the starting type check and test baseline. · Type check passed. All 2,373 tests passed across 182 files.
 - [x] Build the responsive shell, shared controls, typography, scope indicators and theme support. · Context strip, collapsible navigation, current scope, simulation marker, command shortcut and dark and light palettes. Classic Dark remains available.
 - [x] Provide a resizable side or lower inspector, full view, explicit return to list and independent scrolling. · Passed the Chromium test for pod filtering, keyboard resizing, changing docks, expanding, returning to the same row and reopening at 584 px.
@@ -17,7 +24,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [x] **54. [Disconnected cluster](kubikles-review.html#connection/F)** · Timestamp frozen rows under an offline banner. Show failed stage and retry timing, disabling writes until target identities refresh. · Time-stamped, read-only sample of up to 60 loaded identities and lifecycle labels per view. Retry refreshes scope and stale object tabs require reopening. Simulated outage, watcher and recovery test passed.
 - [x] **55. [Command palette](kubikles-review.html#command-palette/F)** · Open with Cmd or Ctrl plus Shift and P. Rank current-object commands first and preview scope and disabled reasons with arrows. · Object commands rank first, preview identity and explain blocked actions. Browser tests passed for arrow navigation, an object shortcut and installed plugin search.
 - [x] **56. [Saved views](kubikles-review.html#saved-views/F)** · Preview scope, filters, sort and columns. Flag inaccessible namespaces and open a copy beside the current table. · Preview saved filters, scope, sort, columns and widths. Compared a snapshot in Chromium while preserving the original query, including a missing namespace warning. Windowed copies use their own view ID.
-- [x] **57. [Choose columns](kubikles-review.html#columns/F)** · Preview order and width against a sample row. Move fields with keys while keeping identity and status fixed. · Chromium verified the sample pod, fixed name and status, keyboard order, width, visibility and cancel behavior. The picker remains available on empty lists.
+- [x] **57. [Choose columns](kubikles-review.html#columns/F)** · Preview order and width against a sample row. Move fields with keys while keeping identity and status fixed. · Sample row, keyboard order, width, visibility, cancel and empty states. The leading name stays visible on horizontal scroll if the fixed edges fit in half the pane. Narrow layouts and keyboard focus checked in Chromium and WebKit.
 - [x] **58. [Notifications](kubikles-review.html#notifications/F)** · Collapse repeats by object and reason, retaining observed recoveries. Enter restores the source cluster tab and marks the evidence time. · Filtered alerts keep exact-context UID links, per-container and owner details, observed Ready transitions, sound controls and session history. Verified Enter and reference time in the browser.
 - [x] **59. [Create resource](kubikles-review.html#create/F)** · Fix destination and kind above a synchronized form and YAML draft. Link available server validation errors to the relevant fields. · All 22 original templates and custom YAML, synchronized identity fields, guarded destination review, server dry-run field links and retry. Confirmed browser shortcut uses current draft and checked strict dry run via a local API fixture.
 - [x] **60. [Review bulk action](kubikles-review.html#bulk/F)** · Lock one context and group selected identities by namespace. Exclude denied or replaced targets, confirm the count and retain individual outcomes. · Reviewed identities by namespace, exact context, UID and access checks, Helm revision verification, explicit count, cancellable backups, delay, pause, attempt history and selective retry. Verified denial, replacement, cancellation and partial failure locally.
@@ -25,7 +32,7 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Inventory and resource lists
 
-- [x] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics. · Verified a side inspector with CPU and memory rankings, requests and usage. The same inspector can expand or dock below.
+- [x] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics. · The list shows usage against allocatable resources. The side inspector ranks resident pods by CPU or memory, using requests or measured usage. Verified both readings, placement and pod count fit at 1280 px and the same row regains focus at 584 px.
 - [x] **4. [Namespaces](kubikles-review.html#namespaces/F)** · Align failing workloads, quota headroom and termination age by namespace. Label denied listings and scope only the active tab. · On-demand cross-namespace health, termination age, per-kind listing errors and quota headroom. Chromium confirmed partial results and switching only the current context scope. Go tested denied secrets with readable counts.
 - [x] **5. [Events](kubikles-review.html#events/F)** · Fold repeated events under each affected object. Mark first or last occurrence to align related logs in the inspector. · Folded the filtered list by object identity. Chromium verified aggregated event counts, the last-occurrence log jump and refusal to follow a replacement UID.
 - [x] **6. [Priority Classes](kubikles-review.html#priorityclasses/F)** · Rank numeric priorities around zero. Show the global default and preemption policy, then expand a class for referencing pods. · Signed, zero-centered priority scale with exact values, default and preemption. Chromium followed an explicit assignment to the matching pod.
@@ -69,10 +76,10 @@ A checked item means its production surface has been implemented and checked. Th
 - [x] **1. [Metrics overview](kubikles-review.html#metrics-overview/F)** · Rank CPU and memory consumers in aligned columns. Show live values, ages and coverage, with optional pinning of available historical samples. · Ranked live node and pod consumption, displayed coverage and age, and retained the allocation table. Chromium pinned a pod sample from the overview.
 - [x] **2. [Metrics settings](kubikles-review.html#metrics-settings/F)** · Separate live and historical sources per context. Test Prometheus coverage and show retention before enabling VictoriaMetrics. · Kept separate context selections and tenant checks. Explicit Service tests sample 31 daily CPU and memory points and distinguish gaps from the configured retention policy. Verified source selection and rescan in Chromium.
 - [x] **62. [Pod details](kubikles-review.html#pod-details/F)** · Inspect scheduling, containers and mounts. Compare CPU and memory against requests and limits for the whole pod or one container. · Scheduling, prior fields, container actions, effective requests, observed totals and per-container history share a responsive inspector. Tested with uneven samples.
-- [x] **63. [Node topology](kubikles-review.html#node-topology/F)** · Hover or focus a pod for usage and requests. Select it for details or switch the grid from readiness to CPU or memory requests. · Keyboard and pointer tooltips show usage separately from requests. Chromium checked both request maps and Enter to inspect.
-- [x] **64. [Node details](kubikles-review.html#node-detail/F)** · Compare CPU and memory with allocatable capacity, rank resident pods and inspect node conditions, taints and system details. · Usage and requested resources sit beside allocatable capacity. Chromium checked the pod rankings and links to diagnostics.
+- [x] **63. [Node topology](kubikles-review.html#node-topology/F)** · Hover or focus a pod for usage and requests. Select it for details or switch the grid from readiness to CPU or memory requests. · Live node filters, separate Ready and pressure indicators, zone, fit and zoom, namespace dimming, failed reads with retry and keyboard or pointer pod actions. Chromium and WebKit verified requests, usage, commitments, ownership review and UID-checked eviction.
+- [x] **64. [Node details](kubikles-review.html#node-detail/F)** · Compare CPU and memory with allocatable capacity, rank resident pods and inspect node conditions, taints and system details. · Usage, requests and commitments sit beside allocatable resources and total capacity. Browser checks cover the calculation, rankings and diagnostic links.
 - [x] **65. [Node memory diagnostics](kubikles-review.html#node-diagnostics/F)** · Compare available memory and CPU, check pod requests and review recorded node conditions on the same timeline. · Aligned CPU usage, available memory, events and condition transitions. Chromium selected a pressure event and verified the reference time.
-- [x] **66. [Resource metrics history](kubikles-review.html#metrics-history/F)** · Compare CPU and memory at the same time. Step through individual samples, switch the resource and pin the selected reading. · Switch one or both series, move through exact sample times and pin a reading. Missing points stay unknown. Tested the empty-to-loaded transition.
+- [x] **66. [Resource metrics history](kubikles-review.html#metrics-history/F)** · Compare CPU and memory at the same time. Step through individual samples, switch the resource and pin the selected reading. · Inspect CPU and memory on a common UTC axis, zoom, toggle guides and pin a reading. Chromium and WebKit checked sparse data, traffic and drops, pod counts, capacity and restarts on all four resource types.
 - [x] **71. [Dependency graph](kubikles-review.html#dependencies/F)** · Place ingress, Service, EndpointSlice, pod and node in fixed columns. Expand siblings and inspect each link’s source field or lookup gap. · Route table follows backend, slice, pod and node fields with siblings and lookup gaps. The interactive graph stays available.
 
 ## Logs, consoles, files and diagnostics
@@ -82,7 +89,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [x] **69. [Node shell](kubikles-review.html#node-shell/F)** · Review node, privileges and helper image before connecting. Keep a prominent host header and track temporary pod creation and cleanup. · Reviewed privileges and image, checked target UID and tracked cleanup. Browser checks covered terminal exit and a tab closed before creation finished. Both retry deletion only for the original helper UID.
 - [x] **70. [Pod files](kubikles-review.html#pod-files/F)** · Keep container and mount breadcrumbs above a file preview. Mark read-only paths and queue transfers for destination and conflict review. · Pod identity and access review, mount breadcrumbs and read-only boundaries, bounded text previews, per-file conflict approval and transfer history. Five browser scenarios passed, with Go checks for late collisions and a replaced pod.
 - [x] **44. [Flow Timeline](kubikles-review.html#flow-timeline/F)** · Anchor the selected workload above lanes for related events, restarts and available logs. Mark a time and label inaccessible sources. · Date lanes, termination boundaries, reference time and per-source warnings. Go and browser tests cover missing times, denied reads and live permission changes.
-- [x] **45. [Multi-Pod Logs](kubikles-review.html#multi-log-viewer/F)** · Merge timestamped lines with fixed pod and container labels. Pause streams together and mark denied or disconnected sources in the gutter. · Per-namespace pod and label reads, source status, timestamped merge and pause. Follow polls every 3 seconds with a 10,000 line buffer. Browser and duplicate-line tests passed.
+- [x] **45. [Multi-Pod Logs](kubikles-review.html#multi-log-viewer/F)** · Merge timestamped lines with fixed pod and container labels. Pause streams together and mark denied or disconnected sources in the gutter. · Query pods or labels by namespace. Follow polls every three seconds with a 10,000-line limit. Tested access gaps, full names, filtering and exact line pins at duplicate timestamps in Chromium and WebKit.
 - [x] **46. [Resource Diff](kubikles-review.html#resource-diff/F)** · Pin each context and namespace above aligned manifests. Fold server-managed fields and step through remaining changes with arrow keys. · Split, unified and structured changes with fixed identities, server field toggle, swap, arrow navigation and masked Secret differences. Go and both browser tests passed.
 - [x] **47. [RBAC Checker](kubikles-review.html#rbac-checker/F)** · Autocomplete identity, verb, resource and scope. Display allowed, denied or indeterminate beside the authorization response. · Autocomplete identities, scope and resources. Authorization results distinguish indeterminate reviews, handle subresources and clear on input changes.
 - [x] **48. [Issue Detector](kubikles-review.html#issue-detector/F)** · Rank findings by severity and affected count. Expand the rule into dated evidence, linked resources and checks skipped for permissions. · Severity and distinct object counts, dated scope, pin and inspect actions and expandable coverage. Tests show failed reads skip dependent rules while empty successful lists still count.
@@ -156,7 +163,52 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Release checks
 
-- [ ] Run the frontend suite, type checks and production build.
-- [ ] Exercise real application views at laptop, wide and phone widths, in light and dark themes. Test keyboard and touch navigation.
-- [ ] Verify affected backend and browser integration paths. Record any limits.
-- [ ] Reconcile every view with the capability inventory and record remaining differences.
+- [x] Run the frontend suite, type checks and production build. · The repository type check and production build passed. Vitest passed 2,504 tests in 211 files. The build compressed 268 assets. Loading more panels on demand reduced the main bundle from 594 KB to 442 KB before compression and 135 KB gzipped.
+- [x] Exercise real application views at laptop, wide and phone widths, in light and dark themes. Test keyboard and touch navigation. · Chromium checked 89 list and inspection states at each of 1024 and 1920 px with no workspace overflow. At 1280 px, 178 light and dark states returned no automated axe WCAG 2.1 A or AA violations. Tested keyboard navigation, touch simulation down to 320 px and rotation. These checks cannot certify full accessibility.
+- [x] Verify affected backend and browser integration paths. Record any limits. · Go tests passed in all 27 packages with tests, both in the default build and with the race detector and Helm SDK. Go vet passed. The macOS arm64 Wails app and headless server built. Chromium passed 169 desktop scenarios in development. The compressed production app passed all 169 in Chromium and all 169 in WebKit. Companion passed 140 browser scenarios across both engines.
+- [x] Reconcile every view with the capability inventory and record remaining differences. · Matched all 117 IDs, names and proposal links against the inventory and audit. Each workflow has a change in at least one linked source file. The notes below cover the four highest-priority prototype limits and differences in the shipped controls.
+
+## How the implementation differs from the prototype
+
+The [original audit](capability-review.md#high-priority-limits) identified four high-priority cases where the mock could only illustrate a workflow. These checks cover their production implementations.
+
+| View | Implementation and evidence | Remaining boundary |
+| --- | --- | --- |
+| 50 · Embedded Browser | [Browser scenarios](../frontend/e2e/plugins/diagnostics.spec.ts) exercised a local HTML form in the real frame. They check input retention, navigation, intentional reload, failure and cleanup. | A web application can prohibit framing. Remote sites and real browser pods were outside the test. |
+| 82 · Upgrade release | The [Helm SDK test](../pkg/helm/values_validation_test.go) checks an enabled dependency’s schema even without a parent schema, then disables that dependency. [Browser scenarios](../frontend/e2e/plugins/helm.spec.ts) follow the same values through editing, review and preview. | Lite relies on the external Helm command. Preflight cannot guarantee that a live upgrade will succeed. |
+| 86 · Link a phone | [Local TLS tests](../pkg/companion/managed_tls_test.go) and [desktop flows](../frontend/e2e/companion/desktop.spec.ts) cover certificate identity, pairing and session controls. | Browser simulations cannot verify a physical device’s trust settings or LAN reachability. |
+| 111 · Desktop phone trust setup | [Trust tests](../pkg/companion/trust_test.go) verify public root and device profile generation. The desktop displays the fingerprint and waits for confirmation before pairing. | Device installation and operating system prompts still need an iOS or Android device. |
+
+### Product choices
+
+- The inspector uses the space available to the list. It can dock beside or below the list, or expand with an explicit return path. On short laptops the full view avoids two short scrolling areas. Wide tables keep a leading resource name visible when the fixed columns fit within half the pane.
+- The disconnected view retains a timestamped, read-only sample of up to 60 loaded identities per view. Reopen stale objects to verify the current target. Failed reads remain distinct from empty lists and measured zeroes.
+- The history charts, event markers and pinned evidence use UTC. A reference outside a retained interval is labeled. Session evidence stays in memory. A pin does not extend retention at the monitoring source.
+- Operations follow host capabilities, resource identity and current grants. This includes local-only forwarding, reviewed bulk changes, plugin installation and the narrower set of phone operations. The [inventory](../docs/capabilities.md#where-it-runs) lists platform differences.
+
+### Reproduce the release checks
+
+Run the Go checks from the repository root. The race run used the Helm SDK build.
+
+```sh
+go test -count=1 -p 4 -timeout 15m ./...
+go test -p 3 -tags 'helm webkit2_41' -race -count=1 -timeout 15m ./...
+go vet -tags 'helm webkit2_41' ./...
+```
+
+Run the frontend checks with the project dependencies and Playwright Chromium and WebKit available. The [desktop harness](../frontend/e2e/plugins/serve_dist.go) serves the compressed production build from loopback. The [Companion harness](../frontend/e2e/companion/server.mjs) builds a separate browser bundle. Both use controlled responses.
+
+```sh
+cd frontend
+npm run typecheck
+npm test
+npm run build
+npm run test:plugins:e2e -- --workers=2 --timeout=36000
+KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e -- --workers=2 --timeout=36000
+KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e -- --workers=2 --timeout=36000 --browser=webkit
+npm run test:companion:e2e -- --workers=3 --timeout=36000
+```
+
+The repository type check excludes the generated Wails model file. A separate strict check of this file found the same 321 `JSON.parse` diagnostics before and after the redesign because the generated Kubernetes `v1` namespace defines its own `JSON` class. Regeneration matched all 473 adapter method names, the Go dispatcher and all 37 table schemas. The native model files match Wails output apart from trailing whitespace.
+
+The [desktop](../frontend/e2e/plugins) and [phone](../frontend/e2e/companion) suites verify selected workflows, including failure and access states. The 117 checklist items describe implemented views. The audit’s 1,046 findings include shared concerns repeated across views. Some findings share a test, and some were reviewed in source only. This pass used local fixtures and simulated clusters. It did not exercise live dev-1 or dev-4, production writes, native desktop input, real AI providers, physical phones or a screen reader.

@@ -2,6 +2,8 @@
 
 **117 views reviewed** · 18 areas · 1,046 findings · 27 December 2026
 
+> This audit compares the earlier app with the design prototype. Its source line numbers refer to `b723d250`. For the current implementation, see [what Kubikles can do](../docs/capabilities.md) and the [implementation checklist](redesign-checklist.md#release-checks).
+
 [Open the interactive review](kubikles-review.html#nodes/F) · [Find a view](#view-index) · [High-priority limits](#high-priority-limits) · [Verification](#verification)
 
 **Recommendation** · Keep the responsive list and inspector, with full details on demand. Check three things before a view replaces the current app. The selected object must survive navigation, an incident must be diagnosable from the evidence shown, and an operation must retain its original safety checks.

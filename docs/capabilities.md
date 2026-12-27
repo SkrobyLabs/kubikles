@@ -1,238 +1,256 @@
 # What Kubikles can do
 
-Kubikles connects to existing Kubernetes clusters from a desktop window, a browser served by a host, or a paired phone. This inventory describes the app at `b723d250` before the redesign. Use it to find a workflow and the code responsible for it. The [design audit](../design/capability-review.md) records where the first prototype reduced those capabilities.
+Kubikles connects to existing Kubernetes clusters. Use it to investigate incidents, follow workloads and their dependencies, review changes and run permitted operations. The inventory below covers **117 views and workflows** across the desktop, hosted browser and paired phone. The numbers match the [redesign checklist](../design/redesign-checklist.md). Each row links to the code behind it.
 
 ## Start with a question
 
 | Question | Where to start |
 | --- | --- |
-| Why did a workload stop serving? | Inspect [pods and controllers](#workloads), check events and previous logs, then trace [services and routes](#network). |
-| Is this node under pressure? | Compare [metrics](#metrics), then check pod placement, commitment and [node diagnostics](#inspection). |
-| Can a change go ahead? | Check [access](#access-control), [budgets and quotas](#config), review the selected identities and watch the individual results. |
-| What changed between releases? | Compare resources under [Diagnostics](#diagnostics) or inspect revision values and manifests under [Helm](#helm). |
-| How do I reach an internal service? | Choose a [local forward](#forwarding) or use the embedded browser when available. |
-| Can I add a tool? | Review [plugins](#plugins), the package source, compatibility, requested access and rollback options. |
-| What can I do from a phone? | Start with [desktop pairing](#desktop-companion), then see [Companion](#companion) for the phone’s scope and actions. |
+| Why did a workload stop serving? | Inspect [pods and controllers](#workloads), check events and previous logs, then trace [Services and routes](#network). |
+| Is this node under pressure? | Compare [CPU and memory](#metrics), then check [pod placement, requests and node diagnostics](#inspection). |
+| Can a change go ahead? | Check [access](#access-control), [budgets and quotas](#config) and [admission rules](#admission-control). Review the targets and watch individual results. |
+| What changed between releases? | Compare two objects in [Diagnostics](#diagnostics) or inspect revision values and manifests under [Helm](#helm). |
+| How do I reach an internal service? | Choose a [local forward](#forwarding) or use [Embedded Browser](#diagnostics) where permitted. |
+| How do I share what I found? | Pin evidence in this session, or [copy a Kubikles link](features/kubikles-links.md) to a supported view, object or tab. Recipients still need access. |
+| Can I install a tool from a URL? | Open [Plugins](#plugins), choose **Add plugin**, paste the HTTPS or GitHub release link and review the origin, version and requested access. |
+| What can I do from a phone? | Start with [desktop pairing](#desktop-companion), then check [Companion](#companion) for phone browsing, logs and reviewed actions. |
 
 ## Shared behavior and limits
 
-- **Navigation** · Switch contexts, change namespace, customize navigation, search commands, open multiple resource tabs and [share a Kubikles link](features/kubikles-links.md) to a supported view or selection.
-- **Lists** · Watch changes, manually refresh or use timed polling where supported. Search and sort resources, configure columns, save views, select rows and inspect their full fields, related objects, events and manifests. The available filters and actions depend on the kind.
-- **Operations** · Cluster access follows the active Kubernetes identity. Creating, changing and deleting objects, executing a shell and reading sensitive data each require the relevant permissions. A submitted operation can still be pending or fail.
-- **Data** · Metrics sources are chosen by context. Historical series, coverage, log retention and event detail depend on what the cluster and provider expose. The [polling guide](features/non-streaming-access.md) covers environments where streams are unavailable.
-- **Extensions** · Some pages and row actions come from [bundled or installed plugins](plugins.md). Availability also depends on platform, policy, enabled state and grants. [Custom scan rules](custom-issue-rules.md) and [operator actions](operator-actions.md) extend different workflows.
-- **Deployment** · [Desktop](getting-started.md) uses a native webview. [Server mode](server-mode.md) uses the host’s shared cluster connection and requires an appropriate access boundary. The [paired companion](companion-architecture.md) has its own navigation and a restricted API. It does not provide a general shell, YAML editor or Secret value viewer.
+- **Scope and navigation** · Switch cluster tabs, choose namespaces and customize the sidebar. Check the context and configured kubeconfig identity before making a change. Open an object beside or below the list, resize the inspector or expand it. Return to the list with its search and selection intact. Short windows favor full inspection.
+- **Lists and inspection** · [Watch, refresh or poll](features/resource-browsing.md) where supported. Filter, sort, customize columns and save views. When there is room, the first name column stays visible as you scroll sideways. Expand details for status, metadata, related objects, events and manifests. Available fields, filters and actions depend on the resource kind.
+- **Evidence** · Pin supported samples and log lines with their time and object identity. Use the marked time across related charts and logs. [Metrics coverage](features/metrics.md), events and retained logs depend on the connected systems. [Polling](features/non-streaming-access.md) is available where streams cannot be used.
+- **Changes** · Cluster permissions determine what can be read, modified, deleted or executed. A preview can become stale. An accepted operation may still be in progress. Check per-target outcomes and refresh uncertain results before retrying.
+- **Extensions** · [Plugin](plugins.md) contributions depend on host compatibility, policy, enabled state and grants. [Custom issue rules](custom-issue-rules.md) extend scans. [Operator actions](operator-actions.md) depend on the resource and installed controller.
+
+## Where it runs
+
+| Surface | Capabilities and boundaries |
+| --- | --- |
+| [Desktop](getting-started.md) | Native webview, local kubeconfigs, file dialogs, plugin installation, local listeners, paired phone administration and platform integration. [Linux requirements](linux.md) and [wildcard forwarding](ingress-forwarding.md) vary by platform. |
+| [Server mode](server-mode.md) | Browser access through the host’s shared cluster connection. Some plugin and native file operations are restricted. The server has no built-in user authentication. Restrict who can reach it. |
+| [Companion](companion-architecture.md) | The paired phone has independent navigation and a restricted HTTPS API. It uses desktop credentials for allowed operations. No general terminal, YAML editing or Secret values. The desktop must be running. |
+| [MCP server](../main_mcp.go) | The desktop and headless binaries can expose [tools over standard input and output](../pkg/mcp/server.go) with `--mcp-server`, a selected context, optional extra kubeconfigs and tool and command allowlists. |
 
 ## Capability index
 
+- **Investigate** · [Workspace](#workspace) · [Cluster](#cluster) · [Workloads](#workloads) · [Metrics](#metrics) · [Inspection](#inspection) · [Diagnostics](#diagnostics)
+- **Operate** · [Config](#config) · [Network](#network) · [Forwarding](#forwarding) · [Storage](#storage) · [Helm](#helm) · [Custom resources](#custom-resources)
+- **Review and customize** · [Access control](#access-control) · [Admission control](#admission-control) · [Tools](#tools) · [Settings](#settings) · [Plugins](#plugins)
+- **Use a phone** · [Desktop setup](#desktop-companion) · [Phone workflows](#companion)
+
 ## Metrics
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Metrics overview | See live cluster CPU, memory, reservations, commitment and pod-slot occupancy. Compare usage and scheduling headroom across nodes. | [MetricsOverview](../frontend/src/features/cluster/metrics/MetricsOverview.tsx) |
-| Metrics settings | Discover services, test reachability and choose live and historical sources per context. Use Metrics API, Prometheus or VictoriaMetrics where supported. | [MetricsList](../frontend/src/features/cluster/metrics/MetricsList.tsx) · [MetricService](../frontend/src/features/cluster/metrics/MetricService.tsx) |
+| 1. Metrics overview | Compare CPU and memory usage, requests and commitments with allocatable resources and pod slots. Rank nodes and pods by usage, check coverage and age, and pin a sample for the current investigation. | [MetricsOverview](../frontend/src/features/cluster/metrics/MetricsOverview.tsx) · [Evidence](../frontend/src/components/layout/Evidence.tsx) |
+| 2. Metrics settings | Discover and test Prometheus and VictoriaMetrics Services. Select live and historical sources independently per context, verify the tenant and sample 31 days for gaps. The Kubernetes Metrics API provides live readings. | [MetricsList](../frontend/src/features/cluster/metrics/MetricsList.tsx) · [MetricService](../frontend/src/features/cluster/metrics/MetricService.tsx) |
 
 ## Cluster
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Nodes | Inspect readiness, scheduling, taints, addresses, capacity and resident pods. Cordon, uncordon or review removal. Open topology, metrics, diagnostics or a node shell. | [NodeList](../frontend/src/features/cluster/nodes/NodeList.tsx) · [NodeActionsMenu](../frontend/src/features/cluster/nodes/NodeActionsMenu.tsx) |
-| Namespaces | Review phase, resource usage and quotas. Narrow the active workspace to a namespace, inspect events and edit or remove eligible objects. | [NamespaceList](../frontend/src/features/cluster/namespaces/NamespaceList.tsx) · [BulkActionModal](../frontend/src/components/shared/BulkActionModal.tsx) |
-| Events | Sort and filter by time, type, reason and involved object. Inspect occurrence counts, messages and reporting source and follow an available target. | [EventList](../frontend/src/features/cluster/events/EventList.tsx) · [viewColumns](../frontend/src/features/cluster/events/viewColumns.tsx) |
-| Priority Classes | Check numeric priority, preemption policy, global defaults, description and creation time. | [PriorityClassList](../frontend/src/features/cluster/priorityclasses/PriorityClassList.tsx) · [PriorityClassDetails](../frontend/src/components/shared/PriorityClassDetails.tsx) |
+| 3. Nodes | See readiness, pressure, scheduling, taints, addresses, CPU, memory and resident pods. Cordon, uncordon, review removal or open topology, diagnostics and a node shell. | [NodeList](../frontend/src/features/cluster/nodes/NodeList.tsx) · [NodeActionsMenu](../frontend/src/features/cluster/nodes/NodeActionsMenu.tsx) |
+| 4. Namespaces | Find terminating namespaces, check quotas and request workload and resource counts. See which counts are unavailable and switch just the active workspace to a namespace. | [NamespaceList](../frontend/src/features/cluster/namespaces/NamespaceList.tsx) · [NamespaceHealth](../frontend/src/components/shared/inspection/NamespaceHealth.tsx) |
+| 5. Events | Filter by time, reason, type or object. Group repeated events by identity, inspect messages and counts and jump to logs at the last occurrence where available. | [EventList](../frontend/src/features/cluster/events/EventList.tsx) · [EventTrail](../frontend/src/components/shared/inspection/EventTrail.tsx) |
+| 6. Priority Classes | Compare exact signed priorities, preemption policies and global defaults. Find pods explicitly assigned to a class. | [PriorityClassList](../frontend/src/features/cluster/priorityclasses/PriorityClassList.tsx) · [PriorityClassDetails](../frontend/src/components/shared/PriorityClassDetails.tsx) |
 
 ## Workloads
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Pods | Inspect pod health, containers, readiness, restarts, placement and usage. Stream logs, exec, forward a port, inspect files, review eviction or deletion and compare objects. | [viewColumns](../frontend/src/features/workloads/pods/viewColumns.tsx) · [usePodActions](../frontend/src/features/workloads/pods/usePodActions.tsx) |
-| Deployments | Monitor rollout conditions and replica counts. Inspect images, selectors and child pods. Scale and restart eligible workloads. | [DeploymentList](../frontend/src/features/workloads/deployments/DeploymentList.tsx) · [ComparisonMenuItems](../frontend/src/components/shared/ComparisonMenuItems.tsx) |
-| StatefulSets | Review ready replicas, stable identities, update strategy, pod templates and claim templates. Follow associated pods and scale workloads. | [StatefulSetDetails](../frontend/src/components/shared/StatefulSetDetails.tsx) · [StatefulSetList](../frontend/src/features/workloads/statefulsets/StatefulSetList.tsx) |
-| DaemonSets | Compare desired, current, ready and unavailable placements. Inspect the update strategy, node selector and matching pods. | [DaemonSetDetails](../frontend/src/components/shared/DaemonSetDetails.tsx) · [DaemonSetList](../frontend/src/features/workloads/daemonsets/DaemonSetList.tsx) |
-| ReplicaSets | Follow owners, selectors, images, versions and current or desired replica counts. Inspect child pods and scale when appropriate. | [viewColumns](../frontend/src/features/workloads/replicasets/viewColumns.tsx) · [ComparisonMenuItems](../frontend/src/components/shared/ComparisonMenuItems.tsx) |
-| Jobs | Compare executions, retries, completions, durations and failure conditions. Inspect pod attempts and logs. | [JobList](../frontend/src/features/workloads/jobs/JobList.tsx) · [useJobActions](../frontend/src/features/workloads/jobs/useJobActions.tsx) |
-| CronJobs | Inspect schedule, time zone, concurrency, suspension, job history and the next run. Review owned Jobs and available run controls. | [CronJobDetails](../frontend/src/components/shared/CronJobDetails.tsx) · [CronJobActionsMenu](../frontend/src/features/workloads/cronjobs/CronJobActionsMenu.tsx) |
+| 7. Pods | Compare readiness, restarts, placement and usage. Inspect containers, stream logs, open shells and files, forward ports, compare pods and review eviction or deletion. | [PodList](../frontend/src/features/workloads/pods/PodList.tsx) · [usePodActions](../frontend/src/features/workloads/pods/usePodActions.tsx) |
+| 8. Deployments | Compare desired, updated and available replicas. Review conditions, compare retained templates, trace owned pods, restart or scale. | [DeploymentList](../frontend/src/features/workloads/deployments/DeploymentList.tsx) · [Revisions](../frontend/src/components/shared/inspection/Revisions.tsx) |
+| 9. StatefulSets | Trace each ordinal to its revision, pod, projected claims, mounts and binding events. Inspect strategy and templates or scale the set. | [StatefulSetDetails](../frontend/src/components/shared/StatefulSetDetails.tsx) · [PlacementPanels](../frontend/src/components/shared/inspection/PlacementPanels.tsx) |
+| 10. DaemonSets | Compare desired, current and ready placements. Separate known scheduling exclusions from unbound, unready or missing pods and open related evidence. | [DaemonSetDetails](../frontend/src/components/shared/DaemonSetDetails.tsx) · [PlacementPanels](../frontend/src/components/shared/inspection/PlacementPanels.tsx) |
+| 11. ReplicaSets | Group revisions by owner, find lost controller references and follow selectors, images, replica counts, shortfalls and child pods. Scale eligible sets. | [ReplicaSetList](../frontend/src/features/workloads/replicasets/ReplicaSetList.tsx) · [ReplicaSetDetails](../frontend/src/components/shared/ReplicaSetDetails.tsx) |
+| 12. Jobs | Inspect active, successful and failed attempts, retries and elapsed time. Open logs for an attempt and check exit codes. | [JobList](../frontend/src/features/workloads/jobs/JobList.tsx) · [RunPanels](../frontend/src/components/shared/inspection/RunPanels.tsx) |
+| 13. CronJobs | Check schedule and time zone, step through projected runs, inspect suspension and concurrency, review owned Jobs and open run controls. | [CronJobDetails](../frontend/src/components/shared/CronJobDetails.tsx) · [CronJobActionsMenu](../frontend/src/features/workloads/cronjobs/CronJobActionsMenu.tsx) |
 
 ## Config
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| ConfigMaps | Filter system entries, inspect configuration keys and open the text or binary editor. Compare, back up or edit the manifest. | [ConfigMapList](../frontend/src/features/config/configmaps/ConfigMapList.tsx) · [viewColumns](../frontend/src/features/config/configmaps/viewColumns.tsx) |
-| Secrets | Filter Helm-owned objects, inspect type and data keys, and reveal or edit individual authorized values. Inspect supported certificate data. | [SecretList](../frontend/src/features/config/secrets/SecretList.tsx) · [SecretActionsMenu](../frontend/src/features/config/secrets/SecretActionsMenu.tsx) |
-| HPAs | Inspect the scale target, current and desired counts, minimum and maximum, metric targets and scaling conditions. | [HPAList](../frontend/src/features/config/hpas/HPAList.tsx) · [HPADetails](../frontend/src/components/shared/HPADetails.tsx) |
-| PDBs | Check allowed disruptions, selectors, desired and current health, expected pods and disruption conditions. | [PDBList](../frontend/src/features/config/pdbs/PDBList.tsx) · [PDBDetails](../frontend/src/components/shared/PDBDetails.tsx) |
-| Resource Quotas | Compare used and hard limits by resource. Inspect scope restrictions and quota consumption. | [ResourceQuotaList](../frontend/src/features/config/resourcequotas/ResourceQuotaList.tsx) · [ResourceQuotaDetails](../frontend/src/components/shared/ResourceQuotaDetails.tsx) |
-| Limit Ranges | Inspect admission rules by resource and object type, including minimum, default request, default limit, maximum and ratios. | [LimitRangeDetails](../frontend/src/components/shared/LimitRangeDetails.tsx) · [resourceRegistry](../frontend/src/utils/resourceRegistry.ts) |
-| Leases | Inspect holder identity, acquisition and renewal times, duration and transitions to investigate leader election. | [LeaseList](../frontend/src/features/config/leases/LeaseList.tsx) · [LeaseDetails](../frontend/src/components/shared/LeaseDetails.tsx) |
+| 14. ConfigMaps | Filter system entries, search text and binary keys, trace consumers and mount paths, compare live revisions, back up and edit data or YAML. | [ConfigMapList](../frontend/src/features/config/configmaps/ConfigMapList.tsx) · [ConsumerList](../frontend/src/components/shared/inspection/ConsumerList.tsx) |
+| 15. Secrets | Filter Helm-owned objects, review types, key counts and consumers. Reveal or replace an authorized value and inspect supported certificate data. | [SecretList](../frontend/src/features/config/secrets/SecretList.tsx) · [SecretEditor](../frontend/src/components/shared/SecretEditor.tsx) |
+| 16. HPAs | Inspect a horizontal autoscaler’s target, current and desired replicas, bounds, per-metric targets, observations and reasons a measurement is missing. | [HPAList](../frontend/src/features/config/hpas/HPAList.tsx) · [HPADetails](../frontend/src/components/shared/HPADetails.tsx) |
+| 17. PDBs | Check pod disruption budget allowances, generation, desired and current health. Find matching pods, their readiness and eviction state. | [PDBList](../frontend/src/features/config/pdbs/PDBList.tsx) · [PDBDetails](../frontend/src/components/shared/PDBDetails.tsx) |
+| 18. Resource Quotas | Compare usage and remaining quota for each resource. Inspect scope restrictions and matching admission events. | [ResourceQuotaList](../frontend/src/features/config/resourcequotas/ResourceQuotaList.tsx) · [ResourceQuotaDetails](../frontend/src/components/shared/ResourceQuotaDetails.tsx) |
+| 19. Limit Ranges | Review minimum, maximum, default request, default limit and ratios in compatible units for containers, pods and claims. | [LimitRangeList](../frontend/src/features/config/limitranges/LimitRangeList.tsx) · [LimitRangeDetails](../frontend/src/components/shared/LimitRangeDetails.tsx) |
+| 20. Leases | Compare holder, acquisition, renewal, duration and transitions. Freeze a shared clock and distinguish estimated expiry from missing timestamps or clock skew. | [LeaseList](../frontend/src/features/config/leases/LeaseList.tsx) · [LeaseDetails](../frontend/src/components/shared/LeaseDetails.tsx) |
 
 ## Network
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Services | Inspect service type, addresses, traffic policy, selectors, named ports and targets. Open endpoints and start a local forward. | [ServiceList](../frontend/src/features/network/services/ServiceList.tsx) · [ServiceDetails](../frontend/src/components/shared/ServiceDetails.tsx) |
-| Endpoints | Inspect ready and unready addresses, ports, protocols and available target references. | [EndpointsList](../frontend/src/features/network/endpoints/EndpointsList.tsx) · [EndpointsDetails](../frontend/src/components/shared/EndpointsDetails.tsx) |
-| Endpoint Slices | Trace a Service to its slices, address families, topology and endpoint conditions. | [EndpointSliceList](../frontend/src/features/network/endpointslices/EndpointSliceList.tsx) · [EndpointSliceDetails](../frontend/src/components/shared/EndpointSliceDetails.tsx) |
-| Ingresses | Inspect class, hosts, paths, backends and TLS associations. Review available certificates and start supported forwarding. | [IngressList](../frontend/src/features/network/ingresses/IngressList.tsx) · [semantics](../frontend/src/features/network/ingresses/semantics.ts) |
-| Ingress Classes | Inspect the controller, default status and parameter reference for each class. | [IngressClassList](../frontend/src/features/network/ingressclasses/IngressClassList.tsx) · [YamlEditor](../frontend/src/components/shared/YamlEditor.tsx) |
-| Network Policies | Inspect selected pods, direction, peer selectors, IP blocks, ports and exceptions in configured rules. | [NetworkPolicyList](../frontend/src/features/network/networkpolicies/NetworkPolicyList.tsx) · [NetworkPolicyDetails](../frontend/src/components/shared/NetworkPolicyDetails.tsx) |
+| 21. Services | Inspect addresses, type, traffic policy, ports and targets. Compare selectors with ready backends, open endpoints or start a local forward. | [ServiceList](../frontend/src/features/network/services/ServiceList.tsx) · [Backends](../frontend/src/components/shared/inspection/Backends.tsx) |
+| 22. Endpoints | Trace ready and unready addresses to ports, protocols and target references. Follow truncation warnings to EndpointSlices. | [EndpointsList](../frontend/src/features/network/endpoints/EndpointsList.tsx) · [EndpointsDetails](../frontend/src/components/shared/EndpointsDetails.tsx) |
+| 23. Endpoint Slices | Follow a Service to each slice, address family and zone. Inspect readiness, serving and termination flags independently. | [EndpointSliceList](../frontend/src/features/network/endpointslices/EndpointSliceList.tsx) · [EndpointSliceDetails](../frontend/src/components/shared/EndpointSliceDetails.tsx) |
+| 24. Ingresses | Trace each host and path through its class and backend. Check linked TLS expiry on demand and open forwarding options. | [IngressList](../frontend/src/features/network/ingresses/IngressList.tsx) · [Routes](../frontend/src/components/shared/inspection/Routes.tsx) |
+| 25. Ingress Classes | Inspect controllers, parameter references and assigned routes. Detect multiple classes marked as default. | [IngressClassList](../frontend/src/features/network/ingressclasses/IngressClassList.tsx) · [IngressClassDetails](../frontend/src/components/shared/IngressClassDetails.tsx) |
+| 26. Network Policies | Inspect selected pods, directions, ports, IP blocks, exceptions and namespace peers. Distinguish rule matching from enforcement by the cluster network. | [NetworkPolicyList](../frontend/src/features/network/networkpolicies/NetworkPolicyList.tsx) · [PolicyPeers](../frontend/src/components/shared/inspection/PolicyPeers.tsx) |
 
 ## Forwarding
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Port Forwards | Create, edit, save, favorite, start, stop, retry and remove mappings. Choose binding, local and remote ports, persistence and browser behavior. | [PortForwardList](../frontend/src/features/portforwards/PortForwardList.tsx) |
-| Ingress Forwards | Manage named controller profiles, suffixes and listeners. Inspect routing conflicts, startup, shutdown and cleanup. | [IngressForwardList](../frontend/src/features/ingressforwards/IngressForwardList.tsx) · [forwarding](../frontend/src/features/ingressforwards/forwarding.ts) |
-| Ingress forward profile | Configure an ingress controller, service ports and one or more suffixes. Review coverage, conflicts and local routing effects. | [IngressForwardProfileDialog](../frontend/src/features/ingressforwards/IngressForwardProfileDialog.tsx) · [forwarding](../frontend/src/features/ingressforwards/forwarding.ts) |
-| New port forward | Choose a pod or service and configure remote and local endpoints, label, browser and startup behavior. | [PortForwardDialog](../frontend/src/features/portforwards/PortForwardDialog.tsx) |
+| 27. Port Forwards | Create, edit, save, favorite, start, stop, retry and remove Pod and Service listeners. Manage startup, keepalive and browser options. Local binds are restricted to loopback. | [PortForwardList](../frontend/src/features/portforwards/PortForwardList.tsx) · [usePortForwards](../frontend/src/hooks/usePortForwards.tsx) |
+| 28. Ingress Forwards | Manage named controller profiles and suffixes. Check competing listeners, matching routes and platform-specific DNS or hosts changes before activation. Track cleanup. | [IngressForwardList](../frontend/src/features/ingressforwards/IngressForwardList.tsx) · [ForwardImpact](../frontend/src/components/shared/inspection/ForwardImpact.tsx) |
+| 78. Ingress forward profile | Choose a controller, Service ports and suffixes. Review matched routes, competing profiles and local routing effects before activation. | [IngressForwardProfileDialog](../frontend/src/features/ingressforwards/IngressForwardProfileDialog.tsx) · [ForwardImpact](../frontend/src/components/shared/inspection/ForwardImpact.tsx) |
+| 79. New port forward | Choose a pod or Service, verify target and available local ports, set a label, startup and browser behavior and retry a failed mapping. | [PortForwardDialog](../frontend/src/features/portforwards/PortForwardDialog.tsx) |
 
 ## Storage
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| PVCs | Inspect requested and bound storage, class, modes and events. Follow the volume and review expansion when allowed. | [PVCList](../frontend/src/features/storage/pvc/PVCList.tsx) · [PVCDetails](../frontend/src/components/shared/PVCDetails.tsx) |
-| PVs | Inspect claim references, capacity, access modes, reclaim policy, volume source and lifecycle state. | [PVList](../frontend/src/features/storage/pv/PVList.tsx) · [PVDetails](../frontend/src/components/shared/PVDetails.tsx) |
-| Storage Classes | Inspect the default, provisioner parameters, binding mode, expansion, reclaim policy and mount options. | [StorageClassList](../frontend/src/features/storage/storageclass/StorageClassList.tsx) · [StorageClassDetails](../frontend/src/components/shared/StorageClassDetails.tsx) |
-| CSI Drivers | Inspect attachment and lifecycle capabilities, topology support, token requests and filesystem group policy. | [CSIDriverList](../frontend/src/features/storage/csidrivers/CSIDriverList.tsx) |
-| CSI Nodes | Inspect each registered driver, node ID, topology keys and allocatable volume limits. | [CSINodeList](../frontend/src/features/storage/csinodes/CSINodeList.tsx) · [CSINodeDetails](../frontend/src/components/shared/CSINodeDetails.tsx) |
+| 29. PVCs | Compare requested size with bound capacity, class and modes. Follow a claim to its volume, events and consumer mounts. Review supported expansion. | [PVCList](../frontend/src/features/storage/pvc/PVCList.tsx) · [StoragePanels](../frontend/src/components/shared/inspection/StoragePanels.tsx) |
+| 30. PVs | Group volumes by phase. Check capacity, source, modes, reclaim policy and claim UID before following a reference that may have been replaced. | [PVList](../frontend/src/features/storage/pv/PVList.tsx) · [PVDetails](../frontend/src/components/shared/PVDetails.tsx) |
+| 31. Storage Classes | Identify defaults and compare two classes by provisioner, parameters, binding, topology, mount options, expansion and reclaim policy. | [StorageClassList](../frontend/src/features/storage/storageclass/StorageClassList.tsx) · [StoragePanels](../frontend/src/components/shared/inspection/StoragePanels.tsx) |
+| 32. CSI Drivers | Inspect attachment and lifecycle support, token requests and filesystem group policy. Compare declared capabilities and dependent classes with actual node registration. | [CSIDriverList](../frontend/src/features/storage/csidrivers/CSIDriverList.tsx) · [DriverPanels](../frontend/src/components/shared/inspection/DriverPanels.tsx) |
+| 33. CSI Nodes | Inspect registered drivers, node IDs, topology keys and allocatable volume limits. Distinguish unreported limits from zero. | [CSINodeList](../frontend/src/features/storage/csinodes/CSINodeList.tsx) · [DriverPanels](../frontend/src/components/shared/inspection/DriverPanels.tsx) |
 
 ## Helm
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Releases | Browse releases by namespace and status. Inspect values and history, preview changes and review upgrades, rollback or uninstall with write access. | [HelmReleaseList](../frontend/src/features/helm/releases/HelmReleaseList.tsx) · [useHelmReleaseActions](../frontend/src/features/helm/releases/useHelmReleaseActions.tsx) |
-| Chart Sources | Manage chart repositories and OCI registries, source precedence, index updates and sign-in state. | [HelmRepoList](../frontend/src/features/helm/repos/HelmRepoList.tsx) |
-| Release details | Review release revisions, values, rendered resources, chart notes and available events. Select a revision for rollback. | [HelmReleaseDetails](../frontend/src/features/helm/releases/HelmReleaseDetails.tsx) · [HelmReleaseHistoryTab](../frontend/src/features/helm/releases/HelmReleaseHistoryTab.tsx) |
-| Helm change preview | Inspect rendered templates and dry-run results before a change. Review manifests, notes and validation failures. | [HelmPreviewDialog](../frontend/src/features/helm/releases/HelmPreviewDialog.tsx) |
-| Upgrade release | Select source and chart version, adjust values, review schema errors and control upgrade execution options. | [HelmUpgradeDialog](../frontend/src/features/helm/releases/HelmUpgradeDialog.tsx) · [HelmReleaseList](../frontend/src/features/helm/releases/HelmReleaseList.tsx) |
-| Add chart source | Register a chart source with its address, name, authentication options and priority. | [HelmRepoAddDialog](../frontend/src/features/helm/repos/HelmRepoAddDialog.tsx) |
-| Registry sign-in | Sign into a registry using a supported credential method and choose how to retain access. | [OCIRegistryLoginDialog](../frontend/src/features/helm/oci/OCIRegistryLoginDialog.tsx) · [HelmRepoList](../frontend/src/features/helm/repos/HelmRepoList.tsx) |
+| 34. Releases | Browse releases by namespace. Compare Helm status with live workload health and see gaps in access. Inspect revisions and review an upgrade, rollback or uninstall where authorized. | [HelmReleaseList](../frontend/src/features/helm/releases/HelmReleaseList.tsx) · [WorkloadHealth](../frontend/src/features/helm/releases/WorkloadHealth.tsx) |
+| 35. Chart Sources | Manage chart repositories and OCI registries, source priority and sign-in. Search cached versions, check freshness and retry individual index updates. | [HelmRepoList](../frontend/src/features/helm/repos/HelmRepoList.tsx) |
+| 80. Release details | Inspect recorded revision values, rendered resources, notes, history and events. Compare with the previous revision and preview a rollback before confirming it. | [HelmReleaseDetails](../frontend/src/features/helm/releases/HelmReleaseDetails.tsx) · [HelmReleaseHistoryTab](../frontend/src/features/helm/releases/HelmReleaseHistoryTab.tsx) |
+| 81. Helm change preview | Compare local rendering and Helm dry-run results. Inspect additions, removals, changed resources, hooks, masked YAML and incomplete checks. | [HelmPreviewDialog](../frontend/src/features/helm/releases/HelmPreviewDialog.tsx) · [ChangeReview](../frontend/src/features/helm/releases/ChangeReview.tsx) |
+| 82. Upgrade release | Choose repository and version. Compare retained overrides with defaults, edit separate user and computed drafts, review schema errors and preview the exact request. The SDK checks enabled dependency schemas. Lite relies on Helm at execution. | [HelmUpgradeDialog](../frontend/src/features/helm/releases/HelmUpgradeDialog.tsx) · [useChartSources](../frontend/src/features/helm/releases/useChartSources.ts) |
+| 83. Add chart source | Preview a repository index or test OCI access before saving the address, name and priority. | [HelmRepoAddDialog](../frontend/src/features/helm/repos/HelmRepoAddDialog.tsx) |
+| 84. Registry sign-in | Sign into a registry using supported credentials, Helm login or Azure CLI where available. Review retention options. | [OCIRegistryLoginDialog](../frontend/src/features/helm/oci/OCIRegistryLoginDialog.tsx) |
 
 ## Access Control
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Service Accounts | Review token automount policy, image pull and Secret references and related identities. | [ServiceAccountList](../frontend/src/features/access-control/serviceaccounts/ServiceAccountList.tsx) · [ServiceAccountDetails](../frontend/src/components/shared/ServiceAccountDetails.tsx) |
-| Roles | Read namespaced policy rules with API groups, resources, verbs and name restrictions. | [RoleList](../frontend/src/features/access-control/roles/RoleList.tsx) · [RoleDetails](../frontend/src/components/shared/RoleDetails.tsx) |
-| Cluster Roles | Inspect cluster-wide rules and aggregation selectors. Review broad grants in the relevant scope. | [ClusterRoleList](../frontend/src/features/access-control/clusterroles/ClusterRoleList.tsx) · [ClusterRoleDetails](../frontend/src/components/shared/ClusterRoleDetails.tsx) |
-| Role Bindings | Resolve the referenced Role or ClusterRole and inspect its binding namespace and subjects. | [RoleBindingDetails](../frontend/src/components/shared/RoleBindingDetails.tsx) · [resourceRegistry](../frontend/src/utils/resourceRegistry.ts) |
-| Cluster Role Bindings | Inspect cluster role references, users, groups and service account namespaces across the cluster. | [ClusterRoleBindingDetails](../frontend/src/components/shared/ClusterRoleBindingDetails.tsx) · [ClusterRoleBindingList](../frontend/src/features/access-control/clusterrolebindings/ClusterRoleBindingList.tsx) |
+| 36. Service Accounts | Inspect token automount settings, image pull and Secret references, consuming pods, and visible namespace and cluster grants. | [ServiceAccountDetails](../frontend/src/components/shared/ServiceAccountDetails.tsx) · [AccessPanels](../frontend/src/components/shared/inspection/AccessPanels.tsx) |
+| 37. Roles | Explore namespaced rules by resource and verb. Inspect API groups, wildcards, resource name restrictions and bound subjects. | [RoleDetails](../frontend/src/components/shared/RoleDetails.tsx) · [AccessPanels](../frontend/src/components/shared/inspection/AccessPanels.tsx) |
+| 38. Cluster Roles | Inspect rules, aggregation sources, selectors and bound identities. Identify wildcard grants and check where the role is applied. | [ClusterRoleDetails](../frontend/src/components/shared/ClusterRoleDetails.tsx) · [AccessPanels](../frontend/src/components/shared/inspection/AccessPanels.tsx) |
+| 39. Role Bindings | Resolve a Role or ClusterRole in the binding namespace. Filter subjects by account namespace and open an access check. | [RoleBindingDetails](../frontend/src/components/shared/RoleBindingDetails.tsx) · [AccessPanels](../frontend/src/components/shared/inspection/AccessPanels.tsx) |
+| 40. Cluster Role Bindings | Trace a cluster-wide grant to its ClusterRole, users, groups or service accounts. Inspect exact rules and account namespaces. | [ClusterRoleBindingDetails](../frontend/src/components/shared/ClusterRoleBindingDetails.tsx) · [AccessPanels](../frontend/src/components/shared/inspection/AccessPanels.tsx) |
 
 ## Admission Control
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Validating Webhooks | Inspect admission operations, resource matches, selectors, failure policy, timeout and target configuration. | [ValidatingWebhookList](../frontend/src/features/cluster/webhooks/ValidatingWebhookList.tsx) · [ValidatingWebhookDetails](../frontend/src/components/shared/ValidatingWebhookDetails.tsx) |
-| Mutating Webhooks | Inspect matching rules, webhook client, failure and reinvocation policies and namespace or object selectors. | [MutatingWebhookList](../frontend/src/features/cluster/webhooks/MutatingWebhookList.tsx) · [MutatingWebhookDetails](../frontend/src/components/shared/MutatingWebhookDetails.tsx) |
+| 41. Validating Webhooks | Review operations, resource matches, selectors, failure policy, timeouts and target configuration. Look up the backing Service and endpoints. | [ValidatingWebhookDetails](../frontend/src/components/shared/ValidatingWebhookDetails.tsx) · [Admission](../frontend/src/components/shared/inspection/Admission.tsx) |
+| 42. Mutating Webhooks | Inspect mutation rules, selectors, client targets, failure and reinvocation policies. A matching endpoint alone cannot confirm runtime reachability or execution order. | [MutatingWebhookDetails](../frontend/src/components/shared/MutatingWebhookDetails.tsx) · [Admission](../frontend/src/components/shared/inspection/Admission.tsx) |
 
 ## Custom Resources
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Resource definitions | Browse custom definitions by group, scope and kind. Distinguish served, storage and deprecated versions and open instances. | [CRDList](../frontend/src/features/customresources/definitions/CRDList.tsx) · [semantics](../frontend/src/features/customresources/definitions/semantics.ts) |
-| Custom resource instances | Inspect version-specific custom resources using server-defined columns, object status, events and manifest. Review supported operator actions. | [CustomResourceList](../frontend/src/features/customresources/instances/CustomResourceList.tsx) · [useOperatorActions](../frontend/src/features/customresources/actions/useOperatorActions.tsx) |
+| 43. Resource definitions | Browse definitions by API group, scope and kind. Check served, deprecated and storage flags, inspect conditions and choose the version for the instance list. | [CRDList](../frontend/src/features/customresources/definitions/CRDList.tsx) · [DefinitionBrowser](../frontend/src/components/shared/inspection/DefinitionBrowser.tsx) |
+| 51. Custom resource instances | Use the chosen served version for listing, watching, inspecting and editing. See printer columns, generation, conditions, events and YAML. Review supported operator actions. | [CustomResourceList](../frontend/src/features/customresources/instances/CustomResourceList.tsx) · [useOperatorActions](../frontend/src/features/customresources/actions/useOperatorActions.tsx) |
 
 ## Diagnostics
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Flow Timeline | Correlate a workload’s lifecycle, events, restarts and available log evidence over a chosen time range. | [FlowTimeline](../frontend/src/features/diagnostics/FlowTimeline.tsx) |
-| Multi-Pod Logs | Combine logs from multiple pods and containers. Identify sources, filter, pause, inspect context and export results. | [MultiLogViewer](../frontend/src/features/diagnostics/MultiLogViewer.tsx) |
-| Resource Diff | Compare real resources across selections. Switch between structured and text changes and inspect manifest differences. | [ResourceDiff](../frontend/src/features/diagnostics/ResourceDiff.tsx) · [UIContext](../frontend/src/context/UIContext.tsx) |
-| RBAC Checker | Test a user, group or service account against a verb, API resource, subresource and scope. Inspect the access decision. | [RBACChecker](../frontend/src/features/diagnostics/RBACChecker.tsx) |
-| Issue Detector | Select scan coverage and rules, review skipped checks and grouped findings, and follow evidence to affected resources. | [IssueDetector](../frontend/src/features/diagnostics/IssueDetector.tsx) |
-| Scratch Pad | Edit, format, copy and retain working notes according to the active editor, language and granted permissions. | [TextEditor](../frontend/src/plugins/TextEditor.tsx) |
-| Embedded Browser | Navigate internal applications through the browser session or a local forward. Manage the temporary pod, namespace, listener and cleanup. | [EmbeddedBrowser](../frontend/src/features/cluster/embeddedbrowser/EmbeddedBrowser.tsx) |
+| 44. Flow Timeline | Correlate workload lifecycle, restarts, termination, events and available log evidence by time. Mark an incident time and see denied or unavailable sources. | [FlowTimeline](../frontend/src/features/diagnostics/FlowTimeline.tsx) |
+| 45. Multi-Pod Logs | Merge pod and container logs by timestamp across selected namespaces and labels. Check source status, pause, filter by pod, level or text and download matching lines. Mark a UTC timestamp or pin the exact line. Follow polls every three seconds with a 10,000-line buffer. | [MultiLogViewer](../frontend/src/features/diagnostics/MultiLogViewer.tsx) · [sourceLogs](../frontend/src/components/shared/inspection/sourceLogs.ts) |
+| 46. Resource Diff | Compare objects in split, unified or structured views. Swap sides, include server fields and move between changes. Secret differences are masked. | [ResourceDiff](../frontend/src/features/diagnostics/ResourceDiff.tsx) |
+| 47. RBAC Checker | Test an identity, including a service account, against a verb, resource, subresource and scope. Distinguish denials from inconclusive reviews. | [RBACChecker](../frontend/src/features/diagnostics/RBACChecker.tsx) |
+| 48. Issue Detector | Choose scan scope and rules. Review severity, distinct affected objects, skipped checks and data coverage. Pin findings or open the affected object. | [IssueDetector](../frontend/src/features/diagnostics/IssueDetector.tsx) |
+| 49. Scratch Pad | Edit, format, copy and retain notes. Pin a pad beside resources and insert the current scope, marked time or an object link without its contents. | [TextEditor](../frontend/src/plugins/TextEditor.tsx) |
+| 50. Embedded Browser | Run Chromium in a temporary pod or follow an existing local forward. Monitor the original cluster, pod and listener, send text when allowed and retry failed cleanup. | [EmbeddedBrowser](../frontend/src/features/cluster/embeddedbrowser/EmbeddedBrowser.tsx) · [app_embeddedbrowser](../internal/app/app_embeddedbrowser.go) |
 
 ## Workspace
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Contexts & pinned tabs | Open and switch cluster tabs, search saved contexts and manage additional kubeconfig sources. Return to an existing workspace. | [ContextManager](../frontend/src/components/layout/ContextManager.tsx) · [ContextTabsContext](../frontend/src/context/ContextTabsContext.tsx) |
-| Edit connection | Review connection details, namespace, credentials, impersonation and TLS settings. Check the configuration before use. | [ContextEditor](../frontend/src/components/layout/ContextEditor.tsx) · [ContextManager](../frontend/src/components/layout/ContextManager.tsx) |
-| Disconnected cluster | Inspect connection failures, copy diagnostics, retry or switch to another context. | [App](../frontend/src/App.tsx) · [K8sContext](../frontend/src/context/K8sContext.tsx) |
-| Command palette | Search destinations and commands, open tools and follow Kubikles links using the keyboard. | [CommandPalette](../frontend/src/components/shared/CommandPalette.tsx) · [useCommandPaletteItems](../frontend/src/hooks/useCommandPaletteItems.tsx) |
-| Saved views | Store named resource views with namespace, filters, sort and column preferences. Reapply or change the default view. | [SavedViewsDropdown](../frontend/src/components/shared/SavedViewsDropdown.tsx) · [useSavedViews](../frontend/src/hooks/useSavedViews.tsx) |
-| Choose columns | Choose visible fields, reorder and resize columns and restore the default layout. | [ResourceListHeader](../frontend/src/components/shared/ResourceListHeader.tsx) · [ResourceList](../frontend/src/components/shared/ResourceList.tsx) |
-| Notifications | Monitor pod restarts and replacement events, configure alerts and sounds, and act on relevant notifications. | [PodList](../frontend/src/features/workloads/pods/PodList.tsx) · [usePodNotifications](../frontend/src/hooks/usePodNotifications.tsx) |
-| Create resource | Create supported resources from a namespaced or cluster-scoped starter and edit YAML before submitting. | [App](../frontend/src/App.tsx) · [CreateResourceModal](../frontend/src/components/shared/CreateResourceModal.tsx) |
-| Review bulk action | Review selected resources, exclude unsupported operations, back up eligible data, pace changes, pause, resume and inspect per-object results. | [BulkActionModal](../frontend/src/components/shared/BulkActionModal.tsx) · [DeploymentList](../frontend/src/features/workloads/deployments/DeploymentList.tsx) |
-| Debug cluster | Configure a simulated cluster in development builds to exercise workloads, resource counts and reset behavior. | [DebugClusterPanel](../frontend/src/components/layout/DebugClusterPanel.tsx) |
+| 52. Contexts & pinned tabs | Search contexts by identity, alias or address. Manage additional kubeconfigs, test connections and preview scope and pins. Restore a workspace by number or open another tab. | [ContextManager](../frontend/src/components/layout/ContextManager.tsx) · [ContextTabStrip](../frontend/src/components/layout/ContextTabStrip.tsx) |
+| 53. Edit connection | Compare a draft with masked saved fields. Edit endpoint, namespace, credentials, impersonation and TLS settings. Test before saving and see the first failing stage. | [ContextEditor](../frontend/src/components/layout/ContextEditor.tsx) |
+| 54. Disconnected cluster | Read the failure stage, copy diagnostics, switch context or retry. A timestamped, read-only sample keeps up to 60 loaded identities and lifecycle labels per view during an outage. | [ConnectionError](../frontend/src/components/shared/ConnectionError.tsx) |
+| 55. Command palette | Open with Cmd or Ctrl + Shift + P. Search pages, tools, plugins and object commands, preview the target and blocked reasons or follow a Kubikles link. | [CommandPalette](../frontend/src/components/shared/CommandPalette.tsx) · [useCommandPaletteItems](../frontend/src/hooks/useCommandPaletteItems.tsx) |
+| 56. Saved views | Save namespace, filters, sort, columns and widths. Preview a saved view, check unavailable namespaces, set defaults or compare a copy without replacing the original query. | [SavedViewsDropdown](../frontend/src/components/shared/SavedViewsDropdown.tsx) · [SavedViewComparison](../frontend/src/components/shared/SavedViewComparison.tsx) |
+| 57. Choose columns | Preview real columns against a sample row. Show, hide, resize and reorder movable fields by pointer or keyboard and restore defaults, including on an empty list. | [ColumnConfigurator](../frontend/src/components/shared/ColumnConfigurator.tsx) |
+| 58. Notifications | Follow restarts, replacements and observed recovery. Filter session history, adjust sounds and return to the original context, object and incident time. | [NotificationInbox](../frontend/src/components/layout/NotificationInbox.tsx) · [usePodNotifications](../frontend/src/hooks/usePodNotifications.tsx) |
+| 59. Create resource | Start with one of 22 templates or custom YAML. Keep destination and identity in sync, review the payload and follow server dry-run errors to fields before submission. | [CreateResourceModal](../frontend/src/components/shared/CreateResourceModal.tsx) · [resourceTemplates](../frontend/src/lib/resourceTemplates.ts) |
+| 60. Review bulk action | Check scope, permissions, object identities and applicable Helm revisions. Exclude ineligible targets, confirm the count, back up, pace or pause changes and retry individual failures. | [BulkActionModal](../frontend/src/components/shared/BulkActionModal.tsx) · [useBulkActions](../frontend/src/hooks/useBulkActions.tsx) |
+| 61. Debug cluster | In debug builds, configure a marked simulation, preview generated resource totals and review apply and reset separately. | [DebugClusterPanel](../frontend/src/components/layout/DebugClusterPanel.tsx) |
 
 ## Inspection
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Pod details | Inspect scheduling, metadata, status, conditions, init and regular containers, environment references, ports, mounts and prior exits. | [PodDetails](../frontend/src/components/shared/PodDetails.tsx) · [usePodActions](../frontend/src/features/workloads/pods/usePodActions.tsx) |
-| Node topology | Explore placement across nodes. Inspect pod state, requests and usage, then open the selected resource or review an eviction. | [NodeTopology](../frontend/src/features/cluster/topology/NodeTopology.tsx) · [topologyUtils](../frontend/src/features/cluster/topology/topologyUtils.ts) |
-| Node details | Read node conditions, messages, system information, addresses, taints, capacity and assigned pods. | [NodeDetails](../frontend/src/components/shared/NodeDetails.tsx) · [NodeMetricsTab](../frontend/src/components/shared/NodeMetricsTab.tsx) |
-| Node memory diagnostics | Investigate node memory pressure with kubelet headroom, OS and workload memory, pressure episodes and historical contributors when the provider supports them. | [NodeMemoryDiagnosticsTab](../frontend/src/components/shared/NodeMemoryDiagnosticsTab.tsx) · [NodeMemoryDiagnosticView](../frontend/src/components/shared/NodeMemoryDiagnosticView.tsx) |
-| Resource metrics history | Inspect CPU, memory, pod counts, restart and network series where available. Change intervals, zoom and compare markers and reference guides. | [PodMetricsTab](../frontend/src/components/shared/PodMetricsTab.tsx) · [ControllerMetricsTab](../frontend/src/components/shared/ControllerMetricsTab.tsx) |
-| Container logs | Select pod, sibling replica and container. Read current or previous output, follow, pause, filter with context, select lines, copy and download. | [LogViewer](../frontend/src/components/shared/log-viewer/LogViewer.tsx) |
-| Pod shell | Connect an interactive terminal to a selected pod container and manage its session. | [PodShellTab](../frontend/src/features/workloads/pods/PodShellTab.tsx) · [Terminal](../frontend/src/components/shared/Terminal.tsx) |
-| Node shell | Connect through a privileged node helper where authorized and manage session cleanup. | [NodeShellTab](../frontend/src/features/cluster/nodes/NodeShellTab.tsx) |
-| Pod files | Browse mounted paths, preview files, transfer files and review supported changes through pod exec or a permitted helper. | [PodFileBrowser](../frontend/src/components/shared/PodFileBrowser.tsx) |
-| Dependency graph | Explore owners, children, selectors and dependencies in a movable graph. Follow connected resources to inspection and editing. | [DependencyGraph](../frontend/src/components/shared/DependencyGraph.tsx) |
-| YAML editor | Edit manifests with validation, version conflict handling, reload or explicit overwrite and controller warnings. | [YamlEditor](../frontend/src/components/shared/YamlEditor.tsx) |
-| ConfigMap editor | Edit individual text or Base64 entries, search keys and download values. Switch between keys and the manifest. | [ConfigMapEditor](../frontend/src/components/shared/ConfigMapEditor.tsx) |
-| Secret editor | Inspect masked entries, deliberately reveal or replace a value and download authorized text or binary data. | [SecretEditor](../frontend/src/components/shared/SecretEditor.tsx) |
-| Certificate viewer | Review a PEM chain, validity, issuer, subject, alternate names, fingerprint, key uses and public certificate text. | [CertificateModal](../frontend/src/plugins/cert-viewer/CertificateModal.tsx) · [EditorValueActions](../frontend/src/plugins/EditorValueActions.tsx) |
-| Operator actions | Discover supported controller commands, preview exact targets and inspect individual outcomes. Revalidate changed selections before another attempt. | [OperatorActionDialog](../frontend/src/features/customresources/actions/OperatorActionDialog.tsx) · [useOperatorActions](../frontend/src/features/customresources/actions/useOperatorActions.tsx) |
-| Scale workload | Change the desired replica count of a supported controller. Review the current value and target before submitting. | [ScaleModal](../frontend/src/components/shared/ScaleModal.tsx) · [workload](../frontend/src/lib/validation/schemas/workload.ts) |
+| 62. Pod details | Inspect scheduling, status, metadata, conditions, ports, mounts, environment references, regular and init containers and prior exits. Compare requests and readings by container. | [PodDetails](../frontend/src/components/shared/PodDetails.tsx) · [PodMetricsTab](../frontend/src/components/shared/PodMetricsTab.tsx) |
+| 63. Node topology | Filter nodes and compare placement, requests, commitments and measured usage. Pan, zoom, dim a namespace or retry a failed pod lookup. Focus a pod for its readings. Enter inspects it and Shift+F10 opens actions including eviction review. | [NodeTopology](../frontend/src/features/cluster/topology/NodeTopology.tsx) · [topologyUtils](../frontend/src/features/cluster/topology/topologyUtils.ts) |
+| 64. Node details | Inspect condition messages, transitions and heartbeats, system data, addresses and taints. Compare capacity, allocatable resources, usage, requests and commitments. Rank resident pods by CPU or memory. | [NodeDetails](../frontend/src/components/shared/NodeDetails.tsx) · [NodeCapacity](../frontend/src/components/shared/inspection/NodeCapacity.tsx) |
+| 65. Node memory diagnostics | Check kubelet headroom, OS and workload memory, pressure episodes and historical contributors alongside CPU usage, events and condition changes where available. | [NodeMemoryDiagnosticsTab](../frontend/src/components/shared/NodeMemoryDiagnosticsTab.tsx) · [NodeMemoryDiagnosticView](../frontend/src/components/shared/NodeMemoryDiagnosticView.tsx) |
+| 66. Resource metrics history | Compare CPU and memory on a shared UTC axis. Zoom, inspect events and pin a reading. Check scheduling guides, capacity, pod counts, restarts, traffic and dropped packets where available. Missing samples stay distinct from zero. | [MetricPair](../frontend/src/components/shared/metrics/MetricPair.tsx) · [SupplementalCharts](../frontend/src/components/shared/metrics/SupplementalCharts.tsx) · [useMetricHistory](../frontend/src/hooks/useMetricHistory.ts) |
+| 67. Container logs | Select pod, replica or container. Inspect current or previous output, follow, pause, search with context, jump to a marked time, pin lines, copy or download. | [LogViewer](../frontend/src/components/shared/log-viewer/LogViewer.tsx) · [Evidence](../frontend/src/components/layout/Evidence.tsx) |
+| 68. Pod shell | Review the exact context, namespace, UID and container. Connect, switch sessions, disconnect or verify a target again after an interruption. | [PodShellTab](../frontend/src/features/workloads/pods/PodShellTab.tsx) · [Terminal](../frontend/src/components/shared/Terminal.tsx) |
+| 69. Node shell | Review privileges and helper image, check node identity and open a host shell where authorized. Follow temporary pod startup, disconnect and retry cleanup by original UID. | [NodeShellTab](../frontend/src/features/cluster/nodes/NodeShellTab.tsx) |
+| 70. Pod files | Review pod and container access, jump to mounts and see read-only boundaries. Preview text, upload and download, create folders, review individual overwrites and inspect transfer history. | [PodFileBrowser](../frontend/src/components/shared/PodFileBrowser.tsx) |
+| 71. Dependency graph | Explore owners, children, selectors and dependencies on a movable graph. Trace routes through backends, slices, pods and nodes, follow links and inspect lookup gaps. | [DependencyGraph](../frontend/src/components/shared/DependencyGraph.tsx) · [RouteMap](../frontend/src/components/shared/inspection/RouteMap.tsx) |
+| 72. YAML editor | Validate a manifest, navigate field errors, compare revisions and jump to the controlling object. Keep drafts across tab changes, reload or resolve conflicts before saving. | [YamlEditor](../frontend/src/components/shared/YamlEditor.tsx) · [manifestMerge](../frontend/src/lib/manifestMerge.ts) |
+| 73. ConfigMap editor | Search and edit text or Base64 entries, download data and switch between keys and YAML in one draft. Inspect mounts and compare live changes before saving. | [ConfigMapEditor](../frontend/src/components/shared/ConfigMapEditor.tsx) · [DataEditor](../frontend/src/components/shared/inspection/DataEditor.tsx) |
+| 74. Secret editor | Review masked keys, reveal one value for up to 30 seconds, replace it or download authorized data. Leaving the value hides it. Unchanged bytes survive a save. | [SecretEditor](../frontend/src/components/shared/SecretEditor.tsx) · [DataEditor](../frontend/src/components/shared/inspection/DataEditor.tsx) |
+| 75. Certificate viewer | Navigate a PEM chain, validity, issuers, subjects, fingerprints, key uses and alternative names. Inspect public PEM and compare linked Ingress hosts against DNS names. | [CertificateModal](../frontend/src/plugins/cert-viewer/CertificateModal.tsx) · [EditorValueActions](../frontend/src/plugins/EditorValueActions.tsx) |
+| 76. Operator actions | Discover supported controller commands, preview identities, select targets and track outcomes separately. Review a fresh plan after changed selections or uncertain failures. | [OperatorActionDialog](../frontend/src/features/customresources/actions/OperatorActionDialog.tsx) · [useOperatorActions](../frontend/src/features/customresources/actions/useOperatorActions.tsx) |
+| 77. Scale workload | Review replica changes, estimated CPU and memory requests, quota headroom and relevant autoscaler and budget warnings. Recheck identity before submitting. | [ScaleModal](../frontend/src/components/shared/ScaleModal.tsx) · [ScalePreview](../frontend/src/components/shared/inspection/ScalePreview.tsx) |
 
 ## Tools
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| AI assistant | Select a provider and model, ask about the active cluster and inspect tool calls and results under configured permissions. | [AIPanel](../frontend/src/components/layout/AIPanel.tsx) · [AIChatContext](../frontend/src/context/AIChatContext.tsx) |
-| App performance | Inspect resource and runtime counters, watch activity, transport and performance data. | [PerformancePanel](../frontend/src/components/shared/PerformancePanel.tsx) · [StoreViewsSection](../frontend/src/components/shared/StoreViewsSection.tsx) |
-| Debug log viewer | Inspect frontend and backend diagnostics by severity and source. Pause, search, copy, export and clear. | [DebugLogViewer](../frontend/src/components/shared/DebugLogViewer.tsx) · [DebugContext](../frontend/src/context/DebugContext.tsx) |
+| 85. AI assistant | Select provider and model. Review context, individual evidence lines and exclusions before sending. Inspect permitted tool calls, stream replies and cancel work. | [AIPanel](../frontend/src/components/layout/AIPanel.tsx) · [aiReview](../frontend/src/components/layout/aiReview.ts) |
+| 87. App performance | Inspect frame spacing, runtime memory and limit, watch activity and interval peaks. Compare samples and inspect resource stores, workers, canceled requests and transport. | [PerformancePanel](../frontend/src/components/shared/PerformancePanel.tsx) · [PerformanceTimeline](../frontend/src/components/shared/inspection/PerformanceTimeline.tsx) |
+| 88. Debug log viewer | Capture, filter or pause frontend and backend diagnostics. Select a time range, inspect rows, review masked or explicitly unmasked JSON, copy, export and clear. | [DebugLogViewer](../frontend/src/components/shared/DebugLogViewer.tsx) · [DebugExport](../frontend/src/components/shared/inspection/DebugExport.tsx) |
 
 ## Desktop companion
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Link a phone | Start the desktop companion service, issue an invitation, inspect linked devices and revoke one or all sessions. | [LinkPhoneDialog](../frontend/src/components/companion/LinkPhoneDialog.tsx) · [PhoneSetup](../frontend/src/components/companion/PhoneSetup.tsx) |
-| Desktop phone trust setup | Configure HTTPS and device trust, export supported public trust material and verify fingerprints before pairing. | [PhoneSetup](../frontend/src/components/companion/PhoneSetup.tsx) · [LinkPhoneDialog](../frontend/src/components/companion/LinkPhoneDialog.tsx) |
-| Desktop mobile preview | Exercise the phone interface in the desktop preview at different sizes and orientations. | [main](../frontend/src/companionPreview/main.tsx) |
+| 86. Link a phone | Start the desktop Companion service. Inspect its certificate and access, issue a short-lived invitation, review linked devices and revoke one or all sessions. | [LinkPhoneDialog](../frontend/src/components/companion/LinkPhoneDialog.tsx) · [app_companion](../internal/app/app_companion.go) |
+| 111. Desktop phone trust setup | Configure HTTPS, manage the trust root, export public certificates or a supported device profile, follow device steps and compare fingerprints before pairing. | [PhoneSetup](../frontend/src/components/companion/PhoneSetup.tsx) · [trust](../pkg/companion/trust.go) |
+| 112. Desktop mobile preview | Preview the phone interface at three sizes, rotate, fit or pan. The viewport is simulated and an active connection can still affect the selected cluster. | [Preview](../frontend/src/companionPreview/main.tsx) |
 
 ## Settings
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| App preferences | Configure application behavior, startup and restoration settings. | [configSchema](../frontend/src/config/configSchema.ts) |
-| AI providers | Manage AI providers, credentials, endpoints, models and tool permissions. | [Settings](../frontend/src/plugins/ai/Settings.tsx) · [AIProviderSettings](../frontend/src/components/shared/config-editor/AIProviderSettings.tsx) |
-| Debug settings | Control diagnostics and source markers for troubleshooting. | [configSchema](../frontend/src/config/configSchema.ts) |
-| Kubernetes settings | Configure kubeconfig sources, connectivity, resource refresh and polling behavior. | [configSchema](../frontend/src/config/configSchema.ts) · [ConfigEditorUI](../frontend/src/components/shared/config-editor/ConfigEditorUI.tsx) |
-| Log preferences | Set line limits, wrapping, timestamps, search behavior, initial position and matching context. | [configSchema](../frontend/src/config/configSchema.ts) |
-| Performance settings | Tune refresh intervals, batching and performance-related controls. | [configSchema](../frontend/src/config/configSchema.ts) |
-| Appearance | Choose a theme, interface and code fonts, scale and other display preferences. | [configSchema](../frontend/src/config/configSchema.ts) |
-| Edit sidebar | Rename, hide, restore and reorder sidebar entries. Arrange sections and custom groups. | [SidebarLayoutEditor](../frontend/src/components/shared/config-editor/fields/SidebarLayoutEditor.tsx) |
-| All settings | Search configuration across sections and compare active settings with defaults. | [ConfigEditor](../frontend/src/components/shared/ConfigEditor.tsx) · [configSchema](../frontend/src/config/configSchema.ts) |
-| Settings JSON | Inspect and edit the configuration document, review errors and apply or discard changes. | [ConfigEditor](../frontend/src/components/shared/ConfigEditor.tsx) |
+| 89. App preferences | Preview startup with the last context, restored tabs or a picker. Configure restoration, inspect version and diagnostic paths and compare reset effects. | [AppPreview](../frontend/src/components/shared/config-editor/AppPreview.tsx) · [ConfigEditorUI](../frontend/src/components/shared/config-editor/ConfigEditorUI.tsx) |
+| 90. AI providers | Manage provider identity, endpoints, credentials, model, CLI flags and tool permissions. Test a catalog, Vertex location or local CLI before changing the default. | [AIProviderSettings](../frontend/src/components/shared/config-editor/AIProviderSettings.tsx) |
+| 91. Debug settings | Configure timed diagnostic capture and source markers independently of container log downloads. Track remaining capture time. | [DebugPreview](../frontend/src/components/shared/config-editor/DebugPreview.tsx) |
+| 92. Kubernetes settings | Manage kubeconfig precedence, check the active API and configure polling, connection timing and debug images per context. Review reconnect effects and follow metrics settings. | [KubernetesSettings](../frontend/src/components/shared/config-editor/KubernetesSettings.tsx) |
+| 93. Log preferences | Set the line limit, starting position, wrap and timestamps. Preview search, regular expressions and matching context with the viewer’s own search logic. | [LogPreview](../frontend/src/components/shared/config-editor/LogPreview.tsx) |
+| 94. Performance settings | Review current watches and configure refresh, batching, connections and pool settings. Check backend support and when a change takes effect. | [PerformancePreview](../frontend/src/components/shared/config-editor/PerformancePreview.tsx) |
+| 95. Appearance | Choose a theme, density, interface and code fonts and zoom. Preview focus and status colors, list height and terminal changes. | [AppearancePreview](../frontend/src/components/shared/config-editor/AppearancePreview.tsx) |
+| 96. Edit sidebar | Rename, hide, restore and reorder entries by drag or keyboard. Arrange sections and custom groups and recover hidden items through search. | [SidebarLayoutEditor](../frontend/src/components/shared/config-editor/fields/SidebarLayoutEditor.tsx) |
+| 97. All settings | Find configuration paths and descriptions across sections. Filter overrides, jump to the editor and review an individual or full reset. | [AllSettings](../frontend/src/components/shared/config-editor/AllSettings.tsx) · [SettingsReset](../frontend/src/components/shared/config-editor/SettingsReset.tsx) |
+| 98. Settings JSON | Edit one validated draft as flat text or JSON. Follow line errors, compare masked values, jump to controls and apply or discard changes. | [SettingsText](../frontend/src/components/shared/config-editor/SettingsText.tsx) · [settingsDraft](../frontend/src/components/shared/config-editor/settingsDraft.ts) |
 
 ## Plugins
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Plugin management | Discover installed and available capabilities, inspect activation state, grants and policy restrictions, and enable or disable plugins. | [PluginSettings](../frontend/src/plugins/PluginSettings.tsx) · [pluginSettingsModel](../frontend/src/plugins/pluginSettingsModel.ts) |
-| Add plugin | Install reviewed packages from a direct HTTPS link, a GitHub release or the available examples. | [AddPluginPanel](../frontend/src/plugins/AddPluginPanel.tsx) · [PluginCatalog](../frontend/src/plugins/PluginCatalog.tsx) |
-| Review installation | Inspect declared identity, origin, artifact digest, compatibility, executable behavior and requested permissions before installation. | [PluginReviewPanel](../frontend/src/plugins/PluginReviewPanel.tsx) · [pluginSettingsModel](../frontend/src/plugins/pluginSettingsModel.ts) |
-| Versions & rollback | Check for available releases, pin versions, inspect replacements, roll back retained versions or recover a missing installation. | [PluginSettings](../frontend/src/plugins/PluginSettings.tsx) · [PluginCatalog](../frontend/src/plugins/PluginCatalog.tsx) |
-| Developer sources | Import a local file or Git revision and manage installed files, plugin directories and rescans. | [LocalPluginManager](../frontend/src/plugins/LocalPluginManager.tsx) · [localPluginSources](../frontend/src/plugins/localPluginSources.ts) |
-| Plugin text editor | Use an installed text editor with its declared language, formatting, clipboard and storage capabilities. | [TextEditor](../frontend/src/plugins/TextEditor.tsx) |
-| WebAssembly tool | Run an enabled text-processing module against submitted input within the host’s resource and permission limits. | [WasmTool](../frontend/src/plugins/WasmTool.tsx) |
+| 99. Plugin management | Search by workflow, origin or permission. Inspect installed and available features, policy restrictions and pending changes. Grant access, enable a plugin or review what disabling will stop. | [PluginSettings](../frontend/src/plugins/PluginSettings.tsx) · [PluginHost](../frontend/src/plugins/PluginHost.tsx) |
+| 100. Add plugin | Paste a direct HTTPS URL or GitHub release link. Choose the exact release asset, or search the offline examples and try a version. | [AddPluginPanel](../frontend/src/plugins/AddPluginPanel.tsx) · [PluginCatalog](../frontend/src/plugins/PluginCatalog.tsx) |
+| 101. Review installation | Compare declared identity, publisher evidence, origin, digest, compatibility, executable behavior and requested grants. Reject stale or incompatible replacements before activation. | [PluginReviewPanel](../frontend/src/plugins/PluginReviewPanel.tsx) · [pluginSettingsModel](../frontend/src/plugins/pluginSettingsModel.ts) |
+| 102. Versions & rollback | Check for releases, pin versions and compare artifacts, digests and permission changes. Roll back to a verified retained copy or recover a missing installation where possible. | [PluginSettings](../frontend/src/plugins/PluginSettings.tsx) · [local_plugin_releases](../internal/app/local_plugin_releases.go) |
+| 103. Developer sources | Under Advanced, import a local file or a Git revision, inspect plugin folders and preview a rescan. Review lost grants and affected tools before applying the checked files. | [LocalPluginManager](../frontend/src/plugins/LocalPluginManager.tsx) · [localPluginSources](../frontend/src/plugins/localPluginSources.ts) |
+| 104. Plugin text editor | Edit temporary or saved text in supported languages. Preview formatting changes, jump to lines, use granted clipboard and storage features and diagnose save failures. | [TextEditor](../frontend/src/plugins/TextEditor.tsx) |
+| 105. WebAssembly tool | Inspect the installed module, version, digest and byte limits. Run a permitted text transformation, compare input and output and edit for another run. | [WasmTool](../frontend/src/plugins/WasmTool.tsx) |
 
 ## Companion
 
-| Workflow | Available capabilities | Implementation |
+| Workflow | What you can do | Source |
 | --- | --- | --- |
-| Phone pairing & renewal | Pair with an invitation, check desktop trust, renew a linked session and recover from lost access. | [CompanionApp](../frontend/src/companion/CompanionApp.tsx) · [PairPhone](../frontend/src/companion/PairPhone.tsx) |
-| Phone resource browser | Browse supported resources using the phone’s own context, namespace, filters and refresh state. | [ResourceListView](../frontend/src/companion/ResourceListView.tsx) |
-| Phone pod detail | Inspect pod identity, status, owner, node, restarts and individual container state on a phone. | [PodDetailView](../frontend/src/companion/PodDetailView.tsx) · [CompanionApp](../frontend/src/companion/CompanionApp.tsx) |
-| Phone logs | Follow current and previous output for a chosen container. Pause, filter and return to live output. | [LogsView](../frontend/src/companion/LogsView.tsx) · [logController](../frontend/src/companion/logController.ts) |
-| Phone action review | Review the exact pod and controller before confirming the permitted eviction or kill action. Recheck uncertain outcomes. | [PodActions](../frontend/src/companion/PodActions.tsx) · [actionController](../frontend/src/companion/actionController.ts) |
-| Phone context and namespace switch | Select a cluster and namespace for this phone independently of desktop navigation. | [NavigationPanel](../frontend/src/companion/NavigationPanel.tsx) · [actionController](../frontend/src/companion/actionController.ts) |
-| Phone resource picker | Search discoverable resource types, including supported custom APIs, and open a scoped list. | [NavigationPanel](../frontend/src/companion/NavigationPanel.tsx) · [ResourceListView](../frontend/src/companion/ResourceListView.tsx) |
-| Phone resource detail | Read supported object metadata, specification, status and linked references from a phone. | [PodDetailView](../frontend/src/companion/PodDetailView.tsx) · [ResourceActions](../frontend/src/companion/ResourceActions.tsx) |
-| Phone controller action | Review permitted controller actions and replica changes against selected identities and inspect the results. | [ResourceActions](../frontend/src/companion/ResourceActions.tsx) · [oncallController](../frontend/src/companion/oncallController.ts) |
-| Phone session settings | Inspect the linked desktop, expiry and renewal and end the phone session. | [NavigationPanel](../frontend/src/companion/NavigationPanel.tsx) · [sessionController](../frontend/src/companion/sessionController.ts) |
+| 106. Phone pairing & renewal | Scan or paste a same-origin invitation. Compare endpoint, certificate fingerprint and initial context. Confirm the connection, renew access and recover from an expired or revoked session. | [PairPhone](../frontend/src/companion/PairPhone.tsx) · [SessionIdentity](../frontend/src/companion/SessionIdentity.tsx) |
+| 107. Phone resource browser | Browse resources within an independent scope. Review list freshness, filter for problems, search and return to the same visible object after inspection. | [ResourceListView](../frontend/src/companion/ResourceListView.tsx) · [WindowedList](../frontend/src/companion/WindowedList.tsx) |
+| 108. Phone pod detail | Expand identity to check UID, follow the owner or node, inspect failing containers and prior exits and return from previous logs to the originating container. | [PodDetailView](../frontend/src/companion/PodDetailView.tsx) |
+| 109. Phone logs | Choose a container and current or previous output. Filter, wrap and pause scrolling independently of stream status. Track unread lines and return to live output. | [LogsView](../frontend/src/companion/LogsView.tsx) · [logController](../frontend/src/companion/logController.ts) |
+| 110. Phone action review | Review the exact pod, owner, version and impact. Confirm an eviction by hold or exact name. Check uncertain outcomes without repeating the request. Both Evict and Kill use eviction. | [PodActions](../frontend/src/companion/PodActions.tsx) · [actionController](../frontend/src/companion/actionController.ts) |
+| 113. Phone context and namespace switch | Compare current and proposed scope before switching. Enter a namespace manually if discovery is restricted and optionally check pod listing, logs and eviction access. | [ScopePicker](../frontend/src/companion/ScopePicker.tsx) |
+| 114. Phone resource picker | Search available kinds and API groups, including served custom resources. Distinguish an unread scope from an empty list. | [NavigationPanel](../frontend/src/companion/NavigationPanel.tsx) · [ResourceListView](../frontend/src/companion/ResourceListView.tsx) |
+| 115. Phone resource detail | Inspect metadata, specification, status, owners and typed references using the discovered API version. Return to the same field and scroll position. | [DetailFields](../frontend/src/companion/DetailFields.tsx) |
+| 116. Phone controller action | Review a single allowed restart, scale, CronJob operation or provider action. Search targets by scope or UID, confirm the preview and check the result by request. | [ResourceActions](../frontend/src/companion/ResourceActions.tsx) · [actions](../pkg/companion/actions.go) |
+| 117. Phone session settings | Inspect the desktop connection, device label, certificate, expiry and diagnostics. Renew or end this phone’s session and see whether an offline sign-out completed. | [NavigationPanel](../frontend/src/companion/NavigationPanel.tsx) · [sessionController](../frontend/src/companion/sessionController.ts) |
+
+## Verification
+
+The [desktop scenarios](../frontend/e2e/plugins) and [phone scenarios](../frontend/e2e/companion) exercise the application with controlled data. The [implementation checklist](../design/redesign-checklist.md) records coverage and limitations. The [earlier capability audit](../design/capability-review.md) compares the original app with the design prototype. Its findings describe that prototype, so use the source links above for current behavior.
