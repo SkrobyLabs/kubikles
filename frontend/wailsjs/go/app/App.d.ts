@@ -327,6 +327,10 @@ export function GetListOutcome(arg1:string):Promise<app.ListOutcomeResult>;
 
 export function GetListRequestStats():Promise<app.ListRequestStats>;
 
+export function GetLiveNodeMetrics(arg1:string,arg2:string):Promise<k8s.NodeMetricsResult>;
+
+export function GetLivePodMetrics(arg1:string,arg2:string):Promise<k8s.PodMetricsResult>;
+
 export function GetLocalPluginManager():Promise<app.LocalPluginManager>;
 
 export function GetManagedHosts():Promise<Array<string>>;
@@ -334,6 +338,8 @@ export function GetManagedHosts():Promise<Array<string>>;
 export function GetMetricsEventMarkers(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<k8s.LifecycleMarker>>;
 
 export function GetMetricsRequestStats():Promise<app.MetricsRequestStats>;
+
+export function GetMetricsSources(arg1:string):Promise<app.MetricSources>;
 
 export function GetMultiPodLogs(arg1:string,arg2:Record<string, string>,arg3:Array<string>,arg4:string,arg5:number,arg6:number):Promise<Array<k8s.MultiLogEntry>>;
 
@@ -613,6 +619,8 @@ export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
 
+export function ReadMetricsHistory(arg1:app.MetricHistoryRequest):Promise<app.MetricHistory>;
+
 export function RefreshIngressHostnames(arg1:Array<string>):Promise<void>;
 
 export function ReloadIssueRules():Promise<Array<issuedetector.RuleInfo>>;
@@ -632,6 +640,8 @@ export function RenameContext(arg1:string,arg2:string):Promise<void>;
 export function ReportBulkProbe(arg1:Record<string, any>):Promise<void>;
 
 export function RescanLocalPlugins():Promise<Array<app.PluginStatus>>;
+
+export function RescanMetricsSources(arg1:string):Promise<app.MetricSources>;
 
 export function ResetCompanionTrust():Promise<void>;
 
@@ -688,6 +698,8 @@ export function SearchHelmChart(arg1:string):Promise<Array<helm.ChartSource>>;
 export function SelectCompanionTLSFile(arg1:string):Promise<string>;
 
 export function SelectKubeconfigFile():Promise<string>;
+
+export function SelectMetricsSource(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
 
 export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string):Promise<boolean>;
 
@@ -796,6 +808,8 @@ export function TestConnection(arg1:number):Promise<void>;
 export function TestCrash(arg1:boolean):Promise<void>;
 
 export function TestEmit():Promise<void>;
+
+export function TestMetricsService(arg1:string,arg2:number,arg3:k8s.MetricEndpoint):Promise<app.MetricSource>;
 
 export function TestPrometheusEndpoint(arg1:string,arg2:string,arg3:number):Promise<void>;
 

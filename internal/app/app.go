@@ -59,6 +59,7 @@ type App struct {
 	logStreamsMutex sync.Mutex
 	// Prometheus config cache (per context)
 	prometheusConfigs     map[string]*k8s.PrometheusInfo
+	metrics               metricResolver
 	prometheusConfigPath  string
 	prometheusConfigMutex sync.RWMutex
 	// Performance tracking
@@ -290,6 +291,7 @@ func (a *App) openBrowserURL(url string) {
 
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
+	a.metrics.invalidate()
 	debug.LogWails("App shutdown initiated", nil)
 	if a.plugins != nil {
 		a.plugins.stopLive(a)

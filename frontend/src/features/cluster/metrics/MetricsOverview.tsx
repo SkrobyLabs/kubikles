@@ -1,3 +1,4 @@
+import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useMemo } from 'react';
 import {
     ChartBarIcon,
@@ -8,10 +9,8 @@ import {
     ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
-import SourceSelect, { sourceOptions } from '~/components/shared/SourceSelect';
 import { useClusterMetrics } from '~/hooks/useClusterMetrics';
 import { useUI } from '~/context';
-import { useConfig } from '~/context';
 import { formatBytes, formatCpu } from '~/utils/formatting';
 
 // Tooltip text for over-committed resources
@@ -295,50 +294,17 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
     );
 };
 
-// Message shown when metrics-server is not available
-const MetricsUnavailableMessage = () => (
-    <div className="bg-surface border border-border rounded-lg p-6">
-        <div className="flex items-start gap-4">
-            <div className="p-2 bg-yellow-500/20 rounded-lg">
-                <ExclamationTriangleIcon className="h-6 w-6 text-yellow-400" />
-            </div>
-            <div className="flex-1">
-                <h3 className="text-lg font-medium text-text mb-2">Metrics Server Not Available</h3>
-                <p className="text-sm text-gray-400 mb-4">
-                    The Kubernetes Metrics Server is required to display resource usage data.
-                    Install it to see CPU and memory metrics for your cluster.
-                </p>
-                <div className="bg-background rounded p-3 text-sm font-mono text-gray-300">
-                    kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
-                </div>
-                <p className="text-xs text-gray-500 mt-3">
-                    Note: For local clusters like minikube or Docker Desktop, the metrics server may
-                    need additional configuration. Check your cluster documentation.
-                </p>
-            </div>
-        </div>
-    </div>
-);
 
 export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
     const { navigateWithSearch, setActiveView } = useUI();
-    const { getConfig, setConfig } = useConfig();
     const {
         nodeMetrics,
         clusterTotals,
         available,
         loading,
-        source,
+        error, sourceLabel,
         refresh
     } = useClusterMetrics(isVisible);
-
-    // Get preferred source from config
-    const preferredSource = getConfig('metrics.preferredSource') ?? 'auto';
-
-    // Handle source change - useEffect in useNodeMetrics will auto-refresh when config changes
-    const handleSourceChange = (newValue: any) => {
-        setConfig('metrics.preferredSource', newValue);
-    };
 
     // Navigation handlers
     const handleNodeClick = (nodeName: any) => {
@@ -347,10 +313,7 @@ export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
 
     const handleViewAllNodes = () => setActiveView('nodes');
 
-    // Format source name for display
-    const sourceLabel = source === 'prometheus' ? 'Prometheus' : 'K8s Metrics API';
-
-    return (
+    return <MetricSourceContext.Provider value={sourceLabel}>
         <div className="flex flex-col h-full bg-background">
             {/* Header */}
             <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-surface shrink-0 titlebar-drag">
@@ -359,20 +322,12 @@ export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
                     <h1 className="text-lg font-semibold text-text">Metrics Overview</h1>
                 </div>
                 <div className="flex items-center gap-3 text-sm text-gray-400">
-                    {/* Source selector */}
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs text-gray-500">Source:</span>
-                        <SourceSelect
-                            value={preferredSource}
-                            onChange={handleSourceChange}
-                            options={sourceOptions}
-                        />
-                    </div>
+                    <button className="text-primary hover:underline" onClick={() => setActiveView('metrics-settings')}>Metrics settings</button>
 
                     {/* Status indicator */}
                     {available === true && (
                         <div className="flex items-center gap-1.5" title={`Using ${sourceLabel}`}>
-                            <span className="text-xs text-gray-500">({sourceLabel})</span>
+                            <span className="max-w-[36vw] truncate text-xs text-gray-400">{sourceLabel}</span>
                             <span className="h-2 w-2 rounded-full bg-green-500"></span>
                         </div>
                     )}
@@ -409,7 +364,14 @@ export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
 
                     {/* Metrics unavailable */}
                     {available === false && (
-                        <MetricsUnavailableMessage />
+                        <div className="flex gap-3 rounded-lg border border-border bg-surface p-6">
+                            <ExclamationTriangleIcon className="h-6 w-6 text-yellow-400" />
+                            <div>
+                                <h2 className="font-medium text-text">Live metrics unavailable</h2>
+                                <p role="status" className="mt-1 text-sm text-gray-400">{error || 'Check access to the Kubernetes Metrics API or select a verified metrics source.'}</p>
+                                <button onClick={() => setActiveView('metrics-settings')} className="mt-2 text-sm text-primary hover:underline">Review sources</button>
+                            </div>
+                        </div>
                     )}
 
                     {/* Metrics available - show dashboard */}
@@ -429,5 +391,5 @@ export default function MetricsOverview({ isVisible }: { isVisible: boolean }) {
                 </div>
             </div>
         </div>
-    );
+    </MetricSourceContext.Provider>;
 }

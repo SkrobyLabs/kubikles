@@ -1642,6 +1642,28 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return c.app.GetListOutcome(p0), nil
 	case "GetListRequestStats":
 		return c.app.GetListRequestStats(), nil
+	case "GetLiveNodeMetrics":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetLiveNodeMetrics(p0, p1)
+		return result, err
+	case "GetLivePodMetrics":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetLivePodMetrics(p0, p1)
+		return result, err
 	case "GetManagedHosts":
 		result, err := c.app.GetManagedHosts()
 		return result, err
@@ -1666,6 +1688,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return result, err
 	case "GetMetricsRequestStats":
 		return c.app.GetMetricsRequestStats(), nil
+	case "GetMetricsSources":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetMetricsSources(p0)
+		return result, err
 	case "GetMultiPodLogs":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3041,6 +3070,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.ProbeClusterUID(p0, p1)
 		return result, err
+	case "ReadMetricsHistory":
+		p0, err := unmarshalArg[MetricHistoryRequest](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.ReadMetricsHistory(p0)
+		return result, err
 	case "RefreshIngressHostnames":
 		p0, err := unmarshalArg[[]string](args, 0)
 		if err != nil {
@@ -3086,6 +3122,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		c.app.ReportBulkProbe(p0)
 		return nil, nil
+	case "RescanMetricsSources":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.RescanMetricsSources(p0)
+		return result, err
 	case "ResetDebugCluster":
 		return nil, c.app.ResetDebugCluster()
 	case "ResizePVC":
@@ -3344,6 +3387,24 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 	case "SelectKubeconfigFile":
 		result, err := c.app.SelectKubeconfigFile()
 		return result, err
+	case "SelectMetricsSource":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[uint64](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.SelectMetricsSource(p0, p1, p2, p3)
 	case "SendAIMessage":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -3813,6 +3874,21 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 	case "TestEmit":
 		c.app.TestEmit()
 		return nil, nil
+	case "TestMetricsService":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[uint64](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[k8s.MetricEndpoint](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.TestMetricsService(p0, p1, p2)
+		return result, err
 	case "TestPrometheusEndpoint":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

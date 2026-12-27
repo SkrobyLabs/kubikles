@@ -71,7 +71,7 @@ func TestDiagnosticPluginCatalog(t *testing.T) {
 		}
 		byID[status.ID] = status
 	}
-	for _, id := range []string{"flow-timeline", "multi-log-viewer", "resource-diff", "rbac-checker", "issue-detector", "scratchpad", "embedded-browser", "pod-files", "ingress-forwarding"} {
+	for _, id := range []string{"flow-timeline", "multi-log-viewer", "resource-diff", "rbac-checker", "issue-detector", "scratchpad", "embedded-browser", "pod-files", "ingress-forwarding", "prometheus", "victoriametrics"} {
 		status := byID[id]
 		if !status.Active || !status.Enabled || !status.Live || status.APIVersion != 1 || status.ReadOnlyReason != "" {
 			t.Fatalf("missing or inactive diagnostic %s: %+v", id, status)

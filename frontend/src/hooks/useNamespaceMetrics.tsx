@@ -16,6 +16,7 @@ export const useNamespaceMetrics = (isVisible: boolean, isReady = true) => {
         metrics: nodeMetricsMap,
         available: nodeAvailable,
         loading: nodeLoading,
+        sourceLabel: nodeSource,
         refresh: refreshNodes
     } = useNodeMetrics(isVisible, isReady, false);
 
@@ -23,6 +24,7 @@ export const useNamespaceMetrics = (isVisible: boolean, isReady = true) => {
         metrics: podMetricsMap,
         available: podAvailable,
         loading: podLoading,
+        sourceLabel: podSource,
         refresh: refreshPods
     } = usePodMetrics(isVisible, isReady, false);
 
@@ -43,6 +45,8 @@ export const useNamespaceMetrics = (isVisible: boolean, isReady = true) => {
 
     return {
         metrics: namespaceMetrics,
+        sourceLabel: nodeSource && podSource && nodeSource !== podSource
+            ? `Pods ${podSource} · Nodes ${nodeSource}` : podSource,
         available,
         loading,
         refresh

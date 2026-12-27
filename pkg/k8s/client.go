@@ -140,15 +140,17 @@ func paginatedList[T any](
 }
 
 type Client struct {
-	clientset      kubernetes.Interface
-	metricsClient  metricsclientset.Interface
-	metricsSnap    metricsSnapshots               // short-lived shared lists behind GetNodeMetrics/GetPodMetrics
-	storeReader    atomic.Pointer[storeReaderBox] // warm-store reader for non-UI lists (SetStoreReader)
-	configLoading  clientcmd.ClientConfig
-	currentContext string
-	mu             sync.RWMutex
-	apiTimeout     time.Duration
-	warmupDone     chan struct{} // Closed when connection warmup completes
+	clientset               kubernetes.Interface
+	metricsClient           metricsclientset.Interface
+	metricsSnap             metricsSnapshots               // short-lived shared lists behind GetNodeMetrics/GetPodMetrics
+	storeReader             atomic.Pointer[storeReaderBox] // warm-store reader for non-UI lists (SetStoreReader)
+	configLoading           clientcmd.ClientConfig
+	currentContext          string
+	metricsClusterID        string
+	metricsClientGeneration uint64
+	mu                      sync.RWMutex
+	apiTimeout              time.Duration
+	warmupDone              chan struct{} // Closed when connection warmup completes
 
 	// HTTP protocol settings
 	// When true, forces HTTP/1.1 instead of HTTP/2. HTTP/1.1 opens multiple TCP
@@ -256,9 +258,11 @@ type NodeMetrics struct {
 
 // NodeMetricsResult wraps the metrics response with availability status
 type NodeMetricsResult struct {
-	Available bool          `json:"available"`
-	Metrics   []NodeMetrics `json:"metrics"`
-	Error     string        `json:"error,omitempty"`
+	Source      string        `json:"source,omitempty"`
+	SourceLabel string        `json:"sourceLabel,omitempty"`
+	Available   bool          `json:"available"`
+	Metrics     []NodeMetrics `json:"metrics"`
+	Error       string        `json:"error,omitempty"`
 }
 
 // PodMetrics represents CPU/Memory usage for a pod relative to its node
@@ -278,9 +282,11 @@ type PodMetrics struct {
 
 // PodMetricsResult wraps the pod metrics response
 type PodMetricsResult struct {
-	Available bool         `json:"available"`
-	Metrics   []PodMetrics `json:"metrics"`
-	Error     string       `json:"error,omitempty"`
+	Source      string       `json:"source,omitempty"`
+	SourceLabel string       `json:"sourceLabel,omitempty"`
+	Available   bool         `json:"available"`
+	Metrics     []PodMetrics `json:"metrics"`
+	Error       string       `json:"error,omitempty"`
 }
 
 func NewClient() (*Client, error) {
@@ -372,6 +378,11 @@ func (c *Client) loadConfig(contextName string) error {
 	c.clientPool = clientPool
 	c.clientPoolIdx = 0
 	c.currentContext = effectiveContext
+	c.metricsClientGeneration++
+	c.metricsClusterID = ServerKey(config.Host)
+	if cc := rawConfig.Contexts[effectiveContext]; cc != nil {
+		c.metricsClusterID += ClusterKey(cc.Cluster)
+	}
 	c.mu.Unlock()
 
 	return nil

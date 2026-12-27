@@ -147,8 +147,7 @@ const coreDefaults: AppConfig = {
         nodeDebugImage: 'alpine:latest'
     },
     metrics: {
-        // Preferred metrics source: "auto" (try K8s first, fallback to Prometheus),
-        // "k8s" (K8s Metrics API only), or "prometheus" (Prometheus only)
+        // Default for contexts without a live selection. Auto tries the Metrics API first.
         preferredSource: "auto"
     },
     performance: {
@@ -191,16 +190,18 @@ const coreDefaults: AppConfig = {
 };
 
 // Migrate old config structure to new
-const migrateConfig = (config: any): AppConfig => {
+export const migrateConfig = (config: any): AppConfig => {
     const migrated: any = { ...config };
 
     // Migrate metrics.pollIntervalMs -> kubernetes.metricsPollIntervalMs
     if (config.metrics?.pollIntervalMs !== undefined) {
-        if (!migrated.kubernetes) migrated.kubernetes = {};
+        migrated.kubernetes = { ...config.kubernetes };
         if (migrated.kubernetes.metricsPollIntervalMs === undefined) {
             migrated.kubernetes.metricsPollIntervalMs = config.metrics.pollIntervalMs;
         }
-        delete migrated.metrics;
+        migrated.metrics = { ...config.metrics };
+        delete migrated.metrics.pollIntervalMs;
+        if (!Object.keys(migrated.metrics).length) delete migrated.metrics;
     }
 
     return migrated as AppConfig;

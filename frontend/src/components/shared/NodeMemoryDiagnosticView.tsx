@@ -1,3 +1,4 @@
+import { MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState } from 'react';
 import { formatBytes, formatChartTime } from '~/utils/formatting';
 import type { EventMarker } from './metrics/MetricsChart';
@@ -59,7 +60,7 @@ function Timeline({ lines, hiddenLabels, onToggleLine, rangeStartMs, rangeEndMs,
             {hoveredTimestamp !== undefined && <line x1={x(hoveredTimestamp)} x2={x(hoveredTimestamp)} y1={plotTop} y2={plotBottom} className="stroke-gray-400" strokeDasharray="2,2" />}
             {selectedStart !== undefined && selectedEnd !== undefined && <rect x={x(selectedStart)} y={plotTop} width={x(selectedEnd) - x(selectedStart)} height={plotBottom - plotTop} className="fill-primary opacity-20" />}
         </svg>
-        {tooltip && <div className="pointer-events-none absolute top-2 z-10 max-w-56 border border-border bg-surface px-2 py-1 text-xs shadow-lg" style={{ left: `${tooltipLeft}%`, transform: tooltipLeft > 68 ? 'translateX(-100%)' : undefined }}><div className="text-gray-400">{timeLabel(tooltip.timestamp)}</div>{tooltip.values.map(item => <div key={item.label} className="text-gray-200">{item.label}: {item.condition ? item.value > 0 ? 'True' : 'False' : formatBytes(item.value)}</div>)}{tooltip.markers.map(marker => <div key={`${marker.severity}-${marker.reason}`} className="text-amber-400">{marker.reason}</div>)}{!tooltip.values.length && !tooltip.markers.length && <div className="text-gray-500">No sample at this time</div>}</div>}
+        {tooltip && <div className="pointer-events-none absolute top-2 z-10 max-w-56 border border-border bg-surface px-2 py-1 text-xs shadow-lg" style={{ left: `${tooltipLeft}%`, transform: tooltipLeft > 68 ? 'translateX(-100%)' : undefined }}><MetricSourceCaption /><div className="text-gray-400">{timeLabel(tooltip.timestamp)}</div>{tooltip.values.map(item => <div key={item.label} className="text-gray-200">{item.label}: {item.condition ? item.value > 0 ? 'True' : 'False' : formatBytes(item.value)}</div>)}{tooltip.markers.map(marker => <div key={`${marker.severity}-${marker.reason}`} className="text-amber-400">{marker.reason}</div>)}{!tooltip.values.length && !tooltip.markers.length && <div className="text-gray-500">No sample at this time</div>}</div>}
         <div className="flex flex-wrap gap-1 px-3 pb-2 text-xs">{legendLines.map(line => {
             const visible = !hiddenLabels.has(line.label);
             return <button key={line.label} type="button" aria-pressed={visible} onClick={() => onToggleLine(line.label)} className={`flex items-center gap-1 px-1.5 py-0.5 rounded transition-colors hover:bg-white/10 ${visible ? '' : 'opacity-40'}`} title={`${visible ? 'Hide' : 'Show'} ${line.label}`}>

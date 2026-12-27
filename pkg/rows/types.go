@@ -228,6 +228,7 @@ func overlaySig(m map[string]OverlayInfo) string {
 	var b strings.Builder
 	for _, k := range keys {
 		b.WriteString(k)
+		b.WriteString(m[k].SourceLabel)
 		switch a := m[k].Available; {
 		case a == nil:
 			b.WriteString("=?;")

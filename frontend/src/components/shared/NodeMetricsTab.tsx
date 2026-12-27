@@ -1,6 +1,9 @@
+import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ChartBarIcon, ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
-import { DetectPrometheus, GetNodeMetricsHistory, GetNodeMetricsHistoryRange, GetMetricsEventMarkers, CancelMetricsRequest } from 'wailsjs/go/app/App';
+import { ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
+import { GetMetricsEventMarkers } from 'wailsjs/go/app/App';
+import { useMetricHistory } from '~/hooks/useMetricHistory';
+import { MetricSourceState } from './metrics/MetricSourceState';
 import { formatBytes, formatChartTime as formatTime } from '~/utils/formatting';
 import { MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';
 
@@ -549,6 +552,7 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
                             top: Math.max(4, mousePos.y - 100)
                         }}
                     >
+                        <MetricSourceCaption />
                         <div className="text-xs text-gray-400 mb-1">
                             {new Date(hoveredPoint.timestamp).toLocaleString()}
                         </div>
@@ -746,6 +750,7 @@ const PodCountChart = React.memo(({ data, duration }: { data: any; duration: str
                 {hoveredPoint && (
                     <div className="absolute z-10 pointer-events-none bg-surface border border-border rounded px-2 py-1 text-xs"
                         style={{ left: Math.min(mousePos.x + 10, (containerRef.current?.offsetWidth ?? 0) - 100 || 0), top: mousePos.y - 40 }}>
+                        <MetricSourceCaption />
                         <span className="text-green-400">Running: {Math.round(hoveredPoint.value)}</span>
                         {hoveredCapPoint && (
                             <span className="text-gray-400 ml-2">Capacity: {Math.round(hoveredCapPoint.value)}</span>
@@ -971,6 +976,7 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
                 {(hoveredRxPoint || hoveredTxPoint) && (
                     <div className="absolute z-10 pointer-events-none bg-surface border border-border rounded px-2 py-1 text-xs"
                         style={{ left: Math.min(mousePos.x + 10, (containerRef.current?.offsetWidth ?? 0) - 140 || 0), top: mousePos.y - 50 }}>
+                        <MetricSourceCaption />
                         {hoveredRxPoint && <div className="text-cyan-400">RX: {formatValue(hoveredRxPoint.value)}</div>}
                         {hoveredTxPoint && <div className="text-yellow-400">TX: {formatValue(hoveredTxPoint.value)}</div>}
                         {!isBandwidthView && (hoveredRxDropped || hoveredTxDropped) && (
@@ -995,89 +1001,23 @@ const DURATIONS = [
 ];
 
 export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string; isStale: boolean }) {
-    const [prometheusInfo, setPrometheusInfo] = useState<any>(null);
-    const [detecting, setDetecting] = useState(true);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [metricsData, setMetricsData] = useState<any>(null);
     const [duration, setDuration] = useState('1h');
     const [eventMarkers, setEventMarkers] = useState<EventMarker[]>([]);
     const [zoomRange, setZoomRange] = useState<{ startMs: number; endMs: number } | null>(null);
-    const requestIdRef = useRef(0); // Track current request to cancel stale ones
-
-    useEffect(() => {
-        const detect = async () => {
-            try {
-                const info = await DetectPrometheus();
-                setPrometheusInfo(info);
-            } catch (err: any) {
-                setPrometheusInfo({ available: false });
-            } finally {
-                setDetecting(false);
-            }
-        };
-        detect();
-    }, []);
 
     // Fetch event markers
     useEffect(() => {
         if (!nodeName || isStale) return;
+        let active = true;
+        setEventMarkers([]);
         GetMetricsEventMarkers('', nodeName, 'node', duration)
-            .then((m: EventMarker[]) => setEventMarkers(m || []))
-            .catch(() => setEventMarkers([]));
+            .then((m: EventMarker[]) => { if (active) setEventMarkers(m || []); })
+            .catch(() => {});
+        return () => { active = false; };
     }, [nodeName, duration, isStale]);
 
-    useEffect(() => {
-        if (!prometheusInfo?.available || isStale) return;
-
-        // Increment request ID to invalidate any in-flight requests
-        const currentRequestId = ++requestIdRef.current;
-        // Use stable ID for backend cancellation (without counter)
-        const requestIdString = `node-metrics-overview-${nodeName}`;
-
-        const fetchMetrics = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const data = zoomRange
-                    ? await GetNodeMetricsHistoryRange(
-                        requestIdString,
-                        prometheusInfo.namespace,
-                        prometheusInfo.service,
-                        prometheusInfo.port,
-                        nodeName,
-                        zoomRange.startMs,
-                        zoomRange.endMs
-                    )
-                    : await GetNodeMetricsHistory(
-                        requestIdString,
-                        prometheusInfo.namespace,
-                        prometheusInfo.service,
-                        prometheusInfo.port,
-                        nodeName,
-                        duration
-                    );
-                // Only update state if this request is still current
-                if (currentRequestId === requestIdRef.current) {
-                    setMetricsData(data);
-                    setLoading(false);
-                }
-            } catch (err: any) {
-                // Only update state if this request is still current
-                if (currentRequestId === requestIdRef.current) {
-                    setError(err.toString());
-                    setLoading(false);
-                }
-            }
-        };
-
-        fetchMetrics();
-
-        return () => {
-            requestIdRef.current++;
-            CancelMetricsRequest(requestIdString);
-        };
-    }, [prometheusInfo, nodeName, duration, isStale, zoomRange]);
+    const { source, detecting, historyError, loading, error, data: metricsData } =
+        useMetricHistory('node', { name: nodeName }, duration, zoomRange, isStale);
 
     // Pass through metrics data (reserved data comes from backend if available)
     const enrichedMetricsData = useMemo(() => {
@@ -1115,27 +1055,8 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
         return `${value.toFixed(2)} cores`;
     };
 
-    if (detecting) {
-        return (
-            <div className="flex items-center justify-center h-full text-gray-500">
-                <div className="flex items-center gap-2">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                    Detecting Prometheus...
-                </div>
-            </div>
-        );
-    }
-
-    if (!prometheusInfo?.available) {
-        return (
-            <div className="flex flex-col items-center justify-center h-full text-gray-500 p-8">
-                <ChartBarIcon className="h-16 w-16 mb-4 text-gray-600" />
-                <h3 className="text-lg font-medium text-gray-400 mb-2">Prometheus Not Detected</h3>
-                <p className="text-sm text-center max-w-md">
-                    Historical metrics require Prometheus with node-exporter in your cluster.
-                </p>
-            </div>
-        );
+    if (!isStale && (detecting || !source)) {
+        return <MetricSourceState checking={detecting} error={historyError} />;
     }
 
     if (isStale) {
@@ -1147,7 +1068,7 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
         );
     }
 
-    return (
+    return <MetricSourceContext.Provider value={source}>
         <div className="h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
@@ -1176,7 +1097,7 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
                     )}
                 </div>
                 <div className="ml-auto text-xs text-gray-500">
-                    Prometheus: {prometheusInfo.namespace}/{prometheusInfo.service}
+                    <span title={source}>{source}</span>
                 </div>
             </div>
 
@@ -1207,5 +1128,5 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
                 )}
             </div>
         </div>
-    );
+    </MetricSourceContext.Provider>;
 }

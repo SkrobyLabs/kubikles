@@ -279,6 +279,13 @@ export function GetListOutcome(...args) { return AppProxy.GetListOutcome(...args
 export function GetListRequestStats(...args) { return AppProxy.GetListRequestStats(...args); }
 export function GetManagedHosts(...args) { return AppProxy.GetManagedHosts(...args); }
 export function GetMetricsEventMarkers(...args) { return AppProxy.GetMetricsEventMarkers(...args); }
+export function GetLiveNodeMetrics(...args) { return AppProxy.GetLiveNodeMetrics(...args); }
+export function GetLivePodMetrics(...args) { return AppProxy.GetLivePodMetrics(...args); }
+export function GetMetricsSources(...args) { return AppProxy.GetMetricsSources(...args); }
+export function ReadMetricsHistory(...args) { return AppProxy.ReadMetricsHistory(...args); }
+export function RescanMetricsSources(...args) { return AppProxy.RescanMetricsSources(...args); }
+export function SelectMetricsSource(...args) { return AppProxy.SelectMetricsSource(...args); }
+export function TestMetricsService(...args) { return AppProxy.TestMetricsService(...args); }
 export function GetMetricsRequestStats(...args) { return AppProxy.GetMetricsRequestStats(...args); }
 export function GetMutatingWebhookConfigurationYaml(...args) { return AppProxy.GetMutatingWebhookConfigurationYaml(...args); }
 export function GetMultiPodLogs(...args) { return AppProxy.GetMultiPodLogs(...args); }

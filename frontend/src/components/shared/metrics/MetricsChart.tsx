@@ -1,3 +1,4 @@
+import { MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { formatChartTime as formatTime } from '~/utils/formatting';
 
@@ -447,6 +448,7 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
                             top: mousePos.y - 60
                         }}
                     >
+                        <MetricSourceCaption />
                         <div className="text-xs text-gray-400 mb-1">
                             {new Date(hoveredPoint.timestamp).toLocaleString()}
                         </div>

@@ -10,11 +10,7 @@ const hookState = vi.hoisted(() => ({
 }));
 
 const api = vi.hoisted(() => ({
-    DetectPrometheus: vi.fn(),
     GetMetricsEventMarkers: vi.fn(),
-    GetNodeMemoryDiagnosticsHistory: vi.fn(),
-    GetNodeMemoryDiagnosticsHistoryRange: vi.fn(),
-    CancelMetricsRequest: vi.fn(),
 }));
 
 vi.mock('react', () => ({
@@ -26,11 +22,14 @@ vi.mock('react', () => ({
     useState: <T,>(initialValue: T) => {
         const stateIndex = hookState.stateIndex++;
         return [initialValue, (value: T) => {
-            if (stateIndex === 6) hookState.markerUpdates.push(value as EventMarker[]);
+            if (stateIndex === 1) hookState.markerUpdates.push(value as EventMarker[]);
         }] as const;
     },
 }));
 
+vi.mock('~/components/shared/metrics/MetricSourceContext', () => ({ MetricSourceContext: { Provider: 'div' } }));
+vi.mock('~/hooks/useMetricHistory', () => ({ useMetricHistory: () => ({ source: 'Prometheus' }) }));
+vi.mock('./metrics/MetricSourceState', () => ({ MetricSourceState: () => null }));
 vi.mock('wailsjs/go/app/App', () => api);
 vi.mock('./NodeMemoryDiagnosticView', () => ({ default: () => null }));
 
@@ -60,11 +59,11 @@ describe('NodeMemoryDiagnosticsTab marker requests', () => {
         api.GetMetricsEventMarkers.mockReturnValueOnce(oldMarkers.promise).mockReturnValueOnce(newMarkers.promise);
 
         render('node-old');
-        const oldCleanup = hookState.effects[1]();
+        const oldCleanup = hookState.effects[0]();
         oldCleanup?.();
 
         render('node-new');
-        hookState.effects[1]();
+        hookState.effects[0]();
         newMarkers.resolve([newMarker]);
         await newMarkers.promise;
         await Promise.resolve();

@@ -80,6 +80,7 @@ export type ViewPhase = 'loading' | 'refreshing' | 'complete' | 'incomplete';
 
 /** State of one overlay source (pod, node or namespace metrics) of a view. */
 export interface OverlayInfo {
+    sourceLabel?: string;
     /** Whether the source could answer: null until its first answer, false when it cannot (metrics unavailable). */
     available: boolean | null;
 }

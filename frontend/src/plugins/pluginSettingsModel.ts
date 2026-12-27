@@ -2,6 +2,14 @@ import type { PluginStatus } from './runtime';
 import type { CatalogItem } from './usePluginManager';
 
 const permissions: Record<string, { label: string; detail: string }> = {
+    'metrics.discover': {
+        label: 'Discover services',
+        detail: 'Find metrics Services and operator resources in the current cluster. When off, a manually selected Service can still be queried.',
+    },
+    'metrics.query': {
+        label: 'Query metrics',
+        detail: 'Verify endpoints and read live and historical data through the Kubernetes Service proxy. Turning this off cancels queries and clears affected views.',
+    },
     'ingress.forward.start': {
         label: 'Start forwarding',
         detail: 'Open local ports, start tunnels and update DNS or hosts entries. This can prompt for administrator approval. Stop and cleanup remain available when off.',
@@ -53,6 +61,8 @@ export function permissionInfo(key: string) {
 }
 
 const disableEffects: Record<string, string> = {
+    prometheus: 'Prometheus queries stop. Saved choices stay visible in Metrics → Settings.',
+    victoriametrics: 'VictoriaMetrics queries stop. Saved Services and tenant choices are kept for reactivation.',
     ai: 'Chat, provider settings and AI actions disappear after restart.',
     companion: 'Pairing and the phone service stop after restart.',
     'cert-viewer': 'Certificate inspection disappears from open editors. Unsaved edits stay in place.',

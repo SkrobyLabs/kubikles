@@ -1,3 +1,4 @@
+import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { EllipsisVerticalIcon, BellAlertIcon, BellSlashIcon, ArrowRightStartOnRectangleIcon } from '@heroicons/react/24/outline';
 import ResourceList from '~/components/shared/ResourceList';
@@ -96,7 +97,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     const pods: any[] = rawPods || [];
     // Delay metrics fetch until pods are loaded to prioritize showing pod list first. In view
     // mode the backend polls the metrics source while the view is open.
-    const { metrics, available: metricsAvailable } = usePodMetrics(isVisible && !view, !loading && pods.length > 0);
+    const { metrics, available: metricsAvailable, sourceLabel } = usePodMetrics(isVisible && !view, !loading && pods.length > 0);
     useMetricsOverlayConfig(isVisible && !!view);
     const metricsAvailability = useOverlayAvailability(viewSnapshot, OVERLAY_POD_METRICS);
     const { openLogs, handleShell, handleFiles, handleEditYaml, handleShowDependencies, handleShowDetails, handleEvict } = useStableCallbacks(usePodActions());
@@ -431,7 +432,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     }, [metricsAvailability, crdsStore, stableNavigate, withObject, openPodLogsListingSiblings, handleShell, handleFiles, openBulkDelete, handleEvict, handleEditYaml, handleShowDependencies, showDetails, handlePortForward]);
 
     return (
-        <>
+        <MetricSourceContext.Provider value={view ? viewSnapshot?.state?.overlays?.[OVERLAY_POD_METRICS]?.sourceLabel : sourceLabel}>
             <ResourceList loadState={loadState}
                 title="Pods"
                 columns={view ? viewColumns : columns}
@@ -525,6 +526,6 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
                     </div>
                 </div>
             )}
-        </>
+        </MetricSourceContext.Provider>
     );
 }

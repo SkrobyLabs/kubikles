@@ -49,6 +49,7 @@ export interface PluginUI {
     FindingAction?: ComponentType<{ finding: Finding }>;
     PodFiles?: ComponentType<PodFilesProps>;
     IngressForwardControls?: ComponentType;
+    metricBackends?: readonly ('prometheus' | 'vmsingle' | 'vmcluster')[];
 }
 
 export interface PluginDefinition {

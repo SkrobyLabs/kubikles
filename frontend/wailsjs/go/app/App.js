@@ -630,6 +630,14 @@ export function GetListRequestStats() {
   return window['go']['app']['App']['GetListRequestStats']();
 }
 
+export function GetLiveNodeMetrics(arg1, arg2) {
+  return window['go']['app']['App']['GetLiveNodeMetrics'](arg1, arg2);
+}
+
+export function GetLivePodMetrics(arg1, arg2) {
+  return window['go']['app']['App']['GetLivePodMetrics'](arg1, arg2);
+}
+
 export function GetLocalPluginManager() {
   return window['go']['app']['App']['GetLocalPluginManager']();
 }
@@ -644,6 +652,10 @@ export function GetMetricsEventMarkers(arg1, arg2, arg3, arg4) {
 
 export function GetMetricsRequestStats() {
   return window['go']['app']['App']['GetMetricsRequestStats']();
+}
+
+export function GetMetricsSources(arg1) {
+  return window['go']['app']['App']['GetMetricsSources'](arg1);
 }
 
 export function GetMultiPodLogs(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -1202,6 +1214,10 @@ export function ProbeClusterUID(arg1, arg2) {
   return window['go']['app']['App']['ProbeClusterUID'](arg1, arg2);
 }
 
+export function ReadMetricsHistory(arg1) {
+  return window['go']['app']['App']['ReadMetricsHistory'](arg1);
+}
+
 export function RefreshIngressHostnames(arg1) {
   return window['go']['app']['App']['RefreshIngressHostnames'](arg1);
 }
@@ -1240,6 +1256,10 @@ export function ReportBulkProbe(arg1) {
 
 export function RescanLocalPlugins() {
   return window['go']['app']['App']['RescanLocalPlugins']();
+}
+
+export function RescanMetricsSources(arg1) {
+  return window['go']['app']['App']['RescanMetricsSources'](arg1);
 }
 
 export function ResetCompanionTrust() {
@@ -1352,6 +1372,10 @@ export function SelectCompanionTLSFile(arg1) {
 
 export function SelectKubeconfigFile() {
   return window['go']['app']['App']['SelectKubeconfigFile']();
+}
+
+export function SelectMetricsSource(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['SelectMetricsSource'](arg1, arg2, arg3, arg4);
 }
 
 export function SendAIMessage(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
@@ -1568,6 +1592,10 @@ export function TestCrash(arg1) {
 
 export function TestEmit() {
   return window['go']['app']['App']['TestEmit']();
+}
+
+export function TestMetricsService(arg1, arg2, arg3) {
+  return window['go']['app']['App']['TestMetricsService'](arg1, arg2, arg3);
 }
 
 export function TestPrometheusEndpoint(arg1, arg2, arg3) {

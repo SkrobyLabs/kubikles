@@ -1,19 +1,22 @@
+import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { ChartBarIcon, ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
-import { DetectPrometheus, GetControllerMetricsHistory, GetControllerMetricsHistoryRange, GetMetricsEventMarkers } from 'wailsjs/go/app/App';
+import { ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
+import { GetMetricsEventMarkers } from 'wailsjs/go/app/App';
+import { useMetricHistory } from '~/hooks/useMetricHistory';
+import { MetricSourceState } from './metrics/MetricSourceState';
 import { formatBytes, formatChartTime as formatTime } from '~/utils/formatting';
 import { MetricsChart, MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';
 
 interface MetricPoint {
     value: number;
-    timestamp: string;
+    timestamp: number;
 }
 
 interface ChartPoint {
     x: number;
     y: number;
     value: number;
-    timestamp: string;
+    timestamp: number;
 }
 
 // Resolve a metric time-series to its latest scalar value for the chart's
@@ -40,13 +43,6 @@ interface NetworkData {
 interface NetworkChartProps {
     data: NetworkData;
     duration: string;
-}
-
-interface PrometheusInfo {
-    available: boolean;
-    namespace?: string;
-    service?: string;
-    port?: number;
 }
 
 interface ControllerMetricsTabProps {
@@ -163,6 +159,7 @@ const CountChart = React.memo(({ data, color, label, duration }: CountChartProps
                 {hoveredPoint && (
                     <div className="absolute z-10 pointer-events-none bg-surface border border-border rounded px-2 py-1 text-xs"
                         style={{ left: Math.min(mousePos.x + 10, (containerRef.current?.offsetWidth ?? 0) - 80 || 0), top: mousePos.y - 30 }}>
+                        <MetricSourceCaption />
                         <span className={color.replace('stroke-', 'text-')}>{Math.round(hoveredPoint.value)}</span>
                     </div>
                 )}
@@ -381,6 +378,7 @@ const NetworkChart = React.memo(({ data, duration }: NetworkChartProps) => {
                 {(hoveredRxPoint || hoveredTxPoint) && (
                     <div className="absolute z-10 pointer-events-none bg-surface border border-border rounded px-2 py-1 text-xs"
                         style={{ left: Math.min(mousePos.x + 10, (containerRef.current?.offsetWidth ?? 0) - 140 || 0), top: mousePos.y - 50 }}>
+                        <MetricSourceCaption />
                         {hoveredRxPoint && <div className="text-cyan-400">RX: {formatValue(hoveredRxPoint.value)}</div>}
                         {hoveredTxPoint && <div className="text-yellow-400">TX: {formatValue(hoveredTxPoint.value)}</div>}
                         {!isBandwidthView && (hoveredRxDropped || hoveredTxDropped) && (
@@ -405,83 +403,22 @@ const DURATIONS = [
 ];
 
 export default function ControllerMetricsTab({ namespace, name, controllerType, isStale }: ControllerMetricsTabProps) {
-    const [prometheusInfo, setPrometheusInfo] = useState<PrometheusInfo | null>(null);
-    const [detecting, setDetecting] = useState(true);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [metricsData, setMetricsData] = useState<any>(null);
     const [duration, setDuration] = useState('1h');
     const [eventMarkers, setEventMarkers] = useState<EventMarker[]>([]);
     const [zoomRange, setZoomRange] = useState<{ startMs: number; endMs: number } | null>(null);
-    const requestIdRef = useRef(0);
 
-    useEffect(() => {
-        const detect = async () => {
-            try {
-                const info = await DetectPrometheus();
-                setPrometheusInfo(info);
-            } catch (err: any) {
-                setPrometheusInfo({ available: false });
-            } finally {
-                setDetecting(false);
-            }
-        };
-        detect();
-    }, []);
-
-    useEffect(() => {
-        if (!prometheusInfo?.available || isStale) return;
-
-        const currentRequestId = ++requestIdRef.current;
-        const requestIdString = `controller-metrics-${namespace}-${name}`;
-
-        const fetchMetrics = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const data = zoomRange
-                    ? await GetControllerMetricsHistoryRange(
-                        requestIdString,
-                        prometheusInfo!.namespace!,
-                        prometheusInfo!.service!,
-                        prometheusInfo!.port!,
-                        namespace,
-                        name,
-                        controllerType,
-                        zoomRange.startMs,
-                        zoomRange.endMs
-                    )
-                    : await GetControllerMetricsHistory(
-                        requestIdString,
-                        prometheusInfo!.namespace!,
-                        prometheusInfo!.service!,
-                        prometheusInfo!.port!,
-                        namespace,
-                        name,
-                        controllerType,
-                        duration
-                    );
-                if (currentRequestId === requestIdRef.current) {
-                    setMetricsData(data);
-                    setLoading(false);
-                }
-            } catch (err: any) {
-                if (currentRequestId === requestIdRef.current) {
-                    setError(err.toString());
-                    setLoading(false);
-                }
-            }
-        };
-
-        fetchMetrics();
-    }, [prometheusInfo, namespace, name, controllerType, duration, zoomRange, isStale]);
+    const { source, detecting, historyError, loading, error, data: metricsData } =
+        useMetricHistory('controller', { namespace, name, controllerType }, duration, zoomRange, isStale);
 
     // Fetch event markers
     useEffect(() => {
         if (!namespace || !name || isStale) return;
+        let active = true;
+        setEventMarkers([]);
         GetMetricsEventMarkers(namespace, name, controllerType, duration)
-            .then((m: EventMarker[]) => setEventMarkers(m || []))
-            .catch(() => setEventMarkers([]));
+            .then((m: EventMarker[]) => { if (active) setEventMarkers(m || []); })
+            .catch(() => {});
+        return () => { active = false; };
     }, [namespace, name, controllerType, duration, isStale]);
 
     const handleZoomSelect = useCallback((startMs: number, endMs: number) => {
@@ -515,27 +452,8 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
         return `${(value / 1000).toFixed(2)}`;
     };
 
-    if (detecting) {
-        return (
-            <div className="flex items-center justify-center h-full text-gray-500">
-                <div className="flex items-center gap-2">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                    Detecting Prometheus...
-                </div>
-            </div>
-        );
-    }
-
-    if (!prometheusInfo?.available) {
-        return (
-            <div className="flex flex-col items-center justify-center h-full text-gray-500 p-8">
-                <ChartBarIcon className="h-16 w-16 mb-4 text-gray-600" />
-                <h3 className="text-lg font-medium text-gray-400 mb-2">Prometheus Not Detected</h3>
-                <p className="text-sm text-center max-w-md">
-                    Historical metrics require Prometheus with kube-state-metrics in your cluster.
-                </p>
-            </div>
-        );
+    if (!isStale && (detecting || !source)) {
+        return <MetricSourceState checking={detecting} error={historyError} />;
     }
 
     if (isStale) {
@@ -547,7 +465,7 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
         );
     }
 
-    return (
+    return <MetricSourceContext.Provider value={source}>
         <div className="h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
@@ -576,7 +494,7 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                     )}
                 </div>
                 <div className="ml-auto text-xs text-gray-500">
-                    Prometheus: {prometheusInfo.namespace}/{prometheusInfo.service}
+                    <span title={source}>{source}</span>
                 </div>
             </div>
 
@@ -629,7 +547,7 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                         {/* Pod count, Restarts, and Network */}
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                             <CountChart
-                                data={metricsData.pods?.running}
+                                data={metricsData.pods?.running ?? []}
                                 color="stroke-green-500"
                                 label="Running Pods"
                                 duration={duration}
@@ -641,7 +559,7 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                                 duration={duration}
                             />
                             <NetworkChart
-                                data={metricsData.network}
+                                data={metricsData.network ?? {}}
                                 duration={duration}
                             />
                         </div>
@@ -649,5 +567,5 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                 )}
             </div>
         </div>
-    );
+    </MetricSourceContext.Provider>;
 }

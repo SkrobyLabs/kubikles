@@ -1,7 +1,10 @@
+import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { ChartBarIcon, ExclamationTriangleIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import { ExclamationTriangleIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
-import { DetectPrometheus, GetPodMetricsHistory, GetPodMetricsHistoryRange, GetMetricsEventMarkers } from 'wailsjs/go/app/App';
+import { GetMetricsEventMarkers } from 'wailsjs/go/app/App';
+import { useMetricHistory } from '~/hooks/useMetricHistory';
+import { MetricSourceState } from './metrics/MetricSourceState';
 import { formatBytes, formatCpu, formatChartTime as formatTime } from '~/utils/formatting';
 import { getPodResourceRequests, parseCpuQuantity, parseMemoryQuantity } from '~/utils/resourceQuantities';
 import { MetricsChart, MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';
@@ -250,6 +253,7 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
                 {(hoveredRxPoint || hoveredTxPoint) && (
                     <div className="absolute z-10 pointer-events-none bg-surface border border-border rounded-lg shadow-lg px-3 py-2"
                         style={{ left: Math.min(mousePos.x + 10, (containerRef.current?.offsetWidth ?? 0) - 160 || 0), top: mousePos.y - 70 }}>
+                        <MetricSourceCaption />
                         <div className="text-xs text-gray-400 mb-1">
                             {(hoveredRxPoint as any)?.timestamp ? new Date((hoveredRxPoint as any).timestamp).toLocaleString() : ''}
                         </div>
@@ -278,17 +282,11 @@ const DURATIONS = [
 ];
 
 export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boolean }) {
-    const [prometheusInfo, setPrometheusInfo] = useState<any>(null);
-    const [detecting, setDetecting] = useState(true);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [metricsData, setMetricsData] = useState<any>(null);
     const [duration, setDuration] = useState('1h');
     const [selectedContainer, setSelectedContainer] = useState('all');
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [eventMarkers, setEventMarkers] = useState<EventMarker[]>([]);
     const [zoomRange, setZoomRange] = useState<{ startMs: number; endMs: number } | null>(null);
-    const requestIdRef = useRef(0); // Track current request to cancel stale ones
 
     const namespace = pod.metadata?.namespace;
     const podName = pod.metadata?.name;
@@ -325,81 +323,18 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
         };
     }, [containers]);
 
-    // Detect Prometheus on mount
-    useEffect(() => {
-        const detect = async () => {
-            try {
-                const info = await DetectPrometheus();
-                setPrometheusInfo(info);
-            } catch (err: any) {
-                console.error('Failed to detect Prometheus:', err);
-                setPrometheusInfo({ available: false });
-            } finally {
-                setDetecting(false);
-            }
-        };
-        detect();
-    }, []);
-
-    // Fetch metrics when prometheus is available and params change
-    useEffect(() => {
-        if (!prometheusInfo?.available || isStale) return;
-
-        // Increment request ID to invalidate any in-flight requests
-        const currentRequestId = ++requestIdRef.current;
-        // Use stable ID for backend cancellation (without counter)
-        const requestIdString = `pod-metrics-${namespace}-${podName}`;
-
-        const fetchMetrics = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const data = zoomRange
-                    ? await GetPodMetricsHistoryRange(
-                        requestIdString,
-                        prometheusInfo.namespace,
-                        prometheusInfo.service,
-                        prometheusInfo.port,
-                        namespace,
-                        podName,
-                        selectedContainer,
-                        zoomRange.startMs,
-                        zoomRange.endMs
-                    )
-                    : await GetPodMetricsHistory(
-                        requestIdString,
-                        prometheusInfo.namespace,
-                        prometheusInfo.service,
-                        prometheusInfo.port,
-                        namespace,
-                        podName,
-                        selectedContainer,
-                        duration
-                    );
-                // Only update state if this request is still current
-                if (currentRequestId === requestIdRef.current) {
-                    setMetricsData(data);
-                    setLoading(false);
-                }
-            } catch (err: any) {
-                // Only update state if this request is still current
-                if (currentRequestId === requestIdRef.current) {
-                    console.error('Failed to fetch metrics:', err);
-                    setError(err.toString());
-                    setLoading(false);
-                }
-            }
-        };
-
-        fetchMetrics();
-    }, [prometheusInfo, namespace, podName, selectedContainer, duration, zoomRange, isStale]);
+    const { source, detecting, historyError, loading, error, data: metricsData } =
+        useMetricHistory('pod', { namespace, name: podName, container: selectedContainer }, duration, zoomRange, isStale);
 
     // Fetch event markers (pod-level, shared across CPU/Memory charts)
     useEffect(() => {
         if (!namespace || !podName || isStale) return;
+        let active = true;
+        setEventMarkers([]);
         GetMetricsEventMarkers(namespace, podName, 'pod', duration)
-            .then((m: EventMarker[]) => setEventMarkers(m || []))
-            .catch(() => setEventMarkers([]));
+            .then((m: EventMarker[]) => { if (active) setEventMarkers(m || []); })
+            .catch(() => {});
+        return () => { active = false; };
     }, [namespace, podName, duration, isStale]);
 
     const handleZoomSelect = useCallback((startMs: number, endMs: number) => {
@@ -433,28 +368,8 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
         return `${(value / 1000).toFixed(2)}`;
     };
 
-    if (detecting) {
-        return (
-            <div className="flex items-center justify-center h-full text-gray-500">
-                <div className="flex items-center gap-2">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                    Detecting Prometheus...
-                </div>
-            </div>
-        );
-    }
-
-    if (!prometheusInfo?.available) {
-        return (
-            <div className="flex flex-col items-center justify-center h-full text-gray-500 p-8">
-                <ChartBarIcon className="h-16 w-16 mb-4 text-gray-600" />
-                <h3 className="text-lg font-medium text-gray-400 mb-2">Prometheus Not Detected</h3>
-                <p className="text-sm text-center max-w-md">
-                    Historical metrics require a Prometheus installation in your cluster.
-                    Install kube-prometheus-stack or configure a custom endpoint in the Metrics settings.
-                </p>
-            </div>
-        );
+    if (!isStale && (detecting || !source)) {
+        return <MetricSourceState checking={detecting} error={historyError} />;
     }
 
     if (isStale) {
@@ -471,7 +386,7 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
     const selectedContainerInfo = containers.find((c: any) => c.name === selectedContainer);
     const selectedContainerKind = selectedContainerInfo?.isSidecarInit ? 'sidecar init' : selectedContainerInfo?.isInit ? 'init' : null;
 
-    return (
+    return <MetricSourceContext.Provider value={source}>
         <div className="h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
@@ -552,9 +467,9 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
                     )}
                 </div>
 
-                {/* Prometheus info */}
+                {/* Metrics source */}
                 <div className="ml-auto text-xs text-gray-500">
-                    Prometheus: {prometheusInfo.namespace}/{prometheusInfo.service}
+                    <span title={source}>{source}</span>
                 </div>
             </div>
 
@@ -642,5 +557,5 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
                 )}
             </div>
         </div>
-    );
+    </MetricSourceContext.Provider>;
 }

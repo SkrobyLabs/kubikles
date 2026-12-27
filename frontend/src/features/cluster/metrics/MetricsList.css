@@ -1,0 +1,43 @@
+.metric-settings button, .metric-settings select, .metric-settings input {
+    @apply inline-flex min-w-0 items-center justify-center gap-1.5 rounded border border-border bg-background px-3 py-1.5 text-sm text-text;
+}
+.metric-settings select { padding-right: 2.25rem; }
+.metric-settings button:hover:not(:disabled), .metric-settings select:hover {
+    @apply border-primary;
+}
+.metric-settings button:disabled {
+    @apply cursor-default opacity-50;
+}
+.metric-settings button.metric-primary {
+    @apply text-primary;
+    border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.metric-settings .metric-row {
+    @apply flex flex-wrap items-center justify-between gap-3;
+}
+.metric-settings .metric-summary > .metric-row, .metric-settings .metric-service {
+    @apply p-4;
+}
+.metric-settings .metric-badge {
+    @apply rounded px-1.5 py-0.5 text-xs text-primary;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.metric-settings summary {
+    @apply cursor-pointer text-gray-400 hover:text-text;
+}
+.metric-manual {
+    @apply mb-3 rounded-lg border border-primary bg-surface p-4;
+}
+.metric-manual .metric-service {
+    @apply mt-3 border-t border-border px-0 pb-0;
+}
+.metric-fields {
+    @apply flex flex-wrap gap-2;
+}
+.metric-fields label {
+    @apply flex min-w-24 flex-col gap-1 text-xs text-gray-400;
+    flex: 1 1 120px;
+}
+.metric-fields label:first-child { flex-basis: 215px; }
+.metric-fields label:nth-child(4) { flex: 0 1 90px; }

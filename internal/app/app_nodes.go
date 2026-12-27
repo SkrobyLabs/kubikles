@@ -48,50 +48,26 @@ func (a *App) GetPodMetrics() (*k8s.PodMetricsResult, error) {
 
 // GetNodeMetricsFromPrometheus fetches node metrics from Prometheus (fallback when metrics-server unavailable)
 func (a *App) GetNodeMetricsFromPrometheus(prometheusNamespace, prometheusService string, prometheusPort int) (*k8s.NodeMetricsResult, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogK8s("GetNodeMetricsFromPrometheus called", map[string]interface{}{"context": currentContext, "prometheusNs": prometheusNamespace, "prometheusService": prometheusService, "prometheusPort": prometheusPort})
-	if a.k8sClient == nil {
-		debug.LogK8s("GetNodeMetricsFromPrometheus: k8s client not initialized", nil)
-		return &k8s.NodeMetricsResult{Available: false}, nil
-	}
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	result, err := a.k8sClient.GetNodeMetricsFromPrometheus(currentContext, info)
+	s, info, err := a.legacyMetricTarget(prometheusNamespace, prometheusService, prometheusPort)
 	if err != nil {
-		debug.LogK8s("GetNodeMetricsFromPrometheus error", map[string]interface{}{"error": err.Error()})
-	} else {
-		debug.LogK8s("GetNodeMetricsFromPrometheus result", map[string]interface{}{"available": result.Available, "metrics_count": len(result.Metrics), "error": result.Error})
+		return nil, err
+	}
+	result, err := s.client.GetNodeMetricsFromPrometheusWithContext(s.ctx, s.name, info)
+	if stale := s.valid(); stale != nil {
+		return nil, stale
 	}
 	return result, err
 }
 
 // GetPodMetricsFromPrometheus fetches pod metrics from Prometheus (fallback when metrics-server unavailable)
 func (a *App) GetPodMetricsFromPrometheus(prometheusNamespace, prometheusService string, prometheusPort int) (*k8s.PodMetricsResult, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogK8s("GetPodMetricsFromPrometheus called", map[string]interface{}{"context": currentContext, "prometheusNs": prometheusNamespace, "prometheusService": prometheusService, "prometheusPort": prometheusPort})
-	if a.k8sClient == nil {
-		debug.LogK8s("GetPodMetricsFromPrometheus: k8s client not initialized", nil)
-		return &k8s.PodMetricsResult{Available: false}, nil
-	}
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	result, err := a.k8sClient.GetPodMetricsFromPrometheus(currentContext, info)
+	s, info, err := a.legacyMetricTarget(prometheusNamespace, prometheusService, prometheusPort)
 	if err != nil {
-		debug.LogK8s("GetPodMetricsFromPrometheus error", map[string]interface{}{"error": err.Error()})
-	} else {
-		debug.LogK8s("GetPodMetricsFromPrometheus result", map[string]interface{}{"available": result.Available, "metrics_count": len(result.Metrics), "error": result.Error})
+		return nil, err
+	}
+	result, err := s.client.GetPodMetricsFromPrometheusWithContext(s.ctx, s.name, info)
+	if stale := s.valid(); stale != nil {
+		return nil, stale
 	}
 	return result, err
 }

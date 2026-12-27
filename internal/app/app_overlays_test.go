@@ -29,12 +29,11 @@ func TestOverlayFetchSourceSelection(t *testing.T) {
 	o := newOverlaySources()
 	defer o.close()
 	calls := map[string]int{}
-	o.podMetrics = func() (*k8s.PodMetricsResult, error) { calls["k8s"]++; return podResult(false), nil }
-	o.podProm = func(string, *k8s.PrometheusInfo) (*k8s.PodMetricsResult, error) {
-		calls["prom"]++
-		return podResult(true, "web"), nil
+	o.podMetrics = func(_ string, pref string) (*k8s.PodMetricsResult, error) {
+		return liveReading(pref, false, func() (*k8s.PodMetricsResult, error) { calls["k8s"]++; return podResult(false), nil },
+			func(r *k8s.PodMetricsResult) bool { return r.Available },
+			func() (*k8s.PodMetricsResult, error) { calls["prom"]++; return podResult(true, "web"), nil })
 	}
-	o.detectProm = func(string) *k8s.PrometheusInfo { return &k8s.PrometheusInfo{Available: true} }
 
 	// auto: metrics-server answers unavailable, Prometheus is the fallback.
 	res := o.fetchPods(nil, "ctx")
@@ -59,7 +58,7 @@ func TestOverlayFetchSourceSelection(t *testing.T) {
 	}
 	// A throwing metrics-server call keeps the previous samples and reports unavailable.
 	o.setConfig("auto", 30000)
-	o.podMetrics = func() (*k8s.PodMetricsResult, error) { return nil, errors.New("boom") }
+	o.podMetrics = func(string, string) (*k8s.PodMetricsResult, error) { return nil, errors.New("boom") }
 	if res := o.fetchPods(nil, "ctx"); res.Available || !res.Keep {
 		t.Fatalf("failure: %+v", res)
 	}
@@ -68,8 +67,8 @@ func TestOverlayFetchSourceSelection(t *testing.T) {
 func TestOverlayNamespaceNeedsPodsAndNodes(t *testing.T) {
 	o := newOverlaySources()
 	defer o.close()
-	o.podMetrics = func() (*k8s.PodMetricsResult, error) { return podResult(true, "a", "b"), nil }
-	o.nodeMetrics = func() (*k8s.NodeMetricsResult, error) { return nodeResult(true, "n1", "n2"), nil }
+	o.podMetrics = func(string, string) (*k8s.PodMetricsResult, error) { return podResult(true, "a", "b"), nil }
+	o.nodeMetrics = func(string, string) (*k8s.NodeMetricsResult, error) { return nodeResult(true, "n1", "n2"), nil }
 	res := o.fetchNamespaces(nil, "ctx")
 	if !res.Available {
 		t.Fatalf("both sources answer: %+v", res)
@@ -79,7 +78,7 @@ func TestOverlayNamespaceNeedsPodsAndNodes(t *testing.T) {
 	if len(rec) == 0 || rec[0] != 5 || rec[4] != 10 {
 		t.Fatalf("namespace record %v", rec)
 	}
-	o.nodeMetrics = func() (*k8s.NodeMetricsResult, error) { return nodeResult(false), nil }
+	o.nodeMetrics = func(string, string) (*k8s.NodeMetricsResult, error) { return nodeResult(false), nil }
 	if res := o.fetchNamespaces(nil, "ctx"); res.Available || len(res.Records) != 0 {
 		t.Fatalf("nodes unavailable: %+v", res)
 	}
@@ -90,7 +89,10 @@ func TestOverlayPollingFollowsDemandAndVisibility(t *testing.T) {
 	o := newOverlaySources()
 	defer o.close()
 	polls := make(chan struct{}, 1000)
-	o.podMetrics = func() (*k8s.PodMetricsResult, error) { polls <- struct{}{}; return podResult(true, "a"), nil }
+	o.podMetrics = func(string, string) (*k8s.PodMetricsResult, error) {
+		polls <- struct{}{}
+		return podResult(true, "a"), nil
+	}
 	o.setConfig("k8s", 1000) // 1 s is the shortest interval a setting can express
 	count := func() int { return len(polls) }
 
@@ -135,8 +137,8 @@ func TestOverlayFetchSkipsOtherContext(t *testing.T) {
 	o := newOverlaySources()
 	defer o.close()
 	called := false
-	o.podMetrics = func() (*k8s.PodMetricsResult, error) { called = true; return podResult(true, "web"), nil }
-	o.nodeMetrics = func() (*k8s.NodeMetricsResult, error) { called = true; return nodeResult(true, "n"), nil }
+	o.podMetrics = func(string, string) (*k8s.PodMetricsResult, error) { called = true; return podResult(true, "web"), nil }
+	o.nodeMetrics = func(string, string) (*k8s.NodeMetricsResult, error) { called = true; return nodeResult(true, "n"), nil }
 	o.isCurrent = func(c string) bool { return c == "B" }
 	if res := o.fetchPods(nil, "A"); res.Available || !res.Keep || called {
 		t.Fatalf("pods: %+v called=%v", res, called)

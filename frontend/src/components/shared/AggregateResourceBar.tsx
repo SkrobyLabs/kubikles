@@ -1,4 +1,5 @@
-import React, { memo } from 'react';
+import React, { memo, useContext } from 'react';
+import { MetricSourceContext } from './metrics/MetricSourceContext';
 
 // Tooltip text for over-committed resources
 const OVERCOMMIT_TOOLTIP = "Over-committed: Some containers use more than their requests. Works because other pods aren't using full reservations.";
@@ -70,6 +71,7 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     const fmtVal = (val: any) => formatValue && val != null ? ` (${formatValue(val)})` : '';
 
     // Build tooltip lines
+    const source = useContext(MetricSourceContext);
     const tooltipLines = [];
     if (label) tooltipLines.push(label);
     tooltipLines.push(`Usage: ${Math.round(usage)}%${fmtVal(usageValue)}`);
@@ -85,6 +87,7 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
         tooltipLines.push(OVERCOMMIT_TOOLTIP);
     }
 
+    if (source) tooltipLines.push(source);
     const tooltip = tooltipLines.join('\n');
 
     // Always use blue for usage (consistent across CPU and memory)

@@ -23,5 +23,7 @@ export const pluginCatalog: PluginCatalog = {
     'embedded-browser': diagnostic('embedded-browser'),
     'pod-files': bundled(() => import('./pod-files')),
     'ingress-forwarding': bundled(() => import('./ingress-forwarding')),
+    prometheus: bundled(async () => ({ default: { metricBackends: ['prometheus'] } })),
+    victoriametrics: bundled(async () => ({ default: { metricBackends: ['vmsingle', 'vmcluster'] } })),
     helm: bundled(() => import('./helm')),
 };

@@ -1059,6 +1059,176 @@ export namespace app {
 	        this.hasMore = source["hasMore"];
 	    }
 	}
+	export class MetricChoice {
+	    manual: boolean;
+	    sourceID: string;
+	    problem?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricChoice(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.manual = source["manual"];
+	        this.sourceID = source["sourceID"];
+	        this.problem = source["problem"];
+	    }
+	}
+	export class MetricHistory {
+	    pod?: k8s.PodMetricsHistory;
+	    controller?: k8s.ControllerMetricsHistory;
+	    node?: k8s.NodeMetricsHistory;
+	    nodeMemory?: k8s.NodeMemoryDiagnosticsHistory;
+	    namespace?: k8s.NamespaceMetricsHistory;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricHistory(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pod = this.convertValues(source["pod"], k8s.PodMetricsHistory);
+	        this.controller = this.convertValues(source["controller"], k8s.ControllerMetricsHistory);
+	        this.node = this.convertValues(source["node"], k8s.NodeMetricsHistory);
+	        this.nodeMemory = this.convertValues(source["nodeMemory"], k8s.NodeMemoryDiagnosticsHistory);
+	        this.namespace = this.convertValues(source["namespace"], k8s.NamespaceMetricsHistory);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MetricHistoryRequest {
+	    context: string;
+	    generation: number;
+	    sourceID: string;
+	    requestID: string;
+	    operation: string;
+	    namespace?: string;
+	    name?: string;
+	    container?: string;
+	    controllerType?: string;
+	    duration?: string;
+	    startMs?: number;
+	    endMs?: number;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricHistoryRequest(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.generation = source["generation"];
+	        this.sourceID = source["sourceID"];
+	        this.requestID = source["requestID"];
+	        this.operation = source["operation"];
+	        this.namespace = source["namespace"];
+	        this.name = source["name"];
+	        this.container = source["container"];
+	        this.controllerType = source["controllerType"];
+	        this.duration = source["duration"];
+	        this.startMs = source["startMs"];
+	        this.endMs = source["endMs"];
+	    }
+	}
+	export class MetricSource {
+	    id: string;
+	    endpoint: k8s.MetricEndpoint;
+	    evidence: string;
+	    prefix: string;
+	    check: k8s.MetricCheck;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricSource(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.endpoint = this.convertValues(source["endpoint"], k8s.MetricEndpoint);
+	        this.evidence = source["evidence"];
+	        this.prefix = source["prefix"];
+	        this.check = this.convertValues(source["check"], k8s.MetricCheck);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MetricSources {
+	    context: string;
+	    generation: number;
+	    sources: MetricSource[];
+	    live: MetricChoice;
+	    history: MetricChoice;
+	    discoveryError?: string;
+	    clusterChanged: boolean;
+	    managed: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricSources(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.generation = source["generation"];
+	        this.sources = this.convertValues(source["sources"], MetricSource);
+	        this.live = this.convertValues(source["live"], MetricChoice);
+	        this.history = this.convertValues(source["history"], MetricChoice);
+	        this.discoveryError = source["discoveryError"];
+	        this.clusterChanged = source["clusterChanged"];
+	        this.managed = source["managed"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class MetricsRequestStats {
 	    total: number;
 	    pending: number;
@@ -2837,6 +3007,54 @@ export namespace k8s {
 	        this.uidStatus = source["uidStatus"];
 	    }
 	}
+	export class MetricCheck {
+	    instant: boolean;
+	    range: boolean;
+	    cpu: boolean;
+	    memory: boolean;
+	    sampleAt?: number;
+	    verifiedAt?: number;
+	    problem?: string;
+	    rangeProblem?: string;
+	    usageProblem?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricCheck(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instant = source["instant"];
+	        this.range = source["range"];
+	        this.cpu = source["cpu"];
+	        this.memory = source["memory"];
+	        this.sampleAt = source["sampleAt"];
+	        this.verifiedAt = source["verifiedAt"];
+	        this.problem = source["problem"];
+	        this.rangeProblem = source["rangeProblem"];
+	        this.usageProblem = source["usageProblem"];
+	    }
+	}
+	export class MetricEndpoint {
+	    backend: string;
+	    namespace: string;
+	    service: string;
+	    port: number;
+	    tenant?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new MetricEndpoint(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.backend = source["backend"];
+	        this.namespace = source["namespace"];
+	        this.service = source["service"];
+	        this.port = source["port"];
+	        this.tenant = source["tenant"];
+	    }
+	}
 	
 	export class MultiLogEntry {
 	    // Go type: time
@@ -3189,6 +3407,8 @@ export namespace k8s {
 		}
 	}
 	export class NodeMetricsResult {
+	    source?: string;
+	    sourceLabel?: string;
 	    available: boolean;
 	    metrics: NodeMetrics[];
 	    error?: string;
@@ -3199,6 +3419,8 @@ export namespace k8s {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.sourceLabel = source["sourceLabel"];
 	        this.available = source["available"];
 	        this.metrics = this.convertValues(source["metrics"], NodeMetrics);
 	        this.error = source["error"];
@@ -3314,6 +3536,8 @@ export namespace k8s {
 		}
 	}
 	export class PodMetricsResult {
+	    source?: string;
+	    sourceLabel?: string;
 	    available: boolean;
 	    metrics: PodMetrics[];
 	    error?: string;
@@ -3324,6 +3548,8 @@ export namespace k8s {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.sourceLabel = source["sourceLabel"];
 	        this.available = source["available"];
 	        this.metrics = this.convertValues(source["metrics"], PodMetrics);
 	        this.error = source["error"];
@@ -3921,6 +4147,7 @@ export namespace rows {
 	    }
 	}
 	export class OverlayInfo {
+	    sourceLabel?: string;
 	    available?: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -3929,6 +4156,7 @@ export namespace rows {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceLabel = source["sourceLabel"];
 	        this.available = source["available"];
 	    }
 	}

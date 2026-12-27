@@ -650,7 +650,7 @@ func (v *View) stateLocked(withFilterable bool) ViewState {
 	if len(v.cfg.ovPlans) > 0 || v.pods != nil {
 		st.Overlays = make(map[string]OverlayInfo, len(v.cfg.ovPlans)+1)
 		for _, p := range v.cfg.ovPlans {
-			st.Overlays[p.name] = OverlayInfo{Available: v.ov[p.name].AvailableState()}
+			st.Overlays[p.name] = v.ov[p.name].info()
 		}
 		if v.pods != nil {
 			st.Overlays["pods"] = OverlayInfo{Available: BoolPtr(v.pods.ready())}

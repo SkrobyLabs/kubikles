@@ -75,7 +75,7 @@ const kubernetesConfigSchema = z.object({
 
 // Metrics config
 const metricsConfigSchema = z.object({
-  preferredSource: z.enum(['auto', 'k8s', 'prometheus']).optional(),
+  preferredSource: z.enum(['auto', 'k8s', 'prometheus', 'victoriametrics']).optional(),
 });
 
 // Performance config

@@ -5,7 +5,8 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline';
 export const sourceOptions = [
     { value: 'auto', label: 'Auto' },
     { value: 'k8s', label: 'K8s Metrics API' },
-    { value: 'prometheus', label: 'Prometheus' }
+    { value: 'prometheus', label: 'Prometheus' },
+    { value: 'victoriametrics', label: 'VictoriaMetrics' },
 ];
 
 // Simple dropdown component matching SearchSelect styling

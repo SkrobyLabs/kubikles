@@ -1,3 +1,4 @@
+import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState, useCallback, useContext, useEffect } from 'react';
 import { MainListContext } from '~/context/MainListContext';
 import { hasListFocus, subscribeListFocus } from '~/lib/links/listFocus';
@@ -77,7 +78,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     const nodesLoading: boolean = topologyOnView ? viewNodes.loading : loading;
 
     // Delay metrics fetch until nodes are loaded to prioritize showing node list first
-    const { metrics, available: metricsAvailable } = useNodeMetrics(isVisible && (!view || topologyOnView), !nodesLoading && nodes.length > 0);
+    const { metrics, available: metricsAvailable, sourceLabel } = useNodeMetrics(isVisible && (!view || topologyOnView), !nodesLoading && nodes.length > 0);
     // In view mode the backend polls the metrics source while the view is open.
     useMetricsOverlayConfig(isVisible && !!view);
     const metricsAvailability = useOverlayAvailability(viewSnapshot, OVERLAY_NODE_METRICS);
@@ -346,7 +347,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     );
 
     if (viewMode === 'topology') {
-        return (
+        return <MetricSourceContext.Provider value={sourceLabel}>
             <ResourceList loadState={loadState}
                 title="Nodes"
                 columns={columns}
@@ -369,11 +370,11 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                     />
                 }
             />
-        );
+        </MetricSourceContext.Provider>;
     }
 
     return (
-        <>
+        <MetricSourceContext.Provider value={view ? viewSnapshot?.state?.overlays?.[OVERLAY_NODE_METRICS]?.sourceLabel : sourceLabel}>
             <ResourceList
                 title="Nodes"
                 columns={view ? viewColumns : columns}
@@ -398,6 +399,6 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                 actionLabel={bulkActionModal.action === 'uncordon' ? 'Uncordon' : 'Cordon'}
                 onExportYaml={exportYaml}
             />
-        </>
+        </MetricSourceContext.Provider>
     );
 }

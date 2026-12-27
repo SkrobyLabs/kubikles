@@ -11,8 +11,8 @@ describe('node diagnostics request separation', () => {
     it('keeps diagnostic Wails calls out of the Metrics overview owner', () => {
         const metricsTab = readComponent('NodeMetricsTab.tsx');
 
-        expect(metricsTab).toContain('GetNodeMetricsHistory');
-        expect(metricsTab).not.toContain('GetNodeMemoryDiagnosticsHistory');
+        expect(metricsTab).toContain("useMetricHistory('node',");
+        expect(metricsTab).not.toContain("useMetricHistory('nodeMemory',");
         expect(metricsTab).not.toContain('NodeMemoryDiagnosticView');
         expect(metricsTab).not.toContain('Memory diagnostics');
     });
@@ -20,10 +20,10 @@ describe('node diagnostics request separation', () => {
     it('loads diagnostic history only from the Diagnostics tab owner', () => {
         const diagnosticsTab = readComponent('NodeMemoryDiagnosticsTab.tsx');
 
-        expect(diagnosticsTab).toContain('GetNodeMemoryDiagnosticsHistory');
-        expect(diagnosticsTab).toContain('GetNodeMemoryDiagnosticsHistoryRange');
-        expect(diagnosticsTab).toContain('node-memory-diagnostics-${nodeName}');
-        expect(diagnosticsTab).toContain('CancelMetricsRequest(requestId)');
+        expect(diagnosticsTab).toContain("useMetricHistory('nodeMemory',");
+        expect(diagnosticsTab).toContain('duration, zoomRange, isStale');
+        const hook = readComponent('../../hooks/useMetricHistory.ts');
+        expect(hook).toContain('CancelMetricsRequest(requestID)');
     });
 
     it('exposes Diagnostics next to Basic and Metrics at the node level', () => {

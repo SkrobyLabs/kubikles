@@ -46,6 +46,7 @@ func (a *App) SwitchContext(name string) error {
 	if err := a.k8sClient.SwitchContext(name); err != nil {
 		return err
 	}
+	a.metrics.invalidate()
 
 	// Cancel any pending connection test
 	a.CancelConnectionTest()
@@ -187,6 +188,8 @@ func (a *App) UpdateContextDetail(name string, req k8s.ContextUpdateRequest) err
 	}
 
 	if isActive {
+		a.metrics.invalidate()
+		a.notifyMetricsChanged()
 		a.CancelConnectionTest()
 		if a.eventCoalescer != nil {
 			a.eventCoalescer.Clear()

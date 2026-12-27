@@ -21,6 +21,7 @@ const otherIcons = new Map<string, MenuItemDef['icon']>([
     ['ai', SparklesIcon], ['companion', DevicePhoneMobileIcon],
     ['cert-viewer', DocumentCheckIcon], ['helm', ALL_MENU_ITEMS.helmreleases.icon],
     ['pod-files', FolderIcon], ['ingress-forwarding', ALL_MENU_ITEMS.ingressforwards.icon],
+    ['prometheus', ALL_MENU_ITEMS['metrics-overview'].icon], ['victoriametrics', ALL_MENU_ITEMS['metrics-overview'].icon],
 ]);
 
 function moveSwitch(event: KeyboardEvent<HTMLButtonElement>) {

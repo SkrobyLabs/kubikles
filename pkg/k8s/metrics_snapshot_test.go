@@ -228,6 +228,16 @@ func TestMetricsRefetchAfterContextSwitchAndTTL(t *testing.T) {
 		t.Fatalf("context switch must refetch, pods listed %d times", src.pods.Load())
 	}
 
+	// Reloading the same alias with a new cluster or client must also
+	// discard samples from the original client within the normal TTL.
+	c.mu.Lock()
+	c.metricsClusterID = "different-cluster"
+	c.metricsClientGeneration++
+	c.mu.Unlock()
+	if _, err := c.GetPodMetrics(); err != nil || src.pods.Load() != 3 {
+		t.Fatalf("reused alias retained an old snapshot: %v", err)
+	}
+
 	c.metricsSnap.mu.Lock()
 	c.metricsSnap.ttl = time.Nanosecond
 	c.metricsSnap.mu.Unlock()
@@ -235,7 +245,7 @@ func TestMetricsRefetchAfterContextSwitchAndTTL(t *testing.T) {
 	if _, err := c.GetPodMetrics(); err != nil {
 		t.Fatal(err)
 	}
-	if src.pods.Load() != 3 {
+	if src.pods.Load() != 4 {
 		t.Fatalf("expired snapshot must refetch, pods listed %d times", src.pods.Load())
 	}
 }

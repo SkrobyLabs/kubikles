@@ -21,6 +21,8 @@ async function launch(page: Page, view: string, mode: 'desktop' | 'managed' | 'd
             { id: 'helm', name: 'Helm', permissions: { 'helm.releases.write': true } },
             { id: 'pod-files', name: 'Pod Files', permissions: { 'pod.files.write': true, 'pod.files.download': true, 'pod.files.helper': true } },
             { id: 'ingress-forwarding', name: 'Ingress Forwarding', permissions: { 'ingress.forward.start': true } },
+            { id: 'prometheus', name: 'Prometheus', permissions: { 'metrics.discover': true, 'metrics.query': true } },
+            { id: 'victoriametrics', name: 'VictoriaMetrics', permissions: { 'metrics.discover': false, 'metrics.query': true } },
             { id: 'flow-timeline', name: 'Flow Timeline', permissions: { 'timeline.logs': true } },
             { id: 'multi-log-viewer', name: 'Multi-Pod Logs' },
             { id: 'resource-diff', name: 'Resource Diff' },
@@ -114,6 +116,29 @@ async function launch(page: Page, view: string, mode: 'desktop' | 'managed' | 'd
             const permissions = update ? { ...notes.permissions, 'clipboard.write': false } : base.permissions;
             pending = structuredClone({ ...base, permissions, local });
             return { plugin: structuredClone(pending), token: 'download-' + local.version, currentRevision: current?.revision };
+        }
+        type Endpoint = { backend: string; service: string; namespace: string; port: number; tenant?: string };
+        let generation = 1;
+        let tested: Endpoint | undefined;
+        let selectedMetrics: Endpoint | undefined;
+        const metricCalls = { tests: [] as Endpoint[], selections: [] as string[] };
+        const metricListeners = new Set<(name: string) => void>();
+        Object.assign(window, { metricCalls });
+        const metricSource = (endpoint: Endpoint, id: string) => ({
+            id, endpoint, evidence: 'Service name or labels',
+            prefix: endpoint.tenant ? '/select/' + endpoint.tenant + '/prometheus' : '',
+            check: endpoint.backend === 'vmcluster' && !endpoint.tenant ? { problem: 'tenant required' } :
+                { instant: true, range: true, cpu: true, memory: true, verifiedAt: Date.now(), sampleAt: Date.now() - 13000 },
+        });
+        function sources() {
+            const vm = plugins.find(p => p.id === 'victoriametrics')!;
+            const sources = [metricSource({ namespace: 'ops', service: 'prometheus', port: 9090, backend: 'prometheus' }, 'prom')];
+            if (vm.permissions?.['metrics.discover']) {
+                sources.push(metricSource({ namespace: 'ops', service: 'vmselect-demo', port: 8481, backend: 'vmcluster' }, 'select'));
+            }
+            if (selectedMetrics) sources.push(metricSource(selectedMetrics, 'pinned'));
+            return { context: 'example', generation, managed: mode === 'managed', sources,
+                live: { sourceID: 'prom', manual: false }, history: { sourceID: selectedMetrics ? 'pinned' : 'prom', manual: !!selectedMetrics } };
         }
         let problems: string[] = [];
         const app: Record<string, (...args: any[]) => unknown> = {
@@ -312,7 +337,29 @@ async function launch(page: Page, view: string, mode: 'desktop' | 'managed' | 'd
                 return [{ daysUntilExpiry: 30 }];
             },
             GetK8sInitError: () => '',
-            GetPodMetrics: () => ({ available: true, metrics: [] }),
+            GetLivePodMetrics: () => ({ available: true, metrics: [], source: 'k8s' }),
+            GetLiveNodeMetrics: () => ({ available: true, metrics: [], source: 'k8s', sourceLabel: 'Kubernetes Metrics API' }),
+            GetMetricsSources: sources,
+            RescanMetricsSources: () => {
+                generation++;
+                metricListeners.forEach(callback => callback('example'));
+                return sources();
+            },
+            TestMetricsService: (ctx, gen, endpoint: Endpoint) => {
+                if (ctx !== 'example' || gen !== generation) throw new Error('Stale metrics request');
+                tested = endpoint;
+                metricCalls.tests.push(endpoint);
+                return metricSource(endpoint, 'verified');
+            },
+            SelectMetricsSource: (ctx, gen, purpose, id) => {
+                if (ctx !== 'example' || gen !== generation || purpose !== 'history' || (id && id !== 'verified')) {
+                    throw new Error('Unexpected selection');
+                }
+                selectedMetrics = id ? tested : undefined;
+                metricCalls.selections.push(id);
+                generation++;
+                metricListeners.forEach(callback => callback('example'));
+            },
             GetCurrentContext: () => 'example',
             ListContexts: () => ['example'],
             ListNamespacesForContext: () => [{ metadata: { name: 'default' } }],
@@ -328,6 +375,11 @@ async function launch(page: Page, view: string, mode: 'desktop' | 'managed' | 'd
             OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
             OnFileDropOff: () => { files.drop = undefined; },
             EventsOnMultiple: (event: string, callback: unknown) => {
+                if (event === 'metrics-sources-changed') {
+                    const listener = callback as (name: string) => void;
+                    metricListeners.add(listener);
+                    return () => metricListeners.delete(listener);
+                }
                 if (event === 'file:progress' || event === 'file:helper') {
                     const listeners = event === 'file:helper' ? files.helpers : files.progress;
                     const fn = callback as (payload: any) => void;
@@ -390,7 +442,7 @@ test('opens installed controls first and reviews a direct plugin URL without vis
     const input = panel.getByRole('textbox', { name: 'Plugin URL' });
     const review = panel.getByRole('region', { name: 'Review plugin' });
     const url = 'https://plugins.example/notes.json';
-    await expect(panel.getByRole('switch')).toHaveCount(13);
+    await expect(panel.getByRole('switch')).toHaveCount(15);
     await expect(panel.getByRole('tablist')).toHaveCount(0);
     await expect(panel.getByRole('article')).toHaveCount(0);
     await add.click();
@@ -410,7 +462,7 @@ test('opens installed controls first and reviews a direct plugin URL without vis
     await expect(input).toHaveValue(url);
     await input.press('Escape');
     await expect(add).toBeFocused();
-    await expect(panel.getByRole('switch')).toHaveCount(13);
+    await expect(panel.getByRole('switch')).toHaveCount(15);
     await add.click();
     await input.fill(url);
     await panel.getByRole('button', { name: 'Continue' }).click();
@@ -627,7 +679,7 @@ test('recovers a catalog load failure without hiding installed controls or bypas
     await settings(page);
     const panel = page.getByRole('region', { name: 'Plugins', exact: true });
     await expect(panel.getByRole('alert')).toContainText('Storage offline');
-    await expect(panel.getByRole('switch')).toHaveCount(13);
+    await expect(panel.getByRole('switch')).toHaveCount(15);
     await page.evaluate(() => (window as any).retryCatalog());
     await panel.getByRole('button', { name: 'Retry' }).click();
     await expect(panel.getByRole('alert')).toHaveCount(0);
@@ -930,7 +982,7 @@ test('finds permissions from Settings and restores disclosures when search clear
     await expect(panel.getByRole('checkbox', { name: /Copy to clipboard/ })).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(search).toHaveValue('');
-    await expect(panel.getByRole('switch')).toHaveCount(13);
+    await expect(panel.getByRole('switch')).toHaveCount(15);
     await expect(scratch).toHaveAttribute('aria-expanded', 'false');
     await scratch.click();
     await expect(panel.getByRole('switch', { name: 'Scratch Pad' })).toBeChecked();
@@ -950,7 +1002,7 @@ test('fits the desktop list and keeps current activation separate from both rest
     await launch(page, 'pods');
     await settings(page);
     const panel = page.getByRole('region', { name: 'Plugins', exact: true });
-    await expect(panel.getByRole('switch')).toHaveCount(13);
+    await expect(panel.getByRole('switch')).toHaveCount(15);
     expect(await panel.evaluate(el => el.parentElement!.scrollHeight <= el.parentElement!.clientHeight)).toBe(true);
     for (const [width, height] of [[1024, 735], [790, 670], [590, 630]]) {
         await page.setViewportSize({ width, height });
@@ -1012,8 +1064,10 @@ test('allows inspection on a managed server without offering edits', async ({ pa
     await expect(panel.getByRole('button', { name: 'Rescan' })).toHaveCount(0);
     await expect(panel.getByText(/save automatically/)).toHaveCount(0);
     await expect(panel.getByText('Managed on the server').first()).toBeVisible();
-    await expect(panel.getByRole('switch', { disabled: true })).toHaveCount(13);
-    await expect(panel.getByRole('checkbox', { disabled: true })).toHaveCount(9);
+    await expect(panel.getByRole('switch', { disabled: true })).toHaveCount(15);
+    await expect(panel.getByRole('checkbox', { disabled: true })).toHaveCount(13);
+    await expect(panel.getByRole('checkbox', { disabled: true, name: /Discover services/i })).toHaveCount(2);
+    await expect(panel.getByRole('checkbox', { disabled: true, name: /Query metrics/i })).toHaveCount(2);
     await panel.getByRole('button', { name: 'Flow Timeline' }).click();
     await expect(panel.getByText('The timeline and its shortcut in pod details disappear.')).toBeVisible();
 });
@@ -1485,4 +1539,52 @@ test('Resource Diff removes pod actions and forgets the source on disable, then 
     await second.click();
     await page.getByRole('button', { name: /Compare with.*example-pod/ }).click();
     await expect(page.getByText('Resources are identical')).toBeVisible();
+});
+
+test('Metrics keeps live data while a tenant is tested, selected for history and cleared', async ({ page }) => {
+    await launch(page, 'metrics-settings');
+    const choices = page.getByRole('region', { name: 'Current selections' });
+    await expect(choices).toContainText('Kubernetes Metrics API');
+    await expect(choices).toContainText('ops/prometheus:9090');
+    await expect(page.getByText('Tenant required')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Enable VictoriaMetrics discovery' }).click();
+    const service = page.getByRole('article', { name: 'ops/vmselect-demo', exact: true });
+    await expect(service).toContainText('Tenant required');
+    await service.getByRole('button', { name: 'Enter tenant' }).click();
+    const form = page.locator('.metric-manual');
+    const testButton = form.getByRole('button', { name: 'Test', exact: true });
+    await expect(testButton).toBeDisabled();
+    await form.getByLabel('Tenant account ID').fill('0');
+    await expect(form).toContainText('/select/0/prometheus/api/v1/query_range');
+    expect(await page.evaluate(() => (window as any).metricCalls.tests)).toHaveLength(0);
+    await testButton.click();
+    await expect(form).toContainText('Range verified');
+    await form.getByLabel('Use vmselect-demo for').selectOption('history');
+    await form.getByRole('button', { name: 'Use for this context' }).click();
+    await expect(choices).toContainText('ops/vmselect-demo:8481 · tenant 0');
+    await expect(choices).toContainText('Kubernetes Metrics API');
+    await choices.getByRole('button', { name: 'Use Auto for History' }).click();
+    await expect(choices).toContainText('ops/prometheus:9090');
+    expect(await page.evaluate(() => (window as any).metricCalls.selections)).toEqual(['verified', '']);
+});
+
+test('Metrics accepts a manual Service without discovery and invalidates a test when the Service changes', async ({ page }) => {
+    await launch(page, 'metrics-settings');
+    await page.getByRole('button', { name: 'Enter Service manually' }).click();
+    const form = page.locator('.metric-manual');
+    await form.getByLabel('Provider').selectOption('vmsingle');
+    await form.getByLabel('Namespace').fill('observability');
+    await form.getByLabel('Service', { exact: true }).fill('vm-read');
+    await expect(form.getByLabel('Port', { exact: true })).toHaveValue('8428');
+    await form.getByRole('button', { name: 'Test', exact: true }).click();
+    await expect(form).toContainText('Range verified');
+    await form.getByLabel('Service', { exact: true }).fill('vm-other');
+    await expect(form.getByRole('button', { name: 'Use for this context' })).toHaveCount(0);
+    await page.setViewportSize({ width: 790, height: 680 });
+    expect(await page.locator('.metric-settings').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Rescan' }).click();
+    await expect(page.getByRole('region', { name: 'Current selections' })).toContainText('ops/prometheus:9090');
+    await page.getByRole('button', { name: 'Manage plugins' }).click();
+    await expect(page.getByRole('switch', { name: 'VictoriaMetrics' })).toBeVisible();
 });

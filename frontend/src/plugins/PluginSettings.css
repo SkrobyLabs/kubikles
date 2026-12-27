@@ -338,7 +338,9 @@
 /* Size against the settings pane, which shares the dialog with the sidebar. */
 @container (min-width: 940px) {
     .plugin-grid { grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr) clamp(6rem, 13cqw, 9rem) 4.5rem; }
-    .plugin-row .plugin-grid { min-height: 34px; }
+    .plugin-group { min-height: 26px; padding-block: 3px; }
+    .plugin-row .plugin-grid, .plugin-name, .plugin-grants label { min-height: 30px; }
+    .plugin-switch { height: 30px; }
 }
 
 @container (max-width: 740px) {

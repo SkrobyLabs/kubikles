@@ -2,7 +2,6 @@ package k8s
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +77,7 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 		return c.debugNodeMetrics()
 	}
 
-	mc, err := c.ensureMetricsClient()
+	mc, key, err := c.ensureMetricsClient()
 	if err != nil {
 		return &NodeMetricsResult{Available: false, Error: err.Error()}, nil
 	}
@@ -95,7 +94,7 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 
 	g.Go(func() error {
 		var err error
-		nodeMetricsList, err = c.snapshotNodeMetrics(mc)
+		nodeMetricsList, err = c.snapshotNodeMetrics(mc, key)
 		return err
 	})
 
@@ -113,7 +112,7 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 
 	g.Go(func() error {
 		var err error
-		podMetricsList, err = c.snapshotPodMetrics(mc)
+		podMetricsList, err = c.snapshotPodMetrics(mc, key)
 		// Pod metrics might fail, but we can still return node metrics without committed
 		podMetricsErr = err
 		return nil // Don't fail the group for pod metrics
@@ -251,10 +250,14 @@ func (c *Client) GetNodeMetrics() (*NodeMetricsResult, error) {
 // GetNodeMetricsFromPrometheus fetches node metrics from Prometheus as a fallback when metrics-server is unavailable
 
 func (c *Client) GetNodeMetricsFromPrometheus(contextName string, info *PrometheusInfo) (*NodeMetricsResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	return c.GetNodeMetricsFromPrometheusWithContext(context.Background(), contextName, info)
+}
+
+func (c *Client) GetNodeMetricsFromPrometheusWithContext(parent context.Context, contextName string, info *PrometheusInfo) (*NodeMetricsResult, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 
-	cs, err := c.getClientsetForContext(contextName)
+	cs, err := c.metricClient(contextName, info)
 	if err != nil {
 		return &NodeMetricsResult{Available: false, Error: err.Error()}, nil
 	}
@@ -373,12 +376,8 @@ func (c *Client) GetNodeMetricsFromPrometheus(contextName string, info *Promethe
 			if !ok {
 				continue
 			}
-			if len(r.Value) >= 2 {
-				if valStr, ok := r.Value[1].(string); ok {
-					if val, err := strconv.ParseFloat(valStr, 64); err == nil {
-						values[strings.ToLower(node)] = val
-					}
-				}
+			if val, ok := metricNumber(r.Value); ok {
+				values[strings.ToLower(node)] = val
 			}
 		}
 		return values
@@ -428,12 +427,8 @@ func (c *Client) GetNodeMetricsFromPrometheus(contextName string, info *Promethe
 			if !okNs || !okPod {
 				continue
 			}
-			if len(r.Value) >= 2 {
-				if valStr, ok := r.Value[1].(string); ok {
-					if val, err := strconv.ParseFloat(valStr, 64); err == nil {
-						values[ns+"/"+pod] = val
-					}
-				}
+			if val, ok := metricNumber(r.Value); ok {
+				values[ns+"/"+pod] = val
 			}
 		}
 		return values
@@ -473,8 +468,13 @@ func (c *Client) GetNodeMetricsFromPrometheus(contextName string, info *Promethe
 		requests := requestsMap[name]
 
 		lowerName := strings.ToLower(name)
-		cpuUsageMilli := int64(cpuUsage[lowerName] * 1000) // cores to millicores
-		memUsageBytes := int64(memUsage[lowerName])
+		cpu, hasCPU := cpuUsage[lowerName]
+		mem, hasMemory := memUsage[lowerName]
+		if !hasCPU || !hasMemory {
+			continue
+		}
+		cpuUsageMilli := int64(cpu * 1000) // cores to millicores
+		memUsageBytes := int64(mem)
 
 		// Committed = per-pod sum of max(usage, requested), clamped to at least
 		// node-level usage (container sums can trail node usage due to system
@@ -504,16 +504,23 @@ func (c *Client) GetNodeMetricsFromPrometheus(contextName string, info *Promethe
 		})
 	}
 
+	if len(result) == 0 {
+		return &NodeMetricsResult{Error: "No matching CPU and memory samples"}, nil
+	}
 	return &NodeMetricsResult{Available: true, Metrics: result}, nil
 }
 
 // GetPodMetricsFromPrometheus fetches pod metrics from Prometheus as a fallback when metrics-server is unavailable
 
 func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *PrometheusInfo) (*PodMetricsResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	return c.GetPodMetricsFromPrometheusWithContext(context.Background(), contextName, info)
+}
+
+func (c *Client) GetPodMetricsFromPrometheusWithContext(parent context.Context, contextName string, info *PrometheusInfo) (*PodMetricsResult, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 
-	cs, err := c.getClientsetForContext(contextName)
+	cs, err := c.metricClient(contextName, info)
 	if err != nil {
 		return &PodMetricsResult{Available: false, Error: err.Error()}, nil
 	}
@@ -558,20 +565,21 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 
 	// Query Prometheus for pod-level metrics in parallel
 	var cpuUsageResult, memUsageResult *PrometheusQueryResult
+	var cpuErr, memErr error
 	var podInfoResult *PrometheusQueryResult
 
 	g, gctx := errgroup.WithContext(ctx)
 
 	// Pod CPU usage (rate over 5m, excluding POD sandbox containers)
 	g.Go(func() error {
-		cpuUsageResult, _ = c.QueryPrometheusWithContext(gctx, contextName, info,
+		cpuUsageResult, cpuErr = c.QueryPrometheusWithContext(gctx, contextName, info,
 			`sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]))`)
 		return nil
 	})
 
 	// Pod Memory usage (working set, excluding POD sandbox containers)
 	g.Go(func() error {
-		memUsageResult, _ = c.QueryPrometheusWithContext(gctx, contextName, info,
+		memUsageResult, memErr = c.QueryPrometheusWithContext(gctx, contextName, info,
 			`sum by (namespace, pod) (container_memory_working_set_bytes{container!="", container!="POD"})`)
 		return nil
 	})
@@ -584,6 +592,12 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 	})
 
 	_ = g.Wait() // All goroutines return nil, wait just for synchronization
+	if cpuErr != nil {
+		return &PodMetricsResult{Error: metricFailure(cpuErr)}, nil
+	}
+	if memErr != nil {
+		return &PodMetricsResult{Error: metricFailure(memErr)}, nil
+	}
 
 	// Helper to extract pod-keyed values from Prometheus result (namespace + pod labels)
 	extractPodValues := func(result *PrometheusQueryResult) map[string]float64 {
@@ -597,12 +611,8 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 			if !nsOk || !podOk {
 				continue
 			}
-			if len(r.Value) >= 2 {
-				if valStr, ok := r.Value[1].(string); ok {
-					if val, err := strconv.ParseFloat(valStr, 64); err == nil {
-						values[ns+"/"+pod] = val
-					}
-				}
+			if val, ok := metricNumber(r.Value); ok {
+				values[ns+"/"+pod] = val
 			}
 		}
 		return values
@@ -613,7 +623,7 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 
 	// Check if we have any usage data
 	if len(cpuUsage) == 0 && len(memUsage) == 0 {
-		return &PodMetricsResult{Available: false, Error: "prometheus returned no pod usage metrics"}, nil
+		return &PodMetricsResult{Available: false, Error: "No matching pod usage series"}, nil
 	}
 
 	// Build pod-to-node mapping from kube_pod_info
@@ -658,8 +668,13 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 			continue // Skip pods without API request data or a node mapping
 		}
 
-		cpuUsageMilli := int64(cpuUsage[key] * 1000) // cores to millicores
-		memUsageBytes := int64(memUsage[key])
+		cpu, hasCPU := cpuUsage[key]
+		mem, hasMemory := memUsage[key]
+		if !hasCPU || !hasMemory {
+			continue
+		}
+		cpuUsageMilli := int64(cpu * 1000) // cores to millicores
+		memUsageBytes := int64(mem)
 
 		// Committed = max(usage, requested)
 		cpuCommitted := cpuUsageMilli
@@ -688,6 +703,9 @@ func (c *Client) GetPodMetricsFromPrometheus(contextName string, info *Prometheu
 		})
 	}
 
+	if len(result) == 0 {
+		return &PodMetricsResult{Error: "No matching CPU and memory samples"}, nil
+	}
 	return &PodMetricsResult{Available: true, Metrics: result}, nil
 }
 
@@ -698,7 +716,7 @@ func (c *Client) GetPodMetrics() (*PodMetricsResult, error) {
 		return c.debugPodMetrics()
 	}
 
-	mc, err := c.ensureMetricsClient()
+	mc, key, err := c.ensureMetricsClient()
 	if err != nil {
 		return &PodMetricsResult{Available: false, Error: err.Error()}, nil
 	}
@@ -713,7 +731,7 @@ func (c *Client) GetPodMetrics() (*PodMetricsResult, error) {
 
 	g.Go(func() error {
 		var err error
-		podMetricsList, err = c.snapshotPodMetrics(mc)
+		podMetricsList, err = c.snapshotPodMetrics(mc, key)
 		return err
 	})
 
