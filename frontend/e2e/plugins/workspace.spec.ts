@@ -734,3 +734,25 @@ test('node readings fit beside the inspector and the list returns to the same ro
     await grid.getByRole('button', {name: 'Back to Nodes'}).click();
     await expect(row).toBeFocused();
 });
+
+test('row actions keep focus in the open menu, scroll to the last action and return to the trigger', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 460 });
+    await launch(page, 'pods');
+    const trigger = page.getByRole('button', { name: 'Actions for example-pod', exact: true });
+    await trigger.press('Enter');
+    const menu = page.getByRole('group', { name: 'Actions for example-pod' });
+    await expect(menu.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(menu.getByRole('button').last()).toBeFocused();
+    await expect.poll(() => menu.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await trigger.press('Space');
+    await expect(menu.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(trigger).toBeFocused();
+    await expect(menu).toHaveCount(0);
+});

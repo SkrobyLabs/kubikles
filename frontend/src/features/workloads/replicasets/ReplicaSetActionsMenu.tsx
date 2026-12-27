@@ -1,52 +1,16 @@
-import React, { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { PencilSquareIcon, TrashIcon, EllipsisVerticalIcon, DocumentTextIcon, ShareIcon, ArrowsPointingOutIcon } from '@heroicons/react/24/outline';
+import RowActions from '~/components/shared/RowActions';
+import { PencilSquareIcon, TrashIcon, DocumentTextIcon, ShareIcon, ArrowsPointingOutIcon } from '@heroicons/react/24/outline';
 import ComparisonMenuItems from '~/components/shared/ComparisonMenuItems';
 
 export default function ReplicaSetActionsMenu({ replicaSet, isOpen, menuPosition, onOpenChange, onEditYaml, onShowDependencies, onDelete, onViewLogs, onScale }: any) {
-    const buttonRef = useRef<any>(null);
-    const menuRef = useRef<any>(null);
-
-    useEffect(() => {
-        if (!isOpen) return;
-
-        const handleClickOutside = (event: any) => {
-            if (buttonRef.current && !buttonRef.current.contains(event.target) &&
-                menuRef.current && !menuRef.current.contains(event.target)) {
-                onOpenChange(false);
-            }
-        };
-
-        const handleScroll = () => {
-            onOpenChange(false);
-        };
-
-        document.addEventListener('mousedown', handleClickOutside);
-        window.addEventListener('scroll', handleScroll, true);
-
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-            window.removeEventListener('scroll', handleScroll, true);
-        };
-    }, [isOpen, onOpenChange]);
-
-    const toggleMenu = (e: any) => {
-        e.stopPropagation();
-        onOpenChange(!isOpen, buttonRef.current);
-    };
-
-    const handleAction = (action: any) => {
+    const handleAction = (action: () => void) => {
         onOpenChange(false);
         action();
     };
 
-    const menu = (
-        <div
-            ref={menuRef}
-            className="w-48 bg-surface-light border border-border rounded-md shadow-lg py-1"
-            style={{ position: 'fixed', top: menuPosition.top === undefined ? undefined : `${menuPosition.top}px`, bottom: menuPosition.bottom === undefined ? undefined : `${menuPosition.bottom}px`, left: `${menuPosition.left}px`, maxHeight: `${menuPosition.maxHeight}px`, overflowY: 'auto', zIndex: 99999 }}
-            onClick={(e) => e.stopPropagation()}
-        >
+    return (
+        <RowActions name={replicaSet.metadata?.name} namespace={replicaSet.metadata?.namespace} isOpen={isOpen}
+            menuPosition={menuPosition} onOpenChange={onOpenChange}>
             <button
                 onClick={(e) => { e.stopPropagation(); handleAction(() => onViewLogs(replicaSet)); }}
                 className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-surface-hover flex items-center gap-2"
@@ -91,19 +55,6 @@ export default function ReplicaSetActionsMenu({ replicaSet, isOpen, menuPosition
                 <TrashIcon className="h-4 w-4" />
                 Delete
             </button>
-        </div>
-    );
-
-    return (
-        <>
-            <button
-                ref={buttonRef}
-                onClick={toggleMenu}
-                className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-            >
-                <EllipsisVerticalIcon className="h-5 w-5" />
-            </button>
-            {isOpen && createPortal(menu, document.body)}
-        </>
+        </RowActions>
     );
 }
