@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import DraftEditor from '~/components/shared/DraftEditor';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { CheckManifest, CreateResourceYAML } from 'wailsjs/go/app/App';
 import { useK8s, useNotification, useTheme } from '~/context';
@@ -144,7 +144,7 @@ function CreateDraft({ view, namespace, onClose, onSuccess }: Props) {
             </button>)}
         </div>}
         <div className="min-h-0 flex-1 overflow-hidden">
-            <Editor height="100%" defaultLanguage="yaml" value={content}
+            <DraftEditor height="100%" defaultLanguage="yaml" value={content}
                 theme={currentTheme?.type === 'light' ? 'light' : 'vs-dark'}
                 onChange={value => { if (!locked) edit(value ?? ''); }}
                 onMount={instance => {

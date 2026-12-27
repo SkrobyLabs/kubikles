@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useRef } from 'react';
-import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react';
+import { DiffEditor, type OnMount } from '@monaco-editor/react';
+import MonacoDraft from '~/components/shared/DraftEditor';
 import yaml from 'js-yaml';
 import { useNotification, useTheme, useK8s, useUI } from '~/context';
 import { BookmarkIcon, ClipboardDocumentIcon, SparklesIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -198,7 +199,7 @@ function DraftSurface({ id, spec, session, onPin, persist }: TextEditorProps & {
             }}>Go to line {review.line}, column {review.column}</button>
         </div>}
         <div className="flex-1 min-h-40" hidden={!!preview}>
-            <Editor height="100%" language={language} value={content} onChange={value => update('content', value || '')}
+            <MonacoDraft height="100%" language={language} value={content} onChange={value => update('content', value || '')}
                 onMount={editor => { editorRef.current = editor; }} theme={theme} options={options}/>
         </div>
         {preview && <>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import DraftEditor from '~/components/shared/DraftEditor';
 import { GetConfigMapYaml, GetSecretYaml, UpdateConfigMapYaml, UpdateSecretYaml, SaveDataEntryValue } from 'wailsjs/go/app/App';
 import { useK8s, useNotification, useTheme } from '~/context';
 import { CertificateLinks } from '~/plugins/CertificateMatches';
@@ -254,7 +254,7 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
         {yaml ? <>
             {secret && <p className="inspection-message px-4">Data and annotations are masked. Change individual values in Keys.</p>}
             <div className="flex-1 min-h-0 overflow-hidden">
-                <Editor height="100%" defaultLanguage="yaml" value={source} onChange={v => { setSource(v ?? ''); setDirty(true); }}
+                <DraftEditor height="100%" defaultLanguage="yaml" value={source} onChange={v => { setSource(v ?? ''); setDirty(true); }}
                     onMount={(editor, monaco) => editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => action.current())}
                     theme={currentTheme?.type === 'light' ? 'light' : 'vs-dark'}
                     options={{ automaticLayout: true, readOnly: busy, fontSize: 13, scrollBeyondLastLine: false, minimap: { enabled: false } }} />

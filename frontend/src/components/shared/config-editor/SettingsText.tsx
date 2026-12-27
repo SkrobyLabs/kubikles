@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import Editor, { type Monaco } from '@monaco-editor/react';
+import type { Monaco } from '@monaco-editor/react';
+import DraftEditor from '../DraftEditor';
 import type { editor } from 'monaco-editor';
 import { useTheme } from '~/context';
 import SettingsHeader, { type Navigate } from './SettingsHeader';
@@ -90,10 +91,9 @@ export default function SettingsText({ mode, navigate, source, content, path, di
                         onClick={() => navigate('ui', selected.path)}>Open {selected.field.label || selected.path}</button>}
                 </div>
                 <div className="min-h-0 flex-1">
-                    <Editor path={mode === 'json' ? uri : 'file:///kubikles/preferences.ini'}
+                    <DraftEditor path={mode === 'json' ? uri : 'file:///kubikles/preferences.ini'}
                         language={mode === 'json' ? 'json' : 'ini'} theme={currentTheme?.type === 'light' ? 'vs' : 'vs-dark'}
-                        value={content} onChange={value => edit(value ?? '')}
-                        onMount={(instance, monaco) => mounted({ instance, monaco })}
+                        value={content} onChange={edit} onMount={(instance, monaco) => mounted({ instance, monaco })}
                         options={{
                             ariaLabel: 'Settings draft', minimap: { enabled: false }, lineNumbers: 'on',
                             folding: true, glyphMargin: true, automaticLayout: true, scrollBeyondLastLine: false,

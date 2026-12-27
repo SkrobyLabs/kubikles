@@ -590,3 +590,29 @@ test('AI provider restrictions narrow all desktop grants in the actual reviewed 
     expect(request[4]).not.toContain('mcp__kubikles__run_command');
     expect(request[5]).toEqual([]);
 });
+
+test('settings captures the first JSON edit while Monaco is still attaching the editor', async ({ page }) => {
+    await launch(page, 'pods');
+    const panel = await openSettings(page);
+    await panel.getByRole('button', { name: 'Flat', exact: true }).click();
+    await settingsDraft(page, 'ini');
+    // Monaco exposes a new model before the React wrapper installs onChange.
+    // Change the draft in this precise window, without waiting on timers.
+    await page.evaluate(() => {
+        const subscription = (window as any).monaco.editor.onDidCreateModel((model: any) => {
+            if (model.uri.path !== '/kubikles/preferences.json') return;
+            subscription.dispose();
+            const data = JSON.parse(model.getValue());
+            data.kubernetes.apiTimeoutMs = 81234;
+            model.setValue(JSON.stringify(data, null, 2));
+        });
+    });
+    await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+    expect(JSON.parse(await settingsDraft(page, 'json')).kubernetes.apiTimeoutMs).toBe(81234);
+    await expect(panel.getByRole('complementary', { name: 'Review changes' })).toContainText('81234');
+    await page.keyboard.press('Control+s');
+    await expect(panel.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kubikles_settings')!))).toMatchObject({
+        kubernetes: { apiTimeoutMs: 81234 },
+    });
+});

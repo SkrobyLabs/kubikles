@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import DraftEditor from '~/components/shared/DraftEditor';
 import { useK8s, useNotification, useTheme, useUI } from '~/context';
 import { ResolveTopLevelOwner } from '~/lib/wailsjs-adapter/go/app/App';
 import { reviewRevisions, revision, serverIssue, type Resolution } from '~/lib/manifestMerge';
@@ -295,7 +295,7 @@ function ResourceEditor({ resourceType, namespace = '', resourceName, onClose, g
         </div>
         {!base && <p className="inspection-message p-3">{busy && 'Loading YAML…'}</p>}
         {base && <div className="flex-1 min-h-0" hidden={review}>
-            <Editor height="100%" defaultLanguage="yaml" value={content} onMount={onMount}
+            <DraftEditor height="100%" defaultLanguage="yaml" value={content} onMount={onMount}
                 theme={currentTheme?.type === 'light' ? 'light' : 'vs-dark'}
                 onChange={text => {
                     if (locked || review) return;

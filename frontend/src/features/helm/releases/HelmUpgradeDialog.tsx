@@ -5,7 +5,7 @@ import ValueComparison from './ValueComparison';
 import './helm.css';
 import { useK8s, useNotification } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
-import Editor from '@monaco-editor/react';
+import DraftEditor from '~/components/shared/DraftEditor';
 import HelmPreviewDialog from './HelmPreviewDialog';
 // @ts-ignore
 import yaml from 'js-yaml';
@@ -837,7 +837,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                                     {valuesError}
                                                 </div>
                                             ) : (
-                                                <Editor
+                                                <DraftEditor
                                                     height="100%"
                                                     language={valuesFormat}
                                                     value={valuesContent}
