@@ -264,3 +264,24 @@ select.workspace-control { padding-right: 28px; }
     .connection-draft { display:block; overflow:auto; }
     .connection-draft aside { border-left:none; border-top:1px solid var(--color-border); }
 }
+
+.command-backdrop { position:fixed; inset:0; z-index:120; display:flex; justify-content:center; padding-top:12vh; align-items:flex-start; background:rgb(14 24 42 / 48%); }
+.command-window { width:min(790px,94vw); background:var(--color-surface); border:1px solid var(--color-border); border-radius:12px; color:var(--workspace-ink); box-shadow:0 14px 50px #11192836; overflow:hidden; font-size:13px; }
+.command-window > label, .command-window > footer { padding:12px 16px; color:var(--workspace-muted); font-size:12px; }
+.command-window input { padding:6px; color:var(--color-text); }
+.command-body { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); border-block:1px solid var(--color-border); }
+.command-body aside { padding:18px; background:var(--color-background); overflow-wrap:anywhere; max-height:50vh; overflow:auto; }
+.command-body b { color:var(--color-text); font-size:15px; }
+.command-body p { margin-top:12px; }
+.command-body [role=listbox] { max-height:50vh; overflow:auto; }
+.command-body button { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 15px; gap:10px; text-align:left; }
+.command-body button > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.command-body button > small { max-width:55%; color:var(--workspace-muted); }
+.command-body button[aria-selected=true] { box-shadow:inset 3px 0 var(--color-primary); background:var(--workspace-tint); color:var(--color-primary); }
+.command-body button[aria-disabled=true] > span { color:var(--workspace-muted); text-decoration:underline dotted; }
+@media(max-width:620px) {
+    .command-body { grid-template-columns:minmax(0,1fr); }
+    .command-body [role=listbox] { max-height:37vh; }
+    .command-body aside { max-height:19vh; padding:8px 14px; }
+    .command-body p { margin-top:4px; }
+}

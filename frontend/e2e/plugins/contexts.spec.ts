@@ -72,3 +72,19 @@ test('offline snapshots are inert until a retry reloads the resource list', asyn
     await clickRow(page, 'example-pod');
     await expect(page.locator('.object-heading')).toContainText('example-pod');
 });
+
+test('palette previews selected object commands without moving keyboard focus', async ({ page }) => {
+    await launch(page, 'pods');
+    await clickRow(page, 'example-pod');
+    await page.keyboard.press('Control+Shift+p');
+    const input = page.getByRole('combobox', { name: 'Search commands and resources' });
+    const modal = page.getByRole('dialog', { name: 'Command palette' });
+    await expect(input).toBeFocused();
+    await expect(modal.locator('aside')).toContainText('example / default / Pod / example-pod');
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant','command-1');
+    await expect(input).toBeFocused();
+    await input.fill('analyze flow');
+    await input.press('Enter');
+    await expect(page.getByRole('button', { name: 'Analyze', exact: true })).toBeEnabled();
+});

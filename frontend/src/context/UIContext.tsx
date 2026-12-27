@@ -15,7 +15,7 @@ export interface BottomTab {
     context?: string | null; // null = context-independent, undefined = use current context, string = specific context
     keepAlive?: boolean;
     actionLabel?: string;
-    resourceMeta?: { kind: string; name: string; namespace?: string };
+    resourceMeta?: { kind: string; name: string; namespace?: string; uid?: string };
     /** What a Kubikles link to this tab opens. Derived from resourceMeta and actionLabel when absent. */
     linkTarget?: TabLinkTarget;
 }
