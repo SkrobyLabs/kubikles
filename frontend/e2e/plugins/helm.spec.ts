@@ -81,3 +81,60 @@ test('upgrade compares retained values with defaults then previews removals with
     expect(calls.HelmDryRunUpgrade[0][2]).toMatchObject({ reuseValues: true, version: '1.3.0' });
     expect(calls.UpgradeHelmRelease).toBeUndefined();
 });
+
+const sources = {
+    ListHelmRepositories: [{ name: 'stable', url: 'https://charts.example.org', authentication: 'No account', indexAt: '2026-05-01T00:00:00Z', priority: 20 }],
+    ListOCIRegistries: [{ url: 'registry.example.org', authenticated: false, priority: 100 }],
+};
+
+test('cached versions stay searchable during an individual chart source outage', async ({ page }) => {
+    await launch(page, 'helmrepos', 'desktop', { ...sources,
+        GetHelmCachedCharts: { charts: { api: ['1.2.0', '1.1.1'], db: ['4.2.1'] } },
+        UpdateHelmRepository: { __responses: [{ __fail: 'index is offline' }, null] },
+    });
+    await clickRow(page, 'stable');
+    const versions = page.getByRole('table', { name: 'Cached versions' });
+    await expect(versions).toContainText('4.2.1');
+    await page.getByRole('button', { name: 'Update index' }).click();
+    await expect(page.getByText('Refresh failed · index is offline')).toBeVisible();
+    await expect(page.locator('.inspection-list tbody')).toContainText('Failed · retry');
+    await page.getByLabel('Find a chart or version').fill('1.1');
+    await expect(versions).toContainText('1.1.1');
+    await expect(versions).not.toContainText('4.2.1');
+    await page.getByRole('button', { name: 'Retry update' }).click();
+    await expect(page.getByRole('button', { name: 'Update index' })).toBeVisible();
+    await expect(page.getByLabel('Find a chart or version')).toHaveValue('1.1');
+    await expect(page.locator('.inspection-list tbody')).not.toContainText('Failed · retry');
+});
+
+test('adding an index previews host and sample charts before normalizing and saving', async ({ page }) => {
+    await launch(page, 'helmrepos', 'desktop', { ...sources, PreviewHelmIndex: {
+        host: 'charts.example.org', state: 'Readable', charts: { web: ['3.2.0'] }, count: 12,
+    }, AddHelmRepository: { __responses: [null] } });
+    await page.getByRole('button', { name: 'Add source' }).click();
+    await page.getByLabel('Source address').fill('https://charts.example.org/main/index.yaml');
+    await page.getByRole('button', { name: 'Preview index' }).click();
+    await expect(page.getByText('web · 3.2.0')).toBeVisible();
+    await page.getByLabel('Repository name').fill('charts');
+    await page.getByRole('button', { name: 'Add repository' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).fixtureCalls.AddHelmRepository)).toEqual([['charts', 'https://charts.example.org/main', 100]]);
+});
+
+test('OCI repository access test never saves the account and clears it on host change', async ({ page }) => {
+    await launch(page, 'helmrepos', 'desktop', { ...sources, PreviewOCIRepository: { charts: { 'team/api': ['2.7.1'] } },
+        LoginOCIRegistry: { __responses: [null] } });
+    await page.getByRole('button', { name: 'Add source' }).click();
+    await page.getByLabel('Source address').fill('oci://registry.example.org/team/api');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Account').fill('operator');
+    await dialog.getByLabel('Password or token').fill('fixture');
+    await expect(dialog.getByLabel('Password or token')).toHaveAttribute('type', 'password');
+    await dialog.getByLabel('Credential storage').selectOption('test');
+    await dialog.getByRole('button', { name: 'Test access' }).click();
+    await expect(dialog.getByText(/Readable tags · 2.7.1/)).toBeVisible();
+    await dialog.getByLabel('Source address').fill('oci://other.example.org/team/api');
+    await expect(dialog.getByLabel('Password or token')).toHaveValue('');
+    await expect(dialog.getByText(/Readable tags/)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).fixtureCalls?.LoginOCIRegistry)).toBeUndefined();
+});

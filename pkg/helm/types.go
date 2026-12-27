@@ -90,9 +90,11 @@ type ValidationError struct {
 
 // Repository represents a Helm chart repository with priority
 type Repository struct {
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Priority int    `json:"priority"` // Lower number = higher priority (0 is highest)
+	IndexAt        string `json:"indexAt"`
+	Authentication string `json:"authentication"`
+	Name           string `json:"name"`
+	URL            string `json:"url"`
+	Priority       int    `json:"priority"` // Lower number = higher priority (0 is highest)
 }
 
 // ChartVersion represents an available version of a chart

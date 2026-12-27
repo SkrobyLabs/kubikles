@@ -92,6 +92,7 @@ export function GetLocalPluginManager(...args) { return AppProxy.GetLocalPluginM
 export function PreviewLocalPluginRelease(...args) { return AppProxy.PreviewLocalPluginRelease(...args); }
 export function ApplyLocalPluginRelease(...args) { return AppProxy.ApplyLocalPluginRelease(...args); }
 export function SetLocalPluginPinned(...args) { return AppProxy.SetLocalPluginPinned(...args); }
+export function PreviewHelmIndex(...args) { return AppProxy.PreviewHelmIndex(...args); }
 export function PreviewLocalPlugin(...args) { return AppProxy.PreviewLocalPlugin(...args); }
 export function InstallLocalPlugin(...args) { return AppProxy.InstallLocalPlugin(...args); }
 export function PreviewLocalPluginFromGit(...args) { return AppProxy.PreviewLocalPluginFromGit(...args); }
@@ -261,6 +262,7 @@ export function GetEndpointsYaml(...args) { return AppProxy.GetEndpointsYaml(...
 export function GetEventYAML(...args) { return AppProxy.GetEventYAML(...args); }
 export function GetFlowTimeline(...args) { return AppProxy.GetFlowTimeline(...args); }
 export function GetHPAYaml(...args) { return AppProxy.GetHPAYaml(...args); }
+export function GetHelmCachedCharts(...args) { return AppProxy.GetHelmCachedCharts(...args); }
 export function GetHelmChartDefaults(...args) { return AppProxy.GetHelmChartDefaults(...args); }
 export function GetHelmChartVersions(...args) { return AppProxy.GetHelmChartVersions(...args); }
 export function GetHelmRelease(...args) { return AppProxy.GetHelmRelease(...args); }
@@ -409,6 +411,7 @@ export function LogoutOCIRegistry(...args) { return AppProxy.LogoutOCIRegistry(.
 export function OpenCrashLogDir(...args) { return AppProxy.OpenCrashLogDir(...args); }
 export function OpenIssueRulesDir(...args) { return AppProxy.OpenIssueRulesDir(...args); }
 export function OpenThemesDir(...args) { return AppProxy.OpenThemesDir(...args); }
+export function PreviewOCIRepository(...args) { return AppProxy.PreviewOCIRepository(...args); }
 export function ProbeClusterUID(...args) { return AppProxy.ProbeClusterUID(...args); }
 export function RefreshIngressHostnames(...args) { return AppProxy.RefreshIngressHostnames(...args); }
 export function ReloadIssueRules(...args) { return AppProxy.ReloadIssueRules(...args); }

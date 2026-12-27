@@ -477,6 +477,7 @@ func (c *Client) ListRepositories() ([]Repository, error) {
 		return nil, fmt.Errorf("failed to load priorities: %w", err)
 	}
 
+	cache := c.repositoryCache()
 	repos := make([]Repository, 0, len(entries))
 	for _, e := range entries {
 		priority := 100
@@ -484,9 +485,11 @@ func (c *Client) ListRepositories() ([]Repository, error) {
 			priority = p
 		}
 		repos = append(repos, Repository{
-			Name:     e.Name,
-			URL:      e.URL,
-			Priority: priority,
+			Authentication: "Unknown · CLI",
+			IndexAt:        cachedAt(cache, e.Name),
+			Name:           e.Name,
+			URL:            e.URL,
+			Priority:       priority,
 		})
 	}
 
@@ -497,6 +500,14 @@ func (c *Client) ListRepositories() ([]Repository, error) {
 		return repos[i].Name < repos[j].Name
 	})
 	return repos, nil
+}
+
+func (c *Client) repositoryCache() string {
+	out, err := c.runHelm("env", "HELM_REPOSITORY_CACHE")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // AddRepository adds a new Helm repository.

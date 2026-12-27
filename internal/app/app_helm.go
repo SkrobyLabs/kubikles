@@ -251,6 +251,30 @@ func (a *App) SearchHelmChart(chartName string) ([]helm.ChartSource, error) {
 	return client.SearchChart(chartName)
 }
 
+func (a *App) GetHelmCachedCharts(name string) (*helm.ChartIndex, error) {
+	client := a.currentHelmClient()
+	if client == nil {
+		return nil, helm.ErrHelmNotAvailable
+	}
+	return client.CachedCharts(name)
+}
+
+func (a *App) PreviewHelmIndex(address string) (*helm.ChartIndex, error) {
+	client := a.currentHelmClient()
+	if client == nil {
+		return nil, helm.ErrHelmNotAvailable
+	}
+	return client.PreviewIndex(address)
+}
+
+func (a *App) PreviewOCIRepository(host, path, username, password string) (*helm.ChartIndex, error) {
+	client := a.currentHelmClient()
+	if client == nil {
+		return nil, helm.ErrHelmNotAvailable
+	}
+	return client.PreviewOCI(host, path, username, password)
+}
+
 // GetHelmChartVersions returns available versions for a chart from a specific repo
 func (a *App) GetHelmChartVersions(repoName, chartName string) ([]helm.ChartVersion, error) {
 	client := a.currentHelmClient()

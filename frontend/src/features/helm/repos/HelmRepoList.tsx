@@ -27,7 +27,10 @@ import {
     RemoveOCIRegistry
 } from 'wailsjs/go/app/App';
 import HelmRepoAddDialog from './HelmRepoAddDialog';
-import { OCIRegistryLoginDialog } from '../oci';
+import { formatAge } from '~/utils/formatting';
+import { GetHelmCachedCharts } from 'wailsjs/go/app/App';
+import { ReadNotice, useRelated } from '~/components/shared/inspection/related';
+import { ResultTable } from '~/components/shared/inspection/ResultTable';
 import { useNotification } from '~/context';
 import { useUI } from '~/context';
 
@@ -36,22 +39,25 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
     const [ociRegistries, setOciRegistries] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [showAddDialog, setShowAddDialog] = useState(false);
-    const [showOCILoginDialog, setShowOCILoginDialog] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [failure, setFailure] = useState('');
     const [updatingRepo, setUpdatingRepo] = useState<any>(null);
     const [loggingIn, setLoggingIn] = useState<any>(null);
     const { addNotification } = useNotification();
-    const { openModal, closeModal } = useUI();
+    const { openModal, closeModal, openTab } = useUI();
 
     const fetchData = useCallback(async () => {
         if (!isVisible) return;
         setLoading(true);
         try {
-            const [repoData, ociData] = await Promise.all([
+            const [repoData, ociData] = await Promise.allSettled([
                 ListHelmRepositories(),
                 ListOCIRegistries()
             ]);
-            setRepos(repoData || []);
-            setOciRegistries(ociData || []);
+            if (repoData.status === 'fulfilled') setRepos(repoData.value || []);
+            if (ociData.status === 'fulfilled') setOciRegistries(ociData.value || []);
+            setFailure([repoData.status === 'rejected' && 'Helm repositories unavailable',
+                ociData.status === 'rejected' && 'OCI registry list unavailable'].filter(Boolean).join(' · '));
         } catch (err: any) {
             console.error('Failed to fetch chart sources:', err);
             addNotification({
@@ -72,27 +78,32 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         setUpdatingRepo(repo.name);
         try {
             await UpdateHelmRepository(repo.name);
+            setErrors(previous => ({ ...previous, [repo.name]: '' }));
+            await fetchData();
             addNotification({
                 type: 'success',
                 title: 'Repository updated',
                 message: `Successfully updated index for ${repo.name}`
             });
         } catch (err: any) {
-            console.error('Failed to update repository:', err);
+            setErrors(previous => ({ ...previous, [repo.name]: err?.message || String(err) }));
             addNotification({
                 type: 'error',
                 title: 'Failed to update repository',
                 message: err?.message || String(err)
             });
+            return err?.message || String(err);
         } finally {
             setUpdatingRepo(null);
         }
-    }, [addNotification]);
+    }, [addNotification, fetchData]);
 
     const handleUpdateAll = useCallback(async () => {
         setLoading(true);
         try {
             await UpdateAllHelmRepositories();
+            setErrors({});
+            await fetchData();
             addNotification({
                 type: 'success',
                 title: 'Repositories updated',
@@ -108,7 +119,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         } finally {
             setLoading(false);
         }
-    }, [addNotification]);
+    }, [addNotification, fetchData]);
 
     const handleRemoveRepo = useCallback((repo: any) => {
         openModal({
@@ -241,17 +252,12 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         fetchData();
     }, [fetchData]);
 
-    const handleOCILoginSuccess = useCallback(() => {
-        setShowOCILoginDialog(false);
-        fetchData();
-    }, [fetchData]);
-
     // Combine repos and OCI registries into a single list
     const combinedData = useMemo(() => {
         const httpRepos = repos.map((r: any) => ({
             ...r,
             type: 'http',
-            authenticated: true, // HTTP repos are always "authenticated" if they exist
+            error: errors[r.name],
             metadata: {
                 uid: `http-${r.name}`,
                 name: r.name
@@ -273,7 +279,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         }));
 
         return [...httpRepos, ...ociRepos];
-    }, [repos, ociRegistries]);
+    }, [repos, ociRegistries, errors]);
 
     const columns = useMemo(() => [
         {
@@ -349,11 +355,11 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         },
         {
             key: 'status',
-            label: 'Status',
+            label: 'Sign-in',
             width: '120px',
             render: (item: any) => {
                 if (item.type === 'http') {
-                    return <span className="text-xs text-gray-500">-</span>;
+                    return <span className="text-xs text-gray-500">{item.authentication || 'Unknown'}</span>;
                 }
                 return (
                     <div className="flex items-center gap-1.5">
@@ -371,7 +377,22 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
                     </div>
                 );
             },
-            getValue: (item: any) => item.authenticated ? 1 : 0
+            getValue: (item: any) => item.type === 'http' ? item.authentication : item.authenticated ? 'Signed in' : 'Signed out'
+        },
+        {
+            key: 'indexAt',
+            label: 'Cached index',
+            render: (item: any) => item.type === 'http' ? <span title={item.indexAt || undefined}>
+                {item.indexAt ? formatAge(item.indexAt) : 'No index'}</span> : 'On demand',
+            getValue: (item: any) => item.indexAt || ''
+        },
+        {
+            key: 'refresh',
+            label: 'Refresh',
+            render: (item: any) => item.type !== 'http' ? '—' : <span className={item.error ? 'inspection-warning' : ''} title={item.error}>
+                {updatingRepo === item.name ? 'Updating…' : item.error ? 'Failed · retry' : item.indexAt ? 'Cached' : 'Unknown'}
+            </span>,
+            getValue: (item: any) => item.error || ''
         },
         {
             key: 'actions',
@@ -385,7 +406,7 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
                         <>
                             <button
                                 onClick={(e) => { e.stopPropagation(); handleUpdateRepo(item); }}
-                                disabled={updatingRepo === item.name}
+                                disabled={!!updatingRepo || loading}
                                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors disabled:opacity-50"
                                 title="Update repository index"
                             >
@@ -441,11 +462,23 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
         },
     ], [handleUpdateRepo, handleRemoveRepo, handleChangePriority, handleACRLogin, handleOCILogout, handleOCIRemove, updatingRepo, loggingIn]);
 
+    const inspect = (item: any) => {
+        if (item.type === 'oci') {
+            setRegistry(item.name);
+            setShowAddDialog(true);
+            return;
+        }
+        openTab({
+            id: 'helm/index/' + item.name, title: item.name, pluginId: 'helm',
+            content: <CachedVersions repo={item} onRefresh={handleUpdateRepo} />,
+        });
+    };
+    const [registry, setRegistry] = useState('');
     const customActions = (
         <div className="flex items-center gap-2">
             <button
                 onClick={handleUpdateAll}
-                disabled={loading}
+                disabled={loading || !!updatingRepo}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-surface hover:bg-white/10 border border-border rounded-md transition-colors disabled:opacity-50"
                 title="Update all repository indexes"
             >
@@ -453,26 +486,21 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
                 Update All
             </button>
             <button
-                onClick={() => setShowAddDialog(true)}
+                onClick={() => { setRegistry(''); setShowAddDialog(true); }}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-surface hover:bg-white/10 border border-border rounded-md transition-colors"
             >
                 <PlusIcon className="h-4 w-4" />
-                Add Repository
-            </button>
-            <button
-                onClick={() => setShowOCILoginDialog(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-primary/20 hover:bg-primary/30 text-primary rounded-md transition-colors"
-            >
-                <CloudIcon className="h-4 w-4" />
-                Login to Registry
+                Add source
             </button>
         </div>
     );
 
     return (
         <>
+            {failure && <p role="alert" className="inspection-message warning px-4">{failure} · Showing the last available data.</p>}
             <ResourceList
                 title="Chart Sources"
+                onRowClick={inspect}
                 columns={columns}
                 data={combinedData}
                 isLoading={loading}
@@ -484,18 +512,61 @@ export default function HelmRepoList({ isVisible }: { isVisible: boolean }) {
             />
 
             {showAddDialog && (
-                <HelmRepoAddDialog
+                <HelmRepoAddDialog registryHost={registry}
                     onClose={() => setShowAddDialog(false)}
                     onSuccess={handleAddSuccess}
                 />
             )}
 
-            {showOCILoginDialog && (
-                <OCIRegistryLoginDialog
-                    onClose={() => setShowOCILoginDialog(false)}
-                    onSuccess={handleOCILoginSuccess}
-                />
-            )}
         </>
     );
+}
+
+function CachedVersions({ repo, onRefresh }: { repo: any; onRefresh: (repo: any) => Promise<string | undefined> }) {
+    const [query, search] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(repo.error || '');
+    const [age, setAge] = useState(repo.indexAt);
+    const index = useRelated<any>('helm-cache/' + repo.name, true, () => GetHelmCachedCharts(repo.name));
+    const result = useMemo(() => {
+        const term = query.toLowerCase().trim();
+        const rows: { name: string; version: string }[] = [];
+        for (const [name, versions] of Object.entries(index.value?.charts || {}) as [string, string[]][]) {
+            for (const version of versions) {
+                if ((name + ' ' + version).toLowerCase().includes(term)) rows.push({ name, version });
+            }
+        }
+        return rows;
+    }, [index.value, query]);
+    const update = async () => {
+        setBusy(true);
+        try {
+            const failure = await onRefresh(repo);
+            if (failure) { setError(failure); return; }
+            setError('');
+            setAge(new Date().toISOString());
+            index.reload();
+        } catch (e: any) {
+            setError(e?.message || String(e));
+        } finally { setBusy(false); }
+    };
+    return <div className="object-details flex h-full flex-col bg-background">
+        <header className="object-heading"><div className="object-heading-content">
+            <h2 className="object-title">{repo.name}<span className="object-subtitle">{repo.url}</span></h2>
+            <button className="workspace-control" onClick={update} disabled={busy}>{busy ? 'Updating…' : error ? 'Retry update' : 'Update index'}</button>
+        </div></header>
+        <div className="flex-1 min-h-0 overflow-auto p-4">
+            <section className="inspection-card">
+                <div className="inspection-line">
+                    <h3>Cached versions · {result.length}</h3><span title={age}>{age ? formatAge(age) + ' old' : 'Age unknown'}</span>
+                </div>
+                {error && <p className="inspection-message warning" role="alert">Refresh failed · {error}</p>}
+                <ReadNotice state={index} resource="cached index" />
+                <input className="data-field mb-3 w-full" type="search" placeholder="Find a chart or version" value={query}
+                    onChange={e => search(e.target.value)} aria-label="Find a chart or version" />
+                {index.value && <ResultTable title="Cached versions" headers={['Chart', 'Version']} key={query}
+                    rows={result} render={(row, i) => <tr key={i}><td>{row.name}</td><td>{row.version}</td></tr>} />}
+            </section>
+        </div>
+    </div>;
 }

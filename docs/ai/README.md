@@ -148,6 +148,7 @@ kubikles/
 │   │   ├── client.go       # Helm operations (//go:build helm)
 │   │   ├── client_stub.go  # CLI client for lite builds (//go:build !helm)
 │   │   ├── types.go        # Pure data types (no build tag)
+│   │   ├── source.go, source_test.go # Cached chart versions and index and OCI read previews
 │   │   ├── oci.go          # OCI registry (//go:build helm)
 │   │   └── repo.go         # Repository management (//go:build helm)
 │   ├── companion/          # Isolated HTTPS service for paired phones, managed certificates and Kubernetes actions
@@ -323,6 +324,7 @@ kubikles/
 │   │   │                   # clusterrolebindings/, serviceaccounts/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
+│   │   │   ├── repos/      # HelmRepoList, HelmRepoAddDialog, sources.css and registry sign-in via oci/
 │   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, manifestReview and its tests, helm.css
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
 │   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards

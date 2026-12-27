@@ -1681,6 +1681,22 @@ export namespace companion {
 }
 
 export namespace helm {
+	export class ChartIndex {
+	    host: string;
+	    state: string;
+	    count: number;
+	    charts: Record<string, string[]>;
+	    static createFrom(source: any = {}) {
+	        return new ChartIndex(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.host = source["host"];
+	        this.state = source["state"];
+	        this.count = source["count"];
+	        this.charts = source["charts"];
+	    }
+	}
 	
 	export class ChartVersion {
 	    version: string;
@@ -2007,6 +2023,8 @@ export namespace helm {
 		}
 	}
 	export class Repository {
+	    indexAt: string;
+	    authentication: string;
 	    name: string;
 	    url: string;
 	    priority: number;
@@ -2017,6 +2035,8 @@ export namespace helm {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.indexAt = source["indexAt"];
+	        this.authentication = source["authentication"];
 	        this.name = source["name"];
 	        this.url = source["url"];
 	        this.priority = source["priority"];

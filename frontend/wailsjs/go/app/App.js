@@ -562,6 +562,10 @@ export function GetHPAYaml(arg1, arg2) {
   return window['go']['app']['App']['GetHPAYaml'](arg1, arg2);
 }
 
+export function GetHelmCachedCharts(arg1) {
+  return window['go']['app']['App']['GetHelmCachedCharts'](arg1);
+}
+
 export function GetHelmChartDefaults(arg1) {
   return window['go']['app']['App']['GetHelmChartDefaults'](arg1);
 }
@@ -1210,6 +1214,10 @@ export function PrepareResourceAction(arg1, arg2, arg3) {
   return window['go']['app']['App']['PrepareResourceAction'](arg1, arg2, arg3);
 }
 
+export function PreviewHelmIndex(arg1) {
+  return window['go']['app']['App']['PreviewHelmIndex'](arg1);
+}
+
 export function PreviewLocalPlugin(arg1, arg2) {
   return window['go']['app']['App']['PreviewLocalPlugin'](arg1, arg2);
 }
@@ -1228,6 +1236,10 @@ export function PreviewLocalPluginRelease(arg1, arg2, arg3) {
 
 export function PreviewLocalPluginURLAsset(arg1, arg2) {
   return window['go']['app']['App']['PreviewLocalPluginURLAsset'](arg1, arg2);
+}
+
+export function PreviewOCIRepository(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['PreviewOCIRepository'](arg1, arg2, arg3, arg4);
 }
 
 export function ProbeClusterUID(arg1, arg2) {

@@ -293,6 +293,8 @@ export function GetFullContextDetail(arg1:string):Promise<k8s.FullContextDetail>
 
 export function GetHPAYaml(arg1:string,arg2:string):Promise<string>;
 
+export function GetHelmCachedCharts(arg1:string):Promise<helm.ChartIndex>;
+
 export function GetHelmChartDefaults(arg1:helm.UpgradeOptions):Promise<Record<string, any>>;
 
 export function GetHelmChartVersions(arg1:string,arg2:string):Promise<Array<helm.ChartVersion>>;
@@ -617,6 +619,8 @@ export function PrepareCompanionTrust(arg1:string):Promise<companion.TrustMetada
 
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
 
+export function PreviewHelmIndex(arg1:string):Promise<helm.ChartIndex>;
+
 export function PreviewLocalPlugin(arg1:string,arg2:string):Promise<app.PluginStatus>;
 
 export function PreviewLocalPluginFromGit():Promise<app.LocalPluginGitReview>;
@@ -626,6 +630,8 @@ export function PreviewLocalPluginFromURL(arg1:string):Promise<app.LocalPluginUR
 export function PreviewLocalPluginRelease(arg1:string,arg2:string,arg3:string):Promise<app.PluginStatus>;
 
 export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
+
+export function PreviewOCIRepository(arg1:string,arg2:string,arg3:string,arg4:string):Promise<helm.ChartIndex>;
 
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
 

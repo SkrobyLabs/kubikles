@@ -176,6 +176,7 @@ describe('persistentvolumeclaims', () => {
         expect(text(col(cols, 'selector').render(recordingItem({ selector: '' }).item))).toBe('-');
     });
     it('hides the optional columns by default', () => {
-        for (const k of ['volumeMode', 'requested', 'selector']) expect(col(cols, k).defaultHidden).toBe(true);
+        expect(col(cols, 'requested').defaultHidden).not.toBe(true);
+        for (const k of ['volumeMode', 'selector']) expect(col(cols, k).defaultHidden).toBe(true);
     });
 });
