@@ -36,7 +36,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
         ].map(p => ({
             ...p, description: '', live: !['ai', 'companion'].includes(p.id),
             apiVersion: mode === 'incompatible' && p.id === 'flow-timeline' ? 2 : 1,
-            active: p.id !== 'ai', enabled: p.id !== 'ai',
+            active: p.id !== 'ai' || !!fixtures.CheckAIProvider, enabled: p.id !== 'ai' || !!fixtures.CheckAIProvider,
             readOnlyReason: mode === 'managed' ? 'Managed on the server' : '',
         }));
         let browser = { status: 'stopped', podName: '', namespace: '', localPort: 0, error: '' };
@@ -399,7 +399,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
             OnFileDropOff: () => { files.drop = undefined; },
             EventsOnMultiple: (event: string, callback: unknown) => {
-                if (['watcher-status', 'watcher-error', 'terminal:output'].includes(event)) {
+                if (['watcher-status', 'watcher-error', 'terminal:output', 'ai:response'].includes(event)) {
                     if (!signals.has(event)) signals.set(event, new Set());
                     const set = signals.get(event)!;
                     const fn = callback as (payload: unknown) => void;

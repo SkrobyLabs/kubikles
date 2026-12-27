@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { XMarkIcon, PlusIcon, StopIcon, ClipboardDocumentIcon, CheckIcon, ClockIcon, TrashIcon } from '@heroicons/react/24/outline';
+import AIPrompt from './AIPrompt';
+import { XMarkIcon, PlusIcon, ClipboardDocumentIcon, CheckIcon, ClockIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useAIChat } from '~/context/AIChatContext';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
@@ -16,9 +17,7 @@ const WIDTH_STORAGE_KEY = 'kubikles-ai-panel-width';
 export default function AIPanel() {
     const {
         messages,
-        sendMessage,
         isStreaming,
-        cancelRequest,
         startNewChat,
         loadConversation,
         deleteConversation,
@@ -35,15 +34,13 @@ export default function AIPanel() {
         autoExecutedNavRef
     } = useAIChat();
 
-    const { currentContext, selectedNamespaces } = useK8s();
-    const { activeView, bottomTabs, activeTabId, setActiveView, navigateWithSearch, openTab, closeTab } = useUI();
+    const { currentContext } = useK8s();
+    const { setActiveView, navigateWithSearch, openTab, closeTab } = useUI();
     const { getConfig, openConfigEditor } = useConfig();
 
-    const [input, setInput] = useState('');
     const [copiedAll, setCopiedAll] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
-    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const historyRef = useRef<HTMLDivElement | null>(null);
 
     const defaultWidth = getConfig('ai.panelWidth') || 384;
@@ -57,7 +54,7 @@ export default function AIPanel() {
     useEffect(() => {
         const lastMsg = messages[messages.length - 1];
         if (!lastMsg || lastMsg.role !== 'assistant' || lastMsg.streaming || lastMsg.isError) return;
-        if (autoExecutedNavRef.current.has(lastMsg.id)) return;
+        if (autoExecutedNavRef.current.has(lastMsg.id) || (lastMsg.context && lastMsg.context !== currentContext)) return;
 
         // Extract nav:// links from message content
         const links = [];
@@ -108,15 +105,21 @@ export default function AIPanel() {
         document.addEventListener('mouseup', onMouseUp);
     }, []);
 
+    const resizeKeys = {
+        role: 'separator', tabIndex: 0, 'aria-label': 'Resize AI assistant', 'aria-orientation': 'vertical',
+        'aria-valuemin': MIN_WIDTH, 'aria-valuemax': MAX_WIDTH, 'aria-valuenow': width,
+        onKeyDown: (event: React.KeyboardEvent) => {
+            if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === 'Home' ? MIN_WIDTH : event.key === 'End' ? MAX_WIDTH : width + (event.key === 'ArrowLeft' ? 28 : -28);
+            setWidth(Math.max(MIN_WIDTH,Math.min(MAX_WIDTH,next)));
+        },
+    } as const;
+
     // Auto-scroll to bottom on new messages
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
-
-    // Focus textarea when panel opens
-    useEffect(() => {
-        textareaRef.current?.focus();
-    }, []);
 
     // Close history dropdown on click outside
     useEffect(() => {
@@ -130,31 +133,6 @@ export default function AIPanel() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [showHistory]);
 
-    const handleSend = useCallback(() => {
-        if (!input.trim() || isStreaming) return;
-        sendMessage(input);
-        setInput('');
-        // Reset textarea height
-        if (textareaRef.current) {
-            textareaRef.current.style.height = 'auto';
-        }
-    }, [input, isStreaming, sendMessage]);
-
-    const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            handleSend();
-        }
-    }, [handleSend]);
-
-    // Auto-resize textarea
-    const handleInput = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        setInput(e.target.value);
-        const el = e.target;
-        el.style.height = 'auto';
-        el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-    }, []);
-
     const handleCopyConversation = useCallback(() => {
         if (messages.length === 0) return;
         const text = messages.map((m: any) => {
@@ -166,16 +144,6 @@ export default function AIPanel() {
             setTimeout(() => setCopiedAll(false), 1500);
         });
     }, [messages]);
-
-    // Build context status line
-    const activeTab = bottomTabs.find((t: any) => t.id === activeTabId);
-    const meta = (activeTab as any)?.resourceMeta;
-    const contextLine = [
-        currentContext || 'no context',
-        meta?.namespace || (selectedNamespaces?.length > 0 ? selectedNamespaces.join(', ') : null),
-        activeView,
-        meta ? `${meta.kind}/${meta.name}` : (activeTab ? activeTab.title : null)
-    ].filter(Boolean).join(' / ');
 
     const openProviderSettings = useCallback((provider: string) => {
         openConfigEditor({ section: 'ai', provider });
@@ -195,11 +163,11 @@ export default function AIPanel() {
 
     if (providerAvailable === false) {
         return (
-            <div className="flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
+            <div className="ai-panel flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
                 {/* Drag handle */}
                 <div
                     className="w-1 cursor-col-resize bg-border hover:bg-primary transition-colors shrink-0"
-                    onMouseDown={handleDragStart}
+                    {...resizeKeys} onMouseDown={handleDragStart}
                 />
                 <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
                     {/* Header */}
@@ -233,11 +201,11 @@ export default function AIPanel() {
     }
 
     return (
-        <div className="flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
+        <div className="ai-panel flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
             {/* Drag handle */}
             <div
                 className="w-1 cursor-col-resize bg-border hover:bg-primary transition-colors shrink-0"
-                onMouseDown={handleDragStart}
+                {...resizeKeys} onMouseDown={handleDragStart}
             />
             <div className="flex-1 flex flex-col bg-surface h-full overflow-hidden">
             {/* Header */}
@@ -259,7 +227,7 @@ export default function AIPanel() {
                     <button
                         onClick={startNewChat}
                         className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-text"
-                        title="New chat"
+                        disabled={isStreaming} title="New chat"
                     >
                         <PlusIcon className="h-4 w-4" />
                     </button>
@@ -267,7 +235,7 @@ export default function AIPanel() {
                         <button
                             onClick={() => setShowHistory(prev => !prev)}
                             className={`p-1 rounded hover:bg-white/10 text-gray-400 hover:text-text ${showHistory ? 'bg-white/10 text-text' : ''}`}
-                            title="Chat history"
+                            disabled={isStreaming} title="Chat history"
                         >
                             <ClockIcon className="h-4 w-4" />
                         </button>
@@ -304,8 +272,8 @@ export default function AIPanel() {
                                                         e.stopPropagation();
                                                         deleteConversation(conv.id);
                                                     }}
-                                                    className="p-1 rounded hover:bg-white/10 text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
-                                                    title="Delete conversation"
+                                                    className="p-1 rounded hover:bg-white/10 text-gray-500 hover:text-red-400 opacity-60 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                                                    title="Delete conversation" aria-label={`Delete conversation ${conv.title}`}
                                                 >
                                                     <TrashIcon className="h-3.5 w-3.5" />
                                                 </button>
@@ -330,9 +298,9 @@ export default function AIPanel() {
             <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3" data-selectable-region tabIndex={-1}>
                 {messages.length === 0 && (
                     <div className="text-center text-sm text-gray-500 mt-8">
-                        <p>Ask anything about Kubernetes.</p>
+                        <p>What are you investigating?</p>
                         <p className="text-xs text-gray-600 mt-1">
-                            Context is automatically included.
+                            Review the destination, active view and any pinned evidence before sending.
                         </p>
                     </div>
                 )}
@@ -347,45 +315,7 @@ export default function AIPanel() {
                 {modelPicker}
             </div>
 
-            {/* Input */}
-            <div className="border-t border-border px-3 py-2 space-y-1">
-                <div className="flex items-end gap-2">
-                    <textarea
-                        ref={textareaRef}
-                        value={input}
-                        onChange={handleInput}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Ask about Kubernetes..."
-                        rows={1}
-                        className="flex-1 bg-background border border-border rounded px-2 py-1.5 text-sm text-text placeholder-gray-500 outline-none focus:border-primary resize-none overflow-hidden"
-                        disabled={isStreaming}
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="off"
-                        spellCheck={false}
-                    />
-                    {isStreaming ? (
-                        <button
-                            onClick={cancelRequest}
-                            className="px-2.5 py-1.5 bg-red-600/20 hover:bg-red-600/30 text-red-400 rounded text-sm shrink-0"
-                            title="Stop"
-                        >
-                            <StopIcon className="h-4 w-4" />
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleSend}
-                            disabled={!input.trim()}
-                            className="px-2.5 py-1.5 bg-primary/20 hover:bg-primary/30 text-primary rounded text-sm disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-                        >
-                            Send
-                        </button>
-                    )}
-                </div>
-                <div className="text-[10px] text-gray-600 truncate">
-                    {contextLine}
-                </div>
-            </div>
+            <AIPrompt />
             </div>
         </div>
     );

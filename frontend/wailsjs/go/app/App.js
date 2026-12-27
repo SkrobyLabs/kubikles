@@ -1446,8 +1446,8 @@ export function SelectMetricsSource(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['SelectMetricsSource'](arg1, arg2, arg3, arg4);
 }
 
-export function SendAIMessage(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
-  return window['go']['app']['App']['SendAIMessage'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+export function SendAIMessage(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
+  return window['go']['app']['App']['SendAIMessage'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
 
 export function SendTerminalInput(arg1, arg2) {
@@ -1872,8 +1872,4 @@ export function UpgradeHelmRelease(arg1, arg2, arg3) {
 
 export function UploadFileToPod(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['UploadFileToPod'](arg1, arg2, arg3, arg4);
-}
-
-export function UploadToPod(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['UploadToPod'](arg1, arg2, arg3, arg4);
 }

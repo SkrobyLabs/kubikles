@@ -261,7 +261,7 @@ func (a *App) StartAISession(clientID string) string {
 
 // SendAIMessage sends a message in an AI session. Streams response via ai:response events.
 // Returns true if the request was successfully initiated, false if it failed immediately.
-func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
+func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption, reviewedContext string) bool {
 	if a.aiManager == nil {
 		return false
 	}
@@ -269,6 +269,10 @@ func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allo
 		AllowedTools: allowedTools, AllowedCommands: allowedCommands, CLIOption: cliOption}
 	if a.k8sClient != nil {
 		req.K8sContext, req.ExtraKubeconfigPaths = a.k8sClient.ContextWithExtraPaths()
+	}
+	// A context switch can finish after the visible review and before this call.
+	if req.K8sContext != reviewedContext {
+		return false
 	}
 	return a.aiManager.SendRequest(req, timeoutSeconds)
 }

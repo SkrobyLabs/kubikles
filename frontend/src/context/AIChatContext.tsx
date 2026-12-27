@@ -1,3 +1,5 @@
+import type { AIRequestPreview } from '~/components/layout/aiReview';
+import { maskPrompt, sameRequest } from '~/components/layout/aiReview';
 import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
@@ -53,6 +55,7 @@ interface ChatMessage {
     streaming: boolean;
     isError: boolean;
     usage?: TokenUsage;
+    context?: string;
     blocks?: MessageBlock[];
 }
 
@@ -74,9 +77,14 @@ interface AIChatContextValue {
     isOpen: boolean;
     togglePanel: () => void;
     messages: ChatMessage[];
-    sendMessage: (text: string) => void;
-    /** Opens the AI panel and sends a message once the session is ready */
-    openAndSend: (text: string) => void;
+    previewMessage: (text:string) => AIRequestPreview;
+    sendMessage: (request:AIRequestPreview) => boolean;
+    openDraft: (text: string) => void;
+    draft: string;
+    setDraft: (value:string) => void;
+    sessionReady: boolean;
+    sessionError: string;
+    retrySession: () => void;
     isStreaming: boolean;
     cancelRequest: () => void;
     startNewChat: () => void;
@@ -226,7 +234,13 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const autoExecutedNavRef = useRef<Set<string>>(new Set<any>());
     const generationRef = useRef<number>(0);
     const currentUsageRef = useRef<TokenUsage | null>(null); // track latest token usage
-    const pendingMessageRef = useRef<{ text: string; context: typeof currentContext } | null>(null); // queued message for openAndSend
+    const inFlight = useRef(false);
+    const [pending, setPending] = useState({context:currentContext,text:''});
+    const draft = pending.context === currentContext ? pending.text : '';
+    const setDraft = useCallback((text:string) => setPending({context:currentContext,text}),[currentContext]);
+    const [sessionError,setSessionError] = useState('');
+    const [attempt,retrySession] = React.useReducer(n => n+1,0);
+    const [switching,setSwitching] = useState(false);
     const sessionIdRef = useRef<string | null>(sessionId);
     sessionIdRef.current = sessionId;
 
@@ -318,129 +332,67 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         }
     }, [showConfigEditor, refreshProviders, refreshModels]);
 
-    // Start session when panel opens
     useEffect(() => {
-        if (isOpen && !sessionId && providerAvailable) {
-            // Pass clientId for server mode session cleanup on disconnect
-            const clientId = getClientId() || '';
-            StartAISession(clientId).then((id: string) => {
-                if (id) setSessionId(id);
-            }).catch((err: any) => console.error('Failed to start AI session:', err));
-        }
-    }, [isOpen, sessionId, providerAvailable]);
+        if (!isOpen || sessionId || !providerAvailable || switching) return;
+        let closed = false;
+        setSessionError('');
+        queueMicrotask(async () => {
+            if (closed) return;
+            try {
+                const id = await StartAISession(getClientId() || '');
+                if (!id) throw new Error('No session');
+                if (closed) CloseAISession(id).catch(() => {});
+                else setSessionId(id);
+            } catch {
+                if (!closed) setSessionError('Could not start a chat. Check provider settings and retry.');
+            }
+        });
+        return () => { closed = true; };
+    }, [isOpen, sessionId, providerAvailable, attempt, switching]);
 
-    // Listen for AI response events — registered once, uses refs to avoid stale closures
+    // Allocate the message ID outside React state updaters. A chunk, tool and
+    // completion event can arrive before React commits any of the three.
+    const origin = useRef('');
     useEffect(() => {
         const handler = (event: AIResponseEvent) => {
-            if (!event || event.sessionId !== sessionIdRef.current) return;
-            // Discard events from a previous (stale) generation
+            if (!inFlight.current || !event || event.sessionId !== sessionIdRef.current) return;
             if (event.generation && event.generation < generationRef.current) return;
-
-            if (event.error) {
-                setMessages(prev => {
-                    // If streaming, mark the streaming message as error
-                    if (streamingMessageRef.current) {
-                        const msgId = streamingMessageRef.current;
-                        streamingMessageRef.current = null;
-                        const marker = '\n\n[Error: ' + event.error + ']';
-                        return prev.map((m: any) =>
-                            m.id === msgId
-                                ? { ...m, content: m.content + marker, streaming: false, isError: true, blocks: m.blocks ? appendText(finalizeBlocks(m.blocks, 'error'), marker) : m.blocks }
-                                : m
-                        );
-                    }
-                    // Otherwise add a new error message
-                    return [...prev, {
-                        id: `msg-${++messageCounter}`,
-                        role: 'assistant',
-                        content: 'Error: ' + event.error,
-                        streaming: false,
-                        isError: true
-                    }];
-                });
-                if (event.done) {
-                    setIsStreaming(false);
-                    streamingMessageRef.current = null;
+            if (event.error && !event.generation) generationRef.current = Math.max(0,generationRef.current - 1);
+            if (event.usage) currentUsageRef.current = event.usage;
+            const context = origin.current;
+            const usage = currentUsageRef.current;
+            const id = streamingMessageRef.current ??= `msg-${++messageCounter}`;
+            if (event.tool || event.chunk || event.error || event.done) setMessages(prev => {
+                const index = prev.findIndex(row => row.id === id);
+                if (index < 0 && !event.error && !event.tool && !event.chunk) return prev;
+                const next: ChatMessage = index < 0
+                    ? { id, context, role:'assistant', streaming:true, content:'', isError:false } : { ...prev[index] };
+                if (event.tool) next.blocks = applyToolEvent(next.blocks ?? [], event.tool);
+                const text = (event.chunk || '') + (event.error ? (next.content ? '\n\n' : '') + 'Error: ' + maskPrompt(event.error) : '');
+                if (text) {
+                    next.content += text;
+                    next.blocks = appendText(next.blocks ?? [],text);
                 }
-                return;
-            }
-
-            // Tool lifecycle event — fold into the streaming assistant bubble's blocks.
-            // A single AIResponseEvent carries either a tool or a chunk, never both.
-            if (event.tool) {
-                const tool = event.tool;
-                setMessages(prev => {
-                    if (streamingMessageRef.current) {
-                        const msgId = streamingMessageRef.current;
-                        return prev.map((m: any) =>
-                            m.id === msgId
-                                ? { ...m, blocks: applyToolEvent(m.blocks ?? [], tool) }
-                                : m
-                        );
-                    }
-                    // No streaming message yet — create an empty assistant bubble first.
-                    const newId = `msg-${++messageCounter}`;
-                    streamingMessageRef.current = newId;
-                    const newMsg: ChatMessage = {
-                        id: newId, role: 'assistant', content: '',
-                        streaming: true, isError: false, blocks: applyToolEvent([], tool),
-                    };
-                    return [...prev, newMsg];
-                });
-            }
-
-            if (event.chunk) {
-                const chunk: string = event.chunk;
-
-                // Track usage for attaching to final message
-                if (event.usage) {
-                    currentUsageRef.current = event.usage;
+                if (event.error) next.isError = true;
+                if (event.done || event.error) {
+                    next.streaming = false;
+                    if (usage) next.usage = usage;
+                    if (next.blocks) next.blocks = finalizeBlocks(next.blocks, next.isError ? 'error' : undefined);
                 }
-
-                setMessages(prev => {
-                    if (streamingMessageRef.current) {
-                        // Append to the single streaming assistant message
-                        const msgId = streamingMessageRef.current;
-                        return prev.map((m: any) =>
-                            m.id === msgId
-                                ? { ...m, content: m.content + chunk, blocks: appendText(m.blocks ?? [{ type: 'text', content: m.content }], chunk) }
-                                : m
-                        );
-                    }
-                    // Create a new assistant message
-                    const newId = `msg-${++messageCounter}`;
-                    streamingMessageRef.current = newId;
-                    const newMsg: ChatMessage = {
-                        id: newId, role: 'assistant', content: chunk,
-                        streaming: true, isError: false, blocks: [{ type: 'text', content: chunk }],
-                    };
-                    return [...prev, newMsg];
-                });
-            }
-
-            if (event.done) {
-                // Update final usage
-                if (event.usage) {
-                    currentUsageRef.current = event.usage;
-                }
-                // Finalize streaming message and attach final usage
-                if (streamingMessageRef.current) {
-                    const msgId = streamingMessageRef.current;
-                    const finalUsage = event.usage || currentUsageRef.current || undefined;
-                    setMessages(prev => prev.map((m: any) =>
-                        m.id === msgId
-                            ? { ...m, streaming: false, usage: finalUsage, blocks: m.blocks ? finalizeBlocks(m.blocks) : m.blocks }
-                            : m
-                    ));
-                }
+                if (index < 0) return [...prev,next];
+                const updated = [...prev];
+                updated[index] = next;
+                return updated;
+            });
+            if (event.done || event.error) {
+                inFlight.current = false;
                 streamingMessageRef.current = null;
                 setIsStreaming(false);
             }
         };
-
         const cancel = EventsOn('ai:response', handler);
         return () => cancel();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps — uses sessionIdRef to avoid re-registering
+    }, []);
 
     // Clean up session on unmount
     useEffect(() => {
@@ -571,7 +523,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             lines.push(`Resource list view: ${activeView}`);
         }
         // Describe the active bottom panel tab using structured resourceMeta when available
-        const activeTab = bottomTabs.find((t: any) => t.id === activeTabId);
+        const activeTab = bottomTabs.find(t => t.id === activeTabId && (!t.context || t.context === currentContext));
         let tabAction = null;
         if (activeTab) {
             const meta = activeTab.resourceMeta;
@@ -618,36 +570,13 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         }
 
         return lines.length > 0 ? lines.join('. ') : '';
-    }, [activeView, bottomTabs, activeTabId, getConfig]);
+    }, [activeView, bottomTabs, activeTabId, getConfig, currentContext]);
 
-    const sendMessage = useCallback((text: string) => {
-        if (!text.trim() || !sessionId || isStreaming) return;
-
-        // Add user message
-        const userMsg: ChatMessage = {
-            id: `msg-${++messageCounter}`,
-            role: 'user',
-            content: text.trim(),
-            streaming: false,
-            isError: false
-        };
-        setMessages(prev => [...prev, userMsg]);
-        generationRef.current++;
-        currentUsageRef.current = null;
-
-        // Send the compound "provider/model": the backend switches its active provider on every
-        // compound model, so a bare name would run on whichever provider another chat used last.
-        // The chat keeps this model even if ai.model changes later.
+    const previewMessage = useCallback((text: string): AIRequestPreview => {
         const model = qualifiedChatModel(chatModel, chatProviderId);
-        if (chatModelState !== model) setChatModelState(model);
         const systemPrompt = buildSystemPrompt();
-
-        // Prepend current UI context to the message sent to the provider
-        // so the AI knows what the user is looking at right now
-        const ctx = buildMessageContext();
-        const fullMessage = ctx
-            ? `[Context: ${ctx}]\n\n${text.trim()}`
-            : text.trim();
+        const ctx = maskPrompt(buildMessageContext());
+        const fullMessage = ctx ? `[Context: ${ctx}]\n\n${text.trim()}` : text.trim();
 
         // Build fully-qualified tool names from config
         // CLI built-in tools (Bash, WebSearch, etc.) pass through as-is
@@ -668,39 +597,49 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         };
         const optionKey = cliOptionKey[chatProviderId];
         const cliOption = optionKey ? getConfig(optionKey) || 'default' : '';
-        SendAIMessage(sessionId, fullMessage, systemPrompt, model, allowedTools, allowedCommands, timeoutSeconds, cliOption)
-            .then((success: boolean) => {
-                if (success) {
-                    setIsStreaming(true);
-                }
-                // If not successful, error event will be emitted by backend
-            })
-            .catch((err: any) => {
-                console.error('Failed to send AI message:', err);
-            });
-    }, [sessionId, isStreaming, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatModelState, chatProviderId]);
+        return { session:sessionId || '', context:currentContext, namespaces:selectedNamespaces, model,
+            system:systemPrompt, view:ctx, text:text.trim(), message:fullMessage, tools:allowedTools,
+            commands:allowedCommands, timeout:timeoutSeconds, option:cliOption, turns:messages.length };
+    }, [sessionId, currentContext, selectedNamespaces, buildSystemPrompt, buildMessageContext, getConfig, chatModel, chatProviderId, messages.length]);
 
-    // A delayed session must never send a finding from a previous cluster.
-    useEffect(() => {
-        const pending = pendingMessageRef.current;
-        if (!pending) return;
-        if (pending.context !== currentContext || !isOpen) {
-            pendingMessageRef.current = null;
-        } else if (sessionId) {
-            pendingMessageRef.current = null;
-            sendMessage(pending.text);
+    const sessionReady = !!sessionId && !!providerAvailable && !switching;
+    const sendMessage = useCallback((request: AIRequestPreview) => {
+        if (!sessionReady || !sessionId || !request.text || inFlight.current || !sameRequest(request,previewMessage(request.text))) return false;
+        inFlight.current = true;
+        setIsStreaming(true);
+        origin.current = currentContext;
+        const message: ChatMessage = {
+            id: `msg-${++messageCounter}`, role:'user', context:currentContext,
+            content:request.text, streaming:false, isError:false,
+        };
+        setMessages(prev => [...prev, message]);
+        const generation = ++generationRef.current;
+        currentUsageRef.current = null;
+        if (chatModelState !== request.model) setChatModelState(request.model);
+        function failed(reason: string) {
+            if (!inFlight.current || sessionIdRef.current !== sessionId || generation !== generationRef.current) return;
+            inFlight.current = false;
+            setIsStreaming(false);
+            generationRef.current = Math.max(0,generation - 1);
+            const error: ChatMessage = {id:`msg-${++messageCounter}`,role:'assistant',context:currentContext,
+                content:maskPrompt(reason),streaming:false,isError:true};
+            setMessages(prev => [...prev,error]);
         }
-    }, [currentContext, isOpen, sessionId, sendMessage]);
+        SendAIMessage(sessionId,request.message,request.system,request.model,request.tools,request.commands,request.timeout,request.option,request.context)
+            .then((ok:boolean) => { if (!ok) failed('Request rejected. Check the current context, provider and session status.'); })
+            .catch((err:unknown) => failed(String(err)));
+        return true;
+    }, [sessionReady,sessionId,previewMessage,chatModelState,currentContext]);
 
-    const openAndSend = useCallback((text: string) => {
-        if (!text.trim() || isStreaming) return;
+    const openDraft = useCallback((text:string) => {
+        if (!text.trim() || inFlight.current) return;
+        setPending(previous => ({context:currentContext,text:[previous.context === currentContext ? previous.text : '',maskPrompt(text)].filter(Boolean).join('\n\n')}));
         show('ai');
-        if (sessionId) sendMessage(text);
-        else pendingMessageRef.current = { text, context: currentContext };
-    }, [sessionId, show, currentContext, sendMessage, isStreaming]);
+    },[currentContext,show]);
 
     const cancelRequest = useCallback(() => {
-        if (sessionId) {
+        if (sessionId && inFlight.current) {
+            inFlight.current = false;
             CancelAIRequest(sessionId).catch(() => {});
             setIsStreaming(false);
             if (streamingMessageRef.current) {
@@ -709,12 +648,18 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
                     m.id === msgId ? { ...m, streaming: false, content: m.content + '\n\n[Cancelled]', blocks: m.blocks ? appendText(finalizeBlocks(m.blocks, 'error'), '\n\n[Cancelled]') : m.blocks } : m
                 ));
                 streamingMessageRef.current = null;
+            } else {
+                const msg: ChatMessage = {id:`msg-${++messageCounter}`,role:'assistant',context:origin.current,content:'[Cancelled]',streaming:false,isError:true};
+                setMessages(prev => [...prev,msg]);
             }
         }
     }, [sessionId]);
 
     // Reset UI state for a new/loaded conversation
     const resetChatState = useCallback(() => {
+        inFlight.current = false;
+        setDraft('');
+        setSessionError('');
         setMessages([]);
         setIsStreaming(false);
         streamingMessageRef.current = null;
@@ -723,28 +668,33 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         setConversationId(null);
         // A new chat starts with ai.model
         setChatModelState(null);
-    }, []);
+    }, [setDraft]);
 
     // Start a new chat (current conversation is auto-saved by the effect)
     const startNewChat = useCallback(() => {
+        if (switching || inFlight.current) return;
         if (sessionId) {
+            setSwitching(true);
             // Clear backend session and get new ID
             ClearAISession(sessionId).then((newId: string) => {
                 resetChatState();
-                if (newId) setSessionId(newId);
+                setSessionId(newId || null);
             }).catch(() => {
                 resetChatState();
-            });
+                setSessionId(null);
+            }).finally(() => setSwitching(false));
         } else {
             resetChatState();
         }
-    }, [sessionId, resetChatState]);
+    }, [sessionId, resetChatState, switching]);
 
     // Load a conversation from history
     const loadConversation = useCallback((convId: string) => {
         const conv = conversationHistory.find((c: any) => c.id === convId);
-        if (!conv) return;
+        if (!conv || switching || inFlight.current) return;
+        setSwitching(true);
 
+        setSessionError('');
         // Reset message counter to avoid ID collisions
         const maxMsgId = conv.messages.reduce((max: any, m: any) => {
             const num = parseInt(m.id?.replace('msg-', '') || '0', 10);
@@ -754,6 +704,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
 
         // Helper to load the conversation state (defensively drop legacy thought entries)
         const loadState = () => {
+            setDraft('');
             setMessages(conv.messages.filter((m: any) => m.role !== 'thought'));
             setConversationId(convId);
             // Chats saved without a model use ai.model
@@ -761,7 +712,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             setIsStreaming(false);
             streamingMessageRef.current = null;
             generationRef.current = 0;
-            autoExecutedNavRef.current.clear();
+            autoExecutedNavRef.current = new Set(conv.messages.map(item => item.id));
         };
 
         const transcript = conv.messages
@@ -769,11 +720,11 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
             .map(({ role, content }) => ({ role, content }));
         const current = sessionId ? Promise.resolve(sessionId) : StartAISession(getClientId() || '');
         current.then((id: string) => id && RestoreAISession(id, transcript)).then((newId: string) => {
-            if (!newId) return;
+            if (!newId) throw new Error('No restored session');
             setSessionId(newId);
             loadState();
-        }).catch((err: unknown) => console.error('Failed to restore AI conversation', err));
-    }, [sessionId, conversationHistory]);
+        }).catch(() => setSessionError('Could not restore this conversation. Select it again in history to retry.')).finally(() => setSwitching(false));
+    }, [sessionId, conversationHistory, switching, setDraft]);
 
     // Delete a conversation from history
     const deleteConversation = useCallback((convId: string) => {
@@ -784,16 +735,16 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         });
         // If deleting current conversation, start fresh
         if (convId === conversationId) {
-            resetChatState();
+            startNewChat();
         }
-    }, [conversationId, resetChatState]);
+    }, [conversationId, startNewChat]);
 
     const value = useMemo(() => ({
         isOpen,
         togglePanel,
         messages,
         sendMessage,
-        openAndSend,
+        previewMessage, openDraft, draft, setDraft, sessionReady, sessionError, retrySession,
         isStreaming,
         cancelRequest,
         startNewChat,
@@ -810,7 +761,7 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
         aiProviders,
         aiModels,
         autoExecutedNavRef
-    }), [isOpen, togglePanel, messages, sendMessage, openAndSend, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName, chatModel, chatProviderId, setChatModel, aiProviders, aiModels]);
+    }), [isOpen, togglePanel, messages, sendMessage, previewMessage, openDraft, draft, setDraft, sessionReady, sessionError, isStreaming, cancelRequest, startNewChat, loadConversation, deleteConversation, conversationHistory, conversationId, providerAvailable, providerStatus, providerName, chatModel, chatProviderId, setChatModel, aiProviders, aiModels]);
 
     return (
         <AIChatContext.Provider value={value}>

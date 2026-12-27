@@ -70,8 +70,8 @@ export default function RBACChecker({ initialSubject = {}, initialAction = {}, o
     const subjectNS = account ? home.trim() : '';
     const scope = target.trim();
     const subject = name.trim();
-    const query = [kind, subject, subjectNS, verb.trim(), resource.trim(), object.trim(), scope, group.trim()] as const;
-    const key = JSON.stringify([currentContext, ...query]);
+    const query = { kind, subject, subjectNS, verb: verb.trim(), resource: resource.trim(), object: object.trim(), scope, group: group.trim() };
+    const key = JSON.stringify([currentContext, query]);
     const version = useRef(0);
     useEffect(() => {
         ++version.current;
@@ -89,7 +89,8 @@ export default function RBACChecker({ initialSubject = {}, initialAction = {}, o
         setPending(true);
         setResponse(undefined);
         try {
-            const data = await CheckRBACAccess(...query);
+            const data = await CheckRBACAccess(query.kind, query.subject, query.subjectNS, query.verb,
+                query.resource, query.object, query.scope, query.group);
             if (version.current === request) setResponse({ key, at: new Date(), data: data || { indeterminate: true, reason: 'No response.' } });
         } catch (error: any) {
             if (version.current === request) setResponse({ key, at: new Date(),

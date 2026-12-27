@@ -159,7 +159,7 @@ func TestDisabledAIPlugin(t *testing.T) {
 		t.Fatal("disabled assistant exposed discovery")
 	}
 	if a.StartAISession("") != "" || a.RestoreAISession("id", nil) != "" || a.ClearAISession("id") != "" ||
-		a.SendAIMessage("id", "message", "", "", nil, nil, 0, "") {
+		a.SendAIMessage("id", "message", "", "", nil, nil, 0, "", "") {
 		t.Fatal("disabled assistant accepted a session or message")
 	}
 	a.CancelAIRequest("id")
@@ -259,7 +259,11 @@ users:
 	manager := ai.NewManager(provider)
 	manager.SetEmitter(nil, context.Background())
 	app := &App{k8sClient: client, aiManager: manager}
-	if !app.SendAIMessage(manager.StartSession(""), "logs", "", "codex-cli/model", nil, nil, 0, "high") {
+	session := manager.StartSession("")
+	if app.SendAIMessage(session, "logs", "", "codex-cli/model", nil, nil, 0, "high", "another") {
+		t.Fatal("reviewed context no longer matches")
+	}
+	if !app.SendAIMessage(session, "logs", "", "codex-cli/model", nil, nil, 0, "high", "secondary") {
 		t.Fatal("send failed")
 	}
 	select {

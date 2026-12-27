@@ -735,7 +735,7 @@ export function SelectKubeconfigFile():Promise<string>;
 
 export function SelectMetricsSource(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
 
-export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string):Promise<boolean>;
+export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string,arg9:string):Promise<boolean>;
 
 export function SendTerminalInput(arg1:string,arg2:string):Promise<void>;
 

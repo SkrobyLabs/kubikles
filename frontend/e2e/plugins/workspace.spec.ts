@@ -649,3 +649,58 @@ test('scale preview shows projected resources and blocks a same-name replacement
     await expect(dialog).toContainText('another object');
     expect(await page.evaluate(() => (window as any).fixtureCalls?.ScaleDeployment)).toBeUndefined();
 });
+
+test('assistant reviews a redacted excerpt, sends only selected lines and handles late, rapid and cancelled events', async ({page}) => {
+    await launch(page,'events','desktop',{
+        ...logFixtures,
+        ListEvents:[{...issue,message:'Retrying checkout\npassword=exposed\nstaff-only-note'}],
+        CheckAIProvider:{available:true,provider:'Fixture provider',status:'Ready'},
+        GetAIProviders:[{id:'anthropic-api',vendor:'claude',accessMode:'api',name:'Fixture provider',available:true,status:'Ready'}],
+        GetAIModels:[{value:'anthropic-api/sonnet',label:'Fixture model',provider:'anthropic-api'}],
+        StartAISession:{__responses:['mock-session']}, SendAIMessage:{__responses:[true,true]},
+        ClearAISession:{__responses:['empty-session']}, CancelAIRequest:{__responses:[null]},
+    });
+    await page.getByRole('button',{name:'Group by object'}).click();
+    const group = page.locator('.event-group').first();
+    await group.locator('summary').click();
+    await group.getByRole('button',{name:'Pin event'}).first().click();
+    await page.getByRole('button',{name:'AI Assistant',exact:true}).click();
+    const panel = page.locator('.ai-panel');
+    await expect(panel).toContainText('Fixture provider');
+    await panel.getByText('Pinned evidence · 0 attached').click();
+    await panel.locator('.ai-excerpts input').first().check();
+    const input = panel.getByLabel('Ask about Kubernetes');
+    await input.fill('Why the retries?\ntoken=remove-me');
+    await panel.getByRole('button',{ name:'Review' }).click();
+    const dialog = page.getByRole('dialog',{name:'Review prompt'});
+    await expect(dialog).toContainText('anthropic-api/sonnet');
+    await expect(dialog).not.toContainText('exposed');
+    await dialog.getByLabel('Remove E1 line 3').click();
+    await expect(dialog).not.toContainText('staff-only-note');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.SendAIMessage)).toBeUndefined();
+    await dialog.getByRole('button',{name:'Send'}).click();
+    const calls = await page.evaluate(() => (window as any).fixtureCalls.SendAIMessage);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toContain('Resource list view: events');
+    expect(calls[0][1]).toContain('Retrying checkout');
+    expect(calls[0][1]).toContain('[masked]');
+    expect(calls[0][1]).not.toMatch(/staff-only-note|exposed|remove-me/);
+    expect(calls[0][3]).toBe('anthropic-api/sonnet');
+    expect(calls[0][8]).toBe('example');
+    await page.evaluate(() => {
+        const emit = (e:unknown) => (window as any).emitFixture('ai:response',{sessionId:'mock-session',generation:1,...e as any});
+        emit({chunk:'See '}); emit({chunk:'the first retry in E1.'}); emit({done:true,usage:{outputTokens:42}});
+        emit({chunk:'late answer'});
+    });
+    await expect(panel).toContainText('See the first retry in E1.');
+    await expect(panel).toContainText('42 tokens');
+    await expect(panel).not.toContainText('late answer');
+    await input.fill('Thanks');
+    await input.press('Enter');
+    await dialog.getByRole('button',{name:'Send'}).click();
+    await panel.getByTitle('Stop',{ exact:true }).click();
+    await panel.getByTitle('Chat history').click();
+    await panel.getByTitle('Delete conversation').first().click();
+    await expect(panel).toContainText('What are you investigating?');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.ClearAISession)).toEqual([['mock-session']]);
+});
