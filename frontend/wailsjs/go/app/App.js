@@ -18,6 +18,10 @@ export function ApplyLocalPluginRelease(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ApplyLocalPluginRelease'](arg1, arg2, arg3, arg4);
 }
 
+export function ApplyLocalPluginRescan(arg1) {
+  return window['go']['app']['App']['ApplyLocalPluginRescan'](arg1);
+}
+
 export function ApplyYAML(arg1) {
   return window['go']['app']['App']['ApplyYAML'](arg1);
 }
@@ -56,10 +60,6 @@ export function CheckAIProvider() {
 
 export function CheckBulkTarget(arg1) {
   return window['go']['app']['App']['CheckBulkTarget'](arg1);
-}
-
-export function ApplyLocalPluginRescan(arg1) {
-  return window['go']['app']['App']['ApplyLocalPluginRescan'](arg1);
 }
 
 export function CheckLocalPluginURLUpdate(arg1, arg2) {

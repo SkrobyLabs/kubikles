@@ -21,6 +21,8 @@ export function ApplyBulkTarget(arg1:k8s.BulkTarget):Promise<void>;
 
 export function ApplyLocalPluginRelease(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PluginStatus>>;
 
+export function ApplyLocalPluginRescan(arg1:string):Promise<Array<app.PluginStatus>>;
+
 export function ApplyYAML(arg1:string):Promise<void>;
 
 export function BulkBenchIPC(arg1:number):Promise<Array<Record<string, any>>>;
@@ -40,8 +42,6 @@ export function CancelMetricsRequest(arg1:string):Promise<boolean>;
 export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
 export function CheckBulkTarget(arg1:k8s.BulkTarget):Promise<string>;
-
-export function ApplyLocalPluginRescan(arg1:string):Promise<Array<app.PluginStatus>>;
 
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
@@ -849,7 +849,7 @@ export function TestAIProvider(arg1:string,arg2:string):Promise<app.AIProviderSt
 
 export function TestConnection(arg1:number):Promise<void>;
 
-export function TestContextDraft(arg1:string,arg2:k8s.ContextUpdateRequest):Promise<Record<string,string>>;
+export function TestContextDraft(arg1:string,arg2:k8s.ContextUpdateRequest):Promise<Record<string, string>>;
 
 export function TestCrash(arg1:boolean):Promise<void>;
 
