@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Structured logs · Kubikles design review</title>
+<style>
+:root {
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ink: #19273e; --dim: #56667e; --line: #d9e1ed; --blue: #2155ce; --light: #eaf1ff;
+  --night: #0f1d32; --edge: #2a3d58; --paper: #e1eaf9; --soft: #a9bdd9;
+  color: var(--ink); background: #f4f6fa; font-variant-numeric: tabular-nums;
+}
+* {box-sizing: border-box}
+body {margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column}
+button, input, select {font: inherit; color: inherit; min-width: 0}
+button, select, input[type=search] {
+  border: 1px solid #cbd5e4; padding: 6px 10px; background: white; border-radius: 6px; min-height: 32px;
+}
+button, select {cursor: pointer; font-weight: 500}
+button, .row {display: inline-flex; align-items: center; gap: 7px}
+button {justify-content: center; white-space: nowrap}
+button:hover, select:hover {background: #f0f4fb}
+button:disabled {opacity: .42; cursor: default}
+button[aria-pressed=true], button[aria-expanded=true]:not(.inspect) {color: var(--blue); background: var(--light); border-color: #b3c9fb}
+:focus-visible {outline: 2px solid #5898ff; outline-offset: 1px}
+svg {width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex: none}
+[hidden] {display: none !important}
+h1, h2, p {margin: 0}
+h1 {font-size: 21px; font-weight: 650; letter-spacing: -.55px; margin-right: 8px}
+h2 {font-size: 15px}
+small, .hint {color: var(--dim); font-size: 12px}
+code {font: 12px var(--mono)}
+header, footer, .toolbar, .split {display: flex; align-items: center; justify-content: space-between; gap: 10px}
+header {padding: 10px 24px; border-bottom: 1px solid var(--line); background: white}
+.brand {font-size: 15px; letter-spacing: -.3px}
+.brand svg {width: 24px; height: 24px; color: #0a9489}
+.tag {border-radius: 4px; color: #485b76; font-size: 11px; background: #edf1f7; padding: 3px 7px; margin-left: 6px}
+.ghost {border: 0; color: var(--blue); padding: 4px 7px; background: transparent}
+main {display: flex; flex-direction: column; padding: 18px 24px; flex: 1; min-height: 0}
+.scope {margin-bottom: 15px; flex-wrap: wrap}
+.scope .row, .toolbar {flex-wrap: wrap}
+.scope select {margin-left: 4px; font-size: 13px; color: var(--ink)}
+.sheet {background: white; border-radius: 9px; border: 1px solid var(--line); overflow: hidden; flex: 1; display: flex; flex-direction: column}
+.toolbar {padding: 11px 13px}
+.segment {display: flex; padding: 3px; background: #edf1f7; border-radius: 7px}
+.segment button {border: 0; padding: 4px 11px; min-height: 28px; color: var(--dim); background: none; border-radius: 5px}
+.segment button[aria-pressed=true] {color: var(--blue); background: white; box-shadow: 0 1px 3px #1c3a6e24; font-weight: 600}
+.search {position: relative; flex: 1; min-width: 190px; max-width: 520px; margin-right: auto}
+.search svg {position: absolute; left: 10px; top: 9px; color: var(--dim)}
+.search input {width: 100%; padding-left: 33px}
+#fieldCount {color: var(--blue); font-size: 12px; font-weight: 600}
+#grid {min-height: 0; flex: 1; overflow: auto; color: var(--paper); background: var(--night); color-scheme: dark; scrollbar-gutter: stable}
+#table {min-width: 100%; font: 12px/19px var(--mono)}
+.line {display: grid; grid-template-columns: var(--tracks); align-items: start; border-bottom: 1px solid #22334c; scroll-margin-top: 36px}
+.line:hover {background: #182c48}
+.line.chosen {background: #1d385d; box-shadow: inset 3px 0 #6ba3ff}
+#head {position: sticky; top: 0; z-index: 1; background: #192b45; border-bottom: 1px solid #3e5272; color: #cddbf2; user-select: none}
+.heading {position: relative; min-width: 0; font: 550 12px/21px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; cursor: grab}
+.heading.over {box-shadow: inset 3px 0 #7bb3ff; background: #264b7e}
+.heading span, .value {display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.heading span {padding: 7px 11px}
+.handle {position: absolute; top: 4px; bottom: 4px; right: 0; width: 8px; border-right: 1px solid #435771; cursor: col-resize; touch-action: none}
+.handle:hover {border-right: 2px solid #7bb3ff}
+.cell {padding: 6px 11px; min-width: 0}
+.time, .blank {color: var(--soft)}
+.source, .id {color: #a7c5ff}
+.logger {direction: rtl; text-align: left}
+.num {color: #9be2dd; text-align: right}
+.level {font-weight: 600; color: #7be0bb}
+.warn {color: #ffd08d}
+.bad {color: #ff999e}
+.muted {color: var(--soft)}
+#grid.wrap .message .value {white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3}
+#grid.raw .message .value {white-space: pre; overflow: visible; display: block}
+#grid.raw.wrap .message .value {white-space: pre-wrap; overflow-wrap: anywhere}
+#grid.raw:not(.wrap) #table {width: max-content}
+.gutter {position: sticky; left: 0; background: var(--night)}
+.line.chosen .gutter {background: #1d385d}
+#grid.stacked .line {grid-template-columns: 34px minmax(0,1fr); scroll-margin-top: 0}
+.metadata {display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 6px 11px 1px; font-size: 11.5px}
+.metadata .cell {display: flex; padding: 0; gap: 6px}
+.metadata .blank {display: none}
+.metadata .muted {overflow-wrap: anywhere}
+#grid.stacked .message {grid-column: 2; padding: 1px 11px 7px}
+#grid.stacked .gutter {grid-row: 1 / span 2}
+.inspect {height: 30px; width: 100%; border: none; background: transparent; color: #9bb2d4; min-height: 0; border-radius: 0}
+.inspect:hover, .inspect[aria-expanded=true] {color: white; background: #2e4b73}
+.inspect[aria-expanded=true] svg {transform: rotate(90deg)}
+mark {background: #ffe094; color: #14203a; border-radius: 2px}
+.hit {grid-column: 2 / -1; justify-self: start; font: 12px/18px -apple-system, sans-serif; color: #ffdf91; padding: 0 10px 5px; min-height: 0; background: none; border: 0; white-space: normal; overflow-wrap: anywhere}
+.hit:hover {background: none; text-decoration: underline}
+#empty {padding: 30px 20px; color: var(--soft); text-align: center}
+#details {border-top: 2px solid #79a7ff; background: #162940; color: var(--paper); max-height: 42%; overflow: auto; color-scheme: dark}
+#details .split {padding: 7px 13px; background: #203650; position: sticky; top: 0; flex-wrap: wrap}
+#details button {background: none; color: #b7d2ff; border: 1px solid #415b7f; min-height: 25px; font-size: 12px; padding: 3px 7px}
+#details button:hover {background: #2d4a73}
+#details button[aria-pressed=true] {color: white; background: #315688}
+#event {padding: 11px 16px}
+pre {margin: 0; font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere}
+#pairs {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,390px),1fr)); column-gap: 26px; margin-top: 9px}
+.pair.long {grid-column: 1 / -1; grid-template-columns: minmax(90px, 17%) 1fr 28px}
+.pair {display: grid; grid-template-columns: minmax(72px, .85fr) minmax(65px, 1.6fr) 28px; gap: 6px; padding: 5px 0; align-items: baseline; border-top: 1px solid #344960; overflow-wrap: anywhere}
+.pair code {line-height: 18px; white-space: pre-wrap}
+footer {padding: 9px 14px; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--dim)}
+#notice {color: #1854b9}
+#picker {position: fixed; z-index: 4; inset: auto; width: min(370px,calc(100% - 18px)); margin: 0; border: 1px solid #cbd5e4; border-radius: 10px; box-shadow: 0 12px 40px #07182c40; color: var(--ink); padding: 0; background: white; flex-direction: column}
+#picker:popover-open {display: flex}
+.pad {padding: 10px 14px}
+#findField {width: 100%; margin-top: 10px}
+#fields {overflow: auto; border-block: 1px solid var(--line); padding: 4px 0}
+#fields h2 {font-size: 11px; color: var(--dim); margin: 8px 14px; text-transform: uppercase; letter-spacing: .55px}
+.field {display: flex; align-items: center; gap: 6px; padding: 2px 12px; min-height: 32px}
+.field:hover {background: #f2f6fd}
+.field label {display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; cursor: pointer}
+.field code {overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+input[type=checkbox] {accent-color: var(--blue); flex: none}
+.field button {min-height: 25px; width: 25px; padding: 0}
+#scopeNote {display: block; margin: 5px 0}
+dialog {width: min(560px,94%); color: var(--ink); border: 0; border-radius: 12px; padding: 22px; max-height: 88vh}
+dialog::backdrop {background: #07183288}
+dialog p {line-height: 1.6; margin-top: 13px}
+dialog code {background: #edf2fb; padding: 1px 3px}
+textarea {width: 100%; padding: 10px; font: 12px/1.5 var(--mono); background: #f4f7fb; border: 1px solid #cbd5e4; border-radius: 6px; margin: 14px 0; resize: vertical}
+.primary {background: var(--blue); color: white; border-color: var(--blue)}
+.primary:hover {background: #153da1}
+@media(max-width: 850px) {
+  main {padding: 10px}
+  header {padding: 6px 12px}
+  .scope {margin: 0 2px 10px}
+  h1 {font-size: 18px}
+  .toolbar {padding: 7px; gap: 6px}
+  .search {order: 3; min-width: 100%; max-width: none}
+  #details {max-height: 48%}
+}
+@media(max-width: 520px) {
+  .scope label {font-size: 0}
+  .scope select {margin-left: 0}
+  #summary, #layoutStatus {font-size: 11px}
+  .segment button, .toolbar button {padding-inline: 7px}
+  .toolbar button svg {display: none}
+  #append {font-size: 12px}
+  .brand {font-size: 14px}
+  footer {padding: 6px 10px}
+  .tag {margin-left: 0}
+  #details .split {position: static}
+}
+@media(max-height: 590px) {
+  body {overflow-y: auto}
+  main {min-height: 470px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="row brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+    <b>Kubikles</b><span class="tag">Offline sample</span>
+  </div>
+  <button id="notesOpen" class="ghost">Design notes</button>
+</header>
+<main>
+  <div class="split scope">
+    <div class="row" id="targets">
+      <h1>Container logs</h1>
+      <label class="hint">Context <select id="context" aria-label="Kubernetes context"><option>prod-eu</option><option>staging</option></select></label>
+      <label class="hint">Workload <select id="workload" aria-label="Workload"><option value="checkout">shop / checkout</option><option value="usage">shop / usage</option></select></label>
+    </div>
+    <h1 id="trialTitle" hidden>Local preview</h1>
+    <div class="row">
+      <button id="restore" hidden>Back to samples</button>
+      <button id="paste">Paste logs</button>
+      <button id="append" title="Simulate one incoming event with a new field">＋ Append sample</button>
+    </div>
+  </div>
+  <section class="sheet" aria-label="Log explorer">
+    <div class="toolbar">
+      <div class="segment" role="group" aria-label="Log layout">
+        <button data-mode="raw">Raw</button>
+        <button data-mode="columns">Columns</button>
+        <button data-mode="stacked">Stacked</button>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg>
+        <input id="search" type="search" placeholder="Search all fields, including hidden ones" aria-label="Search all fields" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row">
+        <button id="wrap" title="Wrap up to three lines in structured views">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 11h14a4 4 0 1 1 0 8h-4m2.5-2.5L13 19l2.5 2.5M3 17h5"/></svg>Wrap
+        </button>
+        <button id="configure" popovertarget="picker">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></svg>
+          Fields <span id="fieldCount"></span>
+        </button>
+      </div>
+    </div>
+    <div id="grid" tabindex="0" aria-label="Sample events in chronological order" role="region">
+      <div id="table" role="table" aria-label="Container logs">
+        <div id="head" class="line" role="row"></div>
+        <div id="lines" role="rowgroup"></div>
+      </div>
+      <div id="empty" hidden>No matching records. <button id="clear">Clear search</button></div>
+    </div>
+    <aside id="details" aria-label="Event details" hidden>
+      <div class="split">
+        <div id="identity" class="row"></div>
+        <div class="row">
+          <button id="viewFields">Details</button><button id="viewRaw">Original</button>
+          <button id="copy">Copy original</button><button id="closeEvent" aria-label="Close event details">✕</button>
+        </div>
+      </div>
+      <div id="event"><pre id="full"></pre><div id="pairs"></div></div>
+    </aside>
+    <footer>
+      <span id="summary" role="status"></span><span id="notice" role="status"></span><span id="layoutStatus"></span>
+    </footer>
+  </section>
+</main>
+<section id="picker" popover aria-label="Log fields">
+  <div class="pad">
+    <div class="split"><h2>Fields</h2><button class="ghost" id="reset">Reset layout</button></div>
+    <span class="hint" id="scopeNote"></span>
+    <label class="row" id="separateOption"><input type="checkbox" id="separate"><span id="scopeLabel"></span></label>
+    <input type="search" id="findField" placeholder="Find a field" aria-label="Find a field" autocomplete="off">
+  </div>
+  <div id="fields"></div>
+  <div class="pad split"><small>Counts cover all loaded events.</small><button popovertarget="picker" popovertargetaction="hide">Done</button></div>
+</section>
+<dialog id="notes" aria-labelledby="notesTitle">
+  <div class="split"><h2 id="notesTitle">Review the log layouts</h2><button id="notesClose">Close</button></div>
+  <p><strong>Follow the timeout.</strong> Start in <b>prod-eu</b> on <b>checkout</b>. Turn on Wrap. Source and the correlation ID stay aligned with the first line of the message. Open the chevron to read the full message and stack trace.</p>
+  <p><strong>Compare the same records.</strong> Raw keeps the original payload. Columns favors scanning. Stacked puts the message under its fields. Search for <code>shard-03</code> to find a hidden field, then add it from Details. Switch to <b>usage</b> to compare escaped timestamps with the decoded text.</p>
+  <p><strong>Arrange the view.</strong> Drag column titles to reorder, drag dividers to resize, or use the arrows in Fields. Double-click a divider to reset its width. Message always has room for unstructured lines. Try Append sample to discover a new field without changing the layout.</p>
+  <p><strong>Check what carries over.</strong> Change context or workload. A separate workload layout starts with the context settings. Turning it off discards that override. Reset restores the sample defaults for the current scope.</p>
+  <p><strong>Keep both clocks.</strong> Time is the Kubernetes timestamp. App time comes from the payload. Both retain their precision in Details. Source shows a shortened application logger name. Pod and Container are Kubernetes fields.</p>
+  <p class="hint">Both contexts use the same fictional records for comparison. The demo saves sample layouts locally when storage is available. Pasted lines and their layout last only for the preview. There is no cluster connection.</p>
+</dialog>
+<dialog id="inputDialog" aria-labelledby="inputTitle">
+  <h2 id="inputTitle">Preview your own log lines</h2>
+  <p>Paste one JSON object, logfmt record or text message per line. Use the payload without a Kubernetes prefix. Incomplete records stay visible as text.</p>
+  <p class="hint">Up to 100 lines or 64,000 characters. This offline preview keeps pasted data in memory. Returning to samples clears it.</p>
+  <textarea id="payload" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Log lines" placeholder='{"level":"Information","message":"Worker ready","source":"Shop.Worker.Startup"}'></textarea>
+  <div class="split">
+    <span class="hint" id="validation" role="status"></span>
+    <div class="row"><button id="cancelPaste">Cancel</button><button class="primary" id="preview">Preview</button></div>
+  </div>
+</dialog>
+<script>
+'use strict'
+const $ = (id) => document.getElementById(id)
+const grid = $('grid'),
+  picker = $('picker')
+
+// Synthetic payloads. Some services escape printable characters in JSON strings.
+const ids = ['8bd8b21a7b874dd6a83e012402d8e43a', '8bd8b21ad17441b8809277cde9fa8e5d']
+const trace = { trace_id: '326c17d691e143d1087ef1953fe2d852', span_id: 'fbce48b1a0329485' }
+const attempt = { correlation_id: ids[0], command_id: '019437093cf245168c8104aa380a008a' }
+const problem = {
+  ...attempt,
+  ...trace,
+  request: { code: 'CACHE_BUSY', outcome: 'retry', status: '503', shard: 'shard-03', attempt_number: '2' },
+}
+const batch = (count) => Array.from({ length: count }, (_, i) => `item-${String(i + 101).padStart(4, '0')}`).join(', ')
+function fixtures(workload) {
+  const rows = []
+  const pod = workload === 'checkout' ? 'checkout-6bd945fbf9-wr4q8' : 'usage-0'
+  function add(seconds, body, container = 'api') {
+    const time = `2026-12-12T14:31:${seconds}421387Z`
+    const raw =
+      typeof body === 'string'
+        ? body
+        : JSON.stringify(body).replaceAll('+', '\\u002B').replaceAll('\\"', '\\u0022').replaceAll("'", '\\u0027')
+    rows.push(parseEntry(raw, pod, container, time, rows.length))
+  }
+  function log(seconds, level, source, message, extra = {}) {
+    add(seconds, {
+      schema: 'shop.platform.v1',
+      timestamp: `2026-12-12T14:31:${seconds}1987Z`,
+      service: workload,
+      environment: 'Production',
+      level,
+      message,
+      source: `Shop.${workload === 'usage' ? 'Usage' : 'Checkout'}.Service.${source}`,
+      ...extra,
+    })
+  }
+  if (workload === 'usage') {
+    for (let i = 0; i < 6; i++) {
+      const sec = String(10 + i * 5)
+      log(`${sec}.029`, 'Debug', 'Jobs.UsageAggregationService', `Opening the aggregation window for partition ${i}.`)
+      log(
+        `${sec}.247`,
+        'Information',
+        'Jobs.UsageAggregationService',
+        `Aggregated ${7 + i} usage buckets from events [12/01/2026 00:00:00 +00:00 - 12/11/2026 00:00:00 +00:00)`,
+      )
+      log(`${sec}.260`, 'Information', 'Storage.UsageWriter', `Saved ${7 + i} records to the "daily" summary.`, {
+        partition: i,
+        retried: false,
+      })
+    }
+  } else {
+    log('20.040', 'Information', 'Hosting.Startup', 'Application started. Listening on port 8080.')
+    add('20.050', 'Listening on 0.0.0.0:15001', 'proxy')
+    log('20.315', 'Debug', 'Caching.CartRepository', 'Loaded 32 items from the cart cache.', attempt)
+    log('20.341', 'Information', 'Orders.RequestHandler', 'Accepted order "A-1812" for checkout.', {
+      ...attempt,
+      ...trace,
+    })
+    log(
+      '20.490',
+      'Warning',
+      'Payments.RequestHandler',
+      'The payment reservation is still pending. The next attempt will reuse the original authorization to prevent a duplicate charge.',
+      attempt,
+    )
+    log(
+      '20.710',
+      'Error',
+      'Caching.CartRepository',
+      'Upstream timeout while reserving inventory. The cache connection pool was still exhausted after 2 attempts in 3 seconds. The cart has been preserved and the order will return to the queue once a connection is available. No additional payment will be taken.',
+      {
+        ...problem,
+        exception:
+          'TimeoutException: No available connection after 3000 ms\n  at Shop.Storage.ConnectionPool.RentAsync()\n  at Shop.Checkout.Service.Caching.CartRepository.ReserveAsync()\n  at Shop.Checkout.Service.Orders.RequestHandler.HandleAsync()',
+      },
+    )
+    add(
+      '20.712',
+      'level=warn msg="Upstream returned 503" method=POST path=/checkout status=503 elapsed_ms=3018',
+      'proxy',
+    )
+    log('20.739', 'Debug', 'Orders.RetryScheduler', 'Scheduled retry in 2 seconds.', attempt)
+    log('21.003', 'Information', 'Orders.RequestHandler', 'Processing the next cart.', { correlation_id: ids[1] })
+    log('21.062', 'Debug', 'Inventory.StockChecker', 'Inventory check passed for 3 items.', {
+      correlation_id: ids[1],
+      items: ['A31', 'B12', 'C52'],
+    })
+    log('21.070', 'Information', 'Payments.RequestHandler', 'Payment authorization received.', {
+      correlation_id: ids[1],
+    })
+    log('21.095', 'Information', 'Orders.RequestHandler', 'Order "A-1813" confirmed.', {
+      correlation_id: ids[1],
+      request: { code: 'OK', status: '201', outcome: 'created' },
+    })
+    add('21.101', 'level=info msg="Request completed" method=POST path=/checkout status=201 elapsed_ms=98', 'proxy')
+    log(
+      '21.530',
+      'Debug',
+      'Inventory.InventoryReconciliationService',
+      `Refreshing inventory for the next batch of item identifiers.\n${batch(294)}`,
+    )
+    add('21.601', '{"level":"Warning","message":"Peer disconnected before end of record', 'proxy')
+    log('21.710', 'Warning', 'Hosting.ReadinessProbe', 'Fewer than 2 spare connections remain in the inventory pool.')
+    log('22.172', 'Information', 'Caching.CacheHealthMonitor', 'Connection pool recovered. 12 connections available.', {
+      pool: { idle: 12, busy: 0 },
+    })
+    log('22.745', 'Information', 'Orders.RetryScheduler', 'Resuming order "A-1812" after backoff.', attempt)
+    log('22.832', 'Information', 'Payments.RequestHandler', 'Captured original authorization.', attempt)
+    log('22.856', 'Information', 'Orders.RequestHandler', 'Order "A-1812" confirmed.', {
+      ...attempt,
+      request: { status: '201', code: 'OK', outcome: 'created' },
+    })
+    add('23.040', 'level=info msg="Readiness check passed" path=/ready status=200', 'proxy')
+  }
+  log('35.102', 'Information', 'Storage.MaintenanceService', 'Background sweep finished.', {
+    maintenance: { records: 187, elapsed_ms: 19 },
+  })
+  return rows
+}
+
+// Limited to a complete object or an unambiguous sequence of key=value pairs.
+function parseEntry(raw, pod, container, time, index) {
+  let data,
+    format = 'Text'
+  const text = raw.trim()
+  if (text.startsWith('{')) {
+    try {
+      data = JSON.parse(text, (_key, value, context) => {
+        if (
+          typeof value === 'number' &&
+          (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))
+        ) {
+          if (context?.source) return context.source
+          throw new Error('Keep large numbers in the original text')
+        }
+        return value
+      })
+      format = 'JSON'
+    } catch {
+      /* Keep partial records readable. */
+    }
+  } else {
+    const token = /([a-zA-Z_][\w.-]*)=("(?:[^"\\]|\\.)*"|[^\s"]+)(?:\s+|$)/gy
+    const entries = []
+    let end = 0
+    try {
+      for (const m of text.matchAll(token)) {
+        entries.push([m[1], m[2].startsWith('"') ? JSON.parse(m[2]) : m[2]])
+        end = m.index + m[0].length
+      }
+      if (end === text.length && entries.length >= 2 && new Set(entries.map(([k]) => k)).size === entries.length) {
+        data = Object.fromEntries(entries)
+        format = 'logfmt'
+      }
+    } catch {
+      /* Unrecognized escaping stays in the text. */
+    }
+  }
+  const fields = new Map()
+  function collect(object, prefix = '', depth = 0) {
+    for (const [k, v] of Object.entries(object)) {
+      if (fields.size >= 100) break
+      const name = /^[a-zA-Z_][\w-]*$/.test(k) ? prefix + k : prefix + JSON.stringify([k])
+      if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length && depth < 5)
+        collect(v, `${name}.`, depth + 1)
+      else if (depth === 5 && v && typeof v === 'object') fields.set(name, '…')
+      else fields.set(name, typeof v === 'string' ? v : JSON.stringify(v))
+    }
+  }
+  if (data) collect(data)
+  const firstString = (names) => names.find((k) => typeof data?.[k] === 'string' && data[k].trim())
+  const messageKey = firstString(['message', 'msg']),
+    levelKey = firstString(['level', 'severity'])
+  const values = new Map([['@format', format], ['@message', messageKey ? data[messageKey] : raw], ...fields])
+  if (messageKey) values.delete(messageKey)
+  if (levelKey) {
+    values.set('@level', data[levelKey])
+    values.delete(levelKey)
+  }
+  if (time) values.set('@time', time)
+  if (pod) values.set('@pod', pod)
+  if (container) values.set('@container', container)
+  return { index, raw, values, text: [raw, ...fields.keys(), ...values.values()].join('\n').toLowerCase() }
+}
+
+const names = new Map([
+  ['@time', 'Time (UTC)'],
+  ['@pod', 'Pod'],
+  ['@container', 'Container'],
+  ['@format', 'Format'],
+  ['@message', 'Message'],
+  ['@level', 'Level'],
+  ['source', 'Source'],
+  ['timestamp', 'App time'],
+])
+const label = (key) => names.get(key) ?? key
+const widthsByKey = new Map(
+  Object.entries({
+    '@time': 128,
+    '@pod': 210,
+    '@container': 105,
+    '@format': 85,
+    '@level': 111,
+    '@message': 250,
+    source: 218,
+    timestamp: 130,
+  }),
+)
+const defaultWidth = (key) => widthsByKey.get(key) ?? (key.endsWith('_id') ? 162 : 155)
+const context = () => $('context').value
+const workload = () => $('workload').value
+const streamKey = () => `${context()}/shop/${workload()}`
+const sample = { checkout: fixtures('checkout'), usage: fixtures('usage') }
+const extended = new Set()
+const keyPrefix = 'kubikles.design.log-columns.v1/'
+const local = new Map()
+let persistent = true
+function load(key) {
+  if (local.has(key)) return local.get(key)
+  try {
+    const entry = JSON.parse(localStorage.getItem(keyPrefix + key))
+    if (
+      entry &&
+      Array.isArray(entry.order) &&
+      entry.order.includes('@message') &&
+      Array.isArray(entry.hidden) &&
+      entry.order.every((k) => typeof k === 'string') &&
+      !entry.hidden.includes('@message') &&
+      entry.widths &&
+      ['raw', 'columns', 'stacked'].includes(entry.mode)
+    )
+      return entry
+  } catch {
+    persistent = false
+  }
+  return null
+}
+function save(key, value) {
+  if (trial) return
+  local.set(key, value)
+  try {
+    if (value) localStorage.setItem(keyPrefix + key, JSON.stringify(value))
+    else localStorage.removeItem(keyPrefix + key)
+  } catch {
+    persistent = false
+  }
+}
+function defaults() {
+  const order = ['@time', '@level', '@container', '@message']
+  if (context() === 'prod-eu') order.push('source', 'correlation_id')
+  return { order, hidden: [], widths: {}, mode: 'columns', wrap: false }
+}
+let layout, separate, rows, selected, original, visible, available, counts, shortened, trial
+const scope = () => (separate ? streamKey() : context())
+const base = () => load(context()) ?? defaults()
+function changeScope() {
+  trial = null
+  const override = load(streamKey())
+  separate = !!override
+  layout = override ?? base()
+  setRows()
+  resetPane()
+}
+function resetPane() {
+  selected = null
+  $('search').value = $('findField').value = $('payload').value = ''
+  $('notice').textContent = ''
+  grid.scrollTo(0, 0)
+  paint()
+}
+function setRows() {
+  rows = trial ?? sample[workload()].slice(0, extended.has(streamKey()) ? undefined : -1)
+  $('targets').hidden = $('append').hidden = $('separateOption').hidden = !!trial
+  $('trialTitle').hidden = $('restore').hidden = !trial
+  $('append').disabled = extended.has(streamKey())
+  $('append').textContent = $('append').disabled ? 'Sample added' : '＋ Append sample'
+  counts = new Map()
+  for (const row of rows) {
+    for (const k of row.values.keys()) counts.set(k, (counts.get(k) || 0) + 1)
+  }
+  // Use more than the last segment when two fully qualified loggers end in the same name.
+  const sources = [...new Set(rows.map((row) => row.values.get('source')).filter(Boolean))]
+  shortened = new Map(
+    sources.map((full) => {
+      if (full.length > 320) return [full, full]
+      const parts = full.split('.')
+      let suffix = parts.pop()
+      while (parts.length && sources.some((s) => s !== full && (s === suffix || s.endsWith(`.${suffix}`))))
+        suffix = `${parts.pop()}.${suffix}`
+      return [full, parts.length ? `…${suffix}` : full]
+    }),
+  )
+}
+function update(changes) {
+  layout = { ...layout, ...changes }
+  save(scope(), layout)
+  paint()
+}
+const esc = (s) =>
+  String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const term = () => $('search').value.trim().toLowerCase()
+function mark(value) {
+  const needle = term()
+  if (!needle) return esc(value)
+  const text = String(value),
+    lower = text.toLowerCase()
+  let html = '',
+    start = 0
+  while (start < lower.length) {
+    const at = lower.indexOf(needle, start)
+    if (at === -1) break
+    html += `${esc(text.slice(start, at))}<mark>${esc(text.slice(at, at + needle.length))}</mark>`
+    start = at + needle.length
+  }
+  return html + esc(text.slice(start))
+}
+function preview(row, k) {
+  const full = row.values.get(k)
+  if (k === '@message' && layout.mode === 'raw') return row.raw
+  if (term() && full) {
+    const pos = full.toLowerCase().indexOf(term())
+    if (pos >= 0 && (pos > 18 || full.slice(0, pos).includes('\n')))
+      return `…${full.slice(Math.max(0, pos - 6)).replaceAll('\n', ' ')}`
+    if (pos >= 0) return full
+  }
+  if (k === '@time' || k === 'timestamp') return full?.match(/T(\d\d:\d\d:\d\d\.\d{3})/)?.[1] ?? full
+  if (k === 'source') return shortened.get(full) ?? full
+  if (k.endsWith('_id') && full?.length > 20) return `${full.slice(0, 8)}…${full.slice(-6)}`
+  return full
+}
+function tracks() {
+  if (layout.mode === 'stacked') {
+    $('table').style.minWidth = '100%'
+    return
+  }
+  const widths = visible.map((k) =>
+    Object.hasOwn(layout.widths, k) && layout.mode === 'columns' ? layout.widths[k] : defaultWidth(k),
+  )
+  const columns = widths.map((w, i) => (visible[i] === '@message' ? `minmax(${w}px,1fr)` : `${w}px`))
+  $('table').style.setProperty('--tracks', `34px ${columns.join(' ')}`)
+  $('table').style.minWidth = `max(100%, ${34 + widths.reduce((a, b) => a + b, 0)}px)`
+}
+function paint() {
+  grid.className = layout.mode + (layout.wrap ? ' wrap' : '')
+  for (const el of document.querySelectorAll('[data-mode]'))
+    el.setAttribute('aria-pressed', el.dataset.mode === layout.mode)
+  $('wrap').setAttribute('aria-pressed', !!layout.wrap)
+  $('configure').disabled = layout.mode === 'raw'
+  available = [...new Set([...layout.order, ...counts.keys()])]
+  const shown = layout.order.filter((k) => !layout.hidden.includes(k))
+  visible = layout.mode === 'raw' ? (trial ? ['@message'] : ['@time', '@container', '@message']) : shown
+  $('fieldCount').textContent = shown.length
+  $('head').hidden = layout.mode !== 'columns'
+  $('head').innerHTML = `<div role="columnheader" aria-label="Inspect"></div>${visible
+    .map((k, i) => {
+      return (
+        '<div class="heading" draggable="true" role="columnheader" data-pos="' +
+        i +
+        '" title="' +
+        esc(label(k)) +
+        ' · Drag to move">' +
+        '<span>' +
+        esc(label(k)) +
+        '</span><div class="handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize ' +
+        esc(label(k)) +
+        '" title="Drag or use arrow keys to resize. Double-click to reset."></div></div>'
+      )
+    })
+    .join('')}`
+  tracks()
+  renderLines()
+  renderFields()
+  $('layoutStatus').textContent = trial
+    ? 'Temporary layout'
+    : (persistent ? 'Local layout · ' : 'Session layout · ') + scope()
+  if (selected) document.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' })
+}
+function cells(row) {
+  const open = selected === row
+  const twist =
+    '<button class="inspect" data-inspect="' +
+    row.index +
+    '" aria-expanded="' +
+    open +
+    '" aria-label="Inspect event ' +
+    (row.index + 1) +
+    '" aria-controls="details">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>'
+  const needle = term()
+  let matched = false
+  function cell(k) {
+    const value = preview(row, k)
+    const full = k === '@message' && layout.mode === 'raw' ? row.raw : row.values.get(k)
+    let type = ''
+    if (needle && value?.toLowerCase().includes(needle)) matched = true
+    if (value === undefined) type = 'blank'
+    else if (k === '@message') type = 'message'
+    else if (k === '@time' || k === 'timestamp') type = 'time'
+    else if (k === '@level')
+      type = `level ${/^err|fatal/i.test(value) ? 'bad' : /^warn/i.test(value) ? 'warn' : /^debug/i.test(value) ? 'muted' : ''}`
+    else if (k === 'source' || k === '@container') type = 'source'
+    else if (k.endsWith('_id')) type = 'id'
+    else if (/^\d+$/.test(value)) type = 'num'
+    const name = layout.mode === 'stacked' && !k.startsWith('@') ? `<span class="muted">${esc(label(k))}</span>` : ''
+    const text = k === 'source' ? `<bdi dir="ltr">${mark(value ?? '—')}</bdi>` : mark(value ?? '—')
+    return `<div class="cell ${type}" role="cell">${name}<span class="value${k === 'source' && !term() ? ' logger' : ''}" title="${esc(full ?? 'Field absent')}">${text}</span></div>`
+  }
+  const content =
+    layout.mode === 'stacked'
+      ? `<div class="metadata" role="presentation">${visible
+          .filter((k) => k !== '@message')
+          .map(cell)
+          .join('')}</div>${cell('@message')}`
+      : visible.map(cell).join('')
+  let why = ''
+  if (needle && !matched) {
+    const match = [...row.values].find(([k, v]) => `${k.startsWith('@') ? '' : k}\n${v}`.toLowerCase().includes(needle))
+    why = `<button class="hit" data-inspect="${row.index}" data-match="${match ? 'field' : 'raw'}">Match in ${esc(match ? label(match[0]) : 'original line')} ↗</button>`
+  }
+  return `<div class="line${open ? ' chosen' : ''}" data-index="${row.index}" role="row"><div class="gutter" role="cell">${twist}</div>${content}${why}</div>`
+}
+function renderLines() {
+  const matches = rows.filter((r) => r.text.includes(term()))
+  if (!matches.includes(selected)) selected = null
+  $('empty').hidden = !!matches.length
+  $('lines').innerHTML = matches.map(cells).join('')
+  $('summary').textContent =
+    (term() ? `${matches.length} of ` : '') +
+    rows.length +
+    (rows.length === 1 ? ' event' : ' events') +
+    (trial ? ' · Pasted lines' : ` · ${rows[0].values.get('@pod')} · UTC`)
+  renderDetails()
+}
+function renderDetails() {
+  $('details').hidden = !selected
+  if (!selected) {
+    $('identity').textContent = $('full').textContent = $('pairs').textContent = ''
+    return
+  }
+  const v = selected.values
+  const tag = trial
+    ? `Line ${selected.index + 1}`
+    : `${v.get('@time').slice(11, 23)}  ·  ${v.get('@pod')}/${v.get('@container')}`
+  $('identity').textContent = `${tag}  ·  ${v.get('@format')}`
+  $('viewFields').setAttribute('aria-pressed', !original)
+  $('viewRaw').setAttribute('aria-pressed', original)
+  $('full').innerHTML = mark(original ? selected.raw : v.get('@message'))
+  const fields = [...v].filter(([k]) => k !== '@message')
+  fields.sort(([a], [b]) => Number(b === 'exception') - Number(a === 'exception'))
+  fields.sort(
+    ([ka, va], [kb, vb]) =>
+      Number(`${kb} ${vb}`.toLowerCase().includes(term())) - Number(`${ka} ${va}`.toLowerCase().includes(term())),
+  )
+  $('pairs').innerHTML = original
+    ? ''
+    : fields
+        .map(([k, value]) => {
+          const on = visible.includes(k)
+          const name = k.startsWith('@') ? label(k) : k
+          return (
+            '<div class="pair' +
+            (value.length > 96 || value.includes('\n') ? ' long' : '') +
+            '"><code class="muted">' +
+            mark(name) +
+            '</code><code>' +
+            mark(value) +
+            '</code>' +
+            (layout.mode === 'raw'
+              ? ''
+              : `<button data-field="${available.indexOf(k)}" aria-label="${on ? 'Hide ' : 'Show '}${esc(label(k))}" title="${on ? 'Hide column' : 'Show column'}">${on ? '−' : '+'}</button>`) +
+            '</div>'
+          )
+        })
+        .join('')
+}
+function inspect(row, raw = false) {
+  selected = row
+  original = raw
+  renderLines()
+  if (selected) {
+    $('details').scrollTop = 0
+    document.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' })
+  }
+}
+function renderFields() {
+  $('scopeLabel').textContent = `Separate layout for shop / ${workload()}`
+  $('scopeNote').textContent = trial
+    ? 'Changes only apply to this preview.'
+    : separate
+      ? `Uncheck to discard this override and use ${context()}.`
+      : `Changes apply across ${context()}.`
+  $('separate').checked = separate
+  const match = $('findField').value.toLowerCase()
+  const filtered = available.filter((k) => `${label(k)} ${k}`.toLowerCase().includes(match))
+  const shown = filtered.filter((k) => visible.includes(k))
+  const other = filtered.filter((k) => !visible.includes(k)).sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0))
+  const field = (k) => {
+    const i = available.indexOf(k),
+      pos = visible.indexOf(k),
+      name = esc(label(k))
+    const move = (by, disabled) =>
+      `<button class="ghost" data-move="${by}" aria-label="Move ${name}${by < 0 ? ' earlier' : ' later'}" ${disabled ? 'disabled' : ''}>${by < 0 ? '↑' : '↓'}</button>`
+    return (
+      '<div class="field" data-field="' +
+      i +
+      '"><label title="' +
+      name +
+      '"><input type="checkbox" ' +
+      (pos >= 0 ? 'checked ' : '') +
+      (k === '@message' ? 'disabled ' : '') +
+      '><code>' +
+      name +
+      '</code></label><small>' +
+      (counts.get(k) ?? 0) +
+      ' / ' +
+      rows.length +
+      '</small>' +
+      (pos >= 0 ? move(-1, !pos) + move(1, pos === visible.length - 1) : '') +
+      '</div>'
+    )
+  }
+  $('fields').innerHTML =
+    (shown.length ? `<h2>Shown in order</h2>${shown.map(field).join('')}` : '') +
+    (other.length ? `<h2>Available fields</h2>${other.map(field).join('')}` : '') +
+    (!filtered.length ? '<p class="pad">No fields match.</p>' : '')
+}
+function toggle(k) {
+  if (!k || k === '@message') return
+  const hidden = new Set(layout.hidden)
+  if (visible.includes(k)) hidden.add(k)
+  else hidden.delete(k)
+  update({ order: [...new Set([...layout.order, k])], hidden: [...hidden] })
+}
+function reorder(from, to) {
+  if (from === to || to < 0 || to >= visible.length) return
+  const keys = [...visible]
+  keys.splice(to, 0, keys.splice(from, 1)[0])
+  update({ order: layout.order.map((k) => (layout.hidden.includes(k) ? k : keys.shift())) })
+}
+function positionPicker() {
+  const rect = $('configure').getBoundingClientRect()
+  const top = Math.min(rect.bottom + 6, Math.max(8, innerHeight - 375))
+  Object.assign(picker.style, {
+    top: `${top}px`,
+    right: `${Math.max(9, innerWidth - rect.right)}px`,
+    maxHeight: `${innerHeight - top - 9}px`,
+  })
+}
+picker.addEventListener('beforetoggle', (event) => {
+  if (event.newState === 'open') {
+    positionPicker()
+    $('findField').value = ''
+    renderFields()
+    $('fields').scrollTop = 0
+  }
+})
+window.addEventListener('resize', positionPicker)
+$('findField').oninput = renderFields
+$('fields').onchange = (e) => {
+  const k = available[e.target.closest('[data-field]').dataset.field]
+  toggle(k)
+  $('fields')
+    .querySelector(`[data-field="${available.indexOf(k)}"] input`)
+    ?.focus()
+}
+$('fields').onclick = (e) => {
+  const button = e.target.closest('[data-move]')
+  if (!button) return
+  const k = available[button.closest('[data-field]').dataset.field]
+  const pos = visible.indexOf(k)
+  reorder(pos, pos + Number(button.dataset.move))
+  const parent = $('fields').querySelector(`[data-field="${available.indexOf(k)}"]`)
+  const same = parent?.querySelector(`[data-move="${button.dataset.move}"]:enabled`)
+  ;(same ?? parent?.querySelector('[data-move]:enabled'))?.focus()
+}
+$('separate').onchange = () => {
+  separate = $('separate').checked
+  if (separate) save(streamKey(), layout)
+  else {
+    save(streamKey(), null)
+    layout = base()
+  }
+  paint()
+}
+$('reset').onclick = () => {
+  update(trial ? trialDefaults() : separate ? base() : defaults())
+  $('fields').scrollTop = 0
+}
+$('context').onchange = $('workload').onchange = changeScope
+$('wrap').onclick = () => update({ wrap: !layout.wrap })
+for (const btn of document.querySelectorAll('[data-mode]')) {
+  btn.onclick = () => {
+    grid.scrollLeft = 0
+    update({ mode: btn.dataset.mode })
+  }
+}
+$('search').oninput = () => {
+  grid.scrollTo(0, 0)
+  renderLines()
+}
+$('clear').onclick = () => {
+  $('search').value = ''
+  renderLines()
+  $('search').focus()
+}
+$('append').onclick = () => {
+  const bottom = grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 2
+  extended.add(streamKey())
+  setRows()
+  paint()
+  if (bottom && !selected) grid.scrollTop = grid.scrollHeight
+  notify('New fields in Fields · maintenance.records, maintenance.elapsed_ms')
+}
+$('lines').onclick = (e) => {
+  const btn = e.target.closest('[data-inspect]')
+  if (!btn) return
+  const index = Number(btn.dataset.inspect),
+    row = rows[index]
+  inspect(row === selected && !btn.dataset.match ? null : row, btn.dataset.match === 'raw')
+  document.querySelector(`.inspect[data-inspect="${index}"]`)?.focus({ preventScroll: true })
+}
+$('viewFields').onclick = () => {
+  original = false
+  renderDetails()
+  $('details').scrollTop = 0
+}
+$('viewRaw').onclick = () => {
+  original = true
+  renderDetails()
+  $('details').scrollTop = 0
+}
+$('closeEvent').onclick = () => {
+  const index = selected.index
+  inspect(null)
+  document.querySelector(`.inspect[data-inspect="${index}"]`)?.focus({ preventScroll: true })
+}
+$('pairs').onclick = (e) => {
+  const btn = e.target.closest('[data-field]')
+  if (btn) toggle(available[btn.dataset.field])
+}
+let notice
+function notify(message) {
+  $('notice').textContent = message
+  clearTimeout(notice)
+  notice = setTimeout(() => ($('notice').textContent = ''), 4000)
+}
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(selected.raw)
+    notify('Original payload copied')
+  } catch {
+    $('viewRaw').click()
+    const range = document.createRange()
+    range.selectNodeContents($('full'))
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    notify('Original selected. Use your copy shortcut.')
+  }
+}
+$('notesOpen').onclick = () => $('notes').showModal()
+$('notesClose').onclick = () => $('notes').close()
+function trialDefaults() {
+  const order = ['timestamp', '@level', 'service', '@message', 'source', 'correlation_id'].filter((k) => counts.has(k))
+  return { order, hidden: [], widths: {}, mode: 'columns', wrap: false }
+}
+$('paste').onclick = () => {
+  $('validation').textContent = ''
+  $('inputDialog').showModal()
+  $('payload').focus()
+}
+$('cancelPaste').onclick = () => $('inputDialog').close()
+$('inputDialog').onclose = () => {
+  $('payload').value = ''
+}
+$('preview').onclick = () => {
+  const input = $('payload').value
+  const lines = input.split(/\r?\n/).filter((s) => s.trim())
+  if (!lines.length || input.length > 64000 || lines.length > 100) {
+    $('validation').textContent = lines.length
+      ? 'Use up to 100 lines and 64,000 characters.'
+      : 'Paste at least one line.'
+    return
+  }
+  trial = lines.map((line, i) => {
+    try {
+      return parseEntry(line, null, null, null, i)
+    } catch {
+      return {
+        index: i,
+        raw: line,
+        values: new Map([
+          ['@format', 'Text'],
+          ['@message', line],
+        ]),
+        text: line.toLowerCase(),
+      }
+    }
+  })
+  $('inputDialog').close()
+  setRows()
+  layout = trialDefaults()
+  resetPane()
+}
+$('restore').onclick = changeScope
+document.addEventListener('keydown', (e) => {
+  if ($('notes').open || $('inputDialog').open || picker.matches(':popover-open')) return
+  if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+    e.preventDefault()
+    $('search').focus()
+  }
+  if (e.key === 'Escape' && selected && document.activeElement !== $('search')) $('closeEvent').click()
+})
+
+// Every row and the header share one track definition. Only Message grows.
+const head = $('head')
+let drag = -1,
+  resize
+head.ondragstart = (e) => {
+  if (resize || !e.target.matches('.heading')) {
+    e.preventDefault()
+    return
+  }
+  drag = Number(e.target.dataset.pos)
+  e.dataTransfer.setData('text/plain', String(drag))
+  e.dataTransfer.effectAllowed = 'move'
+}
+head.ondragover = (e) => {
+  const heading = e.target.closest('.heading')
+  if (!heading || drag < 0) return
+  e.preventDefault()
+  head.querySelector('.over')?.classList.remove('over')
+  heading.classList.add('over')
+}
+head.ondragend = () => {
+  drag = -1
+  head.querySelector('.over')?.classList.remove('over')
+}
+head.ondrop = (e) => {
+  const heading = e.target.closest('.heading')
+  if (drag < 0 || !heading) return
+  e.preventDefault()
+  const from = drag
+  head.ondragend()
+  reorder(from, Number(heading.dataset.pos))
+}
+function changeWidth(k, width) {
+  const widths = { ...layout.widths }
+  if (width === null) delete widths[k]
+  else widths[k] = Math.max(k === '@message' ? 215 : 75, Math.min(1200, Math.round(width)))
+  layout = { ...layout, widths }
+  tracks()
+}
+head.onpointerdown = (e) => {
+  if (!e.target.matches('.handle') || e.button !== 0) return
+  const heading = e.target.parentElement
+  resize = { k: visible[heading.dataset.pos], x: e.clientX, w: heading.getBoundingClientRect().width }
+  e.target.setPointerCapture(e.pointerId)
+  e.preventDefault()
+}
+head.onpointermove = (e) => {
+  if (resize && Math.abs(e.clientX - resize.x) > 2) changeWidth(resize.k, resize.w + e.clientX - resize.x)
+}
+head.onpointerup = head.onpointercancel = () => {
+  if (resize) {
+    resize = null
+    save(scope(), layout)
+  }
+}
+head.ondblclick = (e) => {
+  if (!e.target.matches('.handle')) return
+  changeWidth(visible[e.target.parentElement.dataset.pos], null)
+  save(scope(), layout)
+}
+head.onkeydown = (e) => {
+  if (!e.target.matches('.handle') || !['ArrowLeft', 'ArrowRight', 'Home'].includes(e.key)) return
+  e.preventDefault()
+  const heading = e.target.parentElement
+  changeWidth(
+    visible[heading.dataset.pos],
+    e.key === 'Home' ? null : heading.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? -20 : 20),
+  )
+  save(scope(), layout)
+}
+changeScope()
+</script>
+</body>
+</html>
