@@ -223,8 +223,8 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
             },
             RunLocalPlugin: (id, revision, input) => {
                 if (id !== executable.id || revision !== executable.local.revision ||
-                    !plugins.find(p => p.id === id)?.active || input !== 'Hello World') throw new Error('Invalid run');
-                return 'hello-world';
+                    !plugins.find(p => p.id === id)?.active || !['Hello World', ''].includes(input)) throw new Error('Invalid run');
+                return input ? 'hello-world' : '';
             },
             RescanLocalPlugins: () => {
                 problems = ['other.yaml — invalid rule'];

@@ -136,7 +136,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [ ] **102. [Versions & rollback](kubikles-review.html#plugin-updates/F)** · Compare pinned and candidate source, checksum and grant changes. Show available rollback copies and preview an earlier revision.
 - [ ] **103. [Developer sources](kubikles-review.html#plugin-advanced/F)** · Keep developer sources collapsed. Separate Git revisions, local files and folders, previewing resolved paths and changes before import.
 - [x] **104. [Plugin text editor](kubikles-review.html#text-editor/F)** · Label temporary and saved drafts in the status strip. Preview formatting changes, jump to errors and explain unavailable clipboard access. · Separate saved and temporary models, storage failure state, clipboard guidance and an editable format review with line jumps. Three browser scenarios passed.
-- [ ] **105. [WebAssembly tool](kubikles-review.html#wasm-tool/F)** · Pair submitted input with output. Show the pinned module revision, input limit and granted capabilities above the Run control.
+- [x] **105. [WebAssembly tool](kubikles-review.html#wasm-tool/F)** · Pair submitted input with output. Show the pinned module revision, input limit and granted capabilities above the Run control. · Run only a granted revision. Compare input and output, identity, pin, digest and byte limits. Tested Unicode boundaries, failure, empty output, re-edit, leaving and revocation.
 
 ## Desktop and phone companion
 
