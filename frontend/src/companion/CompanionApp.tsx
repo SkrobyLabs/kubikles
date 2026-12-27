@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DetailTrail } from './detailTrail'
 import { CompanionAPI } from './api'
 import { Icon } from './Icon'
 import { PairPhone } from './PairPhone'
@@ -42,6 +43,21 @@ export function actionUncertaintyNotice(sessionGeneration: number, identity: Res
   return { message: 'Outcome unknown; refresh before deciding whether to try again.', sessionGeneration, identity, uncertain: true }
 }
 
+function ResourceIdentityBar({ kind, name, location, uid, byName }: {
+  kind: string; name: string; location: string; uid?: string; byName: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  return <div className="phone-resource-identity" data-expanded={expanded}>
+    <h1 aria-label={name}>
+      <button type="button" aria-label="Resource identity" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <strong>{kind} · {name}</strong><span>{location}</span>
+      </button>
+    </h1>
+    {expanded && uid && <small>UID {uid}</small>}
+    {expanded && byName && <small>Linked by name. Verify the UID.</small>}
+  </div>
+}
+
 export default function CompanionApp() {
   const scope = useMemo(() => new ScopeManager(), [])
   const history = useMemo(() => new CompanionHistory(window.history), [])
@@ -55,7 +71,8 @@ export default function CompanionApp() {
   const navigationRequest = useRef(0)
   const [restore, setRestore] = useState<ListMemory>()
   const [problems, setProblems] = useState(false)
-  const [logContainer, setLogContainer] = useState<string>()
+  const [logSelection, setLogSelection] = useState<{ container?: string; previous?: boolean }>()
+  const trail = useMemo(() => new DetailTrail(), [])
   const header = useRef<HTMLElement>(null)
   const [actionNotices, setActionNotices] = useState<ActionNotice[]>([])
   const [actionBusy, setActionBusy] = useState(false)
@@ -69,6 +86,7 @@ export default function CompanionApp() {
       navigationRequest.current++
       scope.invalidate()
       reads.clear()
+      trail.clear()
       setPanel(undefined)
       setActionNotices([])
       revealAction.current = undefined
@@ -76,11 +94,11 @@ export default function CompanionApp() {
       setDetailName(undefined)
       setDetailUID(undefined)
       setLogsOpen(false)
-      setLogContainer(undefined)
+      setLogSelection(undefined)
       setRestore(undefined)
       setProblems(false)
     },
-  }), [api, reads, scope])
+  }), [api, reads, scope, trail])
   const validateLogSession = useCallback(() => session.validateSession('reconnect'), [session])
   const pairFromLink = useCallback((link: string) => session.pairFromLink(link, window.location.origin), [session])
   const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
@@ -155,7 +173,7 @@ export default function CompanionApp() {
       }
       const request = ++navigationRequest.current
       setRestore(undefined)
-      setLogContainer(undefined)
+      setLogSelection(undefined)
       const route = parseRoute(window.location.search) || { view: 'list' as const, context: '', group: '', version: '', resource: '', namespace: '' }
       const memory = history.restore(window.history.state)
       if (!route || route.view === 'list') {
@@ -177,6 +195,8 @@ export default function CompanionApp() {
       }
       scope.invalidate()
       setScopeNonce(value => value + 1)
+      reads.beginDetailNavigation()
+      if (route.view === 'logs') setLogSelection(window.history.state?.logSelection)
       setLogsOpen(route.view === 'logs')
       setDetailName(route.name); setDetailUID(route.uid)
       void session.resume().then(ok => { if (ok && !session.snapshot().reviewDesktop && request === navigationRequest.current) void reads.loadDetailRoute(route) })
@@ -227,6 +247,15 @@ export default function CompanionApp() {
     }
   }
   const detail = readState.detail
+  // A named reference (for example spec.nodeName) has no UID until the first
+  // read. Bind future refreshes and history visits to the object just seen.
+  useEffect(() => {
+    if (!detail || detailUID || !detail.identity.uid || detail.identity.name !== detailName) return
+    setDetailUID(detail.identity.uid)
+    const route = routeFromIdentity(detail.identity, logsOpen ? 'logs' : 'detail')
+    const state = window.history.state
+    window.history.replaceState(state?.route ? { ...state, route } : state, '', routeURL(route))
+  }, [detail, detailUID, detailName, logsOpen])
   const viewScope = useMemo<ViewScope | undefined>(() => detail ? scope.replace(sessionState.generation, detail.identity) : undefined, [detail, scope, scopeNonce, sessionState.generation])
   const allowed = sessionState.phase === 'authenticated' && sessionState.connected
   const matchingActionNotice = actionNotices.find(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity))
@@ -251,7 +280,7 @@ export default function CompanionApp() {
     navigationRequest.current++
     if (clearActionResults) setActionNotices([])
     setLogsOpen(false); setDetailName(undefined); setDetailUID(undefined)
-    setPanel(undefined); setRestore(undefined); setLogContainer(undefined); setProblems(false)
+    setPanel(undefined); setRestore(undefined); setLogSelection(undefined); setProblems(false)
     window.scrollTo(0, 0)
     void load()
     const route = listRoute(reads.snapshot())
@@ -296,7 +325,7 @@ export default function CompanionApp() {
   const pairingNotice = <PairingNotice expiresAt={sessionState.session?.cookieExpiresAt} onRenew={() => session.validateSession('renew')} />
   if (logsOpen && detail && viewScope) {
     return <Suspense fallback={<p className="companion-content" role="status">Opening logs…</p>}>
-      <LogsView detail={detail} scope={viewScope} api={api} initialContainer={logContainer} pairingNotice={pairingNotice} validateSession={validateLogSession} onBack={() => {
+      <LogsView detail={detail} scope={viewScope} api={api} initialContainer={logSelection?.container} initialPrevious={logSelection?.previous} pairingNotice={pairingNotice} validateSession={validateLogSession} onBack={() => {
       navigationRequest.current++
       scope.invalidate()
       const route = routeFromIdentity(detail.identity)
@@ -316,20 +345,20 @@ export default function CompanionApp() {
   ].filter(Boolean).join(' · ')
   const podKind = readState.kinds.find(kind => kind.group === '' && kind.resource === 'pods' && kind.version === 'v1')
   const selectedPod = !!podKind && readState.kind?.group === '' && readState.kind.resource === 'pods'
-  const owner = detail?.pod?.owner
-  const owners = owner ? readState.kinds.filter(kind => kind.kind === owner.kind) : []
-  const openOwner = owner?.uid && owners.length === 1 && detail ? () => {
-    const kind = owners[0]
-    const route: CompanionRoute = { view: 'detail', context: detail.identity.context,
-      group: kind.group, version: kind.version, resource: kind.resource,
-      namespace: kind.namespaced ? detail.identity.namespace : '', name: owner.name, uid: owner.uid }
+  const follow = (route: CompanionRoute, field: string) => {
+    if (!detail || !viewScope?.isCurrent() || actionBusy) return
+    trail.remember(detail.identity.uid, field)
     navigationRequest.current++
     scope.invalidate()
-    window.history.pushState({ route, fromPod: true }, '', routeURL(route))
+    const originKind = detail.kind.kind || 'resource'
+    window.history.pushState({ route, originKind, byName: !route.uid }, '', routeURL(route))
     setDetailName(route.name)
     setDetailUID(route.uid)
+    setScopeNonce(value => value + 1)
     void reads.loadDetailRoute(route)
-  } : undefined
+  }
+  const originKind = window.history.state?.originKind
+  const backLabel = typeof originKind === 'string' ? 'Back to ' + (originKind === 'Pod' ? 'pod' : originKind) + ' details' : 'Back to resource list'
   const summary = !detail && detailUID && readState.phase === 'loading'
     ? readState.items.find(item => item.identity.uid === detailUID && item.identity.name === detailName) : undefined
   return <main className="companion-app">
@@ -338,8 +367,9 @@ export default function CompanionApp() {
     }}>
       {panel !== 'settings' && pairingNotice}
       {detailName ? <div className="companion-detail-bar">
-        <button type="button" className="companion-back" aria-label={window.history.state?.fromPod ? 'Back to pod details' : 'Back to resource list'} onClick={back}><Icon name="back" /> Back</button>
-        <strong>{readState.kind?.kind || 'Resource'}</strong>
+        <button type="button" className="companion-back" aria-label={backLabel} onClick={back}><Icon name="back" /> Back</button>
+        <ResourceIdentityBar key={detailName} kind={readState.kind?.kind || 'Resource'} name={detailName}
+          location={location} uid={detailUID} byName={!!window.history.state?.byName} />
         <button type="button" aria-label="Refresh details" onClick={checkDetail} disabled={!detail || actionBusy}><Icon name="refresh" /></button>
       </div> : <div className="companion-location">
         <Icon name="pods" size={23} /><strong>Kubikles</strong><small title={location}>{location}</small>
@@ -360,8 +390,6 @@ export default function CompanionApp() {
     </header>
     <div ref={node => { if (node) node.inert = !!panel }}>
       {detailName ? <section className="companion-content companion-detail-page">
-        <h1>{detail?.identity.name || detailName}</h1>
-        {!detail?.pod ? <p className="companion-scope">{location}</p> : null}
         {summary ? <p className="companion-cached">{summary.status} {summary.ready ? summary.ready.ready + '/' + summary.ready.total + ' ready' : ''} · Checking details…</p> : null}
         {matchingActionNotice && !matchingActionNotice.requestId ? <div className="companion-warning" role="status">
           <p>{matchingActionNotice.message}</p>
@@ -373,16 +401,17 @@ export default function CompanionApp() {
         </div> : null}
         {detail && viewScope ? <Suspense fallback={<p role="status">Loading resource…</p>}>
           <ResourceDetailView detail={detail} scope={viewScope} api={api} events={readState.events}
-          locked={matchingActionNotice?.uncertain} onOpenOwner={openOwner}
+          locked={matchingActionNotice?.uncertain} kinds={readState.kinds} follow={follow} position={trail.restore(detail.identity.uid)}
           actionResult={matchingActionNotice?.requestId ? {
             resultRef: actionResult, requestId: matchingActionNotice.requestId, message: matchingActionNotice.message,
             outcome: matchingActionNotice.outcome, identity: matchingActionNotice.identity,
           } : undefined}
-          onOpenLogs={container => {
+          onOpenLogs={(container, previous, field = 'logs') => {
+            trail.remember(detail.identity.uid, field)
             navigationRequest.current++
             const route = routeFromIdentity(detail.identity, 'logs')
-            window.history.pushState({ route }, '', routeURL(route))
-            setLogContainer(container)
+            window.history.pushState({ route, logSelection: { container, previous } }, '', routeURL(route))
+            setLogSelection({ container, previous })
             setLogsOpen(true)
             setScopeNonce(value => value + 1)
           }}

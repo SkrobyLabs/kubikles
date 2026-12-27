@@ -146,6 +146,13 @@ describe('companion log controller', () => {
     expect(controller.snapshot().container).toBe('init')
     expect(controller.snapshot().lines.map(line => line.text)).toEqual(['init-log'])
   })
+  it('never substitutes another container when a selected previous instance is unavailable', () => {
+    const fetcher = vi.fn()
+    const controller = new LogController(new CompanionAPI(fetcher))
+    controller.open(detail, new ScopeManager().replace(1, detail.identity), 'no-longer-present', true)
+    expect(controller.snapshot()).toMatchObject({ previous: true, phase: 'error', error: { code: 'container_unavailable' } })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
   it('uses bounded previous history and never starts a follow stream for it', async () => {
     const requests: string[] = []
     const api = new CompanionAPI(async input => { requests.push(String(input)); return response({ text: 'previous', truncated: false }) })

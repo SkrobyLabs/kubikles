@@ -60,6 +60,7 @@ type ResourceMetadata struct {
 }
 
 type OwnerReference struct {
+	APIVersion string `json:"apiVersion,omitempty"`
 	Kind       string `json:"kind"`
 	Name       string `json:"name"`
 	UID        string `json:"uid"`

@@ -203,10 +203,19 @@ summary::marker { color: var(--accent); }
 }
 .companion-detail-bar {
   display: grid;
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   border-bottom: 1px solid var(--line);
 }
-.companion-detail-bar strong { text-align: center; font-size: .9375rem; }
+.phone-resource-identity { min-width: 0; padding-block: .25rem; text-align: center; max-height: 35dvh; overflow-y: auto; }
+.companion-detail-bar .phone-resource-identity button {
+  display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); padding: .125rem; min-height: 44px;
+  gap: .125rem; text-align: center; font-size: 1rem; line-height: 1.32; letter-spacing: -.025em; color: var(--text);
+}
+.phone-resource-identity small, .phone-resource-identity span { display: block; font-size: .8125rem; font-weight: 450; color: var(--muted); }
+.phone-resource-identity small { user-select: text; }
+.phone-resource-identity[data-expanded="false"] :is(strong, span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-resource-identity[data-expanded="true"] { overflow-wrap: anywhere; }
+.phone-resource-identity:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .companion-detail-bar > button:first-child { justify-self: start; }
 .companion-detail-bar > button:last-child { justify-self: end; }
 .companion-back, .companion-detail-bar button, .companion-panel-heading button,
@@ -519,8 +528,7 @@ html:has(.companion-browser) { scroll-padding-bottom: calc(7rem + env(safe-area-
 .companion-container-list span { color: var(--muted); }
 
 /* Resource details and action review */
-.companion-detail-page h1 { font-size: 1.25rem; line-height: 1.32; letter-spacing: -.025em; user-select: text; }
-.companion-scope, .companion-cached { color: var(--muted); margin: .25rem 0 .875rem; font-size: .875rem; }
+.companion-cached { color: var(--muted); margin: .25rem 0 .875rem; font-size: .875rem; }
 .companion-phase { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .75rem 0; align-items: center; font-size: .9375rem; }
 .companion-phase [data-health]::before { width: .5rem; height: .5rem; }
 .companion-details dl {
@@ -542,6 +550,11 @@ html:has(.companion-browser) { scroll-padding-bottom: calc(7rem + env(safe-area-
 .companion-vitals dt { font-size: .8125rem; margin-bottom: .125rem; }
 .companion-vitals dd { font-size: .9375rem; font-weight: 550; font-variant-numeric: tabular-nums; }
 .companion-owner { display: block; text-align: left; padding: 0; color: var(--accent); border: 0; background: transparent; line-height: inherit; }
+.companion-owner { max-width: 100%; overflow-wrap: anywhere; }
+.companion-owner :is(span, small), .phone-owner-field > span { display: block; color: var(--muted); font-size: .8125rem; font-weight: 450; }
+.phone-owner-field { margin-bottom: .375rem; }
+.phone-exit summary { color: var(--caution); }
+.phone-exit button { margin-bottom: .75rem; }
 .companion-open-logs { width: 100%; display: flex; gap: .5rem; justify-content: center; align-items: center; }
 .companion-details h2 { margin: 1.25rem 0 .5rem; }
 .companion-details h2 small { font-size: .875rem; color: var(--muted); margin-left: .25rem; font-weight: 500; }

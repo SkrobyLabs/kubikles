@@ -305,6 +305,9 @@ export class ReadController {
         : this.api.request<ResourceEvents>('GET', '/companion/api/v1/resource-events', options).catch(() => undefined)
       const detail = await resource
       if (generation !== this.generation || abort.signal.aborted) return
+      if (uid && detail.identity.uid !== uid) {
+        throw new CompanionAPIError(409, { code: 'stale_resource', message: 'The resource identity changed.' })
+      }
       const old = this.state.detail
       const same = old && old.identity.uid === detail.identity.uid && old.identity.resourceVersion === detail.identity.resourceVersion
       // Manual refresh renews expired action previews even at the same version.
@@ -323,6 +326,12 @@ export class ReadController {
       if (this.work === abort) this.work = undefined
       if (this.detailPoll === abort) this.detailPoll = undefined
     }
+  }
+
+  beginDetailNavigation() {
+    ++this.generation
+    this.cancelRead()
+    this.publish({ detail: undefined, events: undefined, phase: 'loading', error: undefined })
   }
 
   async loadDetailRoute(route: CompanionRoute) {

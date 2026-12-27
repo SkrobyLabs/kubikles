@@ -11,6 +11,7 @@ type Props = {
   scope: ViewScope
   api: CompanionAPI
   initialContainer?: string
+  initialPrevious?: boolean
   pairingNotice?: React.ReactNode
   validateSession: () => Promise<boolean>
   onBack: () => void
@@ -48,7 +49,7 @@ function firstVisible(container: Element, top: number) {
   return elements.item(lo)
 }
 
-export function LogsView({ detail, scope, api, initialContainer, pairingNotice, validateSession, onBack }: Props) {
+export function LogsView({ detail, scope, api, initialContainer, initialPrevious, pairingNotice, validateSession, onBack }: Props) {
   const controller = useMemo(() => new LogController(api, { validateSession }), [api, validateSession])
   const [state, setState] = useState<LogState>(controller.snapshot())
   const viewer = useRef<HTMLPreElement>(null)
@@ -64,9 +65,9 @@ export function LogsView({ detail, scope, api, initialContainer, pairingNotice, 
 
   useEffect(() => controller.subscribe(setState), [controller])
   useEffect(() => {
-    controller.open(detail, scope, initialContainer)
+    controller.open(detail, scope, initialContainer, initialPrevious)
     return () => controller.stop()
-  }, [controller, detail, initialContainer, scope])
+  }, [controller, detail, initialContainer, initialPrevious, scope])
 
   const rememberLine = (element: HTMLPreElement) => {
     const top = element.getBoundingClientRect().top
@@ -112,7 +113,7 @@ export function LogsView({ detail, scope, api, initialContainer, pairingNotice, 
     <div className="companion-log-controls">
       <select aria-label="Log container" value={state.container || ''} disabled={!containers.length}
         onChange={event => { latest(); controller.select(event.target.value) }}>
-        {!containers.length ? <option value="">Unavailable</option> : null}
+        {!state.container ? <option value="" disabled>Unavailable</option> : null}
         {containers.map(container =>
           <option key={String(container.init) + '/' + container.name} value={container.name}>{container.name}{container.init ? ' (init)' : ''}</option>)}
       </select>

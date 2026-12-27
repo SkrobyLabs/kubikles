@@ -100,12 +100,12 @@ func TestResourceRoutesAuthenticateBeforeClusterAccess(t *testing.T) {
 func TestPodProjectionHandlesSparseInitAndTerminatingStatus(t *testing.T) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	pod := &unstructured.Unstructured{Object: map[string]any{
-		"metadata": map[string]any{"name": "pod", "namespace": "ns", "uid": "uid", "resourceVersion": "1", "creationTimestamp": now, "deletionTimestamp": now, "ownerReferences": []any{map[string]any{"kind": "ReplicaSet", "name": "owner", "uid": "owneruid", "controller": true}}},
+		"metadata": map[string]any{"name": "pod", "namespace": "ns", "uid": "uid", "resourceVersion": "1", "creationTimestamp": now, "deletionTimestamp": now, "ownerReferences": []any{map[string]any{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "owner", "uid": "owneruid", "controller": true}}},
 		"spec":     map[string]any{"nodeName": "node-a", "containers": []any{map[string]any{"name": "app", "image": "app:v1"}}, "initContainers": []any{map[string]any{"name": "init", "image": "init:v1"}}},
 		"status":   map[string]any{"phase": "Running", "containerStatuses": []any{map[string]any{"name": "app", "ready": true, "restartCount": int64(2), "state": map[string]any{"running": map[string]any{}}}}, "initContainerStatuses": []any{map[string]any{"name": "init", "ready": false, "restartCount": int64(1)}}},
 	}}
 	view := podView(pod)
-	if view.Phase != "Terminating" || view.Ready != (Readiness{Ready: 1, Total: 1}) || view.Restarts != 3 || view.Node != "node-a" || view.Owner == nil || view.Owner.Name != "owner" {
+	if view.Phase != "Terminating" || view.Ready != (Readiness{Ready: 1, Total: 1}) || view.Restarts != 3 || view.Node != "node-a" || view.Owner == nil || view.Owner.Name != "owner" || view.Owner.APIVersion != "apps/v1" {
 		t.Fatalf("unexpected pod view: %#v", view)
 	}
 	if len(view.Containers) != 2 || view.Containers[0].Init || !view.Containers[0].Ready || !view.Containers[1].Init || view.Containers[1].Restarts != 1 {
