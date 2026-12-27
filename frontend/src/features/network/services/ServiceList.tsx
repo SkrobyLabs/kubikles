@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { BackendInventory } from '~/components/shared/inspection/Backends';
+import { ListServices } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -116,9 +120,14 @@ export default function ServiceList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, services, selectedNamespaces, ListServices);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Service backends" label="Backends" scope={selectedNamespaces.join(', ')}>
+                    <BackendInventory read={grouped.read} namespaces={selectedNamespaces}/>
+                </InspectionAction>}
                 title="Services"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

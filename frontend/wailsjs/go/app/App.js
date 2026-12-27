@@ -578,6 +578,10 @@ export function GetHelmReleaseValues(arg1, arg2) {
   return window['go']['app']['App']['GetHelmReleaseValues'](arg1, arg2);
 }
 
+export function GetIngressCertificateInfo(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['GetIngressCertificateInfo'](arg1, arg2, arg3, arg4);
+}
+
 export function GetIngressClassYaml(arg1) {
   return window['go']['app']['App']['GetIngressClassYaml'](arg1);
 }

@@ -102,6 +102,22 @@ func (a *App) GetAllCertificateInfo(pemData string) ([]*CertificateInfo, error) 
 	return result, nil
 }
 
+// GetIngressCertificateInfo keeps TLS data on the backend. The UI receives
+// the same parsed public fields as the certificate inspector.
+func (a *App) GetIngressCertificateInfo(namespace, name, uid, secretName string) ([]*CertificateInfo, error) {
+	if !a.plugins.isActive(certificatePlugin.id) {
+		return nil, errCertificateViewerDisabled
+	}
+	if a.k8sClient == nil {
+		return nil, errors.New("k8s client not initialized")
+	}
+	chain, err := a.k8sClient.IngressCertificatePEM(namespace, name, uid, secretName)
+	if err != nil {
+		return nil, err
+	}
+	return a.GetAllCertificateInfo(chain)
+}
+
 func certificateInfo(info *certviewer.CertInfo) *CertificateInfo {
 	return &CertificateInfo{
 		IsCertificate:      true,

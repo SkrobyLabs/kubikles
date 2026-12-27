@@ -718,6 +718,24 @@ func TestListIngresses(t *testing.T) {
 	}
 }
 
+func TestIngressCertificatePEM(t *testing.T) {
+	ing := &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "one", UID: "original"},
+		Spec:       networkingv1.IngressSpec{TLS: []networkingv1.IngressTLS{{SecretName: "site"}}},
+	}
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "site", Namespace: "one"},
+		Data: map[string][]byte{"tls.crt": []byte("public"), "tls.key": []byte("synthetic")}}
+	client := newTestClient(ing, secret)
+	if pem, err := client.IngressCertificatePEM("one", "web", "original", "site"); err != nil || pem != "public" {
+		t.Fatalf("expected the linked certificate, got error %v", err)
+	}
+	for _, args := range [][3]string{{"one", "replacement", "site"}, {"one", "original", "other"}, {"two", "original", "site"}} {
+		if pem, err := client.IngressCertificatePEM(args[0], "web", args[1], args[2]); err == nil || pem != "" {
+			t.Errorf("returned material for an unrelated reference %v", args)
+		}
+	}
+}
+
 func TestGetIngressYaml(t *testing.T) {
 	ing := &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{Name: "test-ing", Namespace: "default"},

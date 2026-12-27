@@ -1,3 +1,4 @@
+import { IngressRoutes } from './inspection/Routes';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -8,7 +9,7 @@ import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } 
 
 export default function IngressDetails({ ingress, tabContext = '' }: any) {
     const { currentContext } = useK8s();
-    const { openTab, closeTab, navigateWithSearch } = useUI();
+    const { openTab, closeTab } = useUI();
 
     const isStale = tabContext && tabContext !== currentContext;
     const resourceContext = tabContext || currentContext;
@@ -22,7 +23,6 @@ export default function IngressDetails({ ingress, tabContext = '' }: any) {
 
     const ingressClassName = spec.ingressClassName || annotations['kubernetes.io/ingress.class'] || '-';
     const rules = spec.rules || [];
-    const tls = spec.tls || [];
     const defaultBackend = spec.defaultBackend;
     const loadBalancer = status.loadBalancer?.ingress || [];
 
@@ -81,37 +81,6 @@ export default function IngressDetails({ ingress, tabContext = '' }: any) {
         });
     };
 
-    const handleViewService = (serviceName: any) => {
-        navigateWithSearch('services', `name:"${serviceName}" namespace:"${namespace}"`);
-    };
-
-    const renderBackend = (backend: any) => {
-        if (!backend) return <span className="text-gray-500">-</span>;
-
-        if (backend.service) {
-            const serviceName = backend.service.name;
-            const port = backend.service.port?.number || backend.service.port?.name || '-';
-            return (
-                <button
-                    onClick={() => handleViewService(serviceName)}
-                    className="text-primary hover:text-primary/80 hover:underline"
-                >
-                    {serviceName}:{port}
-                </button>
-            );
-        }
-
-        if (backend.resource) {
-            return (
-                <span className="text-gray-300">
-                    {backend.resource.kind}/{backend.resource.name}
-                </span>
-            );
-        }
-
-        return <span className="text-gray-500">-</span>;
-    };
-
     return (
         <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
@@ -160,80 +129,7 @@ export default function IngressDetails({ ingress, tabContext = '' }: any) {
                     </DetailSection>
                 )}
 
-                {/* Rules */}
-                <DetailSection title="Rules">
-                    {rules.length > 0 ? (
-                        <div className="space-y-4">
-                            {rules.map((rule: any, ruleIdx: number) => (
-                                <div key={ruleIdx} className="p-3 bg-background-dark rounded border border-border">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <span className="text-sm font-medium text-gray-300">
-                                            {rule.host || '*'}
-                                        </span>
-                                        {tls.some((t: any) => t.hosts?.includes(rule.host)) && (
-                                            <StatusBadge status="TLS" variant="success" />
-                                        )}
-                                    </div>
-                                    {rule.http?.paths && rule.http.paths.length > 0 && (
-                                        <div className="space-y-1.5 ml-4">
-                                            {rule.http.paths.map((path: any, pathIdx: number) => (
-                                                <div key={pathIdx} className="flex items-center gap-4 text-sm">
-                                                    <span className="font-mono text-gray-400 min-w-[100px]">
-                                                        {path.path || '/'}
-                                                    </span>
-                                                    <span className="text-xs text-gray-500">
-                                                        ({path.pathType || 'Prefix'})
-                                                    </span>
-                                                    <span className="text-gray-500">→</span>
-                                                    {renderBackend(path.backend)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <span className="text-gray-500">No rules defined</span>
-                    )}
-                </DetailSection>
-
-                {/* Default Backend */}
-                {defaultBackend && (
-                    <DetailSection title="Default Backend">
-                        {renderBackend(defaultBackend)}
-                    </DetailSection>
-                )}
-
-                {/* TLS Configuration */}
-                {tls.length > 0 && (
-                    <DetailSection title="TLS">
-                        <div className="space-y-2">
-                            {tls.map((tlsEntry: any, idx: number) => (
-                                <div key={idx} className="p-2 bg-background-dark rounded border border-border">
-                                    <div className="flex items-center gap-2 mb-1">
-                                        <span className="text-sm text-gray-300">Secret:</span>
-                                        {tlsEntry.secretName ? (
-                                            <button
-                                                onClick={() => navigateWithSearch('secrets', `name:"${tlsEntry.secretName}" namespace:"${namespace}"`)}
-                                                className="text-primary hover:text-primary/80 hover:underline text-sm"
-                                            >
-                                                {tlsEntry.secretName}
-                                            </button>
-                                        ) : (
-                                            <span className="text-gray-500 text-sm">-</span>
-                                        )}
-                                    </div>
-                                    {tlsEntry.hosts && tlsEntry.hosts.length > 0 && (
-                                        <div className="text-xs text-gray-400">
-                                            Hosts: {tlsEntry.hosts.join(', ')}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </DetailSection>
-                )}
+                {!isStale && <IngressRoutes ingress={ingress} />}
 
                 {/* Details */}
                 <DetailSection title="Details">

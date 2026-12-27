@@ -132,3 +132,7 @@
     border: 1px solid var(--color-border); border-radius: 6px; font-size: 12px; min-width: 0;
 }
 .data-field:focus { border-color: var(--color-primary); }
+.policy-lanes { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+@container object (min-width: 890px) {
+    .policy-lanes { grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; }
+}

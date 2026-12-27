@@ -301,6 +301,8 @@ export function GetHelmReleaseResources(arg1:string,arg2:string):Promise<Array<h
 
 export function GetHelmReleaseValues(arg1:string,arg2:string):Promise<Record<string, any>>;
 
+export function GetIngressCertificateInfo(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.CertificateInfo>>;
+
 export function GetIngressClassYaml(arg1:string):Promise<string>;
 
 export function GetIngressForwardCapabilities():Promise<app.IngressForwardCapabilities>;

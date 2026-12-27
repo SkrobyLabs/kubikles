@@ -1,3 +1,4 @@
+import { LegacyAddresses } from './inspection/Backends';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, QueueListIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -60,27 +61,6 @@ export default function EndpointsDetails({ endpoints, tabContext = '' }: { endpo
         });
     };
 
-    const getAllAddresses = () => {
-        const ready: any[] = [];
-        const notReady: any[] = [];
-        subsets.forEach((subset: any) => {
-            (subset.addresses || []).forEach((addr: any) => {
-                ready.push({ ...addr, ports: subset.ports });
-            });
-            (subset.notReadyAddresses || []).forEach((addr: any) => {
-                notReady.push({ ...addr, ports: subset.ports });
-            });
-        });
-        return { ready, notReady };
-    };
-
-    const { ready, notReady } = getAllAddresses();
-
-    const formatPorts = (ports: any) => {
-        if (!ports || ports.length === 0) return '-';
-        return ports.map((p: any) => `${p.port}/${p.protocol || 'TCP'}`).join(', ');
-    };
-
     return (
         <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
@@ -110,59 +90,7 @@ export default function EndpointsDetails({ endpoints, tabContext = '' }: { endpo
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
-                {/* Ready Addresses */}
-                <DetailSection title={`Ready Addresses (${ready.length})`}>
-                    {ready.length === 0 ? (
-                        <span className="text-gray-500">No ready addresses</span>
-                    ) : (
-                        <div className="space-y-2">
-                            {ready.map((addr: any, idx: number) => (
-                                <div key={idx} className="bg-background-dark rounded border border-border p-3">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <span className="text-sm text-green-400 font-mono">{addr.ip}</span>
-                                            {addr.hostname && (
-                                                <span className="text-xs text-gray-500 ml-2">({addr.hostname})</span>
-                                            )}
-                                        </div>
-                                        <span className="text-xs text-gray-400">{formatPorts(addr.ports)}</span>
-                                    </div>
-                                    {addr.targetRef && (
-                                        <div className="text-xs text-gray-500 mt-1">
-                                            {addr.targetRef.kind}: {addr.targetRef.name}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </DetailSection>
-
-                {/* Not Ready Addresses */}
-                {notReady.length > 0 && (
-                    <DetailSection title={`Not Ready Addresses (${notReady.length})`}>
-                        <div className="space-y-2">
-                            {notReady.map((addr: any, idx: number) => (
-                                <div key={idx} className="bg-background-dark rounded border border-border p-3 border-l-2 border-l-yellow-500">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <span className="text-sm text-yellow-400 font-mono">{addr.ip}</span>
-                                            {addr.hostname && (
-                                                <span className="text-xs text-gray-500 ml-2">({addr.hostname})</span>
-                                            )}
-                                        </div>
-                                        <span className="text-xs text-gray-400">{formatPorts(addr.ports)}</span>
-                                    </div>
-                                    {addr.targetRef && (
-                                        <div className="text-xs text-gray-500 mt-1">
-                                            {addr.targetRef.kind}: {addr.targetRef.name}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </DetailSection>
-                )}
+                <LegacyAddresses item={endpoints} stale={!!isStale} />
 
                 {/* Details */}
                 <DetailSection title="Details">

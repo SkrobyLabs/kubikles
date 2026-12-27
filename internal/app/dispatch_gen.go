@@ -1565,6 +1565,25 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.GetHelmReleaseValues(p0, p1)
 		return result, err
+	case "GetIngressCertificateInfo":
+		p0, err := unmarshalArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		p1, err := unmarshalArg[string](args, 1)
+		if err != nil {
+			return nil, err
+		}
+		p2, err := unmarshalArg[string](args, 2)
+		if err != nil {
+			return nil, err
+		}
+		p3, err := unmarshalArg[string](args, 3)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.GetIngressCertificateInfo(p0, p1, p2, p3)
+		return result, err
 	case "GetIngressClassYaml":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

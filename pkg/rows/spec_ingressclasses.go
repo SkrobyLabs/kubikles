@@ -35,6 +35,18 @@ func ingressClassesSpec() *Spec {
 				Cell: func(r *Row) interface{} { return ingressClassController(r) }},
 			{Key: "default", Kind: KindString, CellType: "string", FilterType: FilterSelect,
 				Cell: func(r *Row) interface{} { return ingressClassDefault(r) }},
+			{Key: "parameters", Kind: KindString, CellType: "string", FilterType: FilterSelect,
+				Cell: func(r *Row) interface{} {
+					ic, _ := r.E.Obj.(*networkingv1.IngressClass)
+					if ic == nil || ic.Spec.Parameters == nil {
+						return "—"
+					}
+					p := ic.Spec.Parameters
+					if p.Namespace != nil && *p.Namespace != "" {
+						return p.Kind + "/" + *p.Namespace + "/" + p.Name
+					}
+					return p.Kind + "/" + p.Name
+				}},
 			ageColumn(creationAge),
 		},
 		// The legacy list has no field mapping for this type, so only the common fields apply.

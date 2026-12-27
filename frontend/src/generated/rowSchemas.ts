@@ -174,6 +174,7 @@ export interface IngressclassesCells {
     name: string;
     controller: string;
     default: string;
+    parameters: string;
     age: string | null;
 }
 
@@ -843,12 +844,13 @@ export const rowSchemas = {
     ingressclasses: {
         type: 'ingressclasses',
         namespaced: false,
-        schemaVersion: '806d8709',
+        schemaVersion: 'fb5e6290',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'controller', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'default', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'parameters', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [

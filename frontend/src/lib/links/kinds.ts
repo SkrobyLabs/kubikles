@@ -228,7 +228,7 @@ const OWN_ACTIONS: ReadonlyMap<string, readonly LinkAction[]> = new Map<string, 
     ['Secret', ['deps']],
     // No details panel: a row click and an edit link open the key-value editor.
     ['ConfigMap', ['edit', 'deps']],
-    ['IngressClass', ['edit']],
+    ['IngressClass', ['details', 'edit']],
     ['CustomResourceDefinition', ['edit']],
     // Their hooks have no dependency graph (hasDependencies: false).
     ['Node', ['details', 'edit', 'shell']],

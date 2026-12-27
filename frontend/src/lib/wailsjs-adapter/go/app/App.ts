@@ -265,6 +265,7 @@ export function GetHelmReleaseAllValues(...args) { return AppProxy.GetHelmReleas
 export function GetHelmReleaseHistory(...args) { return AppProxy.GetHelmReleaseHistory(...args); }
 export function GetHelmReleaseResources(...args) { return AppProxy.GetHelmReleaseResources(...args); }
 export function GetHelmReleaseValues(...args) { return AppProxy.GetHelmReleaseValues(...args); }
+export function GetIngressCertificateInfo(...args) { return AppProxy.GetIngressCertificateInfo(...args); }
 export function GetIngressClassYaml(...args) { return AppProxy.GetIngressClassYaml(...args); }
 export function GetIngressForwardState(...args) { return AppProxy.GetIngressForwardState(...args); }
 export function GetIngressYaml(...args) { return AppProxy.GetIngressYaml(...args); }

@@ -1,3 +1,4 @@
+import { RouteMap } from './inspection/RouteMap';
 import { usePluginPages } from '~/plugins/pages';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -421,7 +422,31 @@ const getClampedContextMenuPosition = (clientX: number, clientY: number) => {
     };
 };
 
-export default function DependencyGraph({ resourceType, namespace, resourceName, onClose, tabContext = '' }: any) {
+export default function DependencyGraph(props: any) {
+    const { currentContext } = useK8s();
+    const { resourceType, namespace, resourceName, tabContext } = props;
+    const kind = String(resourceType).toLowerCase().replace(/^(services|pods|endpointslices)$/, k => k.slice(0, -1))
+        .replace(/^ingresses$/, 'ingress');
+    const supported = !!namespace && ['ingress', 'service', 'endpoints', 'endpointslice', 'pod'].includes(kind);
+    const [routes, setRoutes] = useState(supported && kind !== 'pod');
+    const [version, refresh] = React.useReducer(n => n + 1, 0);
+    const [seen, setSeen] = useState(!routes);
+    if (tabContext && tabContext !== currentContext) return <p className="inspection-message p-4">Return to {tabContext} to inspect dependencies.</p>;
+    return <div className="object-details flex h-full flex-col bg-background">
+        <header className="object-heading"><div className="object-heading-content">
+            <h2 className="object-title">{resourceName}<span className="object-subtitle">{currentContext} · {namespace || 'Cluster'} · {resourceType}</span></h2>
+            {supported && <div className="workspace-segment">
+                <button aria-pressed={routes} onClick={() => setRoutes(true)}>Route table</button>
+                <button aria-pressed={!routes} onClick={() => { setRoutes(false); setSeen(true); }}>Graph</button>
+            </div>}
+            <button className="workspace-control" onClick={refresh}>Refresh</button>
+        </div></header>
+        {routes && <RouteMap key={version} kind={kind} name={resourceName} namespace={namespace} />}
+        {seen && <div className="flex-1 min-h-0" hidden={routes}><GraphCanvas {...props} key={version} /></div>}
+    </div>;
+}
+
+function GraphCanvas({ resourceType, namespace, resourceName, onClose, tabContext = '' }: any) {
     const { openTab, closeTab, openDiagnostic, navigateWithSearch } = useUI();
     const { available } = usePluginPages();
     const { currentContext } = useK8s();

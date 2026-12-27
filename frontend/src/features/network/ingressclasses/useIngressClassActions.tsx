@@ -1,3 +1,4 @@
+import IngressClassDetails from '~/components/shared/IngressClassDetails';
 import React from 'react';
 import { useUI } from '~/context';
 import { useK8s } from '~/context';
@@ -39,6 +40,15 @@ export const useIngressClassActions = (): any => {
         });
     };
 
+    const handleShowDetails = (ingressClass: K8sIngressClass) => {
+        const { name, uid } = ingressClass.metadata;
+        openTab({
+            id: ['details-ingressclass', currentContext, name, uid].join('/'), context: currentContext,
+            resourceMeta: { kind: 'IngressClass', name }, title: name, icon: TagIcon,
+            content: <IngressClassDetails ingressClass={ingressClass} tabContext={currentContext} onEdit={() => handleEditYaml(ingressClass)} />,
+        });
+    };
+    useLinkOpener(viewForKind('IngressClass'), 'details', handleShowDetails);
     useLinkOpener(viewForKind('IngressClass'), 'edit', handleEditYaml);
 
     const handleDelete = (ingressClass: K8sIngressClass): void => {
@@ -62,6 +72,7 @@ export const useIngressClassActions = (): any => {
 
     return {
         handleEditYaml,
+        handleShowDetails,
         handleDelete
     };
 };

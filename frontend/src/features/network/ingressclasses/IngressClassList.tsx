@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
+import { useWithFullObject } from '~/hooks/useViewObject';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -23,7 +24,9 @@ const NO_DATA: any[] = [];
 export default function IngressClassList({ isVisible }: { isVisible: boolean }) {
     const { currentContext } = useK8s();
     const { ingressClasses, loading, loadState, view } = useIngressClasses(currentContext, isVisible, INGRESSCLASS_VIEW_OPTIONS) as any;
-    const { handleEditYaml } = useStableCallbacks(useIngressClassActions());
+    const withObject = useWithFullObject(view ?? null);
+    const { handleEditYaml, handleShowDetails } = useStableCallbacks(useIngressClassActions());
+    const showDetails = useMemo(() => withObject(handleShowDetails), [withObject, handleShowDetails]);
     const selection = useSelection();
 
     const {
@@ -52,6 +55,7 @@ export default function IngressClassList({ isVisible }: { isVisible: boolean }) 
             ),
             getValue: ingressClassSemantics.default.getValue
         },
+        { key: 'parameters', label: 'Parameters', render: (item: any) => ingressClassSemantics.parameters.getValue(item), getValue: ingressClassSemantics.parameters.getValue },
         { key: 'age', label: 'Age', render: (item: any) => formatAge(item.metadata?.creationTimestamp), getValue: ingressClassSemantics.age.getValue },
         {
             key: 'actions',
@@ -83,6 +87,7 @@ export default function IngressClassList({ isVisible }: { isVisible: boolean }) 
         <>
             <ResourceList loadState={loadState}
                 title="Ingress Classes"
+                onRowClick={view ? showDetails : handleShowDetails}
                 columns={view ? viewColumns : columns}
                 source={view ?? null}
                 data={view ? NO_DATA : ingressClasses}

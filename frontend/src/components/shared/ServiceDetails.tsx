@@ -1,3 +1,4 @@
+import { ServiceBackends } from './inspection/Backends';
 import React, { useState, useMemo, useCallback } from 'react';
 import { LockClosedIcon, SignalIcon, ClipboardDocumentIcon, CheckIcon, PlayIcon, StopIcon, TrashIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon, ShareIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -247,6 +248,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <ServiceBackends service={service} />}
                 {/* Service Configuration */}
                 <DetailSection title="Configuration">
                     {/* Type */}

@@ -48,6 +48,9 @@ func TestCertificatePlugin(t *testing.T) {
 	if _, err := app.SetPluginEnabled("cert-viewer", false); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := app.GetIngressCertificateInfo("test", "web", "uid", "tls"); err != errCertificateViewerDisabled {
+		t.Fatal("disabled viewer attempted a TLS read")
+	}
 	if _, err := app.GetCertificateInfo(cert); err != errCertificateViewerDisabled {
 		t.Fatalf("disabled viewer returned %v", err)
 	}
