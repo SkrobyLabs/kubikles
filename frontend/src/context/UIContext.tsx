@@ -14,6 +14,7 @@ export interface BottomTab {
     pinned?: boolean;
     context?: string | null; // null = context-independent, undefined = use current context, string = specific context
     keepAlive?: boolean;
+    hasDraft?: boolean;
     actionLabel?: string;
     resourceMeta?: { kind: string; name: string; namespace?: string; uid?: string };
     /** What a Kubikles link to this tab opens. Derived from resourceMeta and actionLabel when absent. */
@@ -141,7 +142,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         if (!connectionError) return;
         setModal(null);
         setBottomTabs(previous => previous.map(tab => tab.context === currentContext &&
-            (tab.resourceMeta || tab.linkTarget) ? { ...tab, needsReopen: true } : tab));
+            !tab.hasDraft && (tab.resourceMeta || tab.linkTarget) ? { ...tab, needsReopen: true } : tab));
     }, [connectionError, currentContext]);
 
     // Diagnostic view params - used when navigating to diagnostic views with pre-filled data
@@ -327,7 +328,20 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         });
     }, []);
 
-    const closeTab = useCallback((tabId: string): void => {
+    const openTabs = useRef(bottomTabs);
+    openTabs.current = bottomTabs;
+    const withDraftCheck = useCallback((closing: (tab: BottomTab, index: number, all: BottomTab[]) => boolean, proceed: () => void) => {
+        const drafts = openTabs.current.filter((tab, index, all) => !tab.pinned && tab.hasDraft && closing(tab, index, all));
+        if (!drafts.length) { proceed(); return; }
+        setModal({
+            title: drafts.length === 1 ? 'Discard unsaved draft?' : 'Discard unsaved drafts?',
+            content: <ul>{drafts.map(tab => <li key={tab.id}>{[tab.context,tab.resourceMeta?.namespace,tab.title].filter(Boolean).join(' / ')}</li>)}</ul>,
+            confirmText: 'Discard and close',
+            onConfirm: () => { setModal(null); proceed(); },
+        });
+    }, []);
+
+    const closeTab = useCallback((tabId: string): void => withDraftCheck(tab => tab.id === tabId, () => {
         setBottomTabs(prev => {
             // Don't close pinned tabs
             const tab = prev.find((t: any) => t.id === tabId);
@@ -347,14 +361,15 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
             return newTabs;
         });
-    }, []);
+    }), [withDraftCheck]);
 
-    const closeOtherTabs = useCallback((tabId: string): void => {
+    const closeOtherTabs = useCallback((tabId: string): void => withDraftCheck(tab => tab.id !== tabId, () => {
         setBottomTabs(prev => prev.filter((t: any) => t.id === tabId || t.pinned));
         setActiveTabId(tabId);
-    }, []);
+    }), [withDraftCheck]);
 
-    const closeTabsToRight = useCallback((tabId: string): void => {
+    const closeTabsToRight = useCallback((tabId: string): void => withDraftCheck(
+        (_, i, all) => i > all.findIndex(tab => tab.id === tabId), () => {
         setBottomTabs(prev => {
             const index = prev.findIndex((t: any) => t.id === tabId);
             if (index === -1) return prev;
@@ -363,12 +378,11 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const rightPinned = prev.slice(index + 1).filter((t: any) => t.pinned);
             return [...leftTabs, ...rightPinned];
         });
-    }, []);
+    }), [withDraftCheck]);
 
-    const closeAllTabs = useCallback((): void => {
+    const closeAllTabs = useCallback((): void => withDraftCheck(() => true, () => {
         setBottomTabs(prev => prev.filter((t: any) => t.pinned));
-        setActiveTabId(prev => prev);
-    }, []);
+    }), [withDraftCheck]);
 
     const openModal = useCallback((config: ModalConfig): void => {
         setModal(config);

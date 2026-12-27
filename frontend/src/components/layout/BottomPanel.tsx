@@ -245,7 +245,7 @@ export default function BottomPanel({
         setContextMenu(null);
     };
 
-    if (!visibleTabs || visibleTabs.length === 0) return null;
+    if (!tabs.length) return null;
 
     const isLastTab = !!(contextMenu && contextMenu.index === visibleTabs.length - 1);
     const isOnlyTab = visibleTabs.length === 1;
@@ -322,6 +322,7 @@ export default function BottomPanel({
                                 );
                             })()}
                             <span className={`truncate flex-1 mr-2 select-none ${stale ? 'line-through opacity-70' : ''}`}>
+                                {tab.hasDraft && <span className="inspection-warning" title="Unsaved draft">● </span>}
                                 {!showTabIcons && tab.actionLabel ? `${tab.actionLabel}: ${tab.title}` : tab.title}
                             </span>
                             {!tab.pinned && (
@@ -341,7 +342,8 @@ export default function BottomPanel({
             </div>
             {/* Render strategy based on tab.keepAlive:
                 - keepAlive: true  -> always mounted, use CSS display to hide (Terminal, LogViewer)
-                - keepAlive: false -> only mount when active (YamlEditor, DependencyGraph, etc.)
+                - hasDraft: true -> keep unsaved changes in memory until saved or discarded
+                Other tabs only mount while selected
             */}
             <div className="flex-1 overflow-hidden relative">
                 {tabs.map((tab) => {
@@ -349,7 +351,7 @@ export default function BottomPanel({
                     const selected = isVisible && tab.id === activeTabId;
                     const isActive = selected && !minimized;
                     // keepAlive tabs stay mounted, others only render when active
-                    if (!tab.keepAlive && !selected) return null;
+                    if (!tab.keepAlive && !tab.hasDraft && !selected) return null;
                     return (
                         <div
                             key={tab.id}

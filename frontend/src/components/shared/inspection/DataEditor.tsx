@@ -13,6 +13,7 @@ import {
     type DataDraft, type DataKey, type DataKind,
 } from './dataDraft';
 import './dataEditor.css';
+import { useDraftTab } from './useDraftTab';
 
 export type DataEditorProps = {
     namespace: string; resourceName: string; onClose: () => void; tabContext?: string;
@@ -50,6 +51,8 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
     const update = secret ? UpdateSecretYaml : UpdateConfigMapYaml;
     const [base, setBase] = useState<any>();
     const [draft, setDraft] = useState<DataDraft>();
+    const [dirty, setDirty] = useState(false);
+    useDraftTab(dirty);
     const [review, setReview] = useState<{ live: any; next: any }>();
     const [source, setSource] = useState<string>();
     const [busy, setBusy] = useState(false);
@@ -73,6 +76,7 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
         const rows = readDraft(kind, doc);
         setDraft(rows);
         setBase(doc);
+        setDirty(false);
         setReview(undefined);
         nextId.current = rows.keys.length;
         setSource(initialMode === 'keyvalue' ? undefined : draftYaml(kind, rows));
@@ -117,7 +121,8 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
     }, [namespace, resourceName, expectedUID, stale, request]);
 
     const read = async () => parseObject(await get(namespace, resourceName), kind, namespace, resourceName, base.metadata.uid);
-    const edit = (next: DataDraft) => {
+    const edit = (next: DataDraft, changed = true) => {
+        if (changed) setDirty(true);
         setDraft(next);
         nextId.current = Math.max(nextId.current, next.keys.length);
         setSource(undefined);
@@ -130,7 +135,7 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
         try {
             const next = source === undefined ? draft : fromDraftYaml(kind, source, draft);
             const generated = writeDraft(kind, next);
-            edit(next);
+            edit(next, false);
             return generated;
         } catch (err: any) { setError(err.message); }
     };
@@ -174,6 +179,7 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
             await update(namespace, resourceName, JSON.stringify(review.next));
             if (id !== sequence.current) return;
             saved = true;
+            setDirty(false);
             addNotification({ type: 'success', title: kind + ' saved', message: namespace + '/' + resourceName });
             setReview(undefined);
             const doc = await read();
@@ -248,7 +254,7 @@ export default function DataEditor({ kind, namespace, resourceName, initialMode,
         {yaml ? <>
             {secret && <p className="inspection-message px-4">Data and annotations are masked. Change individual values in Keys.</p>}
             <div className="flex-1 min-h-0 overflow-hidden">
-                <Editor height="100%" defaultLanguage="yaml" value={source} onChange={v => setSource(v ?? '')}
+                <Editor height="100%" defaultLanguage="yaml" value={source} onChange={v => { setSource(v ?? ''); setDirty(true); }}
                     onMount={(editor, monaco) => editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => action.current())}
                     theme={currentTheme?.type === 'light' ? 'light' : 'vs-dark'}
                     options={{ automaticLayout: true, readOnly: busy, fontSize: 13, scrollBeyondLastLine: false, minimap: { enabled: false } }} />

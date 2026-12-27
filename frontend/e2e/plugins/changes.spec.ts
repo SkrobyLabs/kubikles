@@ -126,3 +126,102 @@ test('simulation separates draft counts, reset and apply, including controller a
     await expect(modal).toContainText('Applied · 100 objects');
     expect(await page.evaluate(() => (window as any).fixtureCalls.SetDebugClusterConfig)).toEqual([[{ ...baseline, pods: 5 }]]);
 });
+
+const yamlPod = `apiVersion: v1
+kind: Pod
+metadata:
+  name: example-pod
+  namespace: default
+  uid: example-pod
+  resourceVersion: "12"
+  labels:
+    color: blue
+  ownerReferences:
+  - kind: ReplicaSet
+    name: cart-v1
+    controller: true
+spec:
+  containers:
+  - name: main
+    image: app
+`;
+async function editPod(page: Page, responses: unknown[], updates: unknown[]) {
+    await launch(page, 'pods', 'desktop', {
+        GetPodYaml: {__responses: [yamlPod, ...responses]}, UpdatePodYaml: {__responses: updates},
+        ResolveTopLevelOwner: {kind:'Deployment', name:'cart'},
+    });
+    await page.getByRole('button', {name:'Actions for example-pod'}).first().click();
+    await page.getByRole('button',{name:'Edit',exact:true}).click();
+    const edit = page.locator('.manifest-editor');
+    await expect(edit.locator('.monaco-editor .view-lines').first()).toContainText('example-pod');
+    return edit;
+}
+async function changeDraft(page: Page, value: string) {
+    await page.evaluate(value => (window as any).monaco.editor.getModels().find((model: any) =>
+        model.getValue().includes('example-pod')).setValue(value), value);
+}
+
+test('YAML draft survives a tab change, compares controllers and rebases before a checked save', async ({ page }) => {
+    const live = yamlPod.replace('"12"','"13"').replace('blue','green').replace('image: app','image: app-v2');
+    const saved = live.replace('"13"','"14"').replace('green','red');
+    const edit = await editPod(page,[live,live,saved],[null]);
+    await expect(edit).toContainText('ReplicaSet/cart-v1');
+    await expect(edit.getByText('Edit Deployment')).toBeVisible();
+    await changeDraft(page,yamlPod.replace('blue','red'));
+    await expect(edit).toContainText('Unsaved');
+    await clickRow(page, 'second-pod');
+    await expect(edit).toBeHidden();
+    await page.locator('[title="Unsaved draft"]').click();
+    await expect(edit).toBeVisible();
+    await edit.locator('.monaco-editor .view-lines').first().click();
+    await page.keyboard.press('Control+s');
+    await expect(edit.getByText('Review merged draft')).toBeDisabled();
+    await expect(edit.locator('.manifest-change').filter({hasText:'metadata.labels.color'})).toContainText('green');
+    await edit.getByText('Use draft').click();
+    await edit.getByText('Review merged draft').click();
+    await expect(edit.getByText('Save changes')).toBeEnabled();
+    await edit.getByText('Save changes').click();
+    await expect(edit.locator('.manifest-identity')).toContainText('v14');
+    const calls = await page.evaluate(() => (window as any).fixtureCalls.UpdatePodYaml);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toContain('color: red');
+    expect(calls[0][2]).toContain('image: app-v2');
+    expect(calls[0][2]).toContain('resourceVersion: "13"');
+});
+
+test('YAML editor links server validation errors and guards discard and replacement', async ({ page }) => {
+    const edit = await editPod(page,[yamlPod,yamlPod,yamlPod.replace('uid: example-pod','uid: replacement')],
+        [{__fail: 'spec.containers[0].image: Required value'}]);
+    await changeDraft(page,yamlPod.replace('image: app','image: ""'));
+    await edit.getByText('Review changes').click();
+    await edit.getByText('Save changes').click();
+    await edit.getByRole('button', { name: /Line 17 .*Required value/ }).click();
+    await edit.getByRole('button',{name:'Close'}).click();
+    await page.getByRole('dialog',{ name: 'Discard unsaved draft?' }).getByText('Cancel').click();
+    await edit.getByText('Review changes').click();
+    await expect(edit).toContainText('Object identity changed');
+    await expect(edit.getByText('Save changes')).toHaveCount(0);
+    await edit.getByText('Back to editor').click();
+    await edit.getByRole('button',{name:'Close'}).click();
+    await page.getByText('Discard and close').click();
+    await expect(edit).toHaveCount(0);
+});
+
+test('YAML review blocks a late conflict and distinguishes a successful write from a failed refresh', async ({page}) => {
+    const changed = yamlPod.replace('"12"','"13"').replace('blue','green');
+    const saved = changed.replace('"13"','"14"').replace('green','red');
+    const edit = await editPod(page, [yamlPod,yamlPod,changed,changed,{__fail: 'timeout'},saved],
+        [{__fail: '409 conflict'}, null]);
+    await changeDraft(page,yamlPod.replace('blue','red'));
+    await edit.getByText('Review changes').click();
+    await edit.getByText('Save changes').click();
+    await expect(edit.getByText('Review merged draft')).toBeDisabled();
+    await edit.getByText('Use draft').click();
+    await edit.getByText('Review merged draft').click();
+    await edit.getByText('Save changes').click();
+    await expect(edit.getByText(/Saved. Reload to check/)).toBeVisible();
+    await expect(edit.getByText('Review changes')).toBeDisabled();
+    await edit.getByText('Reload', { exact:true }).click();
+    await expect(edit.locator('.manifest-identity')).toContainText('v14');
+    expect(await page.evaluate(() => (window as any).fixtureCalls.UpdatePodYaml)).toHaveLength(2);
+});
