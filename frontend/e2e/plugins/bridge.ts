@@ -392,11 +392,20 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 obj[method] ? obj[method](...args) : method.startsWith('List') ? [] : undefined,
         });
         const issueListeners = new Set<unknown>();
+        const signals = new Map<string, Set<(payload: unknown) => void>>();
+        (window as any).emitFixture = (event: string, payload: unknown) => signals.get(event)?.forEach(listener => listener(payload));
         const runtime = new Proxy({
             Environment: async () => ({ platform: 'darwin' }),
             OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
             OnFileDropOff: () => { files.drop = undefined; },
             EventsOnMultiple: (event: string, callback: unknown) => {
+                if (['watcher-status', 'watcher-error'].includes(event)) {
+                    if (!signals.has(event)) signals.set(event, new Set());
+                    const set = signals.get(event)!;
+                    const fn = callback as (payload: unknown) => void;
+                    set.add(fn);
+                    return () => set.delete(fn);
+                }
                 if (event === 'metrics-sources-changed') {
                     const listener = callback as (name: string) => void;
                     metricListeners.add(listener);

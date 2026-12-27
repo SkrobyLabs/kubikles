@@ -71,7 +71,7 @@ import CommandPalette from '~/components/shared/CommandPalette';
 import ConnectionError from '~/components/shared/ConnectionError';
 import LinkController from '~/components/links/LinkController';
 import LinkBoundary from '~/components/links/LinkBoundary';
-import { MainListContext } from '~/context/MainListContext';
+import { MainListContext, type FrozenList } from '~/context/MainListContext';
 import { mainLinkAttrs } from '~/lib/links/capture';
 import { splitCrView } from '~/lib/links/kinds';
 
@@ -444,6 +444,7 @@ function MainLayout() {
         refreshNamespaces,
         triggerRefresh,
         currentNamespace,
+        selectedNamespaces,
         connectionError,
         isConnecting,
         retryConnection
@@ -619,6 +620,7 @@ function MainLayout() {
             // Cmd+R / Ctrl+R - Refresh
             if ((e.metaKey || e.ctrlKey) && e.key === 'r') {
                 e.preventDefault();
+                if (connectionError || isConnecting) return;
                 const msg = "Refresh triggered via shortcut";
                 console.log(msg);
                 LogMessage(msg).catch((err: any) => console.error("Failed to log debug:", err));
@@ -635,10 +637,20 @@ function MainLayout() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab]);
+    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab, connectionError, isConnecting]);
 
     // The main list takes Kubikles link requests for this view and context.
-    const mainListInfo = useMemo(() => ({ view: activeView, context: currentContext }), [activeView, currentContext]);
+    const frozen = useRef(new Map<string, FrozenList>());
+    const key = JSON.stringify([currentContext, activeView, selectedNamespaces]);
+    const mainListInfo = useMemo(() => ({
+        view: activeView, context: currentContext,
+        remember(snapshot: FrozenList) {
+            const cache = frozen.current;
+            cache.delete(key);
+            cache.set(key, snapshot);
+            if (cache.size > 8) cache.delete(cache.keys().next().value!);
+        },
+    }), [activeView, currentContext, key]);
 
     // Custom resource view id: cr:{group}:{version}:{plural}:{kind}:{namespaced} (lib/links/kinds.ts).
     const parsedCRView = useMemo(() => {
@@ -737,6 +749,7 @@ function MainLayout() {
                     ) : !offline.has(activeView) && connectionError ? (
                         <ConnectionError
                             error={connectionError}
+                            snapshot={frozen.current.get(key)}
                             onRetry={retryConnection}
                             isRetrying={isConnecting}
                         />
@@ -766,7 +779,7 @@ function MainLayout() {
                 onClose={() => setCommandPaletteOpen(false)}
                 onCreateResource={() => setShowGenericCreateModal(true)}
             />
-            {showGenericCreateModal && (
+            {showGenericCreateModal && !connectionError && !isConnecting && (
                 <Suspense fallback={null}>
                     <CreateResourceModal
                         isOpen={showGenericCreateModal}

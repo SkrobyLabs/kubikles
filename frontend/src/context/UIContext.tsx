@@ -5,6 +5,7 @@ import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
 // Bottom panel tab interface
 export interface BottomTab {
+    needsReopen?: boolean;
     pluginId?: string;
     id: string;
     title: string;
@@ -126,7 +127,7 @@ export const useUI = (): UIContextValue => {
 };
 
 export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { currentContext } = useK8s();
+    const { currentContext, connectionError } = useK8s();
 
     const { available, isActive } = usePluginPages();
     const [requestedView, setActiveView] = useState<string>(() => localStorage.getItem('kubikles_active_view') || 'pods');
@@ -136,6 +137,12 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     const [inspectionRequest, requestInspection] = useState(0);
     const [pendingSearch, setPendingSearch] = useState<string | null>(null);
     const [modal, setModal] = useState<ModalConfig | null>(null);
+    useEffect(() => {
+        if (!connectionError) return;
+        setModal(null);
+        setBottomTabs(previous => previous.map(tab => tab.context === currentContext &&
+            (tab.resourceMeta || tab.linkTarget) ? { ...tab, needsReopen: true } : tab));
+    }, [connectionError, currentContext]);
 
     // Diagnostic view params - used when navigating to diagnostic views with pre-filled data
     const [target, setTarget] = useState<DiagnosticTarget | null>(null);
@@ -294,6 +301,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 newTabs[existingIndex] = {
                     ...prev[existingIndex],
                     ...tab,
+                    needsReopen: !!tab.needsReopen,
                     context: prev[existingIndex].context // Keep original context
                 };
                 return newTabs;

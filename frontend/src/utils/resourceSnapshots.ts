@@ -32,3 +32,6 @@ export function writeResourceSnapshot<T>(key: string, map: Map<string, T>): void
 }
 
 export function deleteResourceSnapshot(key: string): void { snapshots.delete(key); }
+
+/** After a lost connection, no navigation may seed an actionable list from a pre-retry snapshot. */
+export function clearResourceSnapshots() { snapshots.clear(); }

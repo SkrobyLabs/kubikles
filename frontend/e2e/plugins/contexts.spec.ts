@@ -49,3 +49,26 @@ test('contexts preview identity, pin scope and test a draft without changing wor
     await page.keyboard.press('Escape');
     await expect(page.locator('.context-tab[aria-selected=true]')).toContainText('example');
 });
+
+test('offline snapshots are inert until a retry reloads the resource list', async ({ page }) => {
+    await launch(page, 'pods');
+    await clickRow(page, 'example-pod');
+    await expect(page.locator('.object-heading')).toContainText('example-pod');
+    await page.evaluate(() => (window as any).emitFixture('watcher-error', {
+        resourceType: 'pods', context: 'example', error: 'getting credentials: executable aws not found token=fixture-value',
+    }));
+    const frozen = page.getByRole('table', { name: 'Last loaded identities' });
+    await expect(frozen).toContainText('example-pod');
+    await expect(frozen.locator('button')).toHaveCount(0);
+    await page.getByText('Show raw error').click();
+    await expect(page.getByText(/fixture-value/)).toHaveCount(0);
+    await page.evaluate(() => (window as any).emitFixture('watcher-status', {
+        resourceType: 'services', context: 'example', status: 'connected',
+    }));
+    await expect(frozen).toBeVisible();
+    await page.getByRole('button', { name: 'Retry Connection' }).click();
+    await expect(page.locator('.inspection-list tbody')).toContainText('example-pod');
+    await expect(page.getByText('Reopen example-pod')).toBeVisible();
+    await clickRow(page, 'example-pod');
+    await expect(page.locator('.object-heading')).toContainText('example-pod');
+});

@@ -913,6 +913,22 @@ export default function ResourceList({
     const shownCount = viewMode ? viewFiltered : sortedData.length;
     const knownCount = viewMode ? viewTotal : data.length;
 
+    // The disconnected screen gets identities and lifecycle labels only.
+    // Never retain a second copy of the raw objects, config data or cells.
+    useEffect(() => {
+        if (!mainList?.remember || isLoading || viewPending || (viewSnap && viewSnap.status !== 'open')) return;
+        const items = (source ? source.loadedRows() : sortedData).slice(0, 60);
+        if (!items.length && shownCount) return;
+        const rows = items.flatMap((item: any) => {
+            const meta = item?.metadata;
+            if (!meta?.name) return [];
+            const phase = item.status?.phase ?? item.cells?.phase ?? item.cells?.status;
+            return [{ name: meta.name, namespace: meta.namespace || '', uid: meta.uid || '',
+                status: meta.deletionTimestamp ? 'Terminating' : typeof phase === 'string' && phase.length < 60 ? phase : '—' }];
+        });
+        if (rows.length || !shownCount) mainList.remember({ at: Date.now(), rows, count: shownCount });
+    }, [mainList, isLoading, viewPending, source, viewSnap, sortedData, shownCount]);
+
     // Auto-open details for the first matching row after search + filter settles
     useEffect(() => {
         if (viewMode) {

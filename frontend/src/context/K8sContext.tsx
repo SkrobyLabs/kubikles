@@ -1,3 +1,4 @@
+import { clearResourceSnapshots } from '~/utils/resourceSnapshots';
 import { savedNamespaces } from '~/utils/contextTabs';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ListContexts, GetCurrentContext, SwitchContext, ListNamespacesForContext, StartAutoStartPortForwards, ListCRDs, GetK8sInitError, SubscribeResourceWatcher, UnsubscribeWatcher, StopAllWatchers } from 'wailsjs/go/app/App';
@@ -38,6 +39,7 @@ interface CRD {
 export const CONTEXT_ACCESS_TIMES_KEY = 'kubikles_context_access_times';
 
 interface ConnectionError {
+    at?: number;
     title: string;
     message: string;
     suggestion: string;
@@ -260,6 +262,11 @@ const parseConnectionError = (error: unknown): Omit<ConnectionError, 'raw'> => {
         };
     }
 
+    if (/(?:context deadline exceeded|timed out|timeout|network is unreachable)/i.test(errorStr)) {
+        return { title: 'Connection timed out', message: 'No response from the cluster API.',
+            suggestion: 'Check the API server address, proxy, network route and VPN before retrying.', provider: 'network' };
+    }
+
     // Generic connection errors
     if (errorStr.includes('connection refused') || errorStr.includes('no such host')) {
         return {
@@ -278,6 +285,11 @@ const parseConnectionError = (error: unknown): Omit<ConnectionError, 'raw'> => {
             suggestion: 'Check that your kubeconfig has the correct certificate authority, or the cluster certificate is valid.',
             provider: 'unknown'
         };
+    }
+
+    if (/forbidden/i.test(errorStr)) {
+        return { title: 'Access denied', message: 'This identity lacks permission for the requested operation.',
+            suggestion: 'Check the current context, namespace and RBAC grants.', provider: 'unknown' };
     }
 
     // Unauthorized/Forbidden errors
@@ -356,6 +368,12 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const reconnectRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const namespaceRefreshPromiseRef = useRef<{ context: string; promise: Promise<string[] | void> } | null>(null);
     const [connectionError, setConnectionError] = useState<ConnectionError | null>(null); // { title, message, suggestion, provider, raw }
+    useEffect(() => {
+        if (connectionError) {
+            clearResourceSnapshots();
+            setReadyContext('');
+        }
+    }, [connectionError]);
     const [isConnecting, setIsConnecting] = useState<boolean>(true); // Initial loading state
     const [readyContext, setReadyContext] = useState<string>('');
     const [retryToken, setRetryToken] = useState<number>(0); // Incremented to force data loading effect to re-run
@@ -535,7 +553,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const parsed = parseConnectionError(err);
             setConnectionError({
                 ...parsed,
-                raw: String(err)
+                at: Date.now(), raw: String(err)
             });
             setIsConnecting(false);
         }
@@ -626,7 +644,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     const parsed = parseConnectionError(err);
                     setConnectionError({
                         ...parsed,
-                        raw: String(err)
+                        at: Date.now(), raw: String(err)
                     });
                     setIsConnecting(false);
                 }
@@ -745,7 +763,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                         message: initError,
                         suggestion: 'Check your kubeconfig file (~/.kube/config) and ensure it is valid.',
                         provider: 'unknown',
-                        raw: initError
+                        at: Date.now(), raw: initError
                     });
                     setIsConnecting(false);
                     return;
@@ -796,6 +814,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
             setIsLoadingNamespaces(false);
             setIsConnecting(false);
+            setConnectionError(null);
             setReadyContext(contextForThisEffect);
 
             // Start port forwards with AutoStart=true for this context
@@ -867,7 +886,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const parsed = parseConnectionError(error);
                 setConnectionError({
                     ...parsed,
-                    raw: errorStr
+                    at: Date.now(), raw: errorStr
                 });
                 setIsConnecting(false);
             }
@@ -902,11 +921,8 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 }, 500);
             }
 
-            // Clear connection error if a watcher successfully connects
-            if (status === 'running' || status === 'connected') {
-                setConnectionError(null);
-                setIsConnecting(false);
-            }
+            // A single watch becoming ready does not validate the namespace list
+            // or the resource that failed. Recovery uses the normal reconnect path.
         };
 
         const cancelError = EventsOn("watcher-error", handleWatcherError);
@@ -1003,10 +1019,13 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const retryConnection = useCallback((): void => {
         Logger.info("Retrying connection...", undefined, 'k8s');
-        setConnectionError(null);
+        if (!currentContextRef.current) {
+            void fetchContexts();
+            return;
+        }
         setIsConnecting(true);
         setRetryToken(prev => prev + 1);
-    }, []);
+    }, [fetchContexts]);
 
     // Check if an error is an auth/connection error and set connectionError if so
     const checkConnectionError = useCallback((error: unknown): boolean => {
@@ -1021,7 +1040,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             errorStr.includes('credential plugin') ||
             errorStr.includes('getting credentials') ||
             errorStr.includes('Unauthorized') ||
-            errorStr.includes('forbidden') ||
+            /connection refused|no such host|network is unreachable|TLS handshake timeout/i.test(errorStr) ||
             errorStr.includes('certificate') ||
             errorStr.includes('x509');
 
@@ -1029,7 +1048,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const parsed = parseConnectionError(error);
             setConnectionError({
                 ...parsed,
-                raw: errorStr
+                at: Date.now(), raw: errorStr
             });
             return true;
         }
