@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { groupResourceKinds, kindKey } from './resourceGroups'
 import type { ReadState } from './readController'
-import type { ResourceKind } from './types'
+import { SessionSettings } from './SessionIdentity'
+import type { ResourceKind, SessionInfo } from './types'
 import { Icon } from './Icon'
 import { WindowedList } from './WindowedList'
 
@@ -36,10 +37,12 @@ type PanelProps = {
   onContext: (value: string) => void
   onNamespace: (value: string) => void
   onKind: (kind: ResourceKind) => void
+  pairingNotice?: ReactNode
+  session?: Omit<SessionInfo, 'csrfToken'>
   onLogout: () => void
 }
 
-export function NavigationPanel({ panel, state, onClose, onContext, onNamespace, onKind, onLogout }: PanelProps) {
+export function NavigationPanel({ panel, state, onClose, onContext, onNamespace, onKind, onLogout, session, pairingNotice }: PanelProps) {
   const close = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState(state.context)
   useEffect(() => { close.current?.focus({ preventScroll: true }) }, [panel])
@@ -91,17 +94,8 @@ export function NavigationPanel({ panel, state, onClose, onContext, onNamespace,
         ? !state.discovering && <p>Select a context, or refresh to retry discovery.</p>
         : <ResourceKindGroups kinds={state.kinds} selected={state.kind} onSelect={onKind} />}
     </> : null}
-    {panel === 'settings' ? <>
-      <div className="companion-connection">{window.location.protocol === 'https:' ? <Icon name="lock" /> : null}
-        <div><strong>{window.location.protocol === 'https:' ? 'Connected over HTTPS' : 'Connected'}</strong>
-        <small>Kubikles desktop · {window.location.host}</small></div></div>
-      <details>
-        <summary>Connection diagnostics</summary>
-        <p>Open Debug Logs on the desktop, refresh here, and look for Companion entries in the Kubernetes (k8s) category.</p>
-      </details>
-      <p>Logging out disconnects this phone. Scan a new invitation to reconnect.</p>
-      <button type="button" className="companion-danger" onClick={onLogout}>Log out</button>
-    </> : null}
+    {panel === 'settings' && pairingNotice}
+    {panel === 'settings' && <SessionSettings session={session} context={state.context} logout={onLogout} />}
   </nav>
 }
 

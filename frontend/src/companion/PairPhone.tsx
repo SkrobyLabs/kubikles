@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { Icon } from './Icon'
+
 type Props = { onPair: (link: string) => boolean }
 
 export function PairPhone({ onPair }: Props) {
@@ -69,10 +71,11 @@ export function PairPhone({ onPair }: Props) {
 
   return <section className="companion-pair-controls" aria-label="Pair with an invitation">
     {scanning ? <>
+      <p role="status">Point the camera at the invitation in Link phone.</p>
       <video ref={video} aria-label="Invitation QR scanner" muted playsInline autoPlay />
       <button type="button" onClick={() => setScanning(false)}>Cancel scan</button>
     </> : <button type="button" className="companion-primary"
-      onClick={() => { setError(''); setScanning(true) }}>Scan invitation QR code</button>}
+      onClick={() => { setError(''); setScanning(true) }}><Icon name="scan" />Scan invitation QR code</button>}
     {error && <p className="companion-error" role="alert">{error}</p>}
     {!scanning && <details>
       <summary>Paste an invitation link</summary>
@@ -83,6 +86,7 @@ export function PairPhone({ onPair }: Props) {
         input.current.value = ''
         if (!onPair(link)) setError('Paste a fresh invitation for this Kubikles address.')
       }}>
+        <p>Use the link from this desktop. Kubikles clears it when you submit.</p>
         <input ref={input} type="text" inputMode="url" aria-label="Invitation link" autoComplete="off" autoCapitalize="none"
           spellCheck={false} required maxLength={2048} placeholder="Paste link from Link phone" />
         <button className="companion-primary" type="submit">Pair this phone</button>

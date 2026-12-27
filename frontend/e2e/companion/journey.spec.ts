@@ -5,6 +5,11 @@ test.describe('Companion browser journey (360px simulation)', () => {
   test('removes pairing material before exchange and renders the shipped compact resource list', async ({ page }) => {
     const simulation = await installCompanionSimulation(page)
     await page.goto('/companion/#pair=abcdefghijklmnop')
+    await expect(page.getByRole('heading', { name: 'Confirm desktop' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Desktop connection' })).toContainText('ctx-a')
+    expect((await simulation.stats()).resourceCalls).toBe(0)
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Confirm and continue' }).click()
     await expect(page.getByText('Kubikles', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
     expect(page.url()).not.toContain('#pair=')
@@ -49,6 +54,7 @@ test.describe('Companion browser journey (360px simulation)', () => {
       }, freshInvitation)
       await expect(page).not.toHaveURL(/#pair=/)
       releaseFreshPairing()
+      await page.getByRole('button', { name: 'Confirm and continue' }).click()
 
       await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
       expect(invitations).toEqual([expiredInvitation, freshInvitation])
@@ -166,6 +172,7 @@ test.describe('Companion browser journey (360px simulation)', () => {
     const before = (await simulation.stats()).resourceCalls
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Log out' }).click()
+    await page.getByRole('button', { name: 'Confirm log out' }).click()
     await expect(page.getByText('Logout is incomplete because Kubikles could not be reached.')).toBeVisible()
     await page.reload()
     await expect(page.getByText('Logout is incomplete. Retry when Kubikles is reachable.')).toBeVisible()

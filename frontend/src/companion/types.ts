@@ -198,7 +198,7 @@ export interface EvictionOutcome {
 }
 
 // ID is a management identifier, never a bearer credential. CSRFToken is only
-// supplied to same-origin authenticated code by the future companion service.
+// used by authenticated requests and omitted from all view models.
 export interface SessionInfo {
   id: string
   label: string
@@ -207,5 +207,6 @@ export interface SessionInfo {
   lastSeen: string
   cookieExpiresAt?: string
   initialContext: string
+  serverFingerprint?: string
   csrfToken: string
 }

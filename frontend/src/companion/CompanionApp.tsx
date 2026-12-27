@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CompanionAPI } from './api'
 import { Icon } from './Icon'
 import { PairPhone } from './PairPhone'
+import { ConfirmDesktop } from './SessionIdentity'
 import { PairingNotice } from './PairingNotice'
 import { ReadController, type ReadState } from './readController'
 import { ResourceListView } from './ResourceListView'
@@ -82,6 +83,7 @@ export default function CompanionApp() {
   const validateLogSession = useCallback(() => session.validateSession('reconnect'), [session])
   const pairFromLink = useCallback((link: string) => session.pairFromLink(link, window.location.origin), [session])
   const [sessionState, setSessionState] = useState<SessionState>(session.snapshot())
+  const mayBrowse = sessionState.phase === 'authenticated' && sessionState.connected && !sessionState.reviewDesktop
   const [readState, setReadState] = useState<ReadState>(reads.snapshot())
   const initializedGeneration = useRef(-1)
 
@@ -108,7 +110,7 @@ export default function CompanionApp() {
     }
   }, [reads, session])
   useEffect(() => {
-    if (sessionState.phase === 'authenticated' && sessionState.connected && initializedGeneration.current !== sessionState.generation) {
+    if (mayBrowse && initializedGeneration.current !== sessionState.generation) {
       initializedGeneration.current = sessionState.generation
       const route = parseRoute(window.location.search) || undefined
       setLogsOpen(route?.view === 'logs')
@@ -116,7 +118,7 @@ export default function CompanionApp() {
       setDetailUID(route?.view !== 'list' ? route?.uid : undefined)
       void reads.initialize(sessionState.session?.initialContext || '', route)
     }
-  }, [reads, sessionState.phase, sessionState.connected, sessionState.generation, sessionState.session?.initialContext])
+  }, [reads, mayBrowse, sessionState.generation, sessionState.session?.initialContext])
   useEffect(() => {
     const onVisible = (event: Event) => {
       if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted && document.visibilityState === 'visible' &&
@@ -130,7 +132,7 @@ export default function CompanionApp() {
         return
       }
       void session.resume().then(ok => {
-        if (!ok || request !== navigationRequest.current) return
+        if (!ok || session.snapshot().reviewDesktop || request !== navigationRequest.current) return
         if (!reads.snapshot().kind) {
           // A phone can suspend while contexts or the deep link's kind are still loading.
           const route = parseRoute(window.location.search) || undefined
@@ -141,7 +143,7 @@ export default function CompanionApp() {
     }
     const onPop = () => {
       // Pairing fragments are consumed by hashchange, not resource navigation.
-      if (window.location.hash.startsWith('#pair=')) return
+      if (window.location.hash.startsWith('#pair=') || session.snapshot().reviewDesktop) return
       const nextPanel = panelFromHistory()
       if (panel || nextPanel) {
         // A sheet is one history entry, even when switching tabs. Dismissing
@@ -161,7 +163,7 @@ export default function CompanionApp() {
         setLogsOpen(false)
         setDetailName(undefined); setDetailUID(undefined)
         void restoreListAfterPop(route, memory,
-          async () => await session.resume() && request === navigationRequest.current,
+          async () => await session.resume() && !session.snapshot().reviewDesktop && request === navigationRequest.current,
           restored => restored.context ? reads.loadListRoute(restored, memory?.list?.search)
             : reads.initialize(session.snapshot().session?.initialContext || ''),
           list => {
@@ -176,7 +178,7 @@ export default function CompanionApp() {
       setScopeNonce(value => value + 1)
       setLogsOpen(route.view === 'logs')
       setDetailName(route.name); setDetailUID(route.uid)
-      void session.resume().then(ok => { if (ok && request === navigationRequest.current) void reads.loadDetailRoute(route) })
+      void session.resume().then(ok => { if (ok && !session.snapshot().reviewDesktop && request === navigationRequest.current) void reads.loadDetailRoute(route) })
     }
     window.addEventListener('pageshow', onVisible); document.addEventListener('visibilitychange', onVisible); window.addEventListener('popstate', onPop)
     return () => { window.removeEventListener('pageshow', onVisible); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('popstate', onPop) }
@@ -184,8 +186,8 @@ export default function CompanionApp() {
   useEffect(() => {
     if (detailName) window.scrollTo(0, 0)
   }, [detailName, detailUID, logsOpen])
-  useEffect(() => { reads.startPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, !detailName && !logsOpen); return () => reads.stopPolling() }, [detailName, logsOpen, reads, sessionState.connected, sessionState.phase])
-  useEffect(() => { reads.startDetailPolling(document.visibilityState === 'visible' && sessionState.phase === 'authenticated' && sessionState.connected, Boolean(detailName && !logsOpen && !actionBusy)); return () => reads.stopDetailPolling() }, [actionBusy, detailName, logsOpen, reads, sessionState.connected, sessionState.phase])
+  useEffect(() => { reads.startPolling(document.visibilityState === 'visible' && mayBrowse, !detailName && !logsOpen); return () => reads.stopPolling() }, [detailName, logsOpen, reads, mayBrowse])
+  useEffect(() => { reads.startDetailPolling(document.visibilityState === 'visible' && mayBrowse, Boolean(detailName && !logsOpen && !actionBusy)); return () => reads.stopDetailPolling() }, [actionBusy, detailName, logsOpen, reads, mayBrowse])
 
   const open = useCallback((item: ResourceSummary, memory: ListMemory) => {
     navigationRequest.current++
@@ -288,6 +290,8 @@ export default function CompanionApp() {
     }
   }
   if (!allowed) return <Gate state={sessionState} onPair={pairFromLink} onRetry={() => void (sessionState.phase === 'logoutPending' ? session.retryLogout() : session.bootstrap())} />
+  if (sessionState.reviewDesktop && sessionState.session) return <ConfirmDesktop session={sessionState.session}
+    confirm={() => session.confirmDesktop(sessionState.generation)} logout={() => void session.logout()} />
   const pairingNotice = <PairingNotice expiresAt={sessionState.session?.cookieExpiresAt} onRenew={() => session.validateSession('renew')} />
   if (logsOpen && detail && viewScope) {
     return <Suspense fallback={<p className="companion-content" role="status">Opening logs…</p>}>
@@ -331,7 +335,7 @@ export default function CompanionApp() {
     <header className="companion-header" ref={header} onKeyDown={event => {
       if (panel && event.key === 'Escape') { event.preventDefault(); closePanel() }
     }}>
-      {pairingNotice}
+      {panel !== 'settings' && pairingNotice}
       {detailName ? <div className="companion-detail-bar">
         <button type="button" className="companion-back" aria-label={window.history.state?.fromPod ? 'Back to pod details' : 'Back to resource list'} onClick={back}><Icon name="back" /> Back</button>
         <strong>{readState.kind?.kind || 'Resource'}</strong>
@@ -350,7 +354,7 @@ export default function CompanionApp() {
           onContext={context => changeSelection(() => reads.selectContext(context), true)}
           onNamespace={namespace => changeSelection(() => reads.selectNamespace(namespace))}
           onKind={kind => changeSelection(() => reads.selectKind(kind))}
-          onLogout={() => void session.logout()} />
+          session={sessionState.session} pairingNotice={pairingNotice} onLogout={() => void session.logout()} />
       </> : null}
     </header>
     <div ref={node => { if (node) node.inert = !!panel }}>
@@ -410,6 +414,7 @@ export function Gate({ state, onRetry, onPair }: { state: SessionState; onRetry:
   return <main className="companion-gate">
     <div className="companion-brand"><Icon name="pods" size={28} /><h1>Kubikles Companion</h1></div>
     {title ? <h2>{title}</h2> : null}
+    {typeof window !== 'undefined' && (ready || needsInvitation) && <p className="phone-endpoint">{window.location.origin}</p>}
     <p className="companion-gate-status" role={isError ? 'alert' : 'status'}>
       {state.message || (state.phase === 'pairing' ? 'Pairing this phone…' : 'Checking your companion session…')}
     </p>
@@ -417,7 +422,7 @@ export function Gate({ state, onRetry, onPair }: { state: SessionState; onRetry:
       <ol className="companion-pair-steps">
         <li><strong>Check the connection</strong>
           <p>If your browser showed no warning, choose <b>It opened without a warning</b> on your computer.</p>
-          <p className="companion-warning">Saw a warning? Stop and check the certificate in Link phone.</p>
+          <p className="companion-warning">Saw a warning? Stop and check the certificate in Link phone. Compare the full SHA-256 fingerprint before continuing.</p>
         </li>
         <li><strong>Create invitation</strong><p>Select this option in Kubikles on your computer.</p></li>
         <li><strong>Scan the new QR code</strong><p>Use this phone to finish pairing.</p></li>

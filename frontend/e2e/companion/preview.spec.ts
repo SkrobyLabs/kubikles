@@ -7,6 +7,7 @@ test('pairs inside the mobile preview and resizes the real viewport without losi
   const simulation = await installCompanionSimulation(page)
   await page.goto('/companion/preview/#pair=abcdefghijklmnop')
   const mobile = page.frameLocator('iframe')
+  await mobile.getByRole('button', { name: 'Confirm and continue' }).click()
   await expect(mobile.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
   await expect(page).toHaveURL(/\/companion\/preview\/$/)
   await expect(page.getByRole('note')).toContainText('Actions affect real clusters')

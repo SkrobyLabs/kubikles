@@ -8,6 +8,29 @@ const error = (code: string, message: string, status: number) => new Response(JS
 
 describe('companion session lifecycle', () => {
   afterEach(() => vi.useRealTimers())
+  it('requires confirmation after a pairing and a desktop fingerprint change, including across resume', async () => {
+    let hash = '#pair=abcdefghijklmnop'
+    let fingerprint = '1'.repeat(64)
+    const api = new CompanionAPI(async () => response({ ...session, serverFingerprint: fingerprint }))
+    const controller = new SessionController({ api, hash: () => hash, replaceURL: () => { hash = '' } })
+    await controller.bootstrap()
+    const first = controller.snapshot().generation
+    expect(controller.snapshot().reviewDesktop).toBe(true)
+    controller.suspend()
+    await controller.resume()
+    expect(controller.snapshot().reviewDesktop).toBe(true)
+    controller.confirmDesktop(first)
+    expect(controller.snapshot().reviewDesktop).toBe(false)
+    fingerprint = '2'.repeat(64)
+    await controller.validateSession()
+    controller.confirmDesktop(first)
+    expect(controller.snapshot().reviewDesktop).toBe(true)
+    expect(controller.snapshot().session).not.toHaveProperty('csrfToken')
+    controller.confirmDesktop(controller.snapshot().generation)
+    expect(controller.snapshot().reviewDesktop).toBe(false)
+    controller.dispose()
+  })
+
   it('clears other tabs when an offline logout starts and finishes in one tab', async () => {
     const storage = new MapStorage()
     const key = 'kubikles.companion.logoutPending'

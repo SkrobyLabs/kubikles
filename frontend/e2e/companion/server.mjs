@@ -15,7 +15,7 @@ await build({
   },
 })
 const sessions = new Map()
-const session = { id: 'simulated-session', label: 'Simulated phone', browser: 'Playwright', pairedAt: '2026-09-16T00:00:00Z', lastSeen: '2026-09-16T00:00:00Z', initialContext: 'ctx-a', csrfToken: 'simulated-csrf' }
+const session = { id: 'simulated-session', label: 'Simulated phone', browser: 'Playwright', pairedAt: '2026-09-16T00:00:00Z', lastSeen: '2026-09-16T00:00:00Z', initialContext: 'ctx-a', serverFingerprint: '159FA123'.repeat(8), cookieExpiresAt: '2030-05-20T12:30:00Z', csrfToken: 'simulated-csrf' }
 const kind = { group: '', version: 'v1', resource: 'pods', kind: 'Pod', label: 'Pods', namespaced: true }
 const workloadKind = { group: 'apps', version: 'v1', resource: 'deployments', kind: 'Deployment', label: 'Deployments', namespaced: true }
 const identity = name => ({ context: 'ctx-a', group: '', version: 'v1', resource: 'pods', namespace: 'acceptance', name, uid: `uid-${name}`, resourceVersion: '1' })
