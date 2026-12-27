@@ -195,3 +195,26 @@ func TestEmbeddedBrowserPluginStartFailureStaysOnOriginalCluster(t *testing.T) {
 		t.Fatalf("failed start did not clean up exactly once: %d", deletes.Load())
 	}
 }
+
+func TestEmbeddedBrowserListenerState(t *testing.T) {
+	a, _ := browserPluginApp(t)
+	current := a.embeddedBrowser.session
+	current.portFwdID = "listener"
+	current.LocalPort = 41001
+	current.Context = "original"
+	active := &ActivePortForward{Config: PortForwardConfig{Context: "original", Namespace: current.Namespace, ResourceName: current.PodName, LocalPort: 41001, RemotePort: browserContainerPort}, Status: "reconnecting", Error: "unreachable"}
+	a.portForwardManager = &PortForwardManager{active: map[string]*ActivePortForward{"listener": active}}
+	state := a.GetEmbeddedBrowserStatus()
+	if state.Context != "original" || state.Listener != "reconnecting" || state.ListenerError != "unreachable" || state.PodUID != "original-uid" {
+		t.Fatalf("unexpected browser state %+v", state)
+	}
+	active.Config.LocalPort++
+	if a.GetEmbeddedBrowserStatus().Listener != "error" {
+		t.Fatal("unexpected target reported as reachable")
+	}
+	delete(a.portForwardManager.active, "listener")
+	state = a.GetEmbeddedBrowserStatus()
+	if state.Listener != "stopped" || state.Status != "running" {
+		t.Fatalf("lost pod cleanup ownership %+v", state)
+	}
+}

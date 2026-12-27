@@ -499,6 +499,11 @@ export namespace app {
 	    }
 	}
 	export class EmbeddedBrowserSession {
+	    context?: string;
+	    podUID?: string;
+	    forwardID?: string;
+	    listener?: string;
+	    listenerError?: string;
 	    podName: string;
 	    namespace: string;
 	    localPort: number;
@@ -511,6 +516,11 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.podUID = source["podUID"];
+	        this.forwardID = source["forwardID"];
+	        this.listener = source["listener"];
+	        this.listenerError = source["listenerError"];
 	        this.podName = source["podName"];
 	        this.namespace = source["namespace"];
 	        this.localPort = source["localPort"];

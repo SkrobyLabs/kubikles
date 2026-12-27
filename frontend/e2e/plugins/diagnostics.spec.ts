@@ -115,3 +115,16 @@ test('notes preview formatting and carry only resource metadata into a pinned ed
     await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('KUBIKLES_LINK_PodDetails_');
     expect(await read()).toBe(inserted);
 });
+
+test('a failed browser listener keeps its original pod and Stop available', async ({ page }) => {
+    await launch(page, 'embedded-browser', 'desktop', {
+        GetEmbeddedBrowserStatus: { status: 'running', podName: 'browser-x', namespace: 'default', context: 'example',
+            localPort: 51001, listener: 'error', listenerError: 'Port unavailable' },
+    });
+    await expect(page.getByText('browser-x', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Port unavailable/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop Browser' })).toBeEnabled();
+    await expect(page.locator('iframe[title="Embedded Browser"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open Port Forwards' }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('kubikles_active_view'))).toBe('portforwards');
+});
