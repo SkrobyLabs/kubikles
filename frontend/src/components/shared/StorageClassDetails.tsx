@@ -3,7 +3,7 @@ import { PencilSquareIcon, ShareIcon, CheckCircleIcon, XCircleIcon } from '@hero
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 export default function StorageClassDetails({ storageClass, tabContext = '' }: { storageClass: any; tabContext?: string }) {
@@ -85,20 +85,18 @@ export default function StorageClassDetails({ storageClass, tabContext = '' }: {
     const parameterKeys = Object.keys(parameters);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="StorageClass" name={name} />
                     {isDefault && (
                         <span className="text-xs bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded">default</span>
                     )}
                     <StatusBadge status={reclaimPolicy} variant={getReclaimPolicyVariant()} />
                     <StatusBadge status={volumeBindingMode} variant={getBindingModeVariant()} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -119,7 +117,7 @@ export default function StorageClassDetails({ storageClass, tabContext = '' }: {
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
                 {/* Summary */}
                 <DetailSection title="Summary">
                     <div className="grid grid-cols-3 gap-4 mb-2">

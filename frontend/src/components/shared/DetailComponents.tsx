@@ -2,6 +2,13 @@ import './inspection/details.css';
 import React, { useState } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 
+export function ObjectTitle({ kind, name, namespace }: { kind: string; name: string; namespace?: string }) {
+    return <div className="object-title selectable">
+        <h2>{name}</h2>
+        <div className="object-subtitle"><span>{kind}</span>{namespace}</div>
+    </div>;
+}
+
 /**
  * Copyable label component - displays a value that can be clicked to copy
  */

@@ -3,7 +3,7 @@ import { PencilSquareIcon, ShareIcon, DocumentDuplicateIcon, ChevronDownIcon, Ch
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 const TAB_INFO = 'info';
@@ -240,19 +240,17 @@ export default function ConfigMapDetails({ configMap, tabContext = '' }: { confi
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="ConfigMap" name={name} namespace={namespace} />
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -264,7 +262,7 @@ export default function ConfigMapDetails({ configMap, tabContext = '' }: { confi
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"

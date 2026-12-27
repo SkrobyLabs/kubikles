@@ -4,7 +4,7 @@ import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { useNotification } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, StatusBadge, CopyableLabel, WorkloadImagesRow, getUniqueContainerImages } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, StatusBadge, CopyableLabel, WorkloadImagesRow, getUniqueContainerImages } from './DetailComponents';
 import { entriesFromObject, matchesSearch, normalizeSearchTerm, NoSectionMatches, useSectionSearch } from './detailSearch';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 import ControllerMetricsTab from './ControllerMetricsTab';
@@ -219,29 +219,27 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
     };
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_EVENTS, label: 'Events' },
         { id: TAB_METRICS, label: 'Metrics' },
     ], []);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="Deployment" name={name} namespace={namespace} />
                     <StatusBadge
                         status={`${readyReplicas}/${replicas}`}
                         variant={getReplicaStatus()}
                     />
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -253,7 +251,7 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleViewPods}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -306,7 +304,7 @@ export default function DeploymentDetails({ deployment: initialDeployment, tabCo
                     matchLabels={selector}
                 />
             ) : (
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
                 {/* Replica Status */}
                 <DetailSection title="Replicas">
                     <div className="grid grid-cols-4 gap-4 mb-2">

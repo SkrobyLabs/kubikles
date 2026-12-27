@@ -6,7 +6,7 @@ import { ExclamationTriangleIcon, InformationCircleIcon } from '@heroicons/react
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 import { GetCustomResourceYaml, UpdateCustomResourceYaml, GetCustomResourceEvents } from 'wailsjs/go/app/App';
 import { useCRDWatcher } from '~/hooks/useResourceWatcher';
@@ -171,12 +171,12 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
     };
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_EVENTS, label: 'Events' },
     ], []);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -189,18 +189,15 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
 
             {operator.dialog}
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace ? `${namespace}/` : ''}{name}
-                    </div>
-                    <StatusBadge status={crdInfo.kind} variant="info" />
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind={crdInfo.kind} name={name} namespace={namespace} />
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -214,7 +211,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
                     <OperatorActionsDropdown actions={operator.actions} disabled={!!isStale}
                         onAction={action => operator.openAction(action, resource)} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -292,7 +289,7 @@ export default function CustomResourceDetails({ resource: initialResource, crdIn
                     )}
                 </div>
             ) : (
-                <div className="h-full overflow-auto p-4">
+                <div className="min-h-0 flex-1 overflow-auto p-4">
                     {/* Status Conditions */}
                     {conditions.length > 0 && (
                         <DetailSection title="Status Conditions">
