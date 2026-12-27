@@ -265,7 +265,13 @@ export default function CompanionApp() {
   const matchingActionNotice = actionNotices.find(notice => actionNoticeMatches(notice, sessionState.generation, detail?.identity))
   const rememberAction = (notice: ActionNotice) => {
     if (notice.requestId && viewScope?.isCurrent()) revealAction.current = { notice, navigation: navigationRequest.current }
-    setActionNotices(current => [...current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity)), notice].slice(-20))
+    setActionNotices(current => {
+      const retained = current.filter(value => !actionNoticeMatches(value, notice.sessionGeneration, notice.identity))
+      // Unresolved requests remain locked across list, kind and context changes
+      // until explicitly checked or this session ends.
+      const pending = (value: ActionNotice) => value.uncertain || value.requestId && !value.outcome
+      return [...retained.filter(pending), ...retained.filter(value => !pending(value)).slice(-19), notice]
+    })
   }
   // A submission refresh temporarily removes the detail. Reveal the result
   // once it returns, never on Back or when a later poll updates its health.
@@ -279,10 +285,9 @@ export default function CompanionApp() {
     result.scrollIntoView({ block: 'start' })
   }, [matchingActionNotice])
 
-  const changeSelection = (load: () => Promise<void>, clearActionResults = false) => {
+  const changeSelection = (load: () => Promise<void>) => {
     scope.invalidate(); setScopeNonce(value => value + 1)
     navigationRequest.current++
-    if (clearActionResults) setActionNotices([])
     setLogsOpen(false); setDetailName(undefined); setDetailUID(undefined)
     setPanel(undefined); setRestore(undefined); setLogSelection(undefined); setProblems(false)
     window.scrollTo(0, 0)
@@ -319,8 +324,12 @@ export default function CompanionApp() {
     const { name, uid } = detail.identity
     await reads.loadDetail(name, uid, 'refresh')
     const updated = reads.snapshot().detail
-    if (matchingActionNotice?.uncertain && updated !== detail && updated?.identity.uid === uid) {
-      setActionNotices(current => current.filter(notice => notice !== matchingActionNotice))
+    if (matchingActionNotice?.uncertain && updated && updated !== detail &&
+        actionNoticeMatches(matchingActionNotice, sessionState.generation, updated.identity)) {
+      const observation = updated.metadata.deletionTimestamp ? 'The pod is terminating.' : 'This pod was still present when checked.'
+      setActionNotices(current => current.map(notice => notice !== matchingActionNotice ? notice : {
+        ...notice, uncertain: false, message: observation + ' The earlier eviction outcome is still unknown.',
+      }))
     }
   }
   if (!allowed) return <Gate state={sessionState} onPair={pairFromLink} onRetry={() => void (sessionState.phase === 'logoutPending' ? session.retryLogout() : session.bootstrap())} />
@@ -388,7 +397,7 @@ export default function CompanionApp() {
         <button type="button" tabIndex={-1} className="companion-scrim" aria-label="Dismiss navigation" onClick={closePanel} />
         <NavigationPanel key={panel} panel={panel} state={readState} onClose={closePanel}
           api={api} reads={reads}
-          onScope={(context, namespace) => changeSelection(() => reads.selectScope(context, namespace), context !== readState.context)}
+          onScope={(context, namespace) => changeSelection(() => reads.selectScope(context, namespace))}
           onKind={kind => readState.kind && kindKey(kind) === kindKey(readState.kind) && !detailName ? closePanel() : changeSelection(() => reads.selectKind(kind))}
           session={sessionState.session} pairingNotice={pairingNotice} onLogout={() => void session.logout()} />
       </> : null}
