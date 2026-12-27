@@ -3434,7 +3434,8 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		return nil, c.app.SaveDebugLogs(p0, p1)
+		result, err := c.app.SaveDebugLogs(p0, p1)
+		return result, err
 	case "SaveIngressForwardProfile":
 		p0, err := unmarshalArg[IngressForwardProfile](args, 0)
 		if err != nil {

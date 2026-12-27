@@ -1,136 +1,144 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { TrashIcon, ArrowDownTrayIcon, ClipboardDocumentIcon, CheckIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
-import { useDebug, CATEGORY_COLORS, DEBUG_SOURCE } from '../../context';
-import type { DebugLogEntry, DebugCategory } from '../../context';
-import { SaveDebugLogs } from 'wailsjs/go/app/App';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { ChevronRightIcon, PauseIcon, PlayIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { useDebug, DEBUG_SOURCE, type DebugLogEntry } from '~/context';
+import { clearFilter, filterDebug, localDateTime, severities, severity, type DebugFilter } from '~/utils/debugEntry';
+import DebugExport from './inspection/DebugExport';
+import './inspection/debug.css';
 
-function LogEntryRow({ entry }: { entry: DebugLogEntry }) {
+type Marker = (point: 'from' | 'to', entry: DebugLogEntry) => void;
+
+const LogRow = memo(function LogRow({ entry, pause, mark }: { entry: DebugLogEntry; pause: () => void; mark: Marker }) {
     const [expanded, setExpanded] = useState(false);
-    const hasDetails = entry.details !== null && entry.details !== undefined;
-    const color = CATEGORY_COLORS[entry.category as DebugCategory];
-    const time = new Date(entry.timestamp).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-    return (
-        <div className="border-b border-white/5 hover:bg-white/5">
-            <div
-                className={`flex items-center gap-2 px-2 py-1 ${hasDetails ? 'cursor-pointer' : ''}`}
-                onClick={() => hasDetails && setExpanded(!expanded)}
-            >
-                {hasDetails ? (
-                    <ChevronRightIcon className={`h-3 w-3 text-gray-500 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`} />
-                ) : (
-                    <span className="w-3 shrink-0" />
-                )}
-                <span className={`text-[10px] font-medium px-1 rounded shrink-0 ${
-                    entry.source === DEBUG_SOURCE.BACKEND
-                        ? 'bg-blue-500/20 text-blue-400'
-                        : 'bg-green-500/20 text-green-400'
-                }`}>
-                    {entry.source === DEBUG_SOURCE.BACKEND ? 'BE' : 'FE'}
-                </span>
-                <span className="text-gray-500 shrink-0">{time}</span>
-                <span className={`text-[10px] font-medium uppercase shrink-0 ${color?.ui || 'text-gray-400'}`}>
-                    {entry.category}
-                </span>
-                <span className="text-gray-300 truncate">{entry.message}</span>
+    const level = severity(entry);
+    const origin = entry.source === DEBUG_SOURCE.BACKEND ? 'Backend' : 'Frontend';
+    return <div className="debug-entry">
+        <button aria-expanded={expanded} onClick={() => { if (!expanded) pause(); setExpanded(!expanded); }}>
+            <ChevronRightIcon aria-hidden />
+            <time dateTime={entry.timestamp} title={entry.timestamp}>{localDateTime(entry.timestamp).slice(11)}</time>
+            <span className="debug-origin" title={origin}>{entry.source.toUpperCase()}</span>
+            <span className="debug-category">{entry.category}</span>
+            <span className="debug-level" data-level={level.label}
+                title={level.inferred ? 'Estimated from the message or error field' : level.label}>
+                {level.label === 'Unspecified' ? '—' : level.label}{level.inferred && '*'}
+            </span>
+            <span className="debug-message">{entry.message}</span>
+        </button>
+        {expanded && <div className="debug-details">
+            <div className="inspection-line">
+                {origin} · {entry.timestamp} · Session {entry.session}
+                <button className="inspection-link" onClick={() => mark('from', entry)}>Start here</button>
+                <button className="inspection-link" onClick={() => mark('to', entry)}>End here</button>
             </div>
-            {expanded && hasDetails && (
-                <div className="ml-8 mr-2 mb-1 pl-3 border-l-2 border-white/10">
-                    <pre className="text-[11px] text-gray-400 whitespace-pre-wrap break-all">
-                        {typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details, null, 2)}
-                    </pre>
-                </div>
-            )}
-        </div>
-    );
-}
+            <pre>{entry.details == null ? 'No structured details' : JSON.stringify(entry.details, null, 2)}</pre>
+        </div>}
+    </div>;
+});
+
+const batchSize = 150;
 
 export default function DebugLogViewer() {
-    const { logs, clearLogs } = useDebug();
-    const endRef = useRef<HTMLDivElement>(null);
-    const containerRef = useRef<HTMLDivElement>(null);
-    const [copied, setCopied] = useState(false);
-    const [autoScroll, setAutoScroll] = useState(true);
+    const { logs, clearLogs, isDebugMode, toggleDebugMode } = useDebug();
+    const list = useRef<HTMLDivElement>(null);
+    const [snapshot, setSnapshot] = useState<DebugLogEntry[] | null>(null);
+    const [review, setReview] = useState<{ matching: DebugLogEntry[]; buffer: DebugLogEntry[] } | null>(null);
+    const [confirm, setConfirm] = useState(false);
+    const [times, setTimes] = useState(false);
+    const [count, setCount] = useState(batchSize);
+    const [filter, setFilter] = useState(clearFilter);
+    const entries = snapshot ?? logs;
+    const latest = useRef(entries);
+    latest.current = entries;
+    const matching = useMemo(() => filterDebug(entries, filter), [entries, filter]);
+    const categories = Array.from(new Set([...entries.map(entry => entry.category), filter.category].filter(Boolean))).sort();
+    const sessions = Array.from(new Set([...entries.map(entry => String(entry.session)), filter.session].filter(Boolean)));
+    const unseen = Math.max(0, (logs[0]?.id ?? 0) - (snapshot?.[0]?.id ?? 0));
+    const wrongOrder = !!filter.from && !!filter.to && Date.parse(filter.from) > Date.parse(filter.to);
+    const pause = useCallback(() => setSnapshot(latest.current), []);
 
-    // Auto-scroll when new logs arrive (only if user is at bottom)
-    useEffect(() => {
-        if (autoScroll && containerRef.current) {
-            containerRef.current.scrollTop = 0; // Newest first = scroll to top
-        }
-    }, [logs, autoScroll]);
-
-    const handleScroll = useCallback(() => {
-        if (containerRef.current) {
-            setAutoScroll(containerRef.current.scrollTop < 10);
-        }
+    const update = useCallback((patch: Partial<DebugFilter>) => {
+        setFilter(prev => ({ ...prev, ...patch }));
+        setCount(batchSize);
+        if (list.current) list.current.scrollTop = 0;
     }, []);
 
-    const handleCopy = async () => {
-        const json = JSON.stringify(logs, null, 2);
-        await navigator.clipboard.writeText(json);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+    const mark = useCallback<Marker>((point, entry) => {
+        pause();
+        setTimes(true);
+        update({ [point]: localDateTime(entry.timestamp) });
+    }, [pause, update]);
+
+    const follow = () => {
+        if (list.current) list.current.scrollTop = 0;
+        setSnapshot(null);
+        setCount(batchSize);
     };
 
-    const handleSave = async () => {
-        try {
-            const json = JSON.stringify(logs, null, 2);
-            const filename = `kubikles-debug-${new Date().toISOString().slice(0, 10)}.json`;
-            await SaveDebugLogs(json, filename);
-        } catch (err) {
-            console.error('Failed to save debug logs:', err);
-        }
-    };
-
-    return (
-        <div className="h-full w-full bg-background p-4 flex flex-col">
-            <div className="flex justify-between items-center mb-2 border-b border-white/10 pb-2">
-                <span className="text-xs font-bold text-gray-400">Debug Logs ({logs.length})</span>
-                <div className="flex gap-2">
-                    <button
-                        onClick={clearLogs}
-                        className="flex items-center gap-1 text-xs bg-red-500/10 text-red-400 px-2 py-1 rounded hover:bg-red-500/20 transition-colors"
-                        title="Clear Logs"
-                    >
-                        <TrashIcon className="h-3 w-3" />
-                        Clear
-                    </button>
-                    <button
-                        onClick={handleCopy}
-                        className={`flex items-center gap-1 text-xs px-2 py-1 rounded transition-colors ${
-                            copied
-                                ? 'bg-green-500/20 text-green-400'
-                                : 'bg-primary/10 text-primary hover:bg-primary/20'
-                        }`}
-                        title="Copy as JSON"
-                    >
-                        {copied ? <CheckIcon className="h-3 w-3" /> : <ClipboardDocumentIcon className="h-3 w-3" />}
-                        {copied ? 'Copied!' : 'Copy'}
-                    </button>
-                    <button
-                        onClick={handleSave}
-                        className="flex items-center gap-1 text-xs bg-primary/10 text-primary px-2 py-1 rounded hover:bg-primary/20 transition-colors"
-                        title="Save as JSON"
-                    >
-                        <ArrowDownTrayIcon className="h-3 w-3" />
-                        Save
-                    </button>
-                </div>
-            </div>
-            <div
-                ref={containerRef}
-                onScroll={handleScroll}
-                className="flex-1 overflow-y-auto font-mono text-xs text-gray-300"
-            >
-                {logs.length === 0 ? (
-                    <div className="text-gray-500 italic p-2">No logs yet...</div>
-                ) : (
-                    logs.map((entry) => (
-                        <LogEntryRow key={entry.id} entry={entry} />
-                    ))
-                )}
-                <div ref={endRef} />
-            </div>
+    return <div className="debug-view">
+        <div className="workspace-page-head">
+            <h1>Debug logs</h1>
+            <button onClick={toggleDebugMode}>{isDebugMode ? 'Stop capture' : 'Start capture'}</button>
+            <button onClick={snapshot ? follow : pause}>{snapshot
+                ? <><PlayIcon/>Resume{unseen ? ` (+${unseen})` : ''}</> : <><PauseIcon/>Pause view</>}</button>
+            <button onClick={() => setReview({ matching, buffer: logs })} disabled={!entries.length && !logs.length}>Review export</button>
+            <button aria-label="Clear buffer" title="Clear buffer" disabled={!logs.length && !snapshot?.length}
+                onClick={() => setConfirm(true)}><TrashIcon/></button>
         </div>
-    );
+        {confirm && <div role="alert" className="inspection-message warning inspection-line">
+            Discard all buffered entries, including hidden rows and the paused snapshot?
+            <button className="inspection-link" onClick={() => setConfirm(false)}>Cancel</button>
+            <button className="workspace-control" onClick={() => {
+                clearLogs(); update(clearFilter); follow(); setConfirm(false);
+            }}>Clear all logs</button>
+        </div>}
+        <div className="debug-controls">
+            <input aria-label="Search debug logs" className="workspace-filter" type="search" value={filter.query}
+                placeholder="Search messages and details" onChange={e => update({ query: e.target.value })}/>
+            <select aria-label="Subsystem" className="workspace-control" value={filter.category} onChange={e => update({ category: e.target.value })}>
+                <option value="">All subsystems</option>
+                {categories.map(c => <option key={c}>{c}</option>)}
+            </select>
+            <select aria-label="Severity" className="workspace-control" value={filter.level} onChange={e => update({ level: e.target.value })}>
+                <option value="">All levels</option>
+                {severities.map(level => <option key={level}>{level}</option>)}
+            </select>
+            <select className="workspace-control" value={filter.source} aria-label="Layer" onChange={e => update({ source: e.target.value })}>
+                <option value="">Both layers</option><option value="fe">Frontend</option><option value="be">Backend</option>
+            </select>
+            <select className="workspace-control" value={filter.session} aria-label="Capture session" onChange={e => update({ session: e.target.value })}>
+                <option value="">All sessions</option>
+                {sessions.map(session => <option key={session} value={session}>Session {session}</option>)}
+            </select>
+            <button className="workspace-control" aria-expanded={times} aria-pressed={!!(filter.from || filter.to)}
+                onClick={() => setTimes(!times)}>Time range{(filter.from || filter.to) && ' •'}</button>
+            {Object.values(filter).some(Boolean) && <button className="inspection-link" onClick={() => update(clearFilter)}>Reset filters</button>}
+            {times && <div className="inspection-line">
+                {(['from', 'to'] as const).map(field => <label key={field}>{field === 'from' ? 'From' : 'To'} (local)
+                    <input className="workspace-filter" type="datetime-local" step="0.001" value={filter[field]}
+                        onChange={e => update({ [field]: e.target.value })}/></label>)}
+                {wrongOrder && <span role="alert" className="inspection-warning">Start must be before the end.</span>}
+            </div>}
+        </div>
+        <div className="debug-status">
+            <span className={snapshot || !isDebugMode ? 'inspection-warning' : 'inspection-good'}>
+                {snapshot ? 'Paused' : isDebugMode ? 'Following' : 'Capture stopped'}
+            </span>
+            {snapshot && !isDebugMode && <span>Capture stopped</span>}
+            {matching.length} of {entries.length} entries · Newest first
+            <span title="Severity estimated from the error field or message">* Inferred level</span>
+        </div>
+        <div className="debug-buffer" ref={list} role="region" aria-label="Debug events" tabIndex={0}
+            onScroll={e => { if (!snapshot && e.currentTarget.scrollTop > 10) pause(); }}>
+            {!matching.length && <p>{entries.length ? 'No events match these filters.' : 'No debug events in this capture.'}</p>}
+            {matching.slice(0, count).map((entry, i) => <div key={entry.id}>
+                {matching[i - 1]?.session !== entry.session && <div className="debug-boundary">
+                    Session {entry.session} · Started {new Date(entry.sessionStart).toLocaleString()}
+                </div>}
+                <LogRow entry={entry} pause={pause} mark={mark}/>
+            </div>)}
+            {count < matching.length && <button className="workspace-control m-2" onClick={() => {
+                pause(); setCount(c => c + batchSize);
+            }}>Show {Math.min(batchSize, matching.length - count)} older entries</button>}
+        </div>
+        {review && <DebugExport {...review} close={() => setReview(null)}/>}
+    </div>;
 }

@@ -705,7 +705,7 @@ export function RunLocalPlugin(arg1:string,arg2:string,arg3:string):Promise<stri
 
 export function SaveDataEntryValue(arg1:k8s.DataEntry,arg2:string):Promise<void>;
 
-export function SaveDebugLogs(arg1:string,arg2:string):Promise<void>;
+export function SaveDebugLogs(arg1:string,arg2:string):Promise<boolean>;
 
 export function SaveIngressForwardProfile(arg1:app.IngressForwardProfile):Promise<app.IngressForwardProfile>;
 

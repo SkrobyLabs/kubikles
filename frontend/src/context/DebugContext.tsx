@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { snapshotDetails } from '~/utils/debugEntry';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { SetDebugEnabled } from 'wailsjs/go/app/App';
 
@@ -49,6 +50,8 @@ export const CATEGORY_COLORS: Record<DebugCategory, CategoryColor> = {
 
 export interface DebugLogEntry {
     id: number;
+    session: number;
+    sessionStart: string;
     timestamp: string;
     source: DebugSource;
     category: DebugCategory;
@@ -88,10 +91,17 @@ export const DebugProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [logs, setLogs] = useState<DebugLogEntry[]>([]);
     const isDebugModeRef = useRef(isDebugMode);
 
+    const capture = useRef({ session: isDebugMode ? 1 : 0, sessionStart: new Date().toISOString() });
+    const sequence = useRef(0);
+    const startCapture = useCallback(() => {
+        capture.current = { session: capture.current.session + 1, sessionStart: new Date().toISOString() };
+    }, []);
+
     // Keep ref in sync
     useEffect(() => {
+        if (isDebugMode && !isDebugModeRef.current) startCapture();
         isDebugModeRef.current = isDebugMode;
-    }, [isDebugMode]);
+    }, [isDebugMode, startCapture]);
 
     // Persist and sync with backend
     useEffect(() => {
@@ -104,12 +114,13 @@ export const DebugProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const addLogEntry = useCallback((source: DebugSource, category: DebugCategory, message: string, details: unknown | null = null): void => {
         const timestamp = new Date().toISOString();
         const logEntry: DebugLogEntry = {
-            id: Date.now() + Math.random(),
+            id: ++sequence.current,
+            ...capture.current,
             timestamp,
             source,
             category,
             message,
-            details,
+            details: snapshotDetails(details),
         };
 
         // Console output with styling
@@ -144,7 +155,7 @@ export const DebugProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     useEffect(() => {
         const handler = (category: string, message: string, details?: unknown): void => {
             if (!isDebugModeRef.current) return;
-            addLogEntry(DEBUG_SOURCE.BACKEND, category as DebugCategory, message, details || null);
+            addLogEntry(DEBUG_SOURCE.BACKEND, category as DebugCategory, message, details ?? null);
         };
         const cancel = EventsOn('debug:log', handler);
         return () => { cancel(); };
@@ -155,7 +166,7 @@ export const DebugProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const handler = (e: Event): void => {
             if (!isDebugModeRef.current) return;
             const { category, message, details } = (e as CustomEvent).detail;
-            addLogEntry(DEBUG_SOURCE.FRONTEND, category as DebugCategory, message, details || null);
+            addLogEntry(DEBUG_SOURCE.FRONTEND, category as DebugCategory, message, details ?? null);
         };
         window.addEventListener('frontend-debug-log', handler);
         return () => { window.removeEventListener('frontend-debug-log', handler); };
@@ -175,7 +186,8 @@ export const DebugProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const clearLogs = useCallback((): void => {
         setLogs([]);
-    }, []);
+        if (isDebugModeRef.current) startCapture();
+    }, [startCapture]);
 
     const value: DebugContextValue = useMemo(() => ({
         isDebugMode,
