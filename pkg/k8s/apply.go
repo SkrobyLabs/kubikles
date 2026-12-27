@@ -13,6 +13,7 @@ import (
 )
 
 var kindToResource = map[string]string{
+	"Event":                          "events",
 	"Pod":                            "pods",
 	"Deployment":                     "deployments",
 	"StatefulSet":                    "statefulsets",

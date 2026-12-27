@@ -66,6 +66,12 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		}
 		result, err := c.app.AddPortForwardConfig(p0)
 		return result, err
+	case "ApplyBulkTarget":
+		p0, err := unmarshalArg[k8s.BulkTarget](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, c.app.ApplyBulkTarget(p0)
 	case "ApplyYAML":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {
@@ -105,6 +111,13 @@ func (c *AppMethodCaller) CallMethod(methodName string, args []json.RawMessage) 
 		return c.app.CancelMetricsRequest(p0), nil
 	case "CheckAIProvider":
 		return c.app.CheckAIProvider(), nil
+	case "CheckBulkTarget":
+		p0, err := unmarshalArg[k8s.BulkTarget](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		result, err := c.app.CheckBulkTarget(p0)
+		return result, err
 	case "CheckManifest":
 		p0, err := unmarshalArg[string](args, 0)
 		if err != nil {

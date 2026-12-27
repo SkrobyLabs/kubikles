@@ -17,6 +17,8 @@ export function AddHelmRepository(arg1:string,arg2:string,arg3:number):Promise<v
 
 export function AddPortForwardConfig(arg1:app.PortForwardConfig):Promise<app.PortForwardConfig>;
 
+export function ApplyBulkTarget(arg1:k8s.BulkTarget):Promise<void>;
+
 export function ApplyLocalPluginRelease(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PluginStatus>>;
 
 export function ApplyYAML(arg1:string):Promise<void>;
@@ -36,6 +38,8 @@ export function CancelListRequest(arg1:string):Promise<boolean>;
 export function CancelMetricsRequest(arg1:string):Promise<boolean>;
 
 export function CheckAIProvider():Promise<app.AIProviderStatus>;
+
+export function CheckBulkTarget(arg1:k8s.BulkTarget):Promise<string>;
 
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 

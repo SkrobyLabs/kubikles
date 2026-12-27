@@ -110,6 +110,7 @@ export default function CustomResourceList({ crdInfo, isVisible }: any) {
     } = useBulkActions({
         resourceLabel: crdInfo.kind,
         resourceType: crdInfo.resource,
+        customResource: { group: crdInfo.group, version: crdInfo.version, resource: crdInfo.resource },
         isNamespaced: crdInfo.namespaced,
         deleteApi: deleteApi as any,
         deleteApiWithUid,

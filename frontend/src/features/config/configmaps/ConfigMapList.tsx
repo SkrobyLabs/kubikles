@@ -1,21 +1,17 @@
-import React, { useMemo, useState, useCallback, useRef } from 'react';
+import React, { useMemo, useState } from 'react';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
 import BulkActionModal from '~/components/shared/BulkActionModal';
 import { useConfigMaps } from '~/hooks/resources';
 import { useK8s } from '~/context';
-import { useNotification } from '~/context';
-import { useMenu } from '~/context';
+import { useBulkActions } from '~/hooks/useBulkActions';
 import { useSelection } from '~/hooks/useSelection';
-import { DeleteConfigMap, GetConfigMapYaml, SaveYamlBackup } from 'wailsjs/go/app/App';
+import { DeleteConfigMap, GetConfigMapYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import ConfigMapActionsMenu from './ConfigMapActionsMenu';
 import { useConfigMapActions } from './useConfigMapActions';
-import Logger from '~/utils/Logger';
-import { sleep } from '~/utils/bulkExecutor';
-import { deleteChecked, isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { configMapSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { buildConfigMapViewColumns } from './viewColumns';
@@ -30,103 +26,13 @@ const NO_DATA: any[] = [];
 
 export default function ConfigMapList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces } = useK8s();
-    const { addNotification } = useNotification();
     const selection = useSelection();
     const [hideSystemConfigMaps, setHideSystemConfigMaps] = useState(true);
 
-    const [bulkActionModal, setBulkActionModal] = useState<any>({ isOpen: false, action: null, items: [] });
-    const [bulkProgress, setBulkProgress] = useState<any>({ current: 0, total: 0, status: 'idle', results: [] });
-    const pausedRef = useRef(false);
-    const resumeResolverRef = useRef<(() => void) | null>(null);
+    const { bulkModalProps, openBulkDelete, exportYaml } = useBulkActions({
+        resourceType: 'configmaps', resourceLabel: 'ConfigMap', deleteApi: DeleteConfigMap, getYamlApi: GetConfigMapYaml,
+    });
 
-    const handleBulkDeleteClick = useCallback((selectedItems: any) => {
-        setBulkActionModal({ isOpen: true, action: 'delete', items: selectedItems });
-        setBulkProgress({ current: 0, total: selectedItems.length, status: 'idle', results: [] });
-    }, []);
-
-    const handlePause = useCallback(() => {
-        pausedRef.current = true;
-        setBulkProgress((prev: any) => prev.status === 'inProgress' ? { ...prev, status: 'paused' } : prev);
-    }, []);
-
-    const handleResume = useCallback(() => {
-        pausedRef.current = false;
-        setBulkProgress((prev: any) => prev.status === 'paused' ? { ...prev, status: 'inProgress' } : prev);
-        if (resumeResolverRef.current) {
-            resumeResolverRef.current();
-            resumeResolverRef.current = null;
-        }
-    }, []);
-
-    const handleBulkActionConfirm = useCallback(async (items: any, delayMs: number = 0) => {
-        pausedRef.current = false;
-        resumeResolverRef.current = null;
-        Logger.info('Bulk delete started', { count: items.length, delayMs }, 'config');
-        setBulkProgress((prev: any) => ({ ...prev, status: 'inProgress', results: [] }));
-
-        const results: any[] = [];
-        for (let i = 0; i < items.length; i++) {
-            if (pausedRef.current) {
-                await new Promise<void>(resolve => { resumeResolverRef.current = resolve; });
-            }
-            const item = items[i];
-            const namespace = item.metadata?.namespace;
-            const name = item.metadata?.name;
-
-            try {
-                await deleteChecked('configmap', namespace, name, selectedUid(item), () => DeleteConfigMap(namespace, name));
-                results.push({ name, namespace, success: true, message: '' });
-                Logger.info('ConfigMap deleted', { namespace, name }, 'config');
-            } catch (err: any) {
-                if (isReplacedError(err)) {
-                    results.push({ name, namespace, success: false, skipped: true, message: err.toString() });
-                    Logger.warn('Skipped configmap: replaced since selected', { namespace, name }, 'config');
-                } else {
-                    results.push({ name, namespace, success: false, message: err.toString() });
-                    Logger.error('Failed to delete configmap', { namespace, name, error: err }, 'config');
-                }
-            }
-
-            setBulkProgress((prev: any) => ({ ...prev, current: i + 1, results: [...results] }));
-
-            // Delay between items, not after the last one
-            if (delayMs > 0 && i < items.length - 1) {
-                await sleep(delayMs);
-            }
-        }
-
-        setBulkProgress((prev: any) => ({ ...prev, status: 'complete' }));
-    }, [currentContext]);
-
-    const handleBulkActionClose = useCallback(() => {
-        setBulkActionModal({ isOpen: false, action: null, items: [] });
-        setBulkProgress({ current: 0, total: 0, status: 'idle', results: [] });
-    }, []);
-
-    const handleExportYaml = useCallback(async (items: any, { onProgress, signal }: any = {}) => {
-        Logger.info('Exporting YAML backup', { count: items.length }, 'config');
-        const entries = [];
-        for (let i = 0; i < items.length; i++) {
-            if (signal?.aborted) break;
-            const item = items[i];
-            const namespace = item.metadata?.namespace;
-            const name = item.metadata?.name;
-            try {
-                const yaml = await GetConfigMapYaml(namespace, name);
-                entries.push({ namespace, name, kind: 'ConfigMap', yaml });
-            } catch (err: any) {
-                entries.push({ namespace, name, kind: 'ConfigMap', yaml: `# Failed to fetch YAML: ${err}` });
-            }
-            onProgress?.(i + 1, items.length);
-        }
-        if (entries.length === 0) return;
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        try {
-            await SaveYamlBackup(entries, `configmaps-backup-${timestamp}.zip`);
-        } catch (err: any) {
-            if (err && err.toString() !== '') addNotification({ type: 'error', title: 'Failed to save backup', message: String(err) });
-        }
-    }, []);
     // The backend view hides system ConfigMaps itself (preset), so the toggle is a view option.
     const viewOptions = useMemo(() => ({
         sort: CONFIGMAP_INITIAL_SORT,
@@ -234,21 +140,10 @@ export default function ConfigMapList({ isVisible }: { isVisible: boolean }) {
                 onRowClick={handleEditKeyValue}
                 selectable={true}
                 selection={selection}
-                onBulkDelete={handleBulkDeleteClick}
+                onBulkDelete={openBulkDelete}
                 customHeaderActions={systemToggle}
             />
-            <BulkActionModal
-                isOpen={bulkActionModal.isOpen}
-                onClose={handleBulkActionClose}
-                action={bulkActionModal.action || ''}
-                actionLabel="Delete"
-                items={bulkActionModal.items}
-                onConfirm={handleBulkActionConfirm}
-                onPause={handlePause}
-                onResume={handleResume}
-                onExportYaml={handleExportYaml}
-                progress={bulkProgress}
-            />
+            <BulkActionModal {...bulkModalProps} action="delete" actionLabel="Delete" onExportYaml={exportYaml} />
         </>
     );
 }

@@ -297,3 +297,10 @@ select.workspace-control { padding-right: 28px; }
 .draft-errors { display: grid; gap: 4px; margin: 8px 14px; max-height: 15vh; overflow-y: auto; flex: none; }
 .draft-errors button { text-align: left; color: var(--color-error, #c53d46); overflow-wrap: anywhere; }
 .create-draft > div:has(> section) { min-height: 170px; }
+
+.workspace-dialog.bulk-review { width: min(940px, 96vw); max-height: 92dvh; }
+.bulk-review .bulk-items { padding: 14px 16px; overflow-y: auto; min-height: 90px; }
+.bulk-review .bulk-items table { font-variant-numeric: tabular-nums; }
+.bulk-review .bulk-items code { font-size: 11px; }
+.bulk-review .bulk-items tr td:nth-child(2) { background: var(--workspace-hover); }
+.bulk-review .bulk-danger, .bulk-review .bulk-danger:enabled:hover { color: white; background: #b92f3d; }

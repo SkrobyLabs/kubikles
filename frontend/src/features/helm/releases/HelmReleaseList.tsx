@@ -1,3 +1,4 @@
+import { dump } from 'js-yaml';
 import { usePluginPermission } from '~/plugins/PluginHost';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon, ArrowPathIcon, CheckCircleIcon, ExclamationTriangleIcon, XCircleIcon } from '@heroicons/react/24/outline';
@@ -96,15 +97,15 @@ export default function HelmReleaseList({ isVisible }: { isVisible: boolean }) {
             const name = item.metadata?.name || item.name;
             try {
                 const values = await GetHelmReleaseValues(namespace, name);
-                entries.push({ namespace, name, kind: 'HelmRelease', yaml: `# Helm Release: ${name}\n# Chart: ${item.chart}-${item.chartVersion}\n# Values:\n${values}` });
+                entries.push({ namespace, name, kind: 'HelmRelease', yaml: `# Helm Release: ${name}\n# Chart: ${item.chart}-${item.chartVersion}\n# Values:\n${dump(values, { noRefs: true })}` });
             } catch (err: any) {
                 entries.push({ namespace, name, kind: 'HelmRelease', yaml: `# Failed: ${err}` });
             }
             onProgress?.(i + 1, items.length);
         }
-        if (entries.length === 0) return;
+        if (signal?.aborted || entries.length === 0) return;
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        try { await SaveYamlBackup(entries, `helmreleases-backup-${timestamp}.zip`); } catch (err: any) { if (err?.toString()) addNotification({ type: 'error', title: 'Failed to save backup', message: String(err) }); }
+        await SaveYamlBackup(entries, `helmreleases-backup-${timestamp}.zip`);
     }, []);
 
     const {

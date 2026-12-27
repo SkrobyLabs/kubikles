@@ -2,8 +2,11 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"kubikles/pkg/debug"
+	"kubikles/pkg/helm"
+	"kubikles/pkg/k8s"
 )
 
 // Identity-checked destructive bindings. Each takes the uid of the object the
@@ -61,4 +64,53 @@ func (a *App) DeleteCRDWithUID(name, uid string) error {
 		return fmt.Errorf("k8s client not initialized")
 	}
 	return a.k8sClient.DeleteCRDChecked(currentContext, name, uid)
+}
+
+// Helm release names have no Kubernetes UID. Compare the observed revision
+// and deployment timestamp again immediately before a plugin-authorized uninstall.
+func (a *App) bulkHelmWriter(t k8s.BulkTarget) (*helm.Client, error) {
+	if t.Action != "delete" || t.Revision < 1 || t.Name == "" || t.Namespace == "" {
+		return nil, fmt.Errorf("incomplete release selection")
+	}
+	observed, err := time.Parse(time.RFC3339Nano, t.Updated)
+	if err != nil {
+		return nil, fmt.Errorf("missing release timestamp")
+	}
+	writer, err := a.helmReleaseWriter()
+	if err != nil {
+		return nil, err
+	}
+	actual, err := writer.GetRelease(t.Context, t.Namespace, t.Name)
+	if err != nil {
+		return nil, err
+	}
+	if actual == nil || actual.Revision != t.Revision || !actual.Updated.Equal(observed) {
+		return nil, fmt.Errorf("release was replaced since it was selected or its revision changed")
+	}
+	return writer, nil
+}
+
+func (a *App) CheckBulkTarget(t k8s.BulkTarget) (string, error) {
+	if a.k8sClient == nil || t.Context == "" || t.Context != a.GetCurrentContext() {
+		return "", fmt.Errorf("active context changed")
+	}
+	if t.Kind == "HelmRelease" {
+		_, err := a.bulkHelmWriter(t)
+		return "", err
+	}
+	return a.k8sClient.CheckBulkTarget(t)
+}
+
+func (a *App) ApplyBulkTarget(t k8s.BulkTarget) error {
+	if a.k8sClient == nil || t.Context == "" || t.Context != a.GetCurrentContext() {
+		return fmt.Errorf("active context changed")
+	}
+	if t.Kind == "HelmRelease" {
+		writer, err := a.bulkHelmWriter(t)
+		if err != nil {
+			return err
+		}
+		return writer.Uninstall(t.Context, t.Namespace, t.Name)
+	}
+	return a.k8sClient.ApplyBulkTarget(t)
 }

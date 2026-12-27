@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
-import { SaveYamlBackup, DeleteObjectWithUID } from 'wailsjs/go/app/App';
-import { app } from 'wailsjs/go/models';
+import { SaveYamlBackup, DeleteObjectWithUID, ApplyBulkTarget } from 'wailsjs/go/app/App';
+import { app, type k8s } from 'wailsjs/go/models';
 import Logger from '../utils/Logger';
 import { sleep } from '../utils/bulkExecutor';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid } from '../utils/checkedDelete';
@@ -33,6 +33,7 @@ interface BulkActionResult {
     namespace: string;
     success: boolean;
     message: string;
+    attempt?: number;
     /**
      * True when the object was replaced (same name, different uid) after it was
      * selected and the backend refused to touch the newcomer. Not counted as a
@@ -58,6 +59,7 @@ type GetYamlApiFn = ((namespace: string, name: string) => Promise<string>) | ((n
 
 // Configuration for the hook
 interface UseBulkActionsConfig {
+    customResource?: Pick<k8s.BulkTarget, 'group' | 'version' | 'resource'>;
     resourceLabel: string;
     resourceType: string;
     isNamespaced?: boolean;
@@ -82,10 +84,12 @@ interface ExportYamlOptions {
 
 // Props that can be spread directly onto <BulkActionModal>
 interface BulkModalProps {
+    kind: string;
+    customResource?: UseBulkActionsConfig['customResource'];
     isOpen: boolean;
     onClose: () => void;
     items: Resource[];
-    onConfirm: (items: Resource[], delayMs: number) => Promise<void>;
+    onConfirm: (items: Resource[], delayMs: number, targets: k8s.BulkTarget[], signal: AbortSignal) => Promise<void>;
     onPause: () => void;
     onResume: () => void;
     progress: BulkProgressState;
@@ -225,7 +229,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
     /**
      * Execute bulk action on items
      */
-    const confirmBulkAction = useCallback(async (items: Resource[], delayMs: number = 0): Promise<void> => {
+    const confirmBulkAction = useCallback(async (items: Resource[], delayMs: number = 0, targets?: k8s.BulkTarget[], signal?: AbortSignal): Promise<void> => {
         const action = bulkActionModal.action;
         const api = action === 'delete' ? deleteApi : action === 'restart' ? restartApi : customApis?.[action!];
 
@@ -238,13 +242,24 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
         resumeResolverRef.current = null;
 
         Logger.info(`Bulk ${action} started`, { resourceType, count: items.length, delayMs }, 'k8s');
-        setBulkProgress(prev => ({ ...prev, status: 'inProgress', results: [] }));
+        const history = bulkProgress.status === 'complete' ? bulkProgress.results : [];
+        const attempt = (history[history.length - 1]?.attempt ?? 0) + 1;
+        setBulkProgress({ current: 0, total: items.length, status: 'inProgress', results: history });
 
         const results: BulkActionResult[] = [];
         for (let i = 0; i < items.length; i++) {
             // Wait if paused
+            if (signal?.aborted) break;
             if (pausedRef.current) {
-                await new Promise<void>(resolve => { resumeResolverRef.current = resolve; });
+                await new Promise<void>(resolve => {
+                    const resume = () => {
+                        signal?.removeEventListener('abort', resume);
+                        resumeResolverRef.current = null;
+                        resolve();
+                    };
+                    resumeResolverRef.current = resume;
+                    signal?.addEventListener('abort', resume, { once: true });
+                });
             }
 
             const item = items[i];
@@ -256,32 +271,39 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
                 continue;
             }
 
+            if (signal?.aborted) break;
             try {
                 const uid = selectedUid(item);
                 const checkedApi = uid ? checkedApiFor(action) : undefined;
-                if (checkedApi) {
+                if (targets) {
+                    const target = targets[i];
+                    if (!target || target.action !== action || target.uid !== uid || target.name !== name || target.namespace !== (namespace || '')) {
+                        throw new Error('Selection changed since review');
+                    }
+                    await ApplyBulkTarget(target);
+                } else if (checkedApi) {
                     await checkedApi(isNamespaced ? (namespace || '') : '', name, uid);
                 } else if (isNamespaced) {
                     await (api as NamespacedApiFn)(namespace || '', name);
                 } else {
                     await (api as ClusterScopedApiFn)(name);
                 }
-                results.push({ name, namespace: namespace || '', success: true, message: '' });
+                results.push({ attempt, name, namespace: namespace || '', success: true, message: '' });
                 Logger.info(`${resourceLabel} ${action}d`, { namespace, name }, 'k8s');
             } catch (err: any) {
                 const errorMessage = err instanceof Error ? err.message : String(err);
                 if (isReplacedError(err)) {
                     // The object under this name is not the one that was selected:
                     // the backend refused, nothing changed. Report it, keep going.
-                    results.push({ name, namespace: namespace || '', success: false, skipped: true, message: errorMessage });
+                    results.push({ attempt, name, namespace: namespace || '', success: false, skipped: true, message: errorMessage });
                     Logger.warn(`Skipped ${resourceLabel.toLowerCase()}: replaced since selected`, { namespace, name }, 'k8s');
                 } else {
-                    results.push({ name, namespace: namespace || '', success: false, message: errorMessage });
+                    results.push({ attempt, name, namespace: namespace || '', success: false, message: errorMessage });
                     Logger.error(`Failed to ${action} ${resourceLabel.toLowerCase()}`, { namespace, name, error: err }, 'k8s');
                 }
             }
 
-            setBulkProgress(prev => ({ ...prev, current: i + 1, results: [...results] }));
+            setBulkProgress(prev => ({ ...prev, current: i + 1, results: [...history, ...results] }));
 
             // Delay between items, not after the last one
             if (delayMs > 0 && i < items.length - 1) {
@@ -297,7 +319,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
             skipped: results.filter((r: any) => r.skipped).length,
             failed: results.filter((r: any) => !r.success && !r.skipped).length,
         }, 'k8s');
-    }, [bulkActionModal.action, deleteApi, restartApi, customApis, checkedApiFor, isNamespaced, resourceLabel, resourceType]);
+    }, [bulkProgress, bulkActionModal.action, deleteApi, restartApi, customApis, checkedApiFor, isNamespaced, resourceLabel, resourceType]);
 
     /**
      * Export YAML backup for items
@@ -349,7 +371,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
             onProgress?.(i + 1, items.length);
         }
 
-        if (entries.length === 0) return;
+        if (entries.length === 0 || signal?.aborted) return;
 
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `${resourceType}-backup-${timestamp}.zip`;
@@ -363,6 +385,7 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
                 const errorMessage = err instanceof Error ? err.message : String(err);
                 if (errorMessage !== '') {
                     Logger.error('Backup save failed', { error: errorMessage }, 'k8s');
+                    if (signal) throw err;
                 }
             }
         }
@@ -370,6 +393,9 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
 
     // Pre-built props for <BulkActionModal {...bulkModalProps} action=".." actionLabel="..">
     const bulkModalProps: BulkModalProps = {
+        kind: config.customResource ? 'CustomResource' : resourceType === 'helmreleases' ? 'HelmRelease'
+            : resourceType === 'crds' ? 'CustomResourceDefinition' : KIND_BY_RESOURCE_TYPE[resourceType.toLowerCase()],
+        customResource: config.customResource,
         isOpen: bulkActionModal.isOpen,
         onClose: closeBulkAction,
         items: bulkActionModal.items,

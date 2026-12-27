@@ -44,3 +44,60 @@ test('creation keeps the edited destination, links dry-run errors and preserves 
     expect(calls[1]).toEqual(['example', expect.stringContaining('name: z.b')]);
     expect(calls[1][1]).toContain('namespace: orders');
 });
+
+test('bulk review excludes denied and replaced pods, then retries only the failed UID', async ({ page }) => {
+    const pods = ['a-api','b-job','c-cache','d-db'].map(name => ({
+        metadata: meta(name), spec: { containers: [{ name: 'main' }] }, status: { phase: 'Running' },
+    }));
+    await launch(page, 'pods', 'desktop', { ListPods: pods,
+        CheckBulkTarget: { __responses: ['', '', { __fail: 'access denied' }, { __fail: 'Pod was replaced since it was selected' }, ''] },
+        ApplyBulkTarget: { __responses: [null, { __fail: 'API timeout' }, null] },
+    });
+    await expect(page.locator('.inspection-list tbody tr')).toHaveCount(4);
+    await page.locator('.inspection-list thead input[type=checkbox]').check();
+    await page.getByTitle('Delete selected resources').click();
+    const dialog = page.getByRole('dialog', { name: 'Bulk action' });
+    await expect(dialog).toContainText('2 excluded');
+    await expect(dialog.getByLabel('Include default/d-db')).toBeDisabled();
+    await expect(dialog.getByLabel('Include default/c-cache')).toBeDisabled();
+    await expect(dialog.getByText('b-job-uid')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Review 2' }).click();
+    await expect(dialog).toContainText('Permanent deletion');
+    await expect(dialog.getByText('d-db-uid')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Delete 2' }).click();
+    await expect(dialog).toContainText('API timeout');
+    await dialog.getByRole('button', { name: 'Review failed (1)' }).click();
+    await dialog.getByRole('button', { name: 'Review 1' }).click();
+    await dialog.getByRole('button', { name: 'Delete 1' }).click();
+    await expect(dialog).toContainText('2 succeeded · 0 failed');
+    await expect(dialog).toContainText('API timeout');
+    const calls = await page.evaluate(() => (window as any).fixtureCalls.ApplyBulkTarget.map(([t]: any[]) => [t.context,t.uid,t.action]));
+    expect(calls).toEqual(['a-api-uid','b-job-uid','b-job-uid'].map(uid => ['example',uid,'delete']));
+});
+
+test('unverified access is opt-in and backup cancellation locks the confirmation', async ({ page }) => {
+    const data = ['a-api','b-db'].map(name => ({ metadata: meta(name), data: { config: 'sample' } }));
+    await launch(page, 'configmaps', 'desktop', {
+        ListConfigMaps: data, CheckBulkTarget: { __responses: ['Access review unavailable', ''] },
+        SaveYamlBackup: { __responses: [null] }, ApplyBulkTarget: { __responses: [null] },
+    });
+    await expect(page.locator('.inspection-list tbody tr')).toHaveCount(2);
+    await page.evaluate(() => {
+        const w = window as any;
+        w.go.app.App.GetConfigMapYaml = () => new Promise(resolve => { w.finishRead = () => resolve('kind: ConfigMap'); });
+    });
+    await page.locator('.inspection-list thead input[type=checkbox]').check();
+    await page.getByTitle('Delete selected resources').click();
+    const dialog = page.getByRole('dialog', { name: 'Bulk action' });
+    await expect(dialog.getByLabel('Include default/a-api')).not.toBeChecked();
+    await dialog.getByLabel('Include default/a-api').check();
+    await dialog.getByRole('button', { name: 'Backup YAML' }).click();
+    await expect(dialog.getByRole('button', { name: 'Review 2' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancel backup' }).click();
+    await page.evaluate(() => (window as any).finishRead());
+    await expect(dialog).toContainText('Backup cancelled');
+    await expect(dialog.getByRole('button', { name: 'Review 2' })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const calls = await page.evaluate(() => Object.keys((window as any).fixtureCalls));
+    expect(calls).toEqual(['CheckBulkTarget']);
+});

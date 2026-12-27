@@ -10,6 +10,10 @@ export function AddPortForwardConfig(arg1) {
   return window['go']['app']['App']['AddPortForwardConfig'](arg1);
 }
 
+export function ApplyBulkTarget(arg1) {
+  return window['go']['app']['App']['ApplyBulkTarget'](arg1);
+}
+
 export function ApplyLocalPluginRelease(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ApplyLocalPluginRelease'](arg1, arg2, arg3, arg4);
 }
@@ -48,6 +52,10 @@ export function CancelMetricsRequest(arg1) {
 
 export function CheckAIProvider() {
   return window['go']['app']['App']['CheckAIProvider']();
+}
+
+export function CheckBulkTarget(arg1) {
+  return window['go']['app']['App']['CheckBulkTarget'](arg1);
 }
 
 export function CheckLocalPluginURLUpdate(arg1, arg2) {

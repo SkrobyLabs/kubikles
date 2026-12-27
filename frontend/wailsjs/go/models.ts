@@ -2287,6 +2287,37 @@ export namespace issuedetector {
 }
 
 export namespace k8s {
+	export class BulkTarget {
+	    context: string;
+	    kind: string;
+	    action: string;
+	    namespace: string;
+	    name: string;
+	    uid: string;
+	    group?: string;
+	    version?: string;
+	    resource?: string;
+	    revision?: number;
+	    updated?: string;
+	    static createFrom(source: any = {}) {
+	        return new BulkTarget(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.context = source["context"];
+	        this.kind = source["kind"];
+	        this.action = source["action"];
+	        this.namespace = source["namespace"];
+	        this.name = source["name"];
+	        this.uid = source["uid"];
+	        this.group = source["group"];
+	        this.version = source["version"];
+	        this.resource = source["resource"];
+	        this.revision = source["revision"];
+	        this.updated = source["updated"];
+	    }
+	}
+
 	export class CRDViewInfo {
 	    namespaced: boolean;
 	    columns: PrinterColumn[];

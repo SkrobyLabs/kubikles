@@ -89,6 +89,7 @@ kubikles/
 │   │   ├── contexts.go         # Context DTOs + kubeconfig CRUD (get/delete/rename/update)
 │   │   ├── identity.go         # Kubikles link identity: server and cluster digests, kube-system uid probes (cached, cancelable), link contexts, FindContextByClusterUID
 │   │   ├── watch.go            # WatchResource + WatchCRD
+│   │   ├── bulk.go, bulk_test.go # Bulk permission and identity checks, context-bound writes
 │   │   ├── apply.go, apply_test.go # YAML creation, server dry-run and rejection field paths
 │   │   ├── configmaps.go       # ConfigMaps & Secrets CRUD
 │   │   ├── csi.go              # CSI Drivers & CSI Nodes

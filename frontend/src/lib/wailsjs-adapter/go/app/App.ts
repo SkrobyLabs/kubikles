@@ -90,6 +90,7 @@ const AppProxy = new Proxy({}, handler);
 export function GetPlugins(...args) { return AppProxy.GetPlugins(...args); }
 export function GetLocalPluginManager(...args) { return AppProxy.GetLocalPluginManager(...args); }
 export function PreviewLocalPluginRelease(...args) { return AppProxy.PreviewLocalPluginRelease(...args); }
+export function ApplyBulkTarget(...args) { return AppProxy.ApplyBulkTarget(...args); }
 export function ApplyLocalPluginRelease(...args) { return AppProxy.ApplyLocalPluginRelease(...args); }
 export function SetLocalPluginPinned(...args) { return AppProxy.SetLocalPluginPinned(...args); }
 export function PreviewHelmIndex(...args) { return AppProxy.PreviewHelmIndex(...args); }
@@ -99,6 +100,7 @@ export function PreviewLocalPluginFromGit(...args) { return AppProxy.PreviewLoca
 export function InstallLocalPluginFromGit(...args) { return AppProxy.InstallLocalPluginFromGit(...args); }
 export function PreviewLocalPluginFromURL(...args) { return AppProxy.PreviewLocalPluginFromURL(...args); }
 export function PreviewLocalPluginURLAsset(...args) { return AppProxy.PreviewLocalPluginURLAsset(...args); }
+export function CheckBulkTarget(...args) { return AppProxy.CheckBulkTarget(...args); }
 export function CheckLocalPluginURLUpdate(...args) { return AppProxy.CheckLocalPluginURLUpdate(...args); }
 export function InstallLocalPluginFromURL(...args) { return AppProxy.InstallLocalPluginFromURL(...args); }
 export function RunLocalPlugin(...args) { return AppProxy.RunLocalPlugin(...args); }
