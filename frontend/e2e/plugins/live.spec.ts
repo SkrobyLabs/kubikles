@@ -812,7 +812,8 @@ test('switches the certificate action without remounting an unsaved ConfigMap ed
 });
 
 test('a broken lazy renderer leaves navigation and plugin controls available', async ({ page }) => {
-    await page.route('**/plugins/TextEditor.tsx*', route => route.abort());
+    // Vite serves a source module in development and a hashed chunk after build.
+    await page.route(/\/(?:plugins\/TextEditor\.tsx|assets\/TextEditor-[\w-]+\.js)(?:\?.*)?$/, route => route.abort());
     await launch(page, 'scratchpad');
     await expect(page.getByText(/Scratch Pad could not be displayed/)).toBeVisible();
     await settings(page);
