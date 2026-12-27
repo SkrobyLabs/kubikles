@@ -220,13 +220,35 @@ export const migrateConfig = (config: any): AppConfig => {
     return migrated as AppConfig;
 };
 
+// Ignore just the invalid fields in older settings. Never turn a malformed
+// tool grant into the default grant set. Inactive plugins are stored separately.
+export function recoverConfig(input: Record<string, unknown>) {
+    const settings = migrateConfig(input);
+    const { issues } = validateConfig(settings);
+    if (!issues.length) return settings;
+    const next = JSON.parse(JSON.stringify(settings));
+    for (const { path } of issues) {
+        const [section, field] = path;
+        if (typeof section !== 'string') continue;
+        if (!field) {
+            if (section === 'ai') next.ai = { allowedTools: [], commandAllowlist: [] };
+            else delete next[section];
+        } else if (next[section]) {
+            if (section === 'ai' && (field === 'allowedTools' || field === 'commandAllowlist')) next.ai[field] = [];
+            else delete next[section][field];
+        }
+    }
+    return next as AppConfig;
+}
+
 // Storage key for localStorage
 const CONFIG_STORAGE_KEY = 'kubikles_settings';
 
 // Deep merge helper
 const deepMerge = (target: any, source: any): any => {
     const result = { ...target };
-    for (const key in source) {
+    for (const key of Object.keys(source)) {
+        if (['__proto__', 'prototype', 'constructor'].includes(key)) continue;
         if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
             result[key] = deepMerge(result[key] || {}, source[key]);
         } else {
@@ -253,7 +275,7 @@ const getDiff = (current: any, defaults: any): any => {
             // For arrays of primitives (strings), sorted comparison is fine.
             // For arrays of objects, compare by JSON serialization (order matters).
             const hasObjects = currentVal.length > 0 && typeof currentVal[0] === 'object';
-            if (hasObjects) {
+            if (hasObjects || key === 'extraKubeconfigPaths') {
                 if (JSON.stringify(currentVal) !== JSON.stringify(defaultVal || [])) {
                     diff[key] = currentVal;
                 }
@@ -277,6 +299,7 @@ const getByPath = (obj: any, path: string): any => {
 // Set nested value by path
 const setByPath = (obj: any, path: string, value: any): any => {
     const parts = path.split('.');
+    if (parts.some(field => ['__proto__', 'prototype', 'constructor'].includes(field))) return obj;
     const result = JSON.parse(JSON.stringify(obj)); // Deep clone
     let current = result;
     for (let i = 0; i < parts.length - 1; i++) {
@@ -314,16 +337,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 const { visible: parsed, hidden } = splitPluginConfig(JSON.parse(saved), active);
                 dormant.current = hidden;
 
-                // Validate parsed config with Zod
-                const validation = validateConfig(parsed);
-                if (!validation.valid) {
-                    console.warn('Config validation failed, using defaults for invalid fields:', validation.issues);
-                }
-
-                // Migrate old config structure if needed
-                const migrated = migrateConfig(parsed);
-                // Merge with defaults to handle new config keys
-                return deepMerge(defaultConfig, migrated);
+                return deepMerge(defaultConfig, recoverConfig(parsed));
             }
         } catch (e: any) {
             console.error('Failed to load config from localStorage:', e);

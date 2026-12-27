@@ -15,9 +15,9 @@ export function readSetting(source: Settings, path: string) {
         object && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined, source as any);
 }
 
-export function equalSetting(a: unknown, b: unknown) {
+export function equalSetting(a: unknown, b: unknown, path?: string) {
     if (a === b) return true;
-    if (Array.isArray(a) && Array.isArray(b) && a.every(s => typeof s === 'string') && b.every(s => typeof s === 'string')) {
+    if (path !== 'kubernetes.extraKubeconfigPaths' && Array.isArray(a) && Array.isArray(b) && a.every(s => typeof s === 'string') && b.every(s => typeof s === 'string')) {
         return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     }
     return JSON.stringify(a) === JSON.stringify(b);
@@ -43,7 +43,7 @@ export function preferences(config: Settings, defaults: Settings, schema: Settin
             if (!meta.type && value === undefined && base === undefined) continue;
             const resolved = value === undefined ? base : value;
             rows.push({ path, section: path.split('.')[0], value: resolved, initial: base,
-                field: meta, changed: !equalSetting(resolved, base) });
+                field: meta, changed: !equalSetting(resolved, base, path) });
         }
     }
     visit('', config, defaults, schema);
@@ -55,5 +55,6 @@ export function displaySetting(path: string, value: unknown) {
     if (/(?:password|token|api.?key|secret|authorization|credential|bearer|private.?key)/i.test(path)) return '[masked]';
     if (typeof value === 'boolean') return value ? 'On' : 'Off';
     if (value === '') return 'Empty';
-    return diagnosticText(typeof value === 'string' ? value : JSON.stringify(value));
+    return diagnosticText(typeof value === 'string' ? value : JSON.stringify(value, (key, nested) =>
+        /(?:password|token|api.?key|secret|authorization|credential|bearer|private.?key)/i.test(key) ? '[masked]' : nested));
 }

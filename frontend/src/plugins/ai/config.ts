@@ -44,6 +44,12 @@ export const aiSchema: Record<string, any> = {
         description: 'AI model and provider used for new chat sessions',
         default: aiDefaults.model
     },
+    providerModels: {
+        type: 'hidden',
+        label: 'Provider models',
+        description: 'Saved model selections by AI provider.',
+        default: {},
+    },
     provider: {
         type: 'aiProviderPanel',
         label: 'Provider',

@@ -4,7 +4,7 @@ vi.mock('wailsjs/go/app/App', () => ({}));
 vi.mock('../lib/bulk/transport', () => ({ refreshBulkInfo: vi.fn() }));
 vi.mock('../lib/bulk/probe', () => ({ runBulkProbe: vi.fn() }));
 
-import { migrateConfig, toConfigEditorTarget } from './ConfigContext';
+import { recoverConfig, migrateConfig, toConfigEditorTarget } from './ConfigContext';
 
 describe('toConfigEditorTarget', () => {
     it('accepts a section and provider deep link', () => {
@@ -30,4 +30,14 @@ it('keeps a preferred metrics source when migrating the polling interval', () =>
         metrics: { preferredSource: 'prometheus' },
     });
     expect(original.metrics.pollIntervalMs).toBe(15000);
+});
+
+it('drops malformed saved settings without losing healthy preferences or widening tool access', () => {
+    expect(recoverConfig({
+        ui: { sidebar: { layout: 'bad' }, compactRows: true }, logs: { lineWrap: true, search: null },
+        ai: { allowedTools: [12], model: 'sonnet' }, kubernetes: { apiTimeoutMs: 70000 },
+    })).toEqual({
+        ui: { compactRows: true }, logs: { lineWrap: true },
+        ai: { allowedTools: [], model: 'sonnet' }, kubernetes: { apiTimeoutMs: 70000 },
+    });
 });

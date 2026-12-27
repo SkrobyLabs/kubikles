@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useConfig } from '~/context';
-import { XMarkIcon, ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import ConfigSidebar from './ConfigSidebar';
 import SidebarLayoutEditor from './fields/SidebarLayoutEditor';
 import ConfigSection from './ConfigSection';
@@ -11,37 +11,59 @@ import { matchingPlugins } from '~/plugins/pluginSettingsModel';
 import { usePluginManager } from '~/plugins/usePluginManager';
 import { useSettingsPlugins } from '~/plugins/config';
 import { searchFields } from '~/config/configSchema';
-import SettingsReset from './SettingsReset';
+import SettingsHeader, { type Navigate } from './SettingsHeader';
 import PerformancePreview from './PerformancePreview';
 import AppearancePreview from './AppearancePreview';
 import AppPreview from './AppPreview';
 import LogPreview from './LogPreview';
 import DebugPreview from './DebugPreview';
-import { usePreferences } from './usePreferences';
+import type { PreferenceSource } from './usePreferences';
 
-export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: string) => void }) {
-    const { closeConfigEditor, configEditorTarget } = useConfig();
-    const source = usePreferences();
+export default function ConfigEditorUI({ source, navigate, path }: { source: PreferenceSource; navigate: Navigate; path?: string }) {
+    const { configEditorTarget } = useConfig();
+    const initial = path?.startsWith('ui.sidebar.') ? 'sidebar' : path?.split('.')[0];
+    const targetRef = useRef(configEditorTarget);
+    const content = useRef<HTMLDivElement>(null);
     const { schema, values, change, changes } = source;
     const navigation = { ...schema, sidebar: { _meta: { label: 'Sidebar' } } };
     const active = useSettingsPlugins();
     const [activeSection, setActiveSection] = useState(() => {
         const target = configEditorTarget?.section;
+        if (initial && Object.prototype.hasOwnProperty.call(navigation, initial)) return initial;
         return target && Object.prototype.hasOwnProperty.call(navigation, target) ? target : 'app';
     });
     const [modified, setModified] = useState(0);
-    const [reset, setReset] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const searchInputRef = useRef<HTMLInputElement>(null);
     const clearSearch = useCallback(() => setSearchTerm(''), []);
 
     useEffect(() => {
+        if (targetRef.current === configEditorTarget) return;
+        targetRef.current = configEditorTarget;
         const target = configEditorTarget?.section;
         if (target && Object.prototype.hasOwnProperty.call(navigation, target)) {
             setActiveSection(target);
             setSearchTerm('');
         }
     }, [configEditorTarget]);
+
+    useEffect(() => {
+        if (!path || !content.current) return;
+        const row = path.startsWith('ui.sidebar.') ? 'ui.sidebar.layout' : path;
+        const container = content.current;
+        const find = () => {
+            const match = [...container.querySelectorAll<HTMLElement>('[data-setting]')].find(el => el.dataset.setting === row);
+            if (!match) return false;
+            match.scrollIntoView({ block: 'center' });
+            match.tabIndex = -1;
+            match.focus({ preventScroll: true });
+            return true;
+        };
+        if (find()) return;
+        const observer = new MutationObserver(() => { if (find()) observer.disconnect(); });
+        observer.observe(container, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [path]);
 
     const { statuses } = usePlugins();
     const pluginManager = usePluginManager(statuses, activeSection === 'plugins' || !!searchTerm.trim());
@@ -50,8 +72,8 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
         const term = searchTerm.trim();
         if (!term) return null;
         const found = searchFields(term, schema) ?? {};
-        if (found.ui?.includes('sidebar.layout')) {
-            found.ui = found.ui.filter(name => name !== 'sidebar.layout');
+        if (found.ui?.some(key => key.startsWith('sidebar.'))) {
+            found.ui = found.ui.filter(name => !name.startsWith('sidebar.'));
             if (!found.ui.length) delete found.ui;
             found.sidebar = ['*'];
         }
@@ -74,7 +96,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
 
     useEffect(() => {
         const key = (event: KeyboardEvent) => {
-            if (reset) return;
+            if (document.querySelector('.preference-reset-dialog[open]')) return;
             if ((event.metaKey || event.ctrlKey) && event.key === 'f') {
                 event.preventDefault();
                 event.stopPropagation();
@@ -89,7 +111,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
         };
         window.addEventListener('keydown', key, true);
         return () => window.removeEventListener('keydown', key, true);
-    }, [reset, searchTerm, clearSearch]);
+    }, [searchTerm, clearSearch]);
 
     useEffect(() => {
         if (!searchResults) return;
@@ -111,8 +133,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
         }}/> : null;
 
     return <div className="settings-workspace">
-        <div className="settings-head">
-            <h2>Settings</h2>
+        <SettingsHeader navigate={navigate} mode="ui">
             <div className="settings-search">
                 <MagnifyingGlassIcon/>
                 <input ref={searchInputRef} type="text" value={searchTerm} aria-label="Search settings"
@@ -120,14 +141,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
                     autoComplete="off" spellCheck="false" data-form-type="other"/>
                 {searchTerm && <button aria-label="Clear search" onClick={clearSearch}><XMarkIcon/></button>}
             </div>
-            <div className="workspace-segment">
-                <button aria-pressed="true">Visual</button>
-                <button onClick={() => onSwitchMode('flat')}>Flat</button>
-                <button onClick={() => onSwitchMode('json')}>JSON</button>
-            </div>
-            <button className="workspace-control" onClick={() => setReset(true)}><ArrowPathIcon/>Reset</button>
-            <button className="workspace-control" aria-label="Close Settings" onClick={closeConfigEditor}><XMarkIcon/></button>
-        </div>
+        </SettingsHeader>
         <div className="settings-main">
             <ConfigSidebar schema={navigation} activeSection={activeSection} onSectionChange={setActiveSection}
                 changes={changes} searchResults={searchResults}/>
@@ -135,7 +149,7 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
                 <p role="status">No matching settings.</p>
                 <button className="inspection-link mt-2" onClick={clearSearch}>Show all settings</button>
             </div>}
-            <div hidden={noMatches} className="preference-content" key={activeSection}>
+            <div ref={content} hidden={noMatches} className="preference-content" key={activeSection}>
                 {activeSection === 'sidebar' ? <SidebarLayoutEditor value={values.ui.sidebar}
                     onChange={next => onFieldChange('ui.sidebar', next)}/> :
                 activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
@@ -153,6 +167,5 @@ export default function ConfigEditorUI({ onSwitchMode }: { onSwitchMode: (mode: 
             <span role="status">{modified ? 'Changes applied' : activeSection === 'plugins' ? 'Plugin settings are managed separately' : 'Visual preferences save automatically'}</span>
             <span>{changes.length} {changes.length === 1 ? 'override' : 'overrides'}</span>
         </div>
-        {reset && <SettingsReset source={source} close={() => setReset(false)}/>}
     </div>;
 }

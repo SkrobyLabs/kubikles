@@ -35,6 +35,10 @@ const aiConfigSchema = z.object({
   requestTimeout: z.number().int().min(1).max(60).optional(),
   allowedTools: z.array(z.string()).optional(),
   commandAllowlist: z.array(z.string()).optional(),
+  bedrock: z.object({
+    profile: z.string().optional(),
+    region: z.string().optional(),
+  }).optional(),
   vertex: z.object({
     project: z.string().optional(),
     region: z.string().optional(),
@@ -42,9 +46,9 @@ const aiConfigSchema = z.object({
 });
 
 // Sidebar layout section
-const sidebarLayoutSectionSchema = z.object({
-  id: z.string(),
-  title: z.string(),
+const sidebarLayoutSectionSchema = z.strictObject({
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(1),
   items: z.array(z.string()),
   isCustom: z.boolean().optional(),
   itemLabels: z.record(z.string(), z.string()).optional(),
@@ -52,12 +56,35 @@ const sidebarLayoutSectionSchema = z.object({
 
 // Sidebar config
 const sidebarConfigSchema = z.object({
-  layout: z.array(sidebarLayoutSectionSchema).optional(),
-  excludedItems: z.array(z.string()).optional(),
+  layout: z.array(sidebarLayoutSectionSchema).superRefine((layout, ctx) => {
+    const pages = new Set<string>();
+    const groups = new Set<string>();
+    layout.forEach((section, index) => {
+      if (groups.has(section.id)) ctx.addIssue({ code: 'custom', path: [index, 'id'], message: 'Duplicate sidebar group' });
+      groups.add(section.id);
+      const fixed = section.id === 'custom-resources';
+      if (fixed && (section.title !== 'Custom Resources' || section.items.length !== 1 || section.items[0] !== 'crds')) {
+        ctx.addIssue({ code: 'custom', path: [index], message: 'Custom Resources must contain only Definitions' });
+      }
+      section.items.forEach((page, i) => {
+        if ((!fixed && page === 'crds') || pages.has(page) || !page.trim()) {
+          ctx.addIssue({ code: 'custom', path: [index, 'items', i], message: 'Duplicate, reserved or blank page' });
+        }
+        pages.add(page);
+      });
+    });
+  }).optional(),
+  excludedItems: z.array(z.string().refine(item => item !== 'crds', 'Definitions is required')).optional(),
 });
 
 // UI config
 const uiConfigSchema = z.object({
+  theme: z.string().optional(),
+  zoomLevel: z.number().min(0.5).max(2).optional(),
+  fonts: z.object({
+    uiFont: z.string().optional(),
+    monoFont: z.string().optional(),
+  }).optional(),
   compactRows: z.boolean().optional(),
   searchDebounceMs: z.number().int().min(0).max(1000).optional(),
   copyFeedbackMs: z.number().int().min(500).max(5000).optional(),
@@ -73,6 +100,7 @@ const kubernetesConfigSchema = z.object({
   metricsPollIntervalMs: z.number().int().min(5000).max(300000).optional(),
   connectionTestTimeoutSeconds: z.number().int().min(1).max(30).optional(),
   nodeDebugImage: z.string().optional(),
+  extraKubeconfigPaths: z.array(z.string().trim().min(1)).optional(),
 });
 
 // Metrics config

@@ -310,3 +310,108 @@ test('sidebar drag commits only on drop and can be cancelled', async ({ page }) 
     await page.mouse.up();
     await expect(group).toHaveValue('metrics');
 });
+
+test('all settings finds dotted keys, follows controls and resets exactly one override', async ({ page }) => {
+    await launch(page, 'pods');
+    const dialog = await openSettings(page, 'Appearance');
+    await dialog.getByRole('switch', { name: 'Compact rows' }).click();
+    const all = dialog.getByRole('button', { name: 'All settings', exact: true });
+    await all.click();
+    const input = dialog.getByLabel('Search all settings');
+    await input.fill('kubernetes.apiTimeoutMs');
+    const table = dialog.getByRole('table', { name: 'All settings' });
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await expect(table.locator('td').nth(1)).toHaveText('60000');
+    await table.locator('.settings-row-link').click();
+    const record = dialog.locator('[data-setting="kubernetes.apiTimeoutMs"]');
+    await expect(record).toBeFocused();
+    await record.getByRole('spinbutton').fill('70000');
+    await all.click();
+    await dialog.getByText('Overrides (2)').click();
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await dialog.getByLabel('Settings section', { exact: true }).selectOption('kubernetes');
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await expect(table.locator('td').nth(1)).toContainText('70000');
+    await dialog.getByRole('button', { name: 'Reset kubernetes.apiTimeoutMs' }).click();
+    await expect(input).toBeFocused();
+    await dialog.getByLabel('Settings section', { exact: true }).selectOption('');
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await expect(table.locator('tbody tr')).toContainText('ui.compactRows');
+    await dialog.getByLabel('Edit ui.compactRows in JSON').click();
+    await expect(dialog.getByRole('button', { name: 'Open Compact rows' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Open Compact rows' }).click();
+    await expect(dialog.getByRole('switch', { name: 'Compact rows' })).toBeChecked();
+});
+
+async function settingsDraft(page: Page, extension: string, value?: string) {
+    const path = '/kubikles/preferences.' + extension;
+    await page.waitForFunction(path => (window as any).monaco?.editor.getModels().some((m: any) => m.uri.path === path), path);
+    return page.evaluate(({ path, value }) => {
+        const model = (window as any).monaco.editor.getModels().find((m: any) => m.uri.path === path);
+        if (value !== undefined) model.setValue(value);
+        return model.getValue() as string;
+    }, { path, value });
+}
+
+test('settings converts one typed draft and saves the most recent editor text with the keyboard', async ({ page }) => {
+    await launch(page, 'pods');
+    const panel = await openSettings(page);
+    const button = (name: string) => panel.getByRole('button', { name, exact: true });
+    await button('Flat').click();
+    const first = await settingsDraft(page, 'ini');
+    expect(first).toContain('# ');
+    expect(first).toContain('kubernetes.apiTimeoutMs = 60000');
+    await settingsDraft(page, 'ini', first.replace('kubernetes.apiTimeoutMs = 60000', 'kubernetes.apiTimeoutMs = 70000')
+        .replace('logs.lineWrap = true', 'logs.lineWrap = false'));
+    const review = panel.getByRole('complementary', { name: 'Review changes' });
+    await expect(review).toContainText('2 changes');
+    await button('JSON').click();
+    const json = JSON.parse(await settingsDraft(page, 'json'));
+    expect(json.kubernetes.apiTimeoutMs).toBe(70000);
+    expect(json.logs.lineWrap).toBe(false);
+    json.kubernetes.apiTimeoutMs = 80000;
+    json.ui.fonts.uiFont = 'system';
+    json.ui.fonts.monoFont = 'menlo';
+    await settingsDraft(page, 'json', JSON.stringify(json, null, 2));
+    await expect(review).toContainText('80000');
+    await button('Visual').click();
+    const confirm = page.getByRole('dialog', { name: 'Unsaved settings' });
+    await confirm.getByText('Keep editing').click();
+    await page.keyboard.press('Control+s');
+    await expect(button('Save settings')).toBeDisabled();
+    await expect(review).toContainText('0 changes');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kubikles_settings')!))).toMatchObject({
+        kubernetes: { apiTimeoutMs: 80000 }, logs: { lineWrap: false },
+    });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kubikles-fonts')!))).toEqual({ ui: 'system', mono: 'menlo' });
+});
+
+test('settings shows line errors and protects a bad draft against switches, close and Escape', async ({ page }) => {
+    await launch(page, 'pods');
+    const panel = await openSettings(page);
+    const button = (name: string) => panel.getByRole('button', { name, exact: true });
+    await button('JSON').click();
+    const first = await settingsDraft(page, 'json');
+    const bad = '{\n  "kubernetes": {\n    "apiTimeoutMs": 50\n  }\n}';
+    await settingsDraft(page, 'json', bad);
+    await expect(panel.getByRole('alert')).toContainText('Line 3');
+    await expect(panel.locator('.preference-error-glyph').first()).toBeVisible();
+    await expect(button('Save settings')).toBeDisabled();
+    await button('Flat').click();
+    await expect(button('JSON')).toHaveAttribute('aria-pressed', 'true');
+    await button('Close Settings').click();
+    const confirm = page.getByRole('dialog', { name: 'Unsaved settings' });
+    await expect(confirm.getByText('Save and continue')).toHaveCount(0);
+    await confirm.getByText('Keep editing').click();
+    expect(await settingsDraft(page, 'json')).toBe(bad);
+    await page.keyboard.press('Escape');
+    await confirm.getByText('Keep editing').click();
+    await button('Discard').click();
+    await confirm.getByText('Discard draft').click();
+    await expect.poll(() => settingsDraft(page, 'json')).toBe(first);
+    await settingsDraft(page, 'json', first.replace('"lineWrap": true', '"lineWrap": false'));
+    await panel.getByRole('button', { name: 'Open in Visual' }).click();
+    await confirm.getByText('Save and continue').click();
+    await expect(panel.locator('[data-setting="logs.lineWrap"]')).toBeFocused();
+    await expect(panel.locator('[data-setting="logs.lineWrap"]').getByRole('switch')).not.toBeChecked();
+});

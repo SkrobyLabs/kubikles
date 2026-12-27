@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function ConfigSidebar({ schema, activeSection, onSectionChange, searchResults, changes }: Props) {
-    const keys = ['app', 'kubernetes', 'logs', 'ui', 'sidebar', 'performance', 'debug', 'plugins', 'ai'];
+    const keys = ['app', 'kubernetes', 'metrics', 'logs', 'ui', 'sidebar', 'performance', 'debug', 'plugins', 'ai'];
     const sections = [...new Set([...keys, ...Object.keys(schema)])].filter(key => schema[key] && (!searchResults || searchResults[key]));
     const active = useRef<HTMLButtonElement>(null);
     useEffect(() => {

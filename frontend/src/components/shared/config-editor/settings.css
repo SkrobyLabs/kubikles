@@ -140,3 +140,58 @@
 .preference-sample-table button[aria-pressed=true] span:first-child, .preference-terminal span { color: var(--color-primary); }
 .preference-sample-table[data-compact=true] button { min-height: 31px; font-size: 12px; }
 .preference-preview .preference-terminal { font-size: 14px; background: var(--color-background); border: 1px solid var(--workspace-rule); }
+
+/* Shared table and text views */
+.settings-head .workspace-segment { flex-shrink: 0; }
+.settings-state { color: var(--workspace-muted); margin-right: auto; }
+.preference-content [data-setting]:focus { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 5px; }
+.settings-scope {
+    display: flex; gap: 12px; align-items: center; padding: 10px 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--color-border); flex: none;
+}
+.settings-scope > span { font-size: 12px; color: var(--workspace-muted); margin-right: auto; }
+.settings-grid { overflow: auto; flex: 1; min-height: 0; }
+.settings-grid > p { margin: 32px; text-align: center; }
+.settings-grid table { width: 100%; min-width: 610px; table-layout: fixed; text-align: left; }
+.settings-grid th, .settings-grid td { padding: 12px 16px; vertical-align: top; overflow-wrap: anywhere; }
+.settings-grid th {
+    background: var(--color-surface-light); font-weight: 550; color: var(--workspace-muted);
+    position: sticky; top: 0; padding-block: 8px; z-index: 1;
+}
+.settings-grid th:first-child { width: 45%; }
+.settings-grid th:last-child { width: 138px; }
+.settings-grid td { border-bottom: 1px solid var(--workspace-rule); }
+.settings-grid tr[data-changed] td:first-child { box-shadow: inset 3px 0 var(--color-primary); }
+.settings-grid td small { display: block; color: var(--color-primary); margin-top: 4px; }
+.settings-grid tr:is(:hover,:focus-within) { background: var(--workspace-hover); }
+.settings-row-link { font-weight: 600; color: var(--color-text); text-align: left; }
+.settings-row-link:hover { color: var(--color-primary); text-decoration: underline; }
+.settings-grid code { font-size: 11.5px; margin-inline-start: 8px; }
+.settings-grid td p, .settings-compare > p { color: var(--workspace-muted); font-size: 12px; margin-top: 4px; }
+.settings-grid td > div { display: flex; gap: 18px; flex-wrap: wrap; }
+.settings-dialog .inspection-link:disabled { color: var(--workspace-muted); opacity: .7; cursor: default; text-decoration: none; }
+.settings-draft { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 420px); flex: 1; min-height: 0; }
+.settings-code { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-compare {
+    overflow: auto; padding: 14px 16px; border-left: 1px solid var(--color-border); background: var(--color-surface);
+    overflow-wrap: anywhere;
+}
+.settings-compare h3 { font-size: 15px; font-weight: 600; color: var(--color-text); }
+.settings-compare > p { margin-block: 10px; }
+.settings-error, .settings-delta { display: block; text-align: left; width: 100%; padding: 12px 0; border-top: 1px solid var(--workspace-rule); }
+.settings-error b, .settings-error code { display: block; font-size: 12px; }
+.settings-error b, .settings-compare [role=alert] { color: var(--color-error); }
+.settings-error:hover { background: var(--workspace-hover); }
+.settings-delta dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 10px; font-size: 12px; margin-block: 8px; }
+.settings-delta dt { color: var(--workspace-muted); }
+.settings-delta dd { white-space: pre-wrap; max-height: 155px; overflow: auto; }
+.settings-dialog .settings-delta .inspection-link { white-space: normal; word-break: break-word; text-align: left; }
+.preference-error-glyph::before { content: '●'; color: var(--color-error); }
+.settings-dialog .monaco-editor textarea:focus-visible { outline: none; }
+@container settings (max-width: 810px) {
+    .settings-draft { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 1fr) 30%; }
+    .settings-compare { border: none; border-top: 1px solid var(--color-border); }
+    .settings-scope { gap: 6px; padding: 7px; }
+    .settings-scope > span { display: none; }
+    .settings-foot > span { flex: 1 1 112px; }
+}

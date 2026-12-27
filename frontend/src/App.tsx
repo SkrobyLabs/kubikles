@@ -20,7 +20,7 @@ import { PluginPanel, PluginProviders } from '~/plugins/PluginHost';
 import ToastContainer from '~/components/shared/ToastContainer';
 // Feature imports - organized by category
 // Pulls in Monaco, so it must not be part of the startup chunk graph.
-const ConfigEditorDialog = lazy(() => import('~/components/shared/ConfigEditorDialog'));
+const ConfigEditor = lazy(() => import('~/components/shared/ConfigEditor'));
 const CreateResourceModal = lazy(() => import('~/components/shared/CreateResourceModal'));
 const PodList = lazy(() => import('~/features/workloads/pods/PodList'));
 const DeploymentList = lazy(() => import('~/features/workloads/deployments/DeploymentList'));
@@ -433,7 +433,7 @@ function MainLayout() {
             <ConfirmModal />
             {showConfigEditor && (
                 <Suspense fallback={null}>
-                    <ConfigEditorDialog />
+                    <ConfigEditor />
                 </Suspense>
             )}
             <CommandPalette

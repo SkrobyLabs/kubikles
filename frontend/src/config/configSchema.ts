@@ -174,6 +174,21 @@ export const configSchema: Record<string, any> = {
             default: []
         }
     },
+    metrics: {
+        _meta: { label: 'Metrics', description: 'Defaults for contexts without a live source selection.' },
+        preferredSource: {
+            type: 'enum',
+            label: 'Preferred metrics source',
+            description: 'Auto tries the Kubernetes Metrics API first. Select a source for an individual cluster in Metrics → Settings.',
+            options: [
+                { value: 'auto', label: 'Auto' },
+                { value: 'k8s', label: 'Kubernetes Metrics API' },
+                { value: 'prometheus', label: 'Prometheus' },
+                { value: 'victoriametrics', label: 'VictoriaMetrics' },
+            ],
+            default: 'auto',
+        },
+    },
     performance: {
         _meta: { label: 'Performance', description: 'Performance panel settings' },
         pollIntervalMs: {

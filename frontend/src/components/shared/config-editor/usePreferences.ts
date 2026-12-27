@@ -26,6 +26,10 @@ export function usePreferences() {
             ...base,
             ui: {
                 ...section,
+                sidebar: {
+                    ...section.sidebar,
+                    excludedItems: { type: 'hidden', label: 'Hidden pages', description: 'Pages hidden from the sidebar and commands.' },
+                },
                 theme: { ...section.theme, options: options(themes) },
                 fonts: {
                     ...section.fonts,
