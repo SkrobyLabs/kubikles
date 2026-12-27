@@ -1,3 +1,4 @@
+import MetricPair from './metrics/MetricPair';
 import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
@@ -12,7 +13,7 @@ import { MARKER_COLORS, type EventMarker } from './metrics/MetricsChart';
 // exposes OS and kubelet pressure signals so low requests can be compared with
 // the memory the kernel and root cgroup actually account for.
 // Memoized to prevent re-renders when parent updates with same props
-const NodeResourceChart = React.memo(({ data, color, label, formatValue, duration, memoryDetails = false, markers, onZoomSelect }: { data: any; color: string; label: string; formatValue: (value: number) => string; duration: string; memoryDetails?: boolean; markers?: EventMarker[]; onZoomSelect?: (startMs: number, endMs: number) => void }) => {
+const NodeResourceChartBody = React.memo(({ data, color, label, formatValue, duration, memoryDetails = false, markers, onZoomSelect }: { data: any; color: string; label: string; formatValue: (value: number) => string; duration: string; memoryDetails?: boolean; markers?: EventMarker[]; onZoomSelect?: (startMs: number, endMs: number) => void }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -43,7 +44,6 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
         return () => observer.disconnect();
     }, []);
 
-    const hasUsage = data?.usage?.length > 0;
     const hasAllocatable = data?.allocatable?.length > 0;
     const hasReserved = data?.reserved?.length > 0;
     const hasCommitted = data?.committed?.length > 0;
@@ -53,17 +53,6 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
     const hasPageCache = memoryDetails && data?.pageCache?.length > 0;
     const hasSlab = memoryDetails && data?.slab?.length > 0;
     const hasSharedMemory = memoryDetails && data?.sharedMemory?.length > 0;
-
-    if (!hasUsage) {
-        return (
-            <div className="relative">
-                <div className="text-sm font-medium text-gray-300 mb-2">{label}</div>
-                <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                    No data available
-                </div>
-            </div>
-        );
-    }
 
     const usage = data.usage;
     const allocatable = data.allocatable || [];
@@ -109,7 +98,7 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
     // Generate points for lines
     const generatePoints = (dataPoints: any[]) => {
         return dataPoints.map((d: any, i: number) => {
-            const x = paddingLeft + (i / (dataPoints.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, dataPoints.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - ((d.value - yMin) / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -142,7 +131,7 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
     const xTickIndices = [0, Math.floor(usage.length / 2), usage.length - 1];
     const xTicks = xTickIndices.map((i: any) => ({
         timestamp: usage[i]?.timestamp,
-        x: paddingLeft + (i / (usage.length - 1)) * chartWidth
+        x: paddingLeft + (i / Math.max(1, usage.length - 1)) * chartWidth
     }));
 
     // Compute marker x-positions
@@ -601,9 +590,24 @@ const NodeResourceChart = React.memo(({ data, color, label, formatValue, duratio
     );
 });
 
+function NodeResourceChart(props: React.ComponentProps<typeof NodeResourceChartBody>) {
+    const { data } = props;
+    if (!data?.usage?.length) {
+        return (
+            <div className="relative">
+                <div className="text-sm font-medium text-gray-300 mb-2">{props.label}</div>
+                <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                    No data available
+                </div>
+            </div>
+        );
+    }
+    return <NodeResourceChartBody {...props} />;
+}
+
 // Pod count chart showing current vs capacity
 // Memoized to prevent re-renders when parent updates with same props
-const PodCountChart = React.memo(({ data, duration }: { data: any; duration: string }) => {
+const PodCountChartBody = React.memo(({ data, duration }: { data: any; duration: string }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -622,19 +626,7 @@ const PodCountChart = React.memo(({ data, duration }: { data: any; duration: str
         return () => observer.disconnect();
     }, []);
 
-    const hasRunning = data?.running?.length > 0;
     const hasCapacity = data?.capacity?.length > 0;
-
-    if (!hasRunning) {
-        return (
-            <div className="relative">
-                <div className="text-sm font-medium text-gray-300 mb-2">Pods</div>
-                <div className="h-36 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                    No data available
-                </div>
-            </div>
-        );
-    }
 
     const running = data.running;
     const capacity = data.capacity || [];
@@ -655,7 +647,7 @@ const PodCountChart = React.memo(({ data, duration }: { data: any; duration: str
 
     const generatePoints = (dataPoints: any[]) => {
         return dataPoints.map((d: any, i: number) => {
-            const x = paddingLeft + (i / (dataPoints.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, dataPoints.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - (d.value / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -762,9 +754,24 @@ const PodCountChart = React.memo(({ data, duration }: { data: any; duration: str
     );
 });
 
+function PodCountChart(props: React.ComponentProps<typeof PodCountChartBody>) {
+    const { data } = props;
+    if (!data?.running?.length) {
+        return (
+            <div className="relative">
+                <div className="text-sm font-medium text-gray-300 mb-2">Pods</div>
+                <div className="h-36 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                    No data available
+                </div>
+            </div>
+        );
+    }
+    return <PodCountChartBody {...props} />;
+}
+
 // Network I/O chart with bandwidth and packets view toggle
 // Memoized to prevent re-renders when parent updates with same props
-const NetworkChart = React.memo(({ data, duration }: { data: any; duration: string }) => {
+const NetworkChartBody = React.memo(({ data, duration }: { data: any; duration: string }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -791,19 +798,6 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     const hasRxDropped = data?.receiveDropped?.length > 0;
     const hasTxDropped = data?.transmitDropped?.length > 0;
 
-    const hasBandwidth = hasRxBytes || hasTxBytes;
-    const hasPackets = hasRxPackets || hasTxPackets;
-
-    if (!hasBandwidth && !hasPackets) {
-        return (
-            <div className="relative">
-                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
-                <div className="h-36 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                    No data available
-                </div>
-            </div>
-        );
-    }
 
     // Select data based on view mode
     const isBandwidthView = viewMode === 'bandwidth';
@@ -831,7 +825,7 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     const baseData = hasRx ? rx : tx;
     const generatePoints = (dataPoints: any[]) => {
         return dataPoints.map((d: any, i: number) => {
-            const x = paddingLeft + (i / (dataPoints.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, dataPoints.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - (d.value / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -991,6 +985,21 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     );
 });
 
+function NetworkChart(props: React.ComponentProps<typeof NetworkChartBody>) {
+    const { data } = props;
+    if (![data?.receiveBytes, data?.transmitBytes, data?.receivePackets, data?.transmitPackets].some(values => values?.length)) {
+        return (
+            <div className="relative">
+                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
+                <div className="h-36 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                    No data available
+                </div>
+            </div>
+        );
+    }
+    return <NetworkChartBody {...props} />;
+}
+
 const DURATIONS = [
     { value: '1h', label: '1h' },
     { value: '6h', label: '6h' },
@@ -1000,7 +1009,7 @@ const DURATIONS = [
     { value: 'all', label: 'All' },
 ];
 
-export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string; isStale: boolean }) {
+export default function NodeMetricsTab({ nodeName, uid, isStale }: { nodeName: string; uid?: string; isStale: boolean }) {
     const [duration, setDuration] = useState('1h');
     const [eventMarkers, setEventMarkers] = useState<EventMarker[]>([]);
     const [zoomRange, setZoomRange] = useState<{ startMs: number; endMs: number } | null>(null);
@@ -1069,7 +1078,7 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
     }
 
     return <MetricSourceContext.Provider value={source}>
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="metrics-page h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
                 <div className="flex items-center gap-2">
@@ -1119,11 +1128,12 @@ export default function NodeMetricsTab({ nodeName, isStale }: { nodeName: string
 
                 {enrichedMetricsData && (
                     <div className="space-y-6">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <MetricPair kind="Node" name={nodeName} uid={uid} cpu={enrichedMetricsData.cpu?.usage} memory={enrichedMetricsData.memory?.usage}
+                            formatCPU={formatCPU} formatMemory={formatBytes} markers={filteredMarkers}>
                             <NodeResourceChart data={enrichedMetricsData.cpu} color="stroke-blue-500" label="CPU" formatValue={formatCPU} duration={effectiveDuration} markers={filteredMarkers} onZoomSelect={handleZoomSelect} />
                             <NodeResourceChart data={enrichedMetricsData.memory} color="stroke-blue-500" label="Memory" formatValue={formatBytes} duration={effectiveDuration} markers={filteredMarkers} onZoomSelect={handleZoomSelect} />
-                        </div>
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4"><PodCountChart data={enrichedMetricsData.pods} duration={duration} /><NetworkChart data={enrichedMetricsData.network} duration={duration} /></div>
+                        </MetricPair>
+                        <div className="metric-supplement"><PodCountChart data={enrichedMetricsData.pods} duration={duration} /><NetworkChart data={enrichedMetricsData.network} duration={duration} /></div>
                     </div>
                 )}
             </div>

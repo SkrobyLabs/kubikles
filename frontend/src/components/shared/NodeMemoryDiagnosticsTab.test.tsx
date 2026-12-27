@@ -31,6 +31,10 @@ vi.mock('~/components/shared/metrics/MetricSourceContext', () => ({ MetricSource
 vi.mock('~/hooks/useMetricHistory', () => ({ useMetricHistory: () => ({ source: 'Prometheus' }) }));
 vi.mock('./metrics/MetricSourceState', () => ({ MetricSourceState: () => null }));
 vi.mock('wailsjs/go/app/App', () => api);
+vi.mock('~/context', () => ({ useUI: () => ({ setDetailTab: vi.fn() }) }));
+vi.mock('./inspection/NodeCapacity', () => ({ NodeCapacity: () => null }));
+vi.mock('./metrics/MetricPair', () => ({ default: () => null }));
+vi.mock('./metrics/MetricsChart', () => ({ MetricsChart: () => null }));
 vi.mock('./NodeMemoryDiagnosticView', () => ({ default: () => null }));
 
 import NodeMemoryDiagnosticsTab from './NodeMemoryDiagnosticsTab';

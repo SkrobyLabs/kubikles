@@ -148,3 +148,58 @@
 @media (prefers-reduced-motion: reduce) {
     .kubikles-workspace :where(button) { transition: none; }
 }
+
+.evidence-dialog { text-align: left; user-select: text; }
+.evidence-items { overflow-y: auto; padding: 0 20px; }
+.evidence-items article { padding-block: 12px; border-bottom: 1px solid var(--workspace-rule); overflow-wrap: anywhere; }
+.evidence-items p { margin: 6px 0; font-size: 12px; color: var(--workspace-ink); }
+.evidence-items pre { white-space: pre-wrap; font: 12px/1.6 var(--font-mono); padding: 10px; background: var(--color-background); border-radius: 5px; margin: 8px 0; }
+.evidence-items code { font-size: 11px; }
+.evidence-pin {
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    background: var(--color-surface); color: var(--workspace-ink);
+    padding: 5px 9px; font-size: 12px; border-radius: 6px; border: 1px solid var(--color-border);
+}
+.evidence-pin svg { width: 14px; height: 14px; }
+.evidence-pin:hover, .evidence-pin[aria-pressed="true"] { color: var(--color-primary); background: var(--workspace-tint); }
+.evidence-pin[aria-pressed="true"] svg { fill: currentColor; }
+@media (max-width: 780px) { .evidence-time { display: none; } }
+
+.workspace-segment {
+    display: flex; align-items: center; flex-wrap: wrap; font-size: 12px; padding: 3px; gap: 2px; border-radius: 7px;
+    border: 1px solid var(--color-border); background: var(--color-surface-light);
+}
+.workspace-segment button { color: var(--workspace-ink); font-weight: 500; padding: 3px 9px; border-radius: 4px; }
+.workspace-segment button[aria-pressed=true] { background: var(--color-surface); color: var(--color-primary); box-shadow: var(--workspace-shadow); }
+.workspace-segment button:hover:not([aria-pressed=true]) { background: var(--workspace-hover); }
+.workspace-dialog {
+    padding: 0; color: var(--color-text); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: 12px; margin: auto;
+    width: min(620px, calc(100vw - 32px)); max-height: min(760px, calc(100dvh - 50px));
+    box-shadow: 0 22px 66px rgb(5 20 41 / .28);
+    font: 13px/1.5 var(--font-ui); overflow: hidden;
+}
+.workspace-dialog[open] { display: flex; flex-direction: column; }
+.workspace-dialog::backdrop { background: rgb(7 17 35 / .48); }
+.workspace-dialog :is(header, footer) {
+    display: flex; align-items: center; gap: 8px;
+}
+.workspace-dialog :is(header,footer) { padding: 12px 16px; flex-shrink: 0; }
+.workspace-dialog header { border-bottom: 1px solid var(--color-border); }
+.workspace-dialog h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+.workspace-dialog header button { margin-left: auto; }
+.workspace-dialog footer { border-top: 1px solid var(--color-border); justify-content: flex-end; }
+.workspace-dialog footer span { margin-right: auto; }
+.workspace-dialog svg { width: 16px; height: 16px; flex: none; }
+.workspace-dialog :is(header, footer) span { font-size: 12px; color: var(--workspace-muted); }
+.workspace-dialog button, .workspace-dialog input:not([type=checkbox]) {
+    font-size: 12px; line-height: 1.35; padding: 7px 10px;
+    border: 1px solid var(--color-border); border-radius: 6px; box-shadow: var(--workspace-shadow);
+}
+.workspace-dialog button:disabled { opacity: .4; cursor: not-allowed; }
+.workspace-dialog button:enabled:hover { background: var(--workspace-hover); color: var(--color-primary); }
+.workspace-dialog button.workspace-primary {
+    color: var(--color-on-primary); border-color: var(--color-primary); background: var(--color-primary); font-weight: 600;
+}
+.workspace-dialog button.workspace-primary:enabled:hover { background: var(--color-primary-hover); color: var(--color-on-primary); }
+.workspace-dialog :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }

@@ -1,3 +1,5 @@
+import MetricPair from './metrics/MetricPair';
+import { sumObserved } from './metrics/aligned';
 import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ExclamationTriangleIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
@@ -13,7 +15,7 @@ const parseOptionalCPU = (value: any) => value ? parseCpuQuantity(String(value))
 const parseOptionalMemory = (value: any) => value ? parseMemoryQuantity(String(value)) : null;
 
 // Network I/O chart with bandwidth and packets view toggle
-const NetworkChart = React.memo(({ data, duration }: { data: any; duration: string }) => {
+const NetworkChartBody = React.memo(({ data, duration }: { data: any; duration: string }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -38,19 +40,6 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     const hasRxPackets = data?.receivePackets?.length > 0;
     const hasTxPackets = data?.transmitPackets?.length > 0;
 
-    const hasBandwidth = hasRxBytes || hasTxBytes;
-    const hasPackets = hasRxPackets || hasTxPackets;
-
-    if (!hasBandwidth && !hasPackets) {
-        return (
-            <div className="relative">
-                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
-                <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                    No data available
-                </div>
-            </div>
-        );
-    }
 
     // Select data based on view mode
     const isBandwidthView = viewMode === 'bandwidth';
@@ -78,7 +67,7 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     const baseData = hasRx ? rx : tx;
     const generatePoints = (dataPoints: any[]) => {
         return dataPoints.map((d: any, i: number) => {
-            const x = paddingLeft + (i / (dataPoints.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, dataPoints.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - (d.value / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -150,7 +139,7 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     const xTickIndices = baseData.length > 0 ? [0, Math.floor(baseData.length / 2), baseData.length - 1] : [];
     const xTicks = xTickIndices.map((i: any) => ({
         timestamp: baseData[i]?.timestamp,
-        x: paddingLeft + (i / (baseData.length - 1)) * chartWidth
+        x: paddingLeft + (i / Math.max(1, baseData.length - 1)) * chartWidth
     }));
 
     return (
@@ -271,6 +260,21 @@ const NetworkChart = React.memo(({ data, duration }: { data: any; duration: stri
     );
 });
 
+function NetworkChart(props: React.ComponentProps<typeof NetworkChartBody>) {
+    const { data } = props;
+    if (![data?.receiveBytes, data?.transmitBytes, data?.receivePackets, data?.transmitPackets].some(values => values?.length)) {
+        return (
+            <div className="relative">
+                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
+                <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                    No data available
+                </div>
+            </div>
+        );
+    }
+    return <NetworkChartBody {...props} />;
+}
+
 // Duration options
 const DURATIONS = [
     { value: '1h', label: '1h' },
@@ -325,6 +329,25 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
 
     const { source, detecting, historyError, loading, error, data: metricsData } =
         useMetricHistory('pod', { namespace, name: podName, container: selectedContainer }, duration, zoomRange, isStale);
+
+    const totals = useMemo(() => {
+        const series = metricsData?.containers;
+        if (!series || selectedContainer !== 'all' || series.length < 2) return null;
+        const cpu = sumObserved(series.map((c: any) => c.cpu));
+        const memory = sumObserved(series.map((c: any) => c.memory));
+        const incomplete = [...cpu, ...memory].some(p => p.contributors !== series.length);
+        const regular = pod.spec?.containers ?? [];
+        const sidecars = (pod.spec?.initContainers ?? []).filter((c: any) => c.restartPolicy === 'Always');
+        const active = [...regular, ...sidecars];
+        function totalLimit(resource: 'cpu' | 'memory') {
+            const parse = resource === 'cpu' ? parseOptionalCPU : parseOptionalMemory;
+            const podLimit = parse(pod.spec?.resources?.limits?.[resource]);
+            if (podLimit != null) return podLimit;
+            const values = active.map(c => parse(c.resources?.limits?.[resource]));
+            return values.length && values.every(v => v != null) ? values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : null;
+        }
+        return { cpu, memory, incomplete, cpuLimit: totalLimit('cpu'), memoryLimit: totalLimit('memory') };
+    }, [pod, metricsData, selectedContainer]);
 
     // Fetch event markers (pod-level, shared across CPU/Memory charts)
     useEffect(() => {
@@ -387,7 +410,7 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
     const selectedContainerKind = selectedContainerInfo?.isSidecarInit ? 'sidecar init' : selectedContainerInfo?.isInit ? 'init' : null;
 
     return <MetricSourceContext.Provider value={source}>
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="metrics-page h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
                 {/* Container selector */}
@@ -498,6 +521,19 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
                             <span>CPU: <span className="text-blue-300">{formatCpu(podReservation.cpuMillis)}</span></span>
                             <span>Memory: <span className="text-purple-300">{formatBytes(podReservation.memBytes)}</span></span>
                         </div>
+                        {totals && <section className="space-y-2">
+                            <h3 className="font-semibold">Pod total · observed containers</h3>
+                            {totals.incomplete && <p className="text-xs text-amber-400">Some samples cover only part of the pod.</p>}
+                            <MetricPair kind="Pod" namespace={namespace} name={podName} uid={pod.metadata?.uid}
+                                cpu={totals.cpu} memory={totals.memory} markers={filteredMarkers} formatCPU={formatCPU} formatMemory={formatBytes}>
+                                <MetricsChart data={totals.cpu} color="stroke-blue-500" label="CPU usage" formatValue={formatCPU}
+                                    duration={effectiveDuration} request={podReservation.cpuMillis || null} limit={totals.cpuLimit}
+                                    markers={filteredMarkers} onZoomSelect={handleZoomSelect} />
+                                <MetricsChart data={totals.memory} color="stroke-purple-500" label="Memory usage" formatValue={formatBytes}
+                                    duration={effectiveDuration} request={podReservation.memBytes || null} limit={totals.memoryLimit}
+                                    markers={filteredMarkers} onZoomSelect={handleZoomSelect} />
+                            </MetricPair>
+                        </section>}
                         {metricsData.containers && metricsData.containers.length > 0 ? (
                             <>
                                 {metricsData.containers.map((container: any) => {
@@ -509,7 +545,8 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
                                                     {container.container}
                                                 </h3>
                                             )}
-                                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                            <MetricPair kind="Pod" namespace={namespace} name={podName} container={container.container} uid={pod.metadata?.uid} cpu={container.cpu} memory={container.memory}
+                                                formatCPU={formatCPU} formatMemory={formatBytes} markers={filteredMarkers}>
                                                 <MetricsChart
                                                     data={container.cpu}
                                                     color="stroke-blue-500"
@@ -532,14 +569,14 @@ export default function PodMetricsTab({ pod, isStale }: { pod: any; isStale: boo
                                                     limit={resources.memLimit}
                                                     onZoomSelect={handleZoomSelect}
                                                 />
-                                            </div>
+                                            </MetricPair>
                                         </div>
                                     );
                                 })}
                                 {/* Network metrics (pod-level) */}
                                 {metricsData.network && (
                                     <div className="pt-2 border-t border-border">
-                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                        <div className="metric-supplement">
                                             <NetworkChart
                                                 data={metricsData.network}
                                                 duration={duration}

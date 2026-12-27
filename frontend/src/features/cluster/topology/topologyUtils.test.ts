@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPodResourceRequests } from './topologyUtils';
+import { getPodResourceRequests, computeResourceMaxes, sortPods, getPodSquareColor } from './topologyUtils';
 
 describe('getPodResourceRequests', () => {
     it('includes pod-level requests and overhead', () => {
@@ -87,4 +87,19 @@ describe('getPodResourceRequests', () => {
             memBytes: 320 * 1024 ** 2,
         });
     });
+});
+
+it('keeps CPU and memory request maps distinct from live commitment', () => {
+    const pod = (name: string, cpu: string, memory: string) => ({
+        metadata: { name, namespace: 'shop' }, spec: { containers: [{ resources: { requests: { cpu, memory } } }] },
+    });
+    const cpuPod = pod('c', '2', '5Mi');
+    const memoryPod = pod('m', '100m', '4Gi');
+    const pods = [memoryPod, cpuPod];
+    const max = computeResourceMaxes(pods);
+    const metrics = { 'shop/m': { cpuCommitted: 5000, memCommitted: 999999 } };
+    expect(sortPods(pods, 'cpu', max, metrics)[0]).toBe(cpuPod);
+    expect(sortPods(pods, 'memory', max, metrics)[0]).toBe(memoryPod);
+    expect(getPodSquareColor(memoryPod, 'cpu', max, metrics)).toBe('#3b82f6');
+    expect(getPodSquareColor(memoryPod, 'memory', max, metrics)).toBe('#ef4444');
 });

@@ -10,6 +10,7 @@ import {
     ThemeProvider
 } from '~/context';
 import Sidebar from '~/components/layout/Sidebar';
+import { EvidenceProvider } from '~/components/layout/Evidence';
 import InspectionWorkspace from '~/components/layout/InspectionWorkspace';
 import '~/components/layout/workspace.css';
 import ContextTabStrip from '~/components/layout/ContextTabStrip';
@@ -791,7 +792,7 @@ function App() {
                                 <ContextTabsProvider>
                                     <PluginProviders>
                                         <MenuProvider>
-                                            <MainLayout />
+                                            <EvidenceProvider><MainLayout /></EvidenceProvider>
                                             <ToastContainer />
                                         </MenuProvider>
                                     </PluginProviders>

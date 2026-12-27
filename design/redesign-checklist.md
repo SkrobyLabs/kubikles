@@ -8,7 +8,7 @@ A checked item means its production surface has been implemented and checked. Th
 - [x] Record the starting type check and test baseline. · Type check passed. All 2,373 tests passed across 182 files.
 - [x] Build the responsive shell, shared controls, typography, scope indicators and theme support. · Context strip, collapsible navigation, current scope, simulation marker, command shortcut and dark and light palettes. Classic Dark remains available.
 - [x] Provide a resizable side or lower inspector, full view, explicit return to list and independent scrolling. · Passed the Chromium test for pod filtering, keyboard resizing, changing docks, expanding, returning to the same row and reopening at 584 px.
-- [ ] Keep pinned evidence tied to its context, identity and selected time.
+- [x] Keep pinned evidence tied to its context, identity and selected time. · Session pins retain source, time and object metadata, with a context-restricted reference time. The Chromium test checks an exact timestamp and UID.
 
 ## Shared workspace
 
@@ -25,7 +25,7 @@ A checked item means its production surface has been implemented and checked. Th
 
 ## Inventory and resource lists
 
-- [ ] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics.
+- [x] **3. [Nodes](kubikles-review.html#nodes/F)** · Inspect a node beside the list or expand it. Rank pod requests by CPU or memory, then compare observed usage in Metrics. · Verified a side inspector with CPU and memory rankings, requests and usage. The same inspector can expand or dock below.
 - [ ] **4. [Namespaces](kubikles-review.html#namespaces/F)** · Align failing workloads, quota headroom and termination age by namespace. Label denied listings and scope only the active tab.
 - [ ] **5. [Events](kubikles-review.html#events/F)** · Fold repeated events under each affected object. Mark first or last occurrence to align related logs in the inspector.
 - [ ] **6. [Priority Classes](kubikles-review.html#priorityclasses/F)** · Rank numeric priorities around zero. Show the global default and preemption policy, then expand a class for referencing pods.
@@ -68,11 +68,11 @@ A checked item means its production surface has been implemented and checked. Th
 
 - [ ] **1. [Metrics overview](kubikles-review.html#metrics-overview/F)** · Rank CPU and memory consumers in aligned columns. Show live values, ages and coverage, with optional pinning of available historical samples.
 - [ ] **2. [Metrics settings](kubikles-review.html#metrics-settings/F)** · Separate live and historical sources per context. Test Prometheus coverage and show retention before enabling VictoriaMetrics.
-- [ ] **62. [Pod details](kubikles-review.html#pod-details/F)** · Inspect scheduling, containers and mounts. Compare CPU and memory against requests and limits for the whole pod or one container.
-- [ ] **63. [Node topology](kubikles-review.html#node-topology/F)** · Hover or focus a pod for usage and requests. Select it for details or switch the grid from readiness to CPU or memory requests.
-- [ ] **64. [Node details](kubikles-review.html#node-detail/F)** · Compare CPU and memory with allocatable capacity, rank resident pods and inspect node conditions, taints and system details.
-- [ ] **65. [Node memory diagnostics](kubikles-review.html#node-diagnostics/F)** · Compare available memory and CPU, check pod requests and review recorded node conditions on the same timeline.
-- [ ] **66. [Resource metrics history](kubikles-review.html#metrics-history/F)** · Compare CPU and memory at the same time. Step through individual samples, switch the resource and pin the selected reading.
+- [x] **62. [Pod details](kubikles-review.html#pod-details/F)** · Inspect scheduling, containers and mounts. Compare CPU and memory against requests and limits for the whole pod or one container. · Scheduling, prior fields, container actions, effective requests, observed totals and per-container history share a responsive inspector. Tested with uneven samples.
+- [x] **63. [Node topology](kubikles-review.html#node-topology/F)** · Hover or focus a pod for usage and requests. Select it for details or switch the grid from readiness to CPU or memory requests. · Keyboard and pointer tooltips show usage separately from requests. Chromium checked both request maps and Enter to inspect.
+- [x] **64. [Node details](kubikles-review.html#node-detail/F)** · Compare CPU and memory with allocatable capacity, rank resident pods and inspect node conditions, taints and system details. · Usage and requested resources sit beside allocatable capacity. Chromium checked the pod rankings and links to diagnostics.
+- [x] **65. [Node memory diagnostics](kubikles-review.html#node-diagnostics/F)** · Compare available memory and CPU, check pod requests and review recorded node conditions on the same timeline. · Aligned CPU usage, available memory, events and condition transitions. Chromium selected a pressure event and verified the reference time.
+- [x] **66. [Resource metrics history](kubikles-review.html#metrics-history/F)** · Compare CPU and memory at the same time. Step through individual samples, switch the resource and pin the selected reading. · Switch one or both series, move through exact sample times and pin a reading. Missing points stay unknown. Tested the empty-to-loaded transition.
 - [ ] **71. [Dependency graph](kubikles-review.html#dependencies/F)** · Place ingress, Service, EndpointSlice, pod and node in fixed columns. Expand siblings and inspect each link’s source field or lookup gap.
 
 ## Logs, consoles, files and diagnostics

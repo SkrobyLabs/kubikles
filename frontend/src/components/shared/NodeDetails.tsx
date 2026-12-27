@@ -2,6 +2,9 @@ import React, { useMemo } from 'react';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
+import { NodeCapacity } from './inspection/NodeCapacity';
+import { parseCpuQuantity, parseMemoryQuantity } from '~/utils/resourceQuantities';
+import { formatBytes, formatCpu } from '~/utils/formatting';
 import { formatAge } from '~/utils/formatting';
 import { DetailRow, DetailSection, StatusBadge, CopyableLabel } from './DetailComponents';
 import { entriesFromObject, matchesSearch, normalizeSearchTerm, NoSectionMatches, useSectionSearch } from './detailSearch';
@@ -13,21 +16,6 @@ const TAB_BASIC = 'basic';
 const TAB_METRICS = 'metrics';
 const TAB_DIAGNOSTICS = 'diagnostics';
 
-function formatBytes(bytes: any) {
-    if (!bytes) return 'N/A';
-    const num = parseInt(bytes.replace(/Ki$/, '')) * 1024;
-    const gb = num / (1024 * 1024 * 1024);
-    return `${gb.toFixed(1)} GB`;
-}
-
-function formatCPU(cpu: any) {
-    if (!cpu) return 'N/A';
-    if (cpu.endsWith('m')) {
-        return `${(parseInt(cpu) / 1000).toFixed(2)} cores`;
-    }
-    return `${cpu} cores`;
-}
-
 export default function NodeDetails({ node, tabContext = '' }: any) {
     const { currentContext } = useK8s();
     const { openTab, closeTab, navigateWithSearch, getDetailTab, setDetailTab } = useUI();
@@ -38,7 +26,7 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
     const resourceContext = tabContext || currentContext;
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_METRICS, label: 'Metrics' },
         { id: TAB_DIAGNOSTICS, label: 'Diagnostics' },
     ], []);
@@ -178,11 +166,11 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
     const isReady = conditions.find((c: any) => c.type === 'Ready')?.status === 'True';
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <div className="object-title selectable">
                         {name}
                     </div>
                     <StatusBadge
@@ -193,11 +181,11 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
                         <StatusBadge status="Cordoned" variant="warning" />
                     )}
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs" role="group" aria-label="Detail sections">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -209,7 +197,8 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
+                        <button className="inspection-link" disabled={!!isStale} onClick={handleViewPods}>Pods</button>
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -225,28 +214,31 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
             {/* Content Area */}
             {activeTab === TAB_METRICS ? (
                 <NodeMetricsTab
+                    uid={node.metadata?.uid}
                     nodeName={name}
                     isStale={isStale}
                 />
             ) : activeTab === TAB_DIAGNOSTICS ? (
                 <NodeMemoryDiagnosticsTab
                     nodeName={name}
+                    node={node}
                     isStale={isStale}
                 />
             ) : (
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <NodeCapacity node={node} onHistory={() => setActiveTab(TAB_METRICS)} />}
                 {/* Capacity */}
                 <DetailSection title="Capacity">
                     <div className="grid grid-cols-3 gap-4">
                         <div className="text-center p-3 bg-background-dark rounded border border-border">
-                            <div className="text-lg font-bold text-gray-200">{formatCPU(capacity.cpu)}</div>
+                            <div className="text-lg font-bold text-gray-200">{capacity.cpu ? formatCpu(parseCpuQuantity(capacity.cpu)) : '—'}</div>
                             <div className="text-xs text-gray-500">CPU Capacity</div>
-                            <div className="text-xs text-gray-600 mt-1">{formatCPU(allocatable.cpu)} allocatable</div>
+                            <div className="text-xs text-gray-600 mt-1">{allocatable.cpu ? formatCpu(parseCpuQuantity(allocatable.cpu)) : '—'} allocatable</div>
                         </div>
                         <div className="text-center p-3 bg-background-dark rounded border border-border">
-                            <div className="text-lg font-bold text-gray-200">{formatBytes(capacity.memory)}</div>
+                            <div className="text-lg font-bold text-gray-200">{capacity.memory ? formatBytes(parseMemoryQuantity(capacity.memory)) : '—'}</div>
                             <div className="text-xs text-gray-500">Memory Capacity</div>
-                            <div className="text-xs text-gray-600 mt-1">{formatBytes(allocatable.memory)} allocatable</div>
+                            <div className="text-xs text-gray-600 mt-1">{allocatable.memory ? formatBytes(parseMemoryQuantity(allocatable.memory)) : '—'} allocatable</div>
                         </div>
                         <div className="text-center p-3 bg-background-dark rounded border border-border">
                             <div className="text-lg font-bold text-gray-200">{capacity.pods || 'N/A'}</div>
@@ -255,7 +247,7 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
                         </div>
                     </div>
                     <button
-                        onClick={handleViewPods}
+                        disabled={!!isStale} onClick={handleViewPods}
                         className="text-sm text-primary hover:text-primary/80 hover:underline mt-3"
                     >
                         View Pods on this Node →

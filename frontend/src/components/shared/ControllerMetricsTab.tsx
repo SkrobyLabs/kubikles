@@ -1,3 +1,4 @@
+import MetricPair from './metrics/MetricPair';
 import { MetricSourceContext, MetricSourceCaption } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ExclamationTriangleIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
@@ -54,7 +55,7 @@ interface ControllerMetricsTabProps {
 
 // Simple count chart for pods/restarts
 // Memoized to prevent re-renders when parent updates with same props
-const CountChart = React.memo(({ data, color, label, duration }: CountChartProps) => {
+const CountChartBody = React.memo(({ data, color, label, duration }: CountChartProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -72,14 +73,6 @@ const CountChart = React.memo(({ data, color, label, duration }: CountChartProps
         observer.observe(containerRef.current);
         return () => observer.disconnect();
     }, []);
-
-    if (!data || data.length === 0) {
-        return (
-            <div className="h-32 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                No data available
-            </div>
-        );
-    }
 
     const values = data.map((d: MetricPoint) => d.value);
     const timestamps = data.map((d: MetricPoint) => d.timestamp);
@@ -100,7 +93,7 @@ const CountChart = React.memo(({ data, color, label, duration }: CountChartProps
     const chartHeight = height - paddingTop - paddingBottom;
 
     const points: ChartPoint[] = data.map((d: MetricPoint, i: number) => {
-        const x = paddingLeft + (i / (data.length - 1)) * chartWidth;
+        const x = paddingLeft + (i / Math.max(1, data.length - 1)) * chartWidth;
         const y = paddingTop + chartHeight - ((d.value - yMin) / yRange) * chartHeight;
         return { x, y, value: d.value, timestamp: d.timestamp };
     });
@@ -168,8 +161,20 @@ const CountChart = React.memo(({ data, color, label, duration }: CountChartProps
     );
 });
 
+function CountChart(props: React.ComponentProps<typeof CountChartBody>) {
+    const { data } = props;
+    if (!data?.length) {
+        return (
+            <div className="h-32 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                No data available
+            </div>
+        );
+    }
+    return <CountChartBody {...props} />;
+}
+
 // Network I/O chart with bandwidth and packets view toggle
-const NetworkChart = React.memo(({ data, duration }: NetworkChartProps) => {
+const NetworkChartBody = React.memo(({ data, duration }: NetworkChartProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -196,19 +201,6 @@ const NetworkChart = React.memo(({ data, duration }: NetworkChartProps) => {
     const hasRxDropped = (data?.receiveDropped?.length ?? 0) > 0;
     const hasTxDropped = (data?.transmitDropped?.length ?? 0) > 0;
 
-    const hasBandwidth = hasRxBytes || hasTxBytes;
-    const hasPackets = hasRxPackets || hasTxPackets;
-
-    if (!hasBandwidth && !hasPackets) {
-        return (
-            <div className="relative">
-                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
-                <div className="h-24 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                    No data available
-                </div>
-            </div>
-        );
-    }
 
     // Select data based on view mode
     const isBandwidthView = viewMode === 'bandwidth';
@@ -236,7 +228,7 @@ const NetworkChart = React.memo(({ data, duration }: NetworkChartProps) => {
     const baseData = hasRx ? rx : tx;
     const generatePoints = (dataPoints: MetricPoint[]): ChartPoint[] => {
         return dataPoints.map((d: MetricPoint, i: number) => {
-            const x = paddingLeft + (i / (dataPoints.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, dataPoints.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - (d.value / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -393,6 +385,21 @@ const NetworkChart = React.memo(({ data, duration }: NetworkChartProps) => {
     );
 });
 
+function NetworkChart(props: React.ComponentProps<typeof NetworkChartBody>) {
+    const { data } = props;
+    if (![data?.receiveBytes, data?.transmitBytes, data?.receivePackets, data?.transmitPackets].some(values => values?.length)) {
+        return (
+            <div className="relative">
+                <div className="text-sm font-medium text-gray-300 mb-2">Network I/O</div>
+                <div className="h-24 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                    No data available
+                </div>
+            </div>
+        );
+    }
+    return <NetworkChartBody {...props} />;
+}
+
 const DURATIONS = [
     { value: '1h', label: '1h' },
     { value: '6h', label: '6h' },
@@ -466,7 +473,7 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
     }
 
     return <MetricSourceContext.Provider value={source}>
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="metrics-page h-full flex flex-col overflow-hidden">
             {/* Controls */}
             <div className="flex items-center gap-4 px-4 py-3 border-b border-border shrink-0">
                 <div className="flex items-center gap-2">
@@ -517,7 +524,8 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                 {metricsData && (
                     <div className="space-y-6">
                         {/* CPU and Memory charts */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <MetricPair kind={controllerType} name={name} namespace={namespace} cpu={metricsData.cpu?.usage} memory={metricsData.memory?.usage}
+                            formatCPU={formatCPU} formatMemory={formatBytes} markers={filteredMarkers}>
                             <MetricsChart
                                 data={metricsData.cpu?.usage}
                                 color="stroke-blue-500"
@@ -542,10 +550,10 @@ export default function ControllerMetricsTab({ namespace, name, controllerType, 
                                 markers={filteredMarkers}
                                 onZoomSelect={handleZoomSelect}
                             />
-                        </div>
+                        </MetricPair>
 
                         {/* Pod count, Restarts, and Network */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div className="metric-supplement">
                             <CountChart
                                 data={metricsData.pods?.running ?? []}
                                 color="stroke-green-500"

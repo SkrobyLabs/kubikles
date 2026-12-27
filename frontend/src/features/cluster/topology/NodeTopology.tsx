@@ -22,7 +22,7 @@ import {
     computeResourceMaxes,
     computePodGridHeight,
     getPodSquareColor,
-    getPodCommitted,
+    getPodResourceRequests,
     getNamespaceColor,
     formatCpuMillis,
     formatMemBytes,
@@ -37,7 +37,7 @@ import { useNotification } from '~/context/NotificationContext';
 import { GetPodEvictionInfo, EvictPod, EvictPodWithUID, ListPodsForNode } from 'wailsjs/go/app/App';
 import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
-import { CubeIcon, SwatchIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { CubeIcon } from '@heroicons/react/24/outline';
 
 interface NodeTopologyProps {
     isVisible: boolean;
@@ -496,10 +496,10 @@ export default function NodeTopology({
     const resourceMaxesByNode = useMemo(() => {
         const map = new Map<string, { maxCpu: number; maxMem: number }>();
         for (const [nodeName, pods] of podsByNode) {
-            map.set(nodeName, computeResourceMaxes(pods, podMetrics));
+            map.set(nodeName, computeResourceMaxes(pods, colorMode === 'resource' ? podMetrics : undefined));
         }
         return map;
-    }, [podsByNode, podMetrics]);
+    }, [podsByNode, podMetrics, colorMode]);
 
     // Pod lookup by uid — for resolving clicks from data-pod-uid
     const podByUid = useMemo(() => {
@@ -523,7 +523,7 @@ export default function NodeTopology({
     const ttStatusRef = useRef<HTMLDivElement>(null);
     const ttResourcesRef = useRef<HTMLDivElement>(null);
 
-    const showPodTooltip = useCallback((e: React.MouseEvent, pod: any) => {
+    const showPodTooltip = useCallback((e: React.MouseEvent | React.FocusEvent, pod: any) => {
         const tip = tooltipRef.current;
         if (!tip) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -543,14 +543,21 @@ export default function NodeTopology({
             ttStatusRef.current.style.color = getPodSquareColor(pod, 'status');
         }
         if (ttResourcesRef.current) {
-            const { cpuMillis, memBytes } = getPodCommitted(pod, podMetricsRef.current);
-            if (cpuMillis || memBytes) {
-                ttResourcesRef.current.textContent = `${formatCpuMillis(cpuMillis)} CPU · ${formatMemBytes(memBytes)} Mem`;
-                ttResourcesRef.current.style.display = '';
-            } else {
-                ttResourcesRef.current.style.display = 'none';
-            }
+            const { cpuMillis, memBytes } = getPodResourceRequests(pod);
+            const metric = podMetricsRef.current?.[`${ns}/${name}`];
+            const usage = metric?.cpuUsage != null || metric?.memoryUsage != null
+                ? `${metric.cpuUsage == null ? '—' : formatCpuMillis(metric.cpuUsage)} CPU · ${metric.memoryUsage == null ? '—' : formatMemBytes(metric.memoryUsage)} memory`
+                : 'Not reported';
+            ttResourcesRef.current.textContent = `Requested  ${formatCpuMillis(cpuMillis)} CPU · ${formatMemBytes(memBytes)} memory\nUsage  ${usage}`;
         }
+        const box = tip.getBoundingClientRect();
+        const scale = box.width / (tip.offsetWidth || 1) || 1;
+        const above = rect.top >= box.height + 12;
+        const x = Math.max(8, Math.min(window.innerWidth - box.width - 8, rect.left + rect.width / 2 - box.width / 2));
+        const y = above ? rect.top - box.height - 6 : Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - box.height - 8));
+        tip.style.transform = 'none';
+        tip.style.left = `${x / scale}px`;
+        tip.style.top = `${y / scale}px`;
     }, []);
 
     const hidePodTooltip = useCallback(() => {
@@ -783,6 +790,7 @@ export default function NodeTopology({
                     isUnschedulable,
                     taintCount,
                     dimmedNamespaces,
+                    onInspect: openPodDetails,
                     onPodHover: showPodTooltip,
                     onPodHoverEnd: hidePodTooltip,
                     onNamespaceToggle: handleNamespaceToggle,
@@ -790,7 +798,7 @@ export default function NodeTopology({
                 style: { width: 280, height: h },
             };
         });
-    }, [nodes, podsByNode, metrics, metricsAvailable, colorMode, resourceMaxesByNode, podMetrics, dimmedNamespaces, showPodTooltip, hidePodTooltip, handleNamespaceToggle]);
+    }, [nodes, podsByNode, metrics, metricsAvailable, colorMode, resourceMaxesByNode, podMetrics, dimmedNamespaces, openPodDetails, showPodTooltip, hidePodTooltip, handleNamespaceToggle]);
 
     // -----------------------------------------------------------------------
     // Render
@@ -819,34 +827,24 @@ export default function NodeTopology({
                 <TopologyCanvas rfNodes={rfNodes} onNodeClick={handleRFNodeClick} onPaneClick={hidePopover} onVisibleNodesChange={setVisibleNodeNames} />
             </ReactFlowProvider>
 
-            {/* Color mode toggle */}
-            <div className="absolute top-4 left-4 bg-surface-light border border-border rounded-lg p-0.5 flex gap-0.5 z-10">
-                <button
-                    onClick={() => setColorMode('status')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors ${
-                        colorMode === 'status' ? 'bg-surface text-white' : 'text-gray-500 hover:text-gray-300'
-                    }`}
-                    title="Color by pod status"
-                >
-                    <SignalIcon className="w-3.5 h-3.5" />
-                    Status
-                </button>
-                <button
-                    onClick={() => setColorMode('resource')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors ${
-                        colorMode === 'resource' ? 'bg-surface text-white' : 'text-gray-500 hover:text-gray-300'
-                    }`}
-                    title="Color by resource profile (CPU vs memory requests)"
-                >
-                    <SwatchIcon className="w-3.5 h-3.5" />
-                    Resources
-                </button>
+            <div className="absolute top-3 left-3 workspace-segment z-10" style={{ maxWidth: 'calc(100% - 24px)' }}
+                role="group" aria-label="Color pods by">
+                {([
+                    ['status', 'Status', 'Pod readiness and status'],
+                    ['cpu', 'CPU requests', 'Compare requested CPU relative to the largest request on each node'],
+                    ['memory', 'Memory requests', 'Compare requested memory relative to the largest request on each node'],
+                    ['resource', 'Commitment', 'Larger of request and observed usage, relative to other pods on the node'],
+                ] as const).map(([mode, label, hint]) => (
+                    <button type="button" key={mode} aria-pressed={colorMode === mode} onClick={() => setColorMode(mode)} title={hint}>
+                        {label}
+                    </button>
+                ))}
             </div>
 
             {/* Legend */}
             <div className="absolute bottom-4 left-4 bg-surface-light border border-border rounded-lg p-3 text-xs z-10">
                 <div className="text-gray-400 font-medium mb-2">
-                    {colorMode === 'status' ? 'Pod Status' : 'Resource Profile'}
+                    {colorMode === 'status' ? 'Pod status' : colorMode === 'resource' ? 'Commitment per node' : `${colorMode === 'cpu' ? 'CPU' : 'Memory'} request per node`}
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                     {legendItems.map(([label, color]) => (
@@ -867,13 +865,13 @@ export default function NodeTopology({
 
             {/* Imperative tooltip — positioned fixed, outside React Flow */}
             <div
-                ref={tooltipRef}
+                ref={tooltipRef} role="tooltip" id="topology-pod-tip"
                 className="fixed z-[100] pointer-events-none"
                 style={{ display: 'none', transform: 'translate(-50%, -100%) translateY(-6px)' }}
             >
                 <div
                     className="rounded shadow-lg whitespace-nowrap"
-                    style={{ fontSize: 10, padding: '6px 8px', background: '#111827', border: '1px solid #374151' }}
+                    style={{ fontSize: 12, maxWidth: 'min(360px, 90vw)', whiteSpace: 'pre-line', overflowWrap: 'anywhere', padding: '10px 12px', background: '#111827', border: '1px solid #374151' }}
                 >
                     <div ref={ttNameRef} className="font-medium" style={{ color: 'white' }} />
                     <div className="flex items-center gap-1" style={{ color: '#9ca3af' }}>

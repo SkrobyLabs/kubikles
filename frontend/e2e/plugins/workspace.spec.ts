@@ -1,0 +1,180 @@
+import { expect, test, type Page } from '@playwright/test';
+import { launch } from './bridge';
+
+test('inspector keeps the same pod, filter and tab when resizing, expanding and returning', async ({ page }) => {
+    await launch(page, 'pods');
+    const grid = page.locator('.inspection-workspace');
+    const search = grid.locator('.inspection-list input[type=text]').first();
+    await search.fill('example-pod');
+    const row = grid.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(grid.locator('tbody tr').filter({ hasText: 'second-pod' })).toHaveCount(0);
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    const tab = grid.getByRole('tab', { name: /example-pod/ });
+    await expect(tab).toBeVisible();
+    const divider = grid.getByRole('separator', { name: 'Resize inspector' });
+    const size = Number(await divider.getAttribute('aria-valuenow'));
+    await divider.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(size + 32));
+    await grid.getByRole('button', { name: 'Dock below list' }).click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await grid.getByRole('button', { name: 'Expand inspector' }).click();
+    await expect(row).toBeHidden();
+    await grid.getByRole('button', { name: 'Back to Pods' }).click();
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await page.setViewportSize({ width: 584, height: 690 });
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(tab).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await tab.click();
+    await expect(grid.getByRole('button', { name: 'Back to Pods' })).toBeVisible();
+});
+
+test('column preview, keyboard order, width and visibility agree with the rendered pod list', async ({ page }) => {
+    await launch(page, 'pods');
+    const row = page.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(row).toBeVisible();
+    const open = page.getByRole('button', { name: 'Choose columns', exact: true });
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: 'Choose columns' });
+    await expect(dialog.locator('.column-preview')).toContainText('example-pod');
+    await expect(dialog.getByRole('checkbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: 'Status', exact: true })).toBeDisabled();
+    await dialog.getByLabel('CPU width in pixels').fill('175');
+    await dialog.getByRole('checkbox', { name: 'Memory', exact: true }).press('Alt+ArrowUp');
+    await dialog.getByRole('checkbox', { name: 'Controlled By', exact: true }).uncheck();
+    await dialog.getByRole('button', { name: 'Apply columns' }).click();
+    await expect(dialog).toHaveCount(0);
+    const fields = await row.locator('td[data-field]').evaluateAll(cells => cells.map(c => c.getAttribute('data-field')));
+    expect(fields.slice(0, 5)).toEqual(['name', 'namespace', 'status', 'memory', 'cpu']);
+    await expect(row.locator('[data-field="controlledBy"]')).toHaveCount(0);
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+    await open.click();
+    await dialog.getByRole('button', { name: 'Reset' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+});
+
+test('a saved comparison keeps its search separate and previews inaccessible scope', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('kubikles_savedviews', JSON.stringify([
+            { id: 'missing', name: 'Restricted', namespace: ['not-listed'], query: 'api', resourceType: 'pods', hiddenColumns: [], columnFilters: {} },
+        ]));
+    });
+    await launch(page, 'pods');
+    const search = page.getByLabel('Filter Pods', { exact: true });
+    await search.fill('example-pod');
+    const views = page.getByRole('button', { name: 'Saved views', exact: true });
+    await views.click();
+    const dialog = page.getByRole('dialog', { name: 'Saved views' });
+    await expect(dialog).toContainText('not-listed is missing');
+    await dialog.getByText('Save current view', { exact: false }).click();
+    await dialog.getByLabel('View name').fill('Example only');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Example only' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close saved views' }).click();
+    await search.fill('second-pod');
+    await views.click();
+    await dialog.getByRole('button', { name: 'Example only' }).click();
+    await dialog.getByRole('button', { name: 'Compare beside list' }).click();
+    const comparison = page.locator('.comparison-sheet');
+    await expect(comparison).toContainText('example-pod');
+    await expect(comparison).not.toContainText('second-pod');
+    await expect(search).toHaveValue('second-pod');
+    await expect(page.locator('.resource-body tbody')).toContainText('second-pod');
+});
+
+const t0 = Date.parse('2026-05-15T12:00:00Z');
+const sample = (value: number, minute: number) => ({ value, timestamp: t0 + minute * 60000 });
+const pod = (name: string, cpu = '500m', memory = '30Mi') => ({
+    kind: 'Pod', metadata: { namespace: 'default', name, uid: 'uid-' + name },
+    spec: { nodeName: 'worker-1', containers: [{ name: 'app', image: 'example:v1', resources: {
+        requests: { cpu, memory }, limits: { cpu: '3', memory: '4Gi' },
+    } }] },
+    status: { phase: 'Running', conditions: [{ type: 'PodScheduled', status: 'True', message: 'Scheduled by the test scheduler' }] },
+});
+const node = {
+    kind: 'Node', metadata: { name: 'worker-1', uid: 'node-1', labels: { 'topology.kubernetes.io/zone': 'eu-b' } },
+    spec: {}, status: {
+        capacity: { cpu: '4', memory: '8Gi', pods: '80' }, allocatable: { cpu: '3500m', memory: '7Gi', pods: '74' },
+        conditions: [{ type: 'Ready', status: 'True' }, {
+            type: 'MemoryPressure', status: 'True', reason: 'LowMemory', lastTransitionTime: new Date(t0 + 60000).toISOString(),
+        }],
+    },
+};
+const nodes = {
+    ListNodes: [node], ListPodsForNode: [pod('cpu-pod', '2'), pod('mem-pod', '100m', '2Gi')],
+    GetLivePodMetrics: { available: true, source: 'k8s', metrics: [
+        { namespace: 'default', name: 'cpu-pod', cpuUsage: 1500, memoryUsage: 8000000, cpuCommitted: 2000, memCommitted: 31457280 },
+        { namespace: 'default', name: 'mem-pod', cpuUsage: 150, memoryUsage: 512000000, cpuCommitted: 150, memCommitted: 2147483648 },
+    ] },
+    GetLiveNodeMetrics: { available: true, source: 'k8s', metrics: [
+        { name: 'worker-1', cpuUsage: 1650, memoryUsage: 520000000, cpuCapacity: 4000, memCapacity: 8589934592,
+            cpuRequested: 2100, memRequested: 2178940928, cpuCommitted: 2150, memCommitted: 2178940928, podCount: 2, podCapacity: 80 },
+    ] },
+    GetMetricsEventMarkers: [],
+    ReadMetricsHistory: {
+        node: { cpu: { usage: [sample(1, 0), sample(.5, 1), sample(.8, 2)] }, memory: { usage: [sample(500000, 0)] } },
+        nodeMemory: { rangeStartMs: t0, rangeEndMs: t0 + 120000, stepMs: 60000,
+            memory: { kubeletAvailable: [sample(4200000000, 0), sample(2000000000, 1)] } },
+    },
+};
+
+test('pod inspection aligns uneven readings and pins the exact identity and time', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { ListPods: [pod('checkout')], GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        pod: { containers: [{ container: 'app', cpu: [sample(20, 0), sample(42, 2)], memory: [sample(50000000, 1), sample(40000000, 2)] }] },
+    } });
+    const row = page.locator('tbody tr').filter({ hasText: 'checkout' });
+    await row.press('Enter');
+    await expect(page.getByText('Scheduled by the test scheduler')).toBeVisible();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    const pair = page.locator('.metric-pair').first();
+    await expect(pair).toContainText('42.0m');
+    await pair.getByRole('button', { name: 'Previous sample' }).click();
+    await expect(pair.locator('.metric-current').first()).toContainText('No sample');
+    await expect(pair.locator('time')).toContainText('12:01:00 UTC');
+    await pair.getByRole('button', { name: 'Memory', exact: true }).click();
+    await expect(pair.locator('.metric-plot').first()).toBeHidden();
+    await pair.getByText('Pin reading').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText('uid-checkout');
+    await expect(evidence).toContainText('12:01:00 UTC');
+    await evidence.getByText('Use as reference time').click();
+    await expect(row).toBeVisible();
+});
+
+test('node inspection ranks requests separately from usage and shows pressure transitions', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', nodes);
+    await page.getByText('worker-1', { exact: true }).first().click();
+    const rows = page.locator('.resident-entry');
+    await expect(rows.first()).toContainText('mem-pod');
+    await page.getByRole('group', { name: 'Rank pods by' }).getByText('CPU').click();
+    await expect(rows.first()).toContainText('cpu-pod');
+    await page.getByRole('group', { name: 'Measurement' }).getByText('Usage').click();
+    await expect(rows.first()).toContainText('1.5 cores');
+    await page.locator('.object-tabs').getByText('Diagnostics').click();
+    await expect(page.locator('.metric-pair')).toContainText('Available memory');
+    await page.locator('.metric-event-list summary').click();
+    await page.getByText(/MemoryPressure · True/).first().click();
+    await expect(page.locator('.metric-scrub time')).toContainText('12:01:00 UTC');
+});
+
+test('topology exposes request modes, actual usage and keyboard inspection', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', nodes);
+    await page.getByTitle('Topology view').click();
+    await page.getByRole('button', { name: 'CPU requests' }).click();
+    const square = page.locator('[data-pod-uid="uid-cpu-pod"]');
+    await square.focus();
+    const tooltip = page.getByRole('tooltip').filter({ hasText: 'cpu-pod' });
+    await expect(tooltip).toContainText('Requested');
+    await expect(tooltip).toContainText('Usage');
+    await page.getByRole('button', { name: 'Memory requests' }).click();
+    await square.press('Enter');
+    await expect(page.locator('.object-title')).toContainText('cpu-pod');
+});

@@ -14,7 +14,7 @@ import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { usePodActions } from '~/features/workloads/pods/usePodActions';
 import { ListPods } from 'wailsjs/go/app/App';
-import { getPodController } from '~/utils/k8s-helpers';
+import { getPodController, getEffectivePodStatus } from '~/utils/k8s-helpers';
 import { DeferredLogViewer, ResolvedLogViewerProps } from './log-viewer';
 import Tooltip from './Tooltip';
 import PodInfoTab from './PodInfoTab';
@@ -116,7 +116,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
     }, [pod, openDiagnostic]);
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_VOLUMES, label: 'Volumes' },
         { id: TAB_CONTAINERS, label: 'Containers' },
         { id: TAB_EVENTS, label: 'Events' },
@@ -220,7 +220,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -232,17 +232,21 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
             )}
 
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {pod.metadata?.namespace}/{pod.metadata?.name}
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <div className="object-title selectable">
+                        <span className="object-name">{pod.metadata?.name}</span>
+                        <div className="object-subtitle">
+                            <span>Pod</span><strong>{getEffectivePodStatus(pod)}</strong>
+                            <span>{pod.metadata?.namespace}</span><span>{pod.spec?.nodeName || 'Not scheduled'}</span>
+                        </div>
                     </div>
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs" role="group" aria-label="Detail sections">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -254,12 +258,12 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <fieldset disabled={!!isStale} className="object-actions">
                         {/* Port Forward Button */}
                         <Tooltip content={allPorts.length === 0 ? 'No ports to forward' : 'Port Forward'}>
                             <div className="relative" ref={portMenuRef}>
                                 <button
-                                    onClick={handlePortForwardClick}
+                                    aria-label="Port forward" onClick={handlePortForwardClick}
                                     className={`p-1.5 rounded transition-colors ${
                                         allPorts.length === 0
                                             ? 'text-gray-600 cursor-not-allowed'
@@ -294,15 +298,14 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                         </Tooltip>
                         <Tooltip content="View Logs">
                             <button
-                                onClick={handleOpenLogs}
-                                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                                aria-label="Open logs" className="inspection-primary" onClick={handleOpenLogs}
                             >
-                                <DocumentTextIcon className="w-4 h-4" />
+                                <DocumentTextIcon className="w-4 h-4" /> Open logs
                             </button>
                         </Tooltip>
                         <Tooltip content="Shell">
                             <button
-                                onClick={() => handleShell(pod)}
+                                aria-label="Shell" onClick={() => handleShell(pod)}
                                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
                                 <CommandLineIcon className="w-4 h-4" />
@@ -310,7 +313,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                         </Tooltip>
                         <Tooltip content="Edit YAML">
                             <button
-                                onClick={() => handleEditYaml(pod)}
+                                aria-label="Edit YAML" onClick={() => handleEditYaml(pod)}
                                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
                                 <PencilSquareIcon className="w-4 h-4" />
@@ -318,7 +321,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                         </Tooltip>
                         <Tooltip content="Dependencies">
                             <button
-                                onClick={() => handleShowDependencies(pod)}
+                                aria-label="Dependencies" onClick={() => handleShowDependencies(pod)}
                                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
                                 <ShareIcon className="w-4 h-4" />
@@ -350,7 +353,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                                 </Tooltip>
                             </>
                         )}
-                    </div>
+                    </fieldset>
                 </div>
             </div>
 

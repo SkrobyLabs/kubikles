@@ -1,0 +1,32 @@
+.metrics-page { container: history / inline-size; min-width: 0; }
+.metrics-page > div:first-child { background: var(--color-surface); flex-wrap: wrap; row-gap: 6px; padding-block: 9px; }
+.metrics-page > div:first-child > div { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.metrics-page > div:first-child > div > div { max-width: 100%; }
+.metrics-page > div:first-child .bg-surface-light { flex-wrap: wrap; }
+.metrics-page > div:first-child button { white-space: nowrap; }
+.metric-pair { container: pair / inline-size; }
+.metric-lens, .metric-scrub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.metric-grid, .metric-supplement { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 12px; }
+.metric-supplement { grid-template-columns: repeat(auto-fit,minmax(min(370px,100%),1fr)); }
+.metric-grid:not([data-lens=Both]) { grid-template-columns: minmax(0,1fr); }
+.metric-current, .metric-scrub, .metric-event-list { font-size: 12px; color: var(--workspace-muted); font-variant-numeric: tabular-nums; }
+.metric-current b { color: var(--color-text); padding-left: 3px; font-weight: 600; }
+.metric-lens .evidence-pin { margin-left: auto; }
+.metric-scrub { margin: 9px 0; gap: 5px; }
+.metric-scrub button, .metric-event-list button { padding: 4px; color: var(--color-primary); border-radius: 5px; }
+.metric-scrub button:hover, .metric-event-list button:hover { background: var(--workspace-tint); }
+.metric-scrub button:disabled { color: var(--workspace-muted); opacity: .5; }
+.metric-scrub svg { width: 15px; height: 15px; }
+.metric-scrub input { flex: 1 1 110px; height: 16px; accent-color: var(--color-primary); cursor: pointer; }
+.metric-event-list { max-height: 156px; overflow: auto; }
+.metric-event-list summary { cursor: pointer; }
+.metric-event-list button { display: block; text-align: left; }
+.metric-plot { position: relative; min-width: 0; }
+.metric-hairline { position: absolute; bottom: 30px; height: 150px; border-left: 1px dashed var(--color-primary); pointer-events: none; }
+@container pair (max-width: 770px) { .metric-grid { grid-template-columns: minmax(0,1fr); } }
+@container history (max-width: 640px) {
+    .metrics-page > div:first-child { padding-inline: 10px; gap: 6px; }
+    .metrics-page > div:first-child button { padding-inline: 7px; }
+    .metrics-page > .overflow-auto { padding: 10px; }
+    .metric-lens .evidence-pin { margin-left: 0; }
+}

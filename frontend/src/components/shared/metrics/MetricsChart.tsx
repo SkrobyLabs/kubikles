@@ -20,7 +20,7 @@ export const MARKER_COLORS: Record<string, { line: string; fill: string; text: s
     info: { line: 'stroke-gray-500', fill: 'fill-gray-500', text: 'text-gray-400' },
 };
 
-export const MetricsChart = React.memo(({ data, color, label, formatValue, duration, request, limit, markers, onZoomSelect, defaultLinesVisible = true }: { data: any; color: string; label: string; formatValue: (value: number) => string; duration: string; request?: any; limit?: any; markers?: EventMarker[]; onZoomSelect?: (startMs: number, endMs: number) => void; defaultLinesVisible?: boolean }) => {
+const MetricsChartBody = React.memo(({ data, color, label, formatValue, duration, request, limit, markers, onZoomSelect, defaultLinesVisible = true }: { data: any; color: string; label: string; formatValue: (value: number) => string; duration: string; request?: any; limit?: any; markers?: EventMarker[]; onZoomSelect?: (startMs: number, endMs: number) => void; defaultLinesVisible?: boolean }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -57,7 +57,6 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
 
     // Memoize all expensive chart calculations
     const chartData = useMemo(() => {
-        if (!data || data.length === 0) return null;
 
         const values = data.map((d: any) => d.value);
         const timestamps = data.map((d: any) => d.timestamp);
@@ -75,7 +74,7 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
 
         // Generate points for the line
         const points = data.map((d: any, i: number) => {
-            const x = paddingLeft + (i / (data.length - 1)) * chartWidth;
+            const x = paddingLeft + (i / Math.max(1, data.length - 1)) * chartWidth;
             const y = paddingTop + chartHeight - ((d.value - yMin) / yRange) * chartHeight;
             return { x, y, value: d.value, timestamp: d.timestamp };
         });
@@ -94,7 +93,7 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
         const xTickIndices = [0, Math.floor(data.length / 2), data.length - 1];
         const xTicks = xTickIndices.map((i: any) => ({
             timestamp: timestamps[i],
-            x: paddingLeft + (i / (data.length - 1)) * chartWidth
+            x: paddingLeft + (i / Math.max(1, data.length - 1)) * chartWidth
         }));
 
         // Y positions for request/limit lines
@@ -129,14 +128,6 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
             markerPositions,
         };
     }, [data, showRequest, showLimit, request, limit, chartWidth, chartHeight, markers]);
-
-    if (!chartData) {
-        return (
-            <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
-                No data available
-            </div>
-        );
-    }
 
     const { points, linePath, areaPath, yTicks, xTicks, currentValue, requestY, limitY, markerPositions } = chartData;
 
@@ -479,3 +470,15 @@ export const MetricsChart = React.memo(({ data, color, label, formatValue, durat
         </div>
     );
 });
+
+export function MetricsChart(props: React.ComponentProps<typeof MetricsChartBody>) {
+    const { data } = props;
+    if (!data?.length) {
+        return (
+            <div className="h-56 flex items-center justify-center text-gray-500 text-sm bg-background rounded border border-border">
+                No data available
+            </div>
+        );
+    }
+    return <MetricsChartBody {...props} />;
+}

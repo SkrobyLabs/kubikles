@@ -20,8 +20,9 @@ interface TopologyNodeData {
     isUnschedulable: boolean;
     taintCount: number;
     dimmedNamespaces: Set<string>;
-    onPodHover: (e: React.MouseEvent, pod: any) => void;
+    onPodHover: (e: React.MouseEvent | React.FocusEvent, pod: any) => void;
     onPodHoverEnd: () => void;
+    onInspect: (pod: any) => void;
     onNamespaceToggle: (ns: string) => void;
 }
 
@@ -60,6 +61,7 @@ const PodSquare = React.memo(function PodSquare({
     isDimmed,
     onHover,
     onHoverEnd,
+    onInspect,
 }: {
     pod: any;
     zoomLevel: ZoomLevel;
@@ -67,8 +69,9 @@ const PodSquare = React.memo(function PodSquare({
     resourceMaxes: ResourceMaxes;
     podMetrics?: PodMetricsMap;
     isDimmed: boolean;
-    onHover: (e: React.MouseEvent, pod: any) => void;
+    onHover: (e: React.MouseEvent | React.FocusEvent, pod: any) => void;
     onHoverEnd: () => void;
+    onInspect: (pod: any) => void;
 }) {
     const bgColor = getPodSquareColor(pod, colorMode, resourceMaxes, podMetrics);
     const size = getPodSquareSize(zoomLevel);
@@ -77,6 +80,19 @@ const PodSquare = React.memo(function PodSquare({
         <div
             className="cursor-pointer rounded-sm"
             data-pod-uid={pod.metadata?.uid}
+            role="button" tabIndex={0}
+            aria-label={`Inspect ${pod.metadata?.namespace}/${pod.metadata?.name}`}
+            aria-describedby="topology-pod-tip"
+            onFocus={e => onHover(e, pod)}
+            onBlur={onHoverEnd}
+            onKeyDown={e => {
+                if (e.key === 'Escape') onHoverEnd();
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                e.stopPropagation();
+                onHoverEnd();
+                onInspect(pod);
+            }}
             style={{
                 backgroundColor: bgColor,
                 width: size,
@@ -219,6 +235,7 @@ const TopologyNodeComponent = React.memo(function TopologyNodeComponent({ data }
                                 resourceMaxes={resourceMaxes}
                                 podMetrics={podMetrics}
                                 isDimmed={dimmedNamespaces.has(pod.metadata?.namespace || 'default')}
+                                onInspect={data.onInspect}
                                 onHover={onPodHover}
                                 onHoverEnd={onPodHoverEnd}
                             />
