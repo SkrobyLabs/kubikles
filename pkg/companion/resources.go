@@ -22,6 +22,7 @@ const companionAPI = "/companion/api/v1"
 
 func (e *serviceEpoch) registerResourceRoutes(mux *http.ServeMux) {
 	mux.Handle(companionAPI+"/contexts", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleContexts))))
+	mux.Handle(companionAPI+"/scope-access", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleScopeAccess))))
 	mux.Handle(companionAPI+"/namespaces", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleNamespaces))))
 	mux.Handle(companionAPI+"/kinds", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleKinds))))
 	mux.Handle(companionAPI+"/resources", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleResources))))

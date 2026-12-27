@@ -26,6 +26,31 @@ describe('companion resource reader', () => {
     await reader.selectContext('ctx')
     expect(reader.snapshot().namespace).toBe('')
   })
+  it('keeps a namespace through cluster kinds and counts only the most recent completed scope', async () => {
+    const nodes = { ...kind, resource: 'nodes', kind: 'Node', label: 'Nodes', namespaced: false }
+    const reader = new ReadController(new CompanionAPI(async input => {
+      if (String(input).includes('/contexts')) return json({ contexts: [{ name: 'ctx' }] })
+      if (String(input).includes('/kinds')) return json({ kinds: [kind, nodes] })
+      if (String(input).includes('/namespaces')) return json({ namespaces: [] })
+      if (String(input).includes('resource=nodes')) return json({ items: [] })
+      return json({ items: [item('api')] })
+    }))
+    await reader.initialize('ctx')
+    await reader.selectScope('ctx', 'payments')
+    expect(reader.loadedCount(kind)).toBe(1)
+    expect(reader.loadedCount(nodes)).toBeUndefined()
+    await reader.selectKind(nodes)
+    expect(reader.snapshot().namespace).toBe('')
+    expect(reader.preferredNamespace('ctx')).toBe('payments')
+    expect(reader.loadedCount(nodes)).toBe(0)
+    expect(reader.loadedCount(kind)).toBeUndefined()
+    await reader.selectKind(kind)
+    expect(reader.snapshot().namespace).toBe('payments')
+    await reader.selectScope('missing', 'other')
+    expect(reader.snapshot().context).toBe('ctx')
+    reader.clear()
+    expect(reader.loadedCount(kind)).toBeUndefined()
+  })
   it('reuses only the last complete list for the same scope while revalidating Back', async () => {
     let lists = 0
     const reader = new ReadController(new CompanionAPI(async input => {

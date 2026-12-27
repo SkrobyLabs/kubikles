@@ -114,6 +114,7 @@ export class ReadController {
 
   private openSelection(kind: ResourceKind, route?: CompanionRoute) {
     const namespace = kind.namespaced ? route?.namespace ?? this.state.namespace : ''
+    if (route?.view === 'list' && kind.namespaced) this.selectedNamespaces.set(route.context, namespace)
     this.publish({ kind, namespace })
     return route?.name && route.view !== 'list' ? this.loadDetail(route.name, route.uid) : this.loadList(kind, namespace)
   }
@@ -168,9 +169,32 @@ export class ReadController {
     return this.loadList()
   }
 
+  preferredNamespace(context: string) {
+    return context === this.state.context && this.state.kind?.namespaced
+      ? this.state.namespace : this.selectedNamespaces.get(context) ?? ''
+  }
+  async selectScope(context: string, namespace: string) {
+    if (!this.state.contexts.includes(context)) return
+    if (context === this.state.context && this.state.kind?.namespaced) {
+      if (namespace !== this.state.namespace) await this.selectNamespace(namespace)
+      return
+    }
+    this.selectedNamespaces.set(context, namespace)
+    await this.selectContext(context)
+  }
+  // Only surface counts from a complete, successful read of this exact scope.
+  // Discovery itself shouldn't enumerate objects of every kind.
+  loadedCount(kind: ResourceKind) {
+    const scope = this.listScope
+    if (!scope || !this.state.complete || this.state.stale || this.state.error ||
+        scope.context !== this.state.context || !matches(scope.kind, kind) ||
+        scope.namespace !== (kind.namespaced ? this.preferredNamespace(scope.context) : '')) return
+    return (this.state.updates ?? this.state.items).length
+  }
   async selectKind(kind: ResourceKind) {
-    this.publish({ kind, namespace: kind.namespaced ? this.state.namespace : '', items: [], updates: undefined, search: '', detail: undefined, events: undefined, complete: false })
-    await this.loadList(kind, kind.namespaced ? this.state.namespace : '')
+    const namespace = kind.namespaced ? this.preferredNamespace(this.state.context) : ''
+    this.publish({ kind, namespace, items: [], updates: undefined, search: '', detail: undefined, events: undefined, complete: false })
+    await this.loadList(kind, namespace)
   }
   async selectNamespace(namespace: string) {
     if (!this.state.kind?.namespaced) return
@@ -316,6 +340,7 @@ export class ReadController {
     const kind = this.state.kinds.find(value => matches(value, route))
     if (!kind) return this.unavailableKind()
     const namespace = kind.namespaced ? route.namespace : ''
+    if (kind.namespaced) this.selectedNamespaces.set(route.context, namespace)
     const reuse = this.hasList(kind, namespace) && !this.state.stale && !this.state.error
     this.publish({ kind, namespace, search, complete: reuse, detail: undefined, events: undefined,
       items: reuse ? this.state.items : [], updates: reuse ? this.state.updates : undefined })

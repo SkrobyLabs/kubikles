@@ -94,14 +94,24 @@ public shell has no cluster data. JSON envelopes are `{data: ...}` or
 input, 401 unauthenticated, 403 origin/CSRF/RBAC, 404 missing, 409 stale,
 410 unavailable invitation, 429 rate/PDB refusal, and 503 unavailable cluster.
 
-The later SEC/READ/LOG/ACT route owners may register only these endpoints:
+The Companion data API exposes the following routes under its versioned prefix.
 
 | Owner | Endpoints |
 | --- | --- |
 | SEC | `POST /pair`, `GET /session`, `POST /logout`, `GET /events` |
-| READ | `GET /contexts`, `/namespaces`, `/kinds`, `/resources`, `/resource` |
+| READ | `GET /contexts`, `/namespaces`, `/scope-access`, `/kinds`, `/resources`, `/resource`, `/resource-events` |
 | LOG | `GET /pods/logs` |
-| ACT | `GET /pods/eviction-preview`, `POST /pods/evictions` |
+| ACT | `GET /pods/eviction-preview`, `POST /pods/evictions`, `GET /resource-actions`, `POST /resource-actions/preview`, `POST /resource-actions/execute`, `GET /resource-actions/result` |
+
+The phone remembers the last chosen namespace separately for each context in the
+current session. A proposed context can load its namespaces without switching
+the active list. A known namespace can also be entered manually. **Compare pod
+access** requests a fixed set of Kubernetes `SelfSubjectAccessReview` checks
+for each scope. They cover listing pods, reading logs and creating an eviction.
+Only the three access decisions come back. Unavailable checks show as unknown.
+These checks do not authorize actions, predict disruption budget decisions or
+replace the target-specific review. The phone loads object counts only as part
+of a normal list read. Unread or partial lists never count as zero.
 
 All data and stream requests validate active sessions. Pair requires exact Origin;
 authenticated mutations additionally require exact Origin and

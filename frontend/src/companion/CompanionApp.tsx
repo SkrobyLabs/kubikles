@@ -5,6 +5,7 @@ import { PairPhone } from './PairPhone'
 import { ConfirmDesktop } from './SessionIdentity'
 import { PairingNotice } from './PairingNotice'
 import { ReadController, type ReadState } from './readController'
+import { kindKey } from './resourceGroups'
 import { ResourceListView } from './ResourceListView'
 import { NavigationButtons, NavigationPanel, type NavigationPanelName } from './NavigationPanel'
 import { CompanionHistory, listFallback, parseRoute, routeFromIdentity, routeURL, ScopeManager, type CompanionRoute, type HistoryMemory, type ListMemory, type ViewScope } from './navigation'
@@ -351,9 +352,9 @@ export default function CompanionApp() {
       {panel ? <>
         <button type="button" tabIndex={-1} className="companion-scrim" aria-label="Dismiss navigation" onClick={closePanel} />
         <NavigationPanel key={panel} panel={panel} state={readState} onClose={closePanel}
-          onContext={context => changeSelection(() => reads.selectContext(context), true)}
-          onNamespace={namespace => changeSelection(() => reads.selectNamespace(namespace))}
-          onKind={kind => changeSelection(() => reads.selectKind(kind))}
+          api={api} reads={reads}
+          onScope={(context, namespace) => changeSelection(() => reads.selectScope(context, namespace), context !== readState.context)}
+          onKind={kind => readState.kind && kindKey(kind) === kindKey(readState.kind) && !detailName ? closePanel() : changeSelection(() => reads.selectKind(kind))}
           session={sessionState.session} pairingNotice={pairingNotice} onLogout={() => void session.logout()} />
       </> : null}
     </header>
