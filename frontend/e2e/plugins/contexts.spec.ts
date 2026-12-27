@@ -1,0 +1,51 @@
+import { expect, test, type Page } from '@playwright/test';
+import { launch } from './bridge';
+
+const meta = (name: string, namespace = 'default') => ({ name, namespace, uid: name + '-uid', resourceVersion: '12', creationTimestamp: '2026-05-01T00:00:00Z' });
+const clickRow = async (page: Page, name: string) => {
+    await page.locator('.inspection-list tbody tr').filter({ hasText: name }).first().click();
+};
+
+const identity = { name: 'example', cluster: 'alpha', authInfo: 'ops', namespace: 'default', isActive: true, server: 'https://alpha.example' };
+const other = { name: 'backup', cluster: 'beta', authInfo: 'on-call', namespace: 'inbox', isActive: false, server: 'https://beta.example' };
+const connections = {
+    ListContexts: ['example','backup'],
+    GetContextDetails: [identity, other],
+    GetFullContextDetail: { ...other, clusterDetail: { server: other.server }, authDetail: { token: 'never-show-this', username: 'dev' } },
+    TestContextDraft: { __responses: [
+        { state: 'passed', stage: 'API reached', message: 'The current identity can read /api' },
+        { state: 'failed', stage: 'TLS', message: 'Certificate verification failed' },
+    ] },
+};
+
+test('contexts preview identity, pin scope and test a draft without changing workspace', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', connections);
+    await page.getByTitle('Manage contexts').click();
+    const picker = page.getByRole('dialog', { name: 'Contexts and pinned tabs' });
+    await expect(picker.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await picker.getByLabel('Search contexts').fill('on-call');
+    await expect(picker.locator('dd')).toContainText(['beta','https://beta.example','on-call','inbox']);
+    await picker.getByRole('button', { name: 'Test connection' }).click();
+    await expect(picker.getByText(/API reached/)).toBeVisible();
+    await picker.getByRole('button', { name: 'Edit connection' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit connection' });
+    await edit.getByRole('button', { name: 'Cluster', exact: true }).click();
+    await edit.getByLabel('Server URL').fill('https://draft.example');
+    const table = edit.getByRole('table', { name: 'Connection changes' });
+    await expect(table).toContainText('https://beta.example');
+    await expect(table).toContainText('https://draft.example');
+    await edit.getByRole('button', { name: 'Test draft' }).click();
+    await expect(edit.getByText(/Certificate verification failed/)).toBeVisible();
+    await edit.getByRole('button', { name: 'Auth', exact: true }).click();
+    await expect(edit.getByLabel('Bearer Token')).toHaveAttribute('type', 'password');
+    await edit.getByLabel('Bearer Token').fill('updated-value');
+    await expect(table).toContainText('Masked');
+    await expect(table).not.toContainText('updated-value');
+    await expect(edit.getByText(/Certificate verification failed/)).toHaveCount(0);
+    await edit.getByRole('button', { name: 'Back to contexts' }).click();
+    await edit.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(picker.getByRole('button', { name: 'Open in new tab' })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).fixtureCalls.TestContextDraft)).toEqual([['backup',{}],['backup',{server:'https://draft.example'}]]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.context-tab[aria-selected=true]')).toContainText('example');
+});

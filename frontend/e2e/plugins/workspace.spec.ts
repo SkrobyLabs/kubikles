@@ -1,51 +1,651 @@
 import { expect, test, type Page } from '@playwright/test';
 import { launch } from './bridge';
 
-const meta = (name: string, namespace = 'default') => ({ name, namespace, uid: name + '-uid', resourceVersion: '12', creationTimestamp: '2026-05-01T00:00:00Z' });
-const clickRow = async (page: Page, name: string) => {
-    await page.locator('.inspection-list tbody tr').filter({ hasText: name }).first().click();
-};
-
-const identity = { name: 'example', cluster: 'alpha', authInfo: 'ops', namespace: 'default', isActive: true, server: 'https://alpha.example' };
-const other = { name: 'backup', cluster: 'beta', authInfo: 'on-call', namespace: 'inbox', isActive: false, server: 'https://beta.example' };
-const connections = {
-    ListContexts: ['example','backup'],
-    GetContextDetails: [identity, other],
-    GetFullContextDetail: { ...other, clusterDetail: { server: other.server }, authDetail: { token: 'never-show-this', username: 'dev' } },
-    TestContextDraft: { __responses: [
-        { state: 'passed', stage: 'API reached', message: 'The current identity can read /api' },
-        { state: 'failed', stage: 'TLS', message: 'Certificate verification failed' },
-    ] },
-};
-
-test('contexts preview identity, pin scope and test a draft without changing workspace', async ({ page }) => {
-    await launch(page, 'pods', 'desktop', connections);
-    await page.getByTitle('Manage contexts').click();
-    const picker = page.getByRole('dialog', { name: 'Contexts and pinned tabs' });
-    await expect(picker.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
-    await picker.getByLabel('Search contexts').fill('on-call');
-    await expect(picker.locator('dd')).toContainText(['beta','https://beta.example','on-call','inbox']);
-    await picker.getByRole('button', { name: 'Test connection' }).click();
-    await expect(picker.getByText(/API reached/)).toBeVisible();
-    await picker.getByRole('button', { name: 'Edit connection' }).click();
-    const edit = page.getByRole('dialog', { name: 'Edit connection' });
-    await edit.getByRole('button', { name: 'Cluster', exact: true }).click();
-    await edit.getByLabel('Server URL').fill('https://draft.example');
-    const table = edit.getByRole('table', { name: 'Connection changes' });
-    await expect(table).toContainText('https://beta.example');
-    await expect(table).toContainText('https://draft.example');
-    await edit.getByRole('button', { name: 'Test draft' }).click();
-    await expect(edit.getByText(/Certificate verification failed/)).toBeVisible();
-    await edit.getByRole('button', { name: 'Auth', exact: true }).click();
-    await expect(edit.getByLabel('Bearer Token')).toHaveAttribute('type', 'password');
-    await edit.getByLabel('Bearer Token').fill('updated-value');
-    await expect(table).toContainText('Masked');
-    await expect(table).not.toContainText('updated-value');
-    await expect(edit.getByText(/Certificate verification failed/)).toHaveCount(0);
-    await edit.getByRole('button', { name: 'Back to contexts' }).click();
-    await edit.getByRole('button', { name: 'Discard', exact: true }).click();
-    await expect(picker.getByRole('button', { name: 'Open in new tab' })).toBeVisible();
-    expect(await page.evaluate(() => (window as any).fixtureCalls.TestContextDraft)).toEqual([['backup',{}],['backup',{server:'https://draft.example'}]]);
+test('inspector keeps the same pod, filter and tab when resizing, expanding and returning', async ({ page }) => {
+    await launch(page, 'pods');
+    const grid = page.locator('.inspection-workspace');
+    const search = grid.locator('.inspection-list input[type=text]').first();
+    await search.fill('example-pod');
+    const row = grid.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(grid.locator('tbody tr').filter({ hasText: 'second-pod' })).toHaveCount(0);
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    const tab = grid.getByRole('tab', { name: /example-pod/ });
+    await expect(tab).toBeVisible();
+    const divider = grid.getByRole('separator', { name: 'Resize inspector' });
+    const size = Number(await divider.getAttribute('aria-valuenow'));
+    await divider.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(size + 32));
+    await grid.getByRole('button', { name: 'Dock below list' }).click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await grid.getByRole('button', { name: 'Expand inspector' }).click();
+    await expect(row).toBeHidden();
+    await grid.getByRole('button', { name: 'Back to Pods' }).click();
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await row.click();
+    await expect(grid).toHaveAttribute('data-layout', 'below');
+    await page.setViewportSize({ width: 584, height: 690 });
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(tab).toHaveCount(1);
     await page.keyboard.press('Escape');
-    await expect(page.locator('.context-tab[aria-selected=true]')).toContainText('example');
+    await expect(row).toBeVisible();
+    await expect(search).toHaveValue('example-pod');
+    await tab.click();
+    await expect(grid.getByRole('button', { name: 'Back to Pods' })).toBeVisible();
+});
+
+test('column preview, keyboard order, width and visibility agree with the rendered pod list', async ({ page }) => {
+    await launch(page, 'pods');
+    const row = page.locator('tbody tr').filter({ hasText: 'example-pod' });
+    await expect(row).toBeVisible();
+    const open = page.getByRole('button', { name: 'Choose columns', exact: true });
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: 'Choose columns' });
+    await expect(dialog.locator('.column-preview')).toContainText('example-pod');
+    await expect(dialog.getByRole('checkbox', { name: 'Name', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: 'Status', exact: true })).toBeDisabled();
+    await dialog.getByLabel('CPU width in pixels').fill('175');
+    await dialog.getByRole('checkbox', { name: 'Memory', exact: true }).press('Alt+ArrowUp');
+    await dialog.getByRole('checkbox', { name: 'Controlled By', exact: true }).uncheck();
+    await dialog.getByRole('button', { name: 'Apply columns' }).click();
+    await expect(dialog).toHaveCount(0);
+    const fields = await row.locator('td[data-field]').evaluateAll(cells => cells.map(c => c.getAttribute('data-field')));
+    expect(fields.slice(0, 5)).toEqual(['name', 'namespace', 'status', 'memory', 'cpu']);
+    await expect(row.locator('[data-field="controlledBy"]')).toHaveCount(0);
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+    await open.click();
+    await dialog.getByRole('button', { name: 'Reset' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.locator('[data-field="cpu"]')).toHaveAttribute('style', /175px/);
+});
+
+test('a saved comparison keeps its search separate and previews inaccessible scope', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('kubikles_savedviews', JSON.stringify([
+            { id: 'missing', name: 'Restricted', namespace: ['not-listed'], query: 'api', resourceType: 'pods', hiddenColumns: [], columnFilters: {} },
+        ]));
+    });
+    await launch(page, 'pods');
+    const search = page.getByLabel('Filter Pods', { exact: true });
+    await search.fill('example-pod');
+    const views = page.getByRole('button', { name: 'Saved views', exact: true });
+    await views.click();
+    const dialog = page.getByRole('dialog', { name: 'Saved views' });
+    await expect(dialog).toContainText('not-listed is missing');
+    await dialog.getByText('Save current view', { exact: false }).click();
+    await dialog.getByLabel('View name').fill('Example only');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Example only' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close saved views' }).click();
+    await search.fill('second-pod');
+    await views.click();
+    await dialog.getByRole('button', { name: 'Example only' }).click();
+    await dialog.getByRole('button', { name: 'Compare beside list' }).click();
+    const comparison = page.locator('.comparison-sheet');
+    await expect(comparison).toContainText('example-pod');
+    await expect(comparison).not.toContainText('second-pod');
+    await expect(search).toHaveValue('second-pod');
+    await expect(page.locator('.resource-body tbody')).toContainText('second-pod');
+});
+
+const t0 = Date.parse('2026-05-15T12:00:00Z');
+const sample = (value: number, minute: number) => ({ value, timestamp: t0 + minute * 60000 });
+const pod = (name: string, cpu = '500m', memory = '30Mi') => ({
+    kind: 'Pod', metadata: { namespace: 'default', name, uid: 'uid-' + name },
+    spec: { nodeName: 'worker-1', containers: [{ name: 'app', image: 'example:v1', resources: {
+        requests: { cpu, memory }, limits: { cpu: '3', memory: '4Gi' },
+    } }] },
+    status: { phase: 'Running', conditions: [{ type: 'PodScheduled', status: 'True', message: 'Scheduled by the test scheduler' }] },
+});
+const node = {
+    kind: 'Node', metadata: { name: 'worker-1', uid: 'node-1', labels: { 'topology.kubernetes.io/zone': 'eu-b' } },
+    spec: {}, status: {
+        capacity: { cpu: '4', memory: '8Gi', pods: '80' }, allocatable: { cpu: '3500m', memory: '7Gi', pods: '74' },
+        conditions: [{ type: 'Ready', status: 'True' }, {
+            type: 'MemoryPressure', status: 'True', reason: 'LowMemory', lastTransitionTime: new Date(t0 + 60000).toISOString(),
+        }],
+    },
+};
+const nodes = {
+    ListNodes: [node], ListPodsForNode: [pod('cpu-pod', '2'), pod('mem-pod', '100m', '2Gi')],
+    GetLivePodMetrics: { available: true, source: 'k8s', metrics: [
+        { namespace: 'default', name: 'cpu-pod', cpuUsage: 1500, memoryUsage: 8000000, cpuCommitted: 2000, memCommitted: 31457280 },
+        { namespace: 'default', name: 'mem-pod', cpuUsage: 150, memoryUsage: 512000000, cpuCommitted: 150, memCommitted: 2147483648 },
+    ] },
+    GetLiveNodeMetrics: { available: true, source: 'k8s', metrics: [
+        { name: 'worker-1', cpuUsage: 1650, memoryUsage: 520000000, cpuCapacity: 4000, memCapacity: 8589934592,
+            cpuRequested: 2100, memRequested: 2178940928, cpuCommitted: 2150, memCommitted: 2178940928, podCount: 2, podCapacity: 80 },
+    ] },
+    GetMetricsEventMarkers: [],
+    ReadMetricsHistory: {
+        node: { cpu: { usage: [sample(1, 0), sample(.5, 1), sample(.8, 2)] }, memory: { usage: [sample(500000, 0)] } },
+        nodeMemory: { rangeStartMs: t0, rangeEndMs: t0 + 120000, stepMs: 60000,
+            memory: { kubeletAvailable: [sample(4200000000, 0), sample(2000000000, 1)] } },
+    },
+};
+
+test('pod inspection aligns uneven readings and pins the exact identity and time', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { ListPods: [pod('checkout')], GetMetricsEventMarkers: [], ReadMetricsHistory: {
+        pod: { containers: [{ container: 'app', cpu: [sample(20, 0), sample(42, 2)], memory: [sample(50000000, 1), sample(40000000, 2)] }] },
+    } });
+    const row = page.locator('tbody tr').filter({ hasText: 'checkout' });
+    await row.press('Enter');
+    await expect(page.getByText('Scheduled by the test scheduler')).toBeVisible();
+    await page.locator('.object-tabs').getByText('Metrics', { exact: true }).click();
+    const pair = page.locator('.metric-pair').first();
+    await expect(pair).toContainText('42.0m');
+    await pair.getByRole('button', { name: 'Previous sample' }).click();
+    await expect(pair.locator('.metric-current').first()).toContainText('No sample');
+    await expect(pair.locator('time')).toContainText('12:01:00 UTC');
+    await pair.getByRole('button', { name: 'Memory', exact: true }).click();
+    await expect(pair.locator('.metric-plot').first()).toBeHidden();
+    await pair.getByText('Pin reading').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText('uid-checkout');
+    await expect(evidence).toContainText('12:01:00 UTC');
+    await evidence.getByText('Use as reference time').click();
+    await expect(row).toBeVisible();
+});
+
+test('node inspection ranks requests separately from usage and shows pressure transitions', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', nodes);
+    await page.getByText('worker-1', { exact: true }).first().click();
+    const rows = page.locator('.resident-entry');
+    await expect(rows.first()).toContainText('mem-pod');
+    await page.getByRole('group', { name: 'Rank pods by' }).getByText('CPU').click();
+    await expect(rows.first()).toContainText('cpu-pod');
+    await page.getByRole('group', { name: 'Measurement' }).getByText('Usage').click();
+    await expect(rows.first()).toContainText('1.5 cores');
+    await page.locator('.object-tabs').getByText('Diagnostics').click();
+    await expect(page.locator('.metric-pair')).toContainText('Available memory');
+    await page.locator('.metric-event-list summary').click();
+    await page.getByText(/MemoryPressure · True/).first().click();
+    await expect(page.locator('.metric-scrub time')).toContainText('12:01:00 UTC');
+});
+
+test('topology exposes request modes, actual usage and keyboard inspection', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', nodes);
+    await page.getByTitle('Topology view').click();
+    await page.getByRole('button', { name: 'CPU requests' }).click();
+    const square = page.locator('[data-pod-uid="uid-cpu-pod"]');
+    await square.focus();
+    const tooltip = page.getByRole('tooltip').filter({ hasText: 'cpu-pod' });
+    await expect(tooltip).toContainText('Requested');
+    await expect(tooltip).toContainText('Usage');
+    await page.getByRole('button', { name: 'Memory requests' }).click();
+    await square.press('Enter');
+    await expect(page.locator('.object-title')).toContainText('cpu-pod');
+});
+
+test('metrics overview ranks pod usage, distinguishes fetch and sample age and opens history', async ({ page }) => {
+    await launch(page, 'metrics-overview', 'desktop', {
+        ...nodes, GetLiveNodeMetrics: { ...nodes.GetLiveNodeMetrics, listed: 2, oldestSampleAt: Date.now() - 300000 },
+        GetLivePodMetrics: { ...nodes.GetLivePodMetrics, listed: 3 }, GetPodYaml: JSON.stringify(pod('mem-pod')),
+        ReadMetricsHistory: { pod: { containers: [{ container: 'app', cpu: [sample(12, 0)], memory: [sample(1335000, 0)] }] } },
+    });
+    const live = page.getByRole('region', { name: 'Live consumption' });
+    await expect(live).toContainText('Oldest sample 5m ago');
+    await expect(live).toContainText('1 of 2 listed nodes reporting');
+    await live.getByRole('button', { name: 'Pods', exact: true }).click();
+    await expect(live).toContainText('2 of 3 listed pods reporting');
+    await expect(live).toContainText('Sample age unknown');
+    const first = live.locator('tbody tr').first();
+    await expect(first).toContainText('cpu-pod');
+    await live.getByRole('button', { name: 'Memory', exact: true }).click();
+    await expect(first).toContainText('mem-pod');
+    await first.getByText('History →').click();
+    await page.locator('.metric-pair').first().getByText('Pin reading').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    await expect(page.getByRole('dialog', { name: 'Pinned evidence' })).toContainText('mem-pod');
+});
+
+test('provider coverage is opt-in and distinguishes daily samples from retention', async ({ page }) => {
+    await launch(page, 'metrics-settings');
+    const service = page.getByRole('article', { name: 'ops/prometheus', exact: true });
+    await expect(service).toContainText('Retention unknown');
+    await service.getByText('Test 30-day coverage').click();
+    const report = service.getByRole('region', { name: 'Observed workload history' });
+    await expect(report).toContainText('15 of 31 checks · Oldest sample 14d ago');
+    await expect(report).toContainText('1 of 31 checks · Today only');
+    expect(await page.evaluate(() => (window as any).metricCalls.selections)).toEqual([]);
+    await page.getByText('Rescan', { exact: true }).click();
+    await expect(report).toHaveCount(0);
+});
+
+const namespaceData = {
+    kind: 'Namespace', metadata: { name: 'default', uid: 'ns-1' }, status: { phase: 'Active' },
+};
+const quota = {
+    metadata: { name: 'budget', uid: 'quota-1', namespace: 'default' },
+    spec: { hard: { 'requests.cpu': '2', pods: '40' } },
+    status: { hard: { 'requests.cpu': '2', pods: '40' }, used: { 'requests.cpu': '1500m', pods: '12' } },
+};
+
+test('namespace inspection retains visible counts and flags incomplete health and headroom', async ({ page }) => {
+    await launch(page, 'namespaces', 'desktop', {
+        ListNamespaces: [namespaceData], GetNamespaceResourceCounts: { pods: 2, services: 0, unavailable: { secrets: 'Access denied' } },
+        ListPods: [pod('checkout')], ListDeployments: { __fail: 'Forbidden to list deployments' }, ListResourceQuotas: [quota],
+    });
+    const row = page.locator('.resource-body tbody tr').first();
+    await row.press('Enter');
+    const detail = page.locator('.object-details:visible').last();
+    await expect(detail).toContainText('Access denied');
+    await expect(detail.getByRole('button', { name: '0 Services' })).toBeVisible();
+    await detail.getByRole('button', { name: 'Health' }).click();
+    await expect(detail).toContainText('Unknown · partial');
+    await expect(detail).toContainText('requests.cpu · 25%');
+    await expect(detail).toContainText('Access denied · Deployment');
+    await page.getByRole('button', { name: 'Namespace health', exact: true }).click();
+    await expect(detail).toContainText('requests.cpu · 25%');
+    await detail.getByText('Scope this tab', { exact: true }).click();
+    await expect(page.locator('.resource-body')).toContainText('checkout');
+});
+
+test('signed priority order leads to explicit pod assignments in the same inspector', async ({ page }) => {
+    const makeClass = (name: string, value: number) => ({ kind: 'PriorityClass', metadata: { name, uid: name }, value, globalDefault: value === 0, preemptionPolicy: 'Never' });
+    await launch(page, 'priorityclasses', 'desktop', {
+        ListPriorityClasses: [makeClass('batch', -100), makeClass('web', 0), makeClass('live', 800)],
+        ListPods: [{ ...pod('batch-work'), spec: { ...pod('batch-work').spec, priorityClassName: 'batch', priority: -100 } }, pod('not-assigned')],
+    });
+    const values = page.locator('.priority-value');
+    await expect(values).toHaveText(['800', '0', '-100']);
+    await page.locator('.resource-body tbody tr').last().press('Enter');
+    await page.getByRole('button', { name: 'Find pods' }).click();
+    const matches = page.getByRole('table', { name: 'Related pods' });
+    await expect(matches).toContainText('batch-work');
+    await expect(matches).not.toContainText('not-assigned');
+    await matches.getByRole('button', { name: /batch-work/ }).click();
+    await expect(page.getByText('Scheduled by the test scheduler')).toBeVisible();
+});
+
+const logTarget = pod('checkout');
+const issue = {
+    metadata: { namespace: 'default', name: 'checkout.problem', uid: 'event-456', creationTimestamp: '2026-05-15T12:00:00Z' },
+    type: 'Warning', reason: 'BackOff', message: 'Retrying checkout', count: 4,
+    involvedObject: { kind: 'Pod', namespace: 'default', name: 'checkout', uid: 'uid-checkout', fieldPath: 'spec.containers{app}' },
+    firstTimestamp: '2026-05-15T12:00:00Z', lastTimestamp: '2026-05-15T12:01:00Z',
+};
+const logFixtures = {
+    ListPods: [logTarget], GetPodYaml: JSON.stringify(logTarget), ListEvents: [issue],
+    GetPodLogs: {
+        __current: '2026-05-15T12:00:58.141111111Z Before retry\n2026-05-15T12:01:01.120000002Z After retry\n',
+        __previous: '2026-05-15T11:59:00.123456789Z Failed retry on previous container\n',
+    },
+    GetPodLogsBefore: { logs: '', hasMore: false }, GetPodLogsAfter: { logs: '', hasMore: false },
+};
+
+test('event groups retain counts and jump to output near the last occurrence', async ({ page }) => {
+    await launch(page, 'events', 'desktop', logFixtures);
+    await expect(page.locator('.resource-body')).toContainText('Retrying checkout');
+    await page.getByRole('button', { name: 'Group by object' }).click();
+    const group = page.locator('.event-group').first();
+    await expect(group).toContainText('4 occurrences');
+    await group.locator('summary').click();
+    await group.getByText('Mark last').click();
+    await group.getByText('Logs at this time').last().click();
+    await expect(page.locator('[data-marker=true]')).toContainText('After retry');
+    expect(await page.evaluate(() => (window as any).logReads[0])).toEqual(['default', 'checkout', 'app', true, false, '2026-05-15T12:00:30.000Z']);
+});
+
+test('previous logs preserve search and pin exact line and source identity', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', logFixtures);
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    await page.getByRole('button', { name: 'Open logs' }).click();
+    const logs = page.locator('.log-viewer');
+    await expect(logs).toContainText('After retry');
+    await logs.getByRole('button', { name: 'Search output' }).click();
+    const input = logs.locator('.log-search input').first();
+    await input.fill('retry');
+    await input.press('Enter');
+    await logs.getByRole('button', { name: 'Previous container logs' }).click();
+    await expect(logs).toContainText('previous container');
+    await expect(input).toHaveValue('retry');
+    await logs.getByRole('button', { name: 'Show timestamps' }).click();
+    await logs.getByRole('button', { name: /Inspect log line at/ }).first().click();
+    await logs.getByText('Pin previous line').click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText('uid-checkout');
+    await expect(evidence).toContainText('11:59:00.123456789Z');
+    await expect(evidence).toContainText('Previous container logs');
+});
+
+test('event log jump refuses to follow a replacement pod with an identical name', async ({ page }) => {
+    await launch(page, 'events', 'desktop', { ...logFixtures, GetPodYaml: JSON.stringify({
+        ...logTarget, metadata: { ...logTarget.metadata, uid: 'replacement' },
+    }) });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    await page.getByText('Logs at this time').first().click();
+    await expect(page.getByText('This name now belongs to another object.')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).logReads)).toBeUndefined();
+});
+
+const meta = (name: string, owner?: { kind: string; metadata: { name: string; uid: string } }) => ({
+    name, namespace: 'default', uid: name + '-uid', creationTimestamp: '2026-05-01T00:00:00Z',
+    ownerReferences: owner ? [{ kind: owner.kind, controller: true, name: owner.metadata.name, uid: owner.metadata.uid }] : [],
+});
+const deployment = { kind: 'Deployment', metadata: meta('orders'),
+    spec: { replicas: 2, selector: { matchLabels: { app: 'orders' } }, template: { spec: { containers: [{ name: 'api', image: 'app:v2' }] } } },
+    status: { readyReplicas: 1, updatedReplicas: 2, availableReplicas: 1, replicas: 2 } };
+const replica = (n: number) => ({ kind: 'ReplicaSet', metadata: {
+    ...meta('orders-' + n, deployment), annotations: { 'deployment.kubernetes.io/revision': String(n) } },
+    spec: { replicas: n === 2 ? 2 : 0, template: { spec: { containers: [{ name: 'api', image: 'app:v' + n }] } } },
+    status: { replicas: n === 2 ? 2 : 0, readyReplicas: n === 2 ? 1 : 0 },
+});
+const rollout = { ListDeployments: [deployment], GetDeploymentYaml: JSON.stringify(deployment),
+    ListReplicaSets: [replica(1), replica(2), { ...replica(3), metadata: meta('no-owner') }],
+    ListPods: [{ ...pod('orders-current'), metadata: meta('orders-current', replica(2)) },
+        { ...pod('orders-old'), metadata: meta('orders-old', replica(1)) }] };
+
+test('deployment revisions compare retained templates and only show pods from the selected set', async ({ page }) => {
+    await launch(page, 'deployments', 'desktop', rollout);
+    const list = page.locator('.resource-body');
+    await expect(list).toContainText('Desired');
+    await expect(list).toContainText('Updated');
+    await expect(list).toContainText('Available');
+    await list.locator('tbody tr').first().press('Enter');
+    const table = page.getByRole('table', { name: 'Retained revisions' });
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await table.getByText('Revision 2').click();
+    const diff = page.getByRole('table', { name: 'Changed fields' });
+    await expect(diff).toContainText('spec.containers.api.image');
+    await expect(diff).toContainText('app:v1');
+    await expect(diff).toContainText('app:v2');
+    await expect(page.getByRole('table', { name: 'Related pods' })).toContainText('orders-current');
+    await expect(page.getByRole('table', { name: 'Related pods' })).not.toContainText('orders-old');
+});
+
+test('replica owner groups separate missing controller references from retained sets', async ({ page }) => {
+    await launch(page, 'replicasets', 'desktop', rollout);
+    await expect(page.locator('.resource-body')).toContainText('orders-1');
+    await page.getByRole('button', { name: 'Group by owner' }).click();
+    await expect(page.getByText('2 retained')).toBeVisible();
+    await page.getByText('2 retained').click();
+    await page.getByText('Revision 2').click();
+    await expect(page.getByRole('table', { name: 'Related pods' })).toContainText('orders-current');
+    await page.getByText('Missing controller only').click();
+    await expect(page.locator('.event-group')).toHaveCount(1);
+    await expect(page.locator('.event-group')).toContainText('No controller reference');
+});
+
+const sts = { kind: 'StatefulSet', metadata: meta('db'),
+    spec: { replicas: 2, ordinals: { start: 3 }, serviceName: 'db', selector: { matchLabels: { app: 'db' } },
+        volumeClaimTemplates: [{ metadata: { name: 'data' } }], template: deployment.spec.template },
+    status: { replicas: 2, readyReplicas: 1, currentRevision: 'db-old', updateRevision: 'db-new' } };
+const claim = { kind: 'PersistentVolumeClaim', metadata: meta('data-db-4'), spec: {
+    resources: { requests: { storage: '2Gi' } }, storageClassName: 'fast',
+}, status: { phase: 'Pending' } };
+const claimEvent = { ...issue, involvedObject: { kind: claim.kind, name: claim.metadata.name, uid: claim.metadata.uid, namespace: 'default' },
+    message: 'Waiting for the volume provisioner' };
+
+test('a nonzero StatefulSet ordinal identifies its revision, binding and events', async ({ page }) => {
+    await launch(page, 'statefulsets', 'desktop', { ListStatefulSets: [sts], GetStatefulSetYaml: JSON.stringify(sts),
+        ListPVCs: [claim], ListEvents: [claimEvent], ListPods: [{ ...pod('db-4'), metadata: { ...meta('db-4', sts), labels: { 'controller-revision-hash': 'db-old' } },
+            spec: { ...pod('db-4').spec, volumes: [{ name: 'data', persistentVolumeClaim: { claimName: 'data-db-4' } }] },
+            status: { phase: 'Pending', conditions: [{ type: 'Ready', status: 'False' }] } }],
+    });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const slots = page.getByRole('region', { name: 'Ordinal placement' });
+    await expect(slots).toContainText('Ordinals · 3–4');
+    await slots.getByText('Slot 4').click();
+    await expect(slots).toContainText('db-old');
+    await expect(slots).toContainText('Mounted reference · Pending');
+    await expect(slots).toContainText('Waiting for the volume provisioner');
+});
+
+test('daemon coverage separates hard mismatches from unscheduled, unavailable and unknown', async ({ page }) => {
+    const daemon = { kind: 'DaemonSet', metadata: meta('agent'),
+        spec: { selector: { matchLabels: { app: 'agent' } }, template: { spec: { nodeSelector: { pool: 'web' }, containers: [] } } },
+        status: { desiredNumberScheduled: 3, currentNumberScheduled: 1, numberReady: 0, numberUnavailable: 3 } };
+    const nodes = [1,2,3,4].map(i => ({ ...node, metadata: { name: 'node-' + i, uid: 'node-' + i, labels: { pool: i === 4 ? 'batch' : 'web' } } }));
+    await launch(page, 'daemonsets', 'desktop', { ListDaemonSets: [daemon], ListNodes: nodes,
+        ListPods: [
+            { ...pod('lost'), metadata: meta('lost', daemon), spec: { nodeName: 'node-1' }, status: { conditions: [{ type: 'Ready', status: 'False' }] } },
+            { ...pod('pending'), metadata: meta('pending', daemon), spec: { affinity: { nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: {
+                nodeSelectorTerms: [{ matchFields: [{ key: 'metadata.name', operator: 'In', values: ['node-2'] }] }] } } } },
+                status: { phase: 'Pending', conditions: [{ type: 'PodScheduled', message: 'Insufficient cpu' }] } },
+        ] });
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const placement = page.getByRole('region', { name: 'DaemonSet coverage' });
+    for (const state of ['Unavailable', 'Unscheduled', 'Ineligible', 'Unknown'])
+        await expect(placement.locator('[data-state="' + state + '"]')).toHaveCount(1);
+    await placement.locator('[data-state="Unscheduled"]').click();
+    await expect(placement).toContainText('Insufficient cpu');
+});
+
+const cron = {
+    kind: 'CronJob', metadata: meta('nightly'), spec: { schedule: '0 8 * * *', timeZone: 'Asia/Bangkok',
+        suspend: true, concurrencyPolicy: 'Forbid', jobTemplate: { spec: { template: deployment.spec.template } } },
+    status: { active: [{ name: 'nightly-1' }] },
+};
+const job = { kind: 'Job', metadata: meta('nightly-1', cron), spec: { completions: 1, template: deployment.spec.template },
+    status: { startTime: issue.firstTimestamp, failed: 1, conditions: [{ type: 'Failed', status: 'True', lastTransitionTime: issue.lastTimestamp }] } };
+const failed = { ...pod('nightly-attempt'), metadata: meta('nightly-attempt', job), status: { phase: 'Failed',
+    containerStatuses: [{ name: 'app', state: { terminated: { exitCode: 137, reason: 'OOMKilled',
+        startedAt: issue.firstTimestamp, finishedAt: issue.lastTimestamp } } }] } };
+const jobFixtures = { ...logFixtures, ListJobs: [job], ListPods: [failed], GetPodYaml: JSON.stringify(failed), ListCronJobs: [cron] };
+
+test('failed jobs show the last exit with a bounded duration and the exact pod logs', async ({ page }) => {
+    await launch(page, 'jobs', 'desktop', jobFixtures);
+    const list = page.locator('.resource-body');
+    for (const field of ['Succeeded', 'Failed', 'Active', 'Duration']) await expect(list).toContainText(field);
+    await list.locator('tbody tr').first().press('Enter');
+    const attempts = page.getByRole('region', { name: 'Job attempts' });
+    await expect(attempts).toContainText('OOMKilled');
+    await expect(attempts).toContainText('Exit 137');
+    await expect(attempts).toContainText('1m');
+    await attempts.getByRole('button', { name: 'Logs', exact: true }).click();
+    await expect(page.locator('.log-viewer')).toContainText('After retry');
+    expect(await page.evaluate(() => (window as any).logReads[0][1])).toBe('nightly-attempt');
+});
+
+test('suspended CronJob separates zoned projections and retained Jobs from actual runs', async ({ page }) => {
+    await launch(page, 'cronjobs', 'desktop', jobFixtures);
+    await expect(page.locator('.resource-body')).toContainText('Asia/Bangkok');
+    await page.locator('.resource-body tbody tr').first().press('Enter');
+    const schedule = page.getByRole('region', { name: 'Schedule and owned Jobs' });
+    await expect(schedule).toContainText('Suspended · Times show');
+    await expect(schedule).toContainText('Forbid');
+    await schedule.getByRole('button', { name: 'Later' }).click();
+    await expect(schedule).toContainText('Projection 2 / 10');
+    await expect(schedule.locator('time')).toHaveAttribute('datetime', /T01:00:00.000Z/);
+    await schedule.getByText('nightly-1').click();
+    await expect(page.getByRole('region', { name: 'Job attempts' })).toContainText('Exit 137');
+});
+
+const certText = '-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----';
+const tlsSecret = { metadata: { ...meta('web-tls'), resourceVersion: '42', annotations: { copy: 'PRIVATE-ANNOTATION' } },
+    type: 'kubernetes.io/tls', data: { 'tls.crt': btoa(certText), 'tls.key': btoa('SYNTHETIC-ONLY') } };
+const secretRefs = {
+    ListSecretsMetadata: [{ metadata: tlsSecret.metadata, dataKeys: 2, type: tlsSecret.type }], GetSecretYaml: JSON.stringify(tlsSecret),
+    ListIngresses: [{ metadata: meta('gateway'), spec: { tls: [{ secretName: 'web-tls', hosts: ['api.example.org', 'old.other.org'] }] } }],
+    ListPods: [{ metadata: meta('sidecar'), spec: { containers: [{ name: 'app', env: [
+        { name: 'TLS_KEY', valueFrom: { secretKeyRef: { name: 'web-tls', key: 'tls.key' } } },
+    ] }] } }],
+    ListDaemonSets: { __fail: 'forbidden' },
+};
+test('Secret keys show visible consumers, mask by default and never echo change values', async ({ page }) => {
+    await launch(page, 'secrets', 'desktop', secretRefs);
+    const row = page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' });
+    await expect(row).toContainText('2 keys');
+    await row.click();
+    const editor = page.locator('.data-editor');
+    await editor.getByRole('button', { name: 'tls.key' }).click();
+    await expect(editor.getByLabel('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Find consumers' }).click();
+    await expect(editor).toContainText('could not list DaemonSet');
+    await editor.getByRole('button', { name: /TLS_KEY/ }).click();
+    await expect(editor).toContainText('spec.containers[0].env[0].valueFrom.secretKeyRef.key');
+    await editor.getByRole('button', { name: 'Reveal for 30s' }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('SYNTHETIC-ONLY');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Replace value' }).click();
+    await editor.getByPlaceholder('Value', { exact: true }).fill('NEW-SYNTHETIC');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    const review = editor.getByRole('table', { name: 'Masked Secret changes' });
+    await expect(review).toContainText('tls.key');
+    await expect(review).toContainText('Masked');
+    for (const text of ['SYNTHETIC', btoa('NEW-SYNTHETIC'), btoa('SYNTHETIC-ONLY'), 'PRIVATE-ANNOTATION'])
+        await expect(editor).not.toContainText(text);
+});
+
+test('ConfigMap draft keeps binary bytes, detects a newer revision and blocks a stale save', async ({ page }) => {
+    const original = { metadata: { name: 'test-map', namespace: 'default', uid: '1', resourceVersion: '40' },
+        data: { chain: 'before' }, binaryData: { image: '/w==' } };
+    const changed = { ...original, metadata: { ...original.metadata, resourceVersion: '41' }, data: { chain: 'another' } };
+    await launch(page, 'configmaps', 'desktop', { GetConfigMapYaml: { __responses: [JSON.stringify(original), JSON.stringify(changed)] } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'test-map' }).click();
+    const editor = page.locator('.data-editor');
+    await editor.getByPlaceholder('Value', { exact: true }).fill('new draft');
+    await expect(editor).toContainText('Edited');
+    await editor.getByRole('button', { name: /image/ }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('/w==');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    await expect(editor).toContainText('revision changed to 41');
+    await expect(editor).toContainText('new draft');
+    await expect(editor).toContainText('another');
+    await expect(editor.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+});
+
+test('TLS viewer steps through possible issuers and checks only explicitly linked TLS hosts', async ({ page }) => {
+    const cert = (name: string, issuer: string) => ({
+        isCertificate: true, daysUntilExpiry: 35, validityPercentage: 60, notBefore: '2025-01-01', notAfter: '2027-01-01',
+        subjectRaw: 'CN=' + name, issuerRaw: 'CN=' + issuer, subject: { commonName: name }, issuer: { commonName: issuer },
+    });
+    await launch(page, 'secrets', 'desktop', { ...secretRefs, GetAllCertificateInfo: [
+        { ...cert('example.org', 'intermediate'), dnsNames: ['*.example.org'] }, cert('intermediate', 'root'),
+    ] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' }).click();
+    await page.getByRole('button', { name: 'Find consumers' }).click();
+    await expect(page.locator('.data-editor')).toContainText('gateway');
+    await page.getByRole('button', { name: 'View certificate details' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Certificate details' });
+    await expect(viewer).toContainText('SAN matches *.example.org');
+    await expect(viewer).toContainText('No matching DNS SAN');
+    await viewer.getByRole('button', { name: 'Inspect possible issuer · 2' }).click();
+    await expect(viewer).toContainText('Issuer absent from the bundle');
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(page.locator('.data-editor')).toBeVisible();
+});
+
+test('a timed reveal expires and saving only the reviewed key retains its sibling and original revision', async ({ page }) => {
+    const next = { ...tlsSecret, data: { ...tlsSecret.data, 'tls.key': btoa('REPLACED') } };
+    await launch(page, 'secrets', 'desktop', { ...secretRefs, UpdateSecretYaml: { __responses: [null] },
+        GetSecretYaml: { __responses: [tlsSecret, tlsSecret, tlsSecret, { ...next, metadata: { ...next.metadata, resourceVersion: '43' } }].map(d => JSON.stringify(d)) } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'web-tls' }).click();
+    const editor = page.locator('.data-editor');
+    await editor.getByRole('button', { name: 'tls.key' }).click();
+    await page.clock.install();
+    await editor.getByRole('button', { name: 'Reveal for 30s' }).click();
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveValue('SYNTHETIC-ONLY');
+    await page.clock.fastForward(31000);
+    await expect(editor.getByPlaceholder('Value', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Replace value' }).click();
+    await editor.getByPlaceholder('Value', { exact: true }).fill('REPLACED');
+    await editor.getByRole('button', { name: 'Review changes' }).click();
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor).toContainText('rev 43');
+    const writes = await page.evaluate(() => (window as any).fixtureCalls.UpdateSecretYaml);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0][2])).toEqual(next);
+});
+
+const autoscaler = { metadata: meta('orders-scale'), spec: { scaleTargetRef: { kind: 'Deployment', name: 'orders' },
+    minReplicas: 1, maxReplicas: 8, metrics: ['cpu', 'memory'].map(name => ({ type: 'Resource', resource: {
+        name, target: { type: 'Utilization', averageUtilization: 65 },
+    } })) }, status: { currentReplicas: 2, desiredReplicas: 3,
+    currentMetrics: [{ type: 'Resource', resource: { name: 'memory', current: { averageUtilization: 80 } } }],
+    conditions: [{ type: 'ScalingActive', reason: 'FailedGetResourceMetric', status: 'False', message: 'No CPU sample' }] } };
+const requestQuota = { metadata: meta('budget'), spec: { hard: { 'requests.cpu': '1', 'requests.memory': '4Gi' } },
+    status: { used: { 'requests.cpu': '900m', 'requests.memory': '2Gi' } } };
+
+test('autoscaler metrics stay paired when the CPU sample is unavailable', async ({ page }) => {
+    await launch(page, 'hpas', 'desktop', { ListHPAs: [autoscaler] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'orders-scale' }).click();
+    const grid = page.getByRole('table', { name: 'Scaling metrics' });
+    await expect(grid.locator('tr').filter({ hasText: 'memory' })).toContainText('80%');
+    await grid.locator('tr').filter({ hasText: 'cpu' }).getByRole('button', { name: 'Unavailable' }).click();
+    await expect(page.locator('.inspection-card').filter({ hasText: 'Observed and target' })).toContainText('FailedGetResourceMetric');
+});
+
+test('stale disruption budgets distinguish expression selectors from all pods', async ({ page }) => {
+    const budget = { metadata: { ...meta('web-slo'), generation: 4 },
+        spec: { minAvailable: 2, selector: { matchExpressions: [{ key: 'tier', operator: 'In', values: ['web'] }] } },
+        status: { observedGeneration: 3, currentHealthy: 1, desiredHealthy: 2, disruptionsAllowed: 0 } };
+    await launch(page, 'pdbs', 'desktop', { ListPDBs: [budget], ListPods: [
+        { metadata: { ...meta('web-1'), labels: { tier: 'web' } } }, { metadata: meta('other-1') },
+    ] });
+    const row = page.locator('.inspection-list tbody tr').filter({ hasText: 'web-slo' });
+    await expect(row).toContainText('Stale');
+    await row.click();
+    const table = page.getByRole('table', { name: 'Related pods' });
+    await expect(table).toContainText('web-1');
+    await expect(table).not.toContainText('other-1');
+    await expect(page.locator('.object-details')).toContainText('tier In (web)');
+});
+
+test('quota comparison orders headroom within a resource and links exact admission messages', async ({ page }) => {
+    const small = { ...requestQuota, metadata: meta('smaller'), status: { used: { 'requests.cpu': '980m' } } };
+    await launch(page, 'resourcequotas', 'desktop', { ListResourceQuotas: [requestQuota, small], ListEvents: [
+        { metadata: meta('rejected'), reason: 'FailedCreate', message: 'exceeded quota: budget, requested: cpu=1' },
+        { metadata: meta('other'), reason: 'FailedCreate', message: 'exceeded quota: budget-dev, requested: cpu=1' },
+    ] });
+    await page.getByRole('button', { name: 'Headroom', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Quota headroom' });
+    await expect(table.locator('tbody tr').first()).toContainText('smaller');
+    await table.getByRole('button', { name: 'budget', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Find admission events' }).click();
+    await expect(page.locator('.object-details:visible')).toContainText('exceeded quota: budget,');
+    await expect(page.locator('.object-details:visible')).not.toContainText('budget-dev');
+});
+
+test('container and claim requests use distinct bounds', async ({ page }) => {
+    await launch(page, 'limitranges', 'desktop', { ListLimitRanges: [{ metadata: meta('defaults'),
+        spec: { limits: [{ type: 'Container', min: { cpu: '50m' }, max: { cpu: '1' } },
+            { type: 'PersistentVolumeClaim', min: { storage: '1Gi' } }] } }] });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'defaults' }).click();
+    await page.getByLabel('Container request', { exact: true }).fill('2');
+    await expect(page.getByText('Above maximum', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Claim', exact: true }).click();
+    await page.getByLabel('PersistentVolumeClaim request').fill('500Mi');
+    await expect(page.getByText('Below minimum', { exact: true })).toBeVisible();
+});
+
+test('renewal estimates freeze a common reference across leases', async ({ page }) => {
+    const lease = (name: string, when: string) => ({ metadata: meta(name),
+        spec: { holderIdentity: 'worker', renewTime: when, leaseDurationSeconds: 15 } });
+    await launch(page, 'leases', 'desktop', { ListLeases: [
+        lease('early', '2020-01-01T00:00:00Z'), lease('late', '2090-01-01T00:00:00Z'),
+    ] });
+    await page.getByRole('button', { name: 'Renewals', exact: true }).click();
+    await page.getByRole('button', { name: 'Freeze time' }).click();
+    const table = page.getByRole('table', { name: 'Lease timing' });
+    await expect(table).toContainText('Possible clock skew');
+    await expect(table).toContainText('Past estimate');
+    await expect(page.getByRole('button', { name: 'Resume clock' })).toBeVisible();
+});
+
+test('scale preview shows projected resources and blocks a same-name replacement', async ({ page }) => {
+    const item = { ...deployment, spec: { ...deployment.spec, template: { spec: { containers: [{ name: 'api', image: 'api',
+        resources: { requests: { cpu: '250m', memory: '512Mi' } } }] } } } };
+    await launch(page, 'deployments', 'desktop', { ...rollout, ListDeployments: [item], ListResourceQuotas: [requestQuota],
+        ListHPAs: [autoscaler], GetDeploymentYaml: JSON.stringify(item), ScaleDeployment: { __responses: [null] } });
+    await page.locator('.inspection-list tbody tr').filter({ hasText: 'orders' }).click();
+    await page.getByTitle('Click to scale').click();
+    const dialog = page.getByRole('dialog', { name: 'Scale Deployment' });
+    await dialog.getByLabel('New replica count').fill('4');
+    await expect(dialog).toContainText('+500m');
+    await expect(dialog).toContainText('+1 GiB');
+    await expect(dialog).toContainText('-400m');
+    await expect(dialog).toContainText('orders-scale may override');
+    await page.evaluate((next) => {
+        (window as any).go.app.App.GetDeploymentYaml = async () => JSON.stringify(next);
+    }, { ...item, metadata: { ...meta('orders'), uid: 'replaced' } });
+    await dialog.getByRole('button', { name: 'Scale', exact: true }).click();
+    await expect(dialog).toContainText('another object');
+    expect(await page.evaluate(() => (window as any).fixtureCalls?.ScaleDeployment)).toBeUndefined();
 });
