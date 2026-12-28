@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatAge, formatBytes, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
+import { formatAge, formatBytes, formatCompactUsage, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
 
 describe('formatAge', () => {
     beforeEach(() => {
@@ -70,6 +70,24 @@ describe('formatAge', () => {
     it('handles edge case at 24 hours', () => {
         // Exactly 24 hours should show 1d
         expect(formatAge('2024-01-14T12:00:00.000Z')).toBe('1d');
+    });
+});
+
+describe('compact resource usage', () => {
+    it.each([
+        ['memory', 0, '0B'], ['memory', 999, '999B'], ['memory', 1000, '1KB'],
+        ['memory', 999_499, '999KB'], ['memory', 999_500, '1MB'],
+        ['memory', 1_800_000, '1.8MB'], ['memory', 2_540_000_000, '2.54GB'],
+        ['memory', 1_250_000_000_000, '1.25TB'], ['memory', 1e15, '1PB'],
+        ['cpu', 0, '0m'], ['cpu', 0.2, '<1m'], ['cpu', 721, '721m'],
+        ['cpu', 999.9, '1c'], ['cpu', 1000, '1c'], ['cpu', 1832, '1.83c'],
+        ['cpu', 3800, '3.8c'], ['cpu', 32800, '32.8c'], ['cpu', 197000, '197c'],
+    ])('formats %s %s as %s', (kind, value, label) => {
+        expect(formatCompactUsage(kind, value)).toBe(label);
+    });
+    it.each([undefined, null, -1, NaN, Infinity])('leaves missing or invalid readings unreported (%s)', value => {
+        expect(formatCompactUsage('cpu', value)).toBe('—');
+        expect(formatCompactUsage('memory', value)).toBe('—');
     });
 });
 

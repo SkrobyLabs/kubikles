@@ -616,3 +616,53 @@ test('settings captures the first JSON edit while Monaco is still attaching the 
         kubernetes: { apiTimeoutMs: 81234 },
     });
 });
+
+test('CPU and memory appearance previews real meters, persists and restores the percentage view', async ({ page }) => {
+    const node = { metadata: { name: 'worker', uid: 'worker-uid' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } };
+    const reading = {
+        name: 'worker', cpuUsage: 721, cpuCapacity: 3800, cpuRequested: 3100, cpuCommitted: 3270,
+        memoryUsage: 2_540_000_000, memCapacity: 3_750_000_000, memRequested: 2_810_000_000, memCommitted: 3_000_000_000,
+        podCount: 4, podCapacity: 60,
+    };
+    await launch(page, 'nodes', 'desktop', { ListNodes: [node], GetCurrentTheme: dark, GetThemes: [dark, light],
+        GetLiveNodeMetrics: { available: true, source: 'k8s', sourceLabel: 'Kubernetes Metrics API', metrics: [reading] } });
+    const meters = page.locator('.resource-body .resource-meter');
+    const cpu = meters.first();
+    const memory = meters.last();
+    await expect(meters).toHaveText(['19%', '68%']);
+    const dialog = await openSettings(page, 'Appearance');
+    const select = dialog.getByLabel('CPU and memory display', { exact: true });
+    const sample = dialog.getByRole('group', { name: 'Sample resource usage' });
+    await expect(select).toHaveValue('bar');
+    await select.selectOption('value');
+    await expect(sample.locator('.resource-meter')).toHaveText(['721m', '2.54GB']);
+    await expect(meters).toHaveText(['721m', '2.54GB']);
+    await expect(meters.locator('.resource-meter-track')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close Settings' }).click();
+    await cpu.hover();
+    const tip = page.getByRole('tooltip').filter({ hasText: 'Committed' });
+    await expect(tip).toContainText('Kubernetes Metrics API');
+    await expect(tip).toContainText('3.8 cores');
+    await expect(tip).toContainText('86%');
+    await page.reload();
+    await expect(cpu).toHaveText('721m');
+    await openSettings(page, 'Appearance');
+    await select.selectOption('bar-value');
+    await expect(meters.locator('small')).toHaveText(['721m', '2.54GB']);
+    await expect(memory.locator(':scope > span')).toHaveText('68%');
+    await dialog.getByRole('button', { name: 'Close Settings' }).click();
+    await page.locator('.resource-body tr[data-index]').first().press('Enter');
+    for (const meter of [cpu, memory]) {
+        await expect.poll(() => meter.evaluate(el => {
+            const track = el.querySelector('.resource-meter-track')!.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(el.querySelector('small')!);
+            const label = range.getBoundingClientRect();
+            return label.top >= track.bottom && Math.abs(label.left + label.width / 2 - track.left - track.width / 2) < 1;
+        })).toBe(true);
+    }
+    await openSettings(page, 'Appearance');
+    await dialog.getByRole('button', { name: 'Reset CPU and memory display' }).click();
+    await expect(select).toHaveValue('bar');
+    await expect(meters).toHaveText(['19%', '68%']);
+});

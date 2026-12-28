@@ -1,3 +1,5 @@
+import { defaultResourceMeterMode } from './resourceMeter';
+
 // Configuration schema - single source of truth for property metadata
 export const configSchema: Record<string, any> = {
     plugins: {
@@ -286,6 +288,17 @@ export const configSchema: Record<string, any> = {
             label: 'Compact rows',
             description: 'Fit more objects in resource lists. Cells with multiple lines can still grow.',
             default: false
+        },
+        resourceMeterMode: {
+            type: 'enum',
+            label: 'CPU and memory display',
+            description: 'Choose how resource lists and node topology show live usage. Values use millicores (m), cores (c) and decimal memory units.',
+            options: [
+                { value: 'bar', label: 'Bar and percentage' },
+                { value: 'value', label: 'Current value' },
+                { value: 'bar-value', label: 'Bar with value below' },
+            ],
+            default: defaultResourceMeterMode
         },
         theme: {
             type: 'enum',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resourceMeterModes } from '~/config/resourceMeter';
 
 /**
  * Zod schema for app configuration validation
@@ -87,6 +88,7 @@ const uiConfigSchema = z.object({
     monoFont: z.string().optional(),
   }).optional(),
   compactRows: z.boolean().optional(),
+  resourceMeterMode: z.enum(resourceMeterModes).optional(),
   searchDebounceMs: z.number().int().min(0).max(1000).optional(),
   copyFeedbackMs: z.number().int().min(500).max(5000).optional(),
   scrollZoomEnabled: z.boolean().optional(),

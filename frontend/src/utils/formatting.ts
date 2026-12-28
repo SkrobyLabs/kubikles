@@ -62,13 +62,36 @@ export const formatAge = (timestamp: string | undefined): string => {
     return remainingDays > 0 ? `${years}y ${remainingDays}d` : `${years}y`;
 };
 
+const decimalByteUnits = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+
+// Use the same decimal memory units as the detailed readings. Three significant
+// digits keep small differences visible (2.54GB), without padding values like 1KB.
+export function formatCompactUsage(kind: 'cpu' | 'memory', value?: number | null): string {
+    if (value == null || !Number.isFinite(value) || value < 0) return '—';
+    const smallest = kind === 'cpu' ? 'm' : 'B';
+    if (value === 0) return '0' + smallest;
+    if (value < 1) return '<1' + smallest;
+    if (kind === 'cpu') {
+        if (Math.round(value) < 1000) return Math.round(value) + 'm';
+        return Number((value / 1000).toPrecision(3)) + 'c';
+    }
+
+    let amount = value;
+    let unit = 0;
+    // Promote at the rounding boundary, so 999,900 bytes reads 1MB.
+    while (amount >= 999.5 && unit < decimalByteUnits.length - 1) {
+        amount /= 1000;
+        unit++;
+    }
+    return Number(amount.toPrecision(3)) + decimalByteUnits[unit];
+}
+
 export const formatBytes = (bytes: number | null | undefined): string => {
     if (bytes === 0 || bytes == null) return '0 B';
     const k = 1000;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(Math.abs(bytes)) / Math.log(k));
+    const i = Math.max(0, Math.min(decimalByteUnits.length - 1, Math.floor(Math.log(Math.abs(bytes)) / Math.log(k))));
     const value = bytes / Math.pow(k, i);
-    return `${value.toFixed(i > 0 ? 1 : 0)} ${sizes[Math.min(i, sizes.length - 1)]}`;
+    return `${value.toFixed(i > 0 ? 1 : 0)} ${decimalByteUnits[i]}`;
 };
 
 export const formatCpu = (millicores: number | null | undefined): string => {

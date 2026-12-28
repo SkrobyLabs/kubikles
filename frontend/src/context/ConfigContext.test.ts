@@ -41,3 +41,11 @@ it('drops malformed saved settings without losing healthy preferences or widenin
         ai: { allowedTools: [], model: 'sonnet' }, kubernetes: { apiTimeoutMs: 70000 },
     });
 });
+
+it('accepts each meter mode and removes only an invalid display preference', () => {
+    for (const resourceMeterMode of ['bar', 'value', 'bar-value']) {
+        const input = { ui: { compactRows: true, resourceMeterMode } };
+        expect(recoverConfig(input)).toEqual(input);
+    }
+    expect(recoverConfig({ ui: { compactRows: true, resourceMeterMode: 'invalid' } })).toEqual({ ui: { compactRows: true } });
+});

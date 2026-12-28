@@ -1,5 +1,8 @@
-import React, { memo, useContext } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ResourceMeterModeContext } from '~/config/resourceMeter';
+import { formatCompactUsage } from '~/utils/formatting';
 import { MetricSourceContext } from './metrics/MetricSourceContext';
+import MeterTooltip from './metrics/MeterTooltip';
 import './resourceMeter.css';
 
 export const OVERCOMMIT_TOOLTIP = 'Over-committed · Commitments exceed capacity. Check requests and current usage.';
@@ -23,85 +26,103 @@ interface AggregateResourceBarProps {
     formatValue?: (val: number) => string;
 }
 
+const valid = (n?: number): n is number => n != null && Number.isFinite(n) && n >= 0;
+const fill = (n?: number) => valid(n) ? Math.min(100, n) : 0;
+const percent = (n?: number) => valid(n) ? `${Math.round(n)}%` : '—';
+
 const AggregateResourceBar = memo(function AggregateResourceBar({
-    usagePercent = 0,
-    reservedPercent,
-    committedPercent,
-    displayPercent,
-    type = 'cpu',
-    label = '',
-    showPercent = true,
-    barClassName = 'w-16',
-    usageValue,
-    reservedValue,
-    committedValue,
-    capacityValue,
-    capacityLabel = 'Capacity',
-    formatValue
+    usagePercent, reservedPercent, committedPercent, displayPercent,
+    type = 'cpu', label = '', showPercent = true, barClassName = 'w-16',
+    usageValue, reservedValue, committedValue, capacityValue, capacityLabel = 'Capacity', formatValue,
 }: AggregateResourceBarProps) {
-    // Clamp values
-    const usage = Math.max(0, Math.min(100, usagePercent || 0));
-    const reserved = reservedPercent != null ? Math.max(0, Math.min(100, reservedPercent)) : null;
-    const committed = committedPercent != null ? Math.max(0, committedPercent) : null; // Don't clamp committed to allow >100%
-
-    // Calculate reserved excess (portion of reserved beyond usage)
-    const reservedExcess = reserved != null ? Math.max(0, reserved - usage) : 0;
-
-    // Calculate committed excess (portion of committed beyond usage and reserved)
-    const baseForCommitted = reserved != null ? Math.max(usage, reserved) : usage;
-    const committedExcess = committed != null ? Math.max(0, Math.min(100, committed) - baseForCommitted) : 0;
-
-    // Source percentages are rounded. A small excess can still round to 100%.
-    const isOverCommitted = committed != null && (committed > 100 ||
-        (capacityValue != null && capacityValue > 0 && committedValue != null && committedValue > capacityValue));
-
-    // Helper to format value if formatValue function is provided
-    const fmtVal = (val?: number) => formatValue && val != null ? ` (${formatValue(val)})` : '';
-
-    // Build tooltip lines
     const source = useContext(MetricSourceContext);
-    const tooltipLines = [];
-    const showsCommitment = displayPercent == null && committed != null;
-    if (label) tooltipLines.push(showPercent
-        ? `${label} · ${showsCommitment ? 'Committed' : 'Usage'} shown`
-        : label);
-    tooltipLines.push(`Usage: ${Math.round(usagePercent)}%${fmtVal(usageValue)}`);
-    if (reservedPercent != null) tooltipLines.push(`Reserved: ${Math.round(reservedPercent)}%${fmtVal(reservedValue)}`);
-    if (committed != null) {
-        tooltipLines.push(`Committed: ${Math.round(committed)}%${fmtVal(committedValue)}${isOverCommitted ? ' *' : ''}`);
-    }
-    if (capacityValue != null && formatValue) {
-        tooltipLines.push(`${capacityLabel}: ${formatValue(capacityValue)}`);
-    } else if (capacityLabel !== 'Capacity') {
-        tooltipLines.push(`Share of ${capacityLabel.toLowerCase()}`);
-    }
-    if (isOverCommitted) {
-        tooltipLines.push('');
-        tooltipLines.push(OVERCOMMIT_TOOLTIP);
-    }
+    const preference = useContext(ResourceMeterModeContext);
+    // Distribution-only charts in the cluster summary already have an absolute usage column.
+    const mode = showPercent && (type === 'cpu' || type === 'memory') ? preference : 'bar';
+    const compact = mode === 'bar' ? null : formatCompactUsage(type === 'cpu' ? 'cpu' : 'memory', usageValue);
 
-    if (source) tooltipLines.push(source);
-    const tooltip = tooltipLines.join('\n');
+    // Each band extends the preceding measurement to its own cumulative endpoint.
+    const usage = fill(usagePercent);
+    const reserved = fill(reservedPercent);
+    const reservedExcess = reserved - usage;
+    const committedExcess = fill(committedPercent) - Math.max(usage, reserved);
+    // A slight excess can round down to 100%.
+    const over = (valid(committedPercent) && committedPercent > 100) ||
+        (valid(capacityValue) && capacityValue > 0 && valid(committedValue) && committedValue > capacityValue);
 
-    const visiblePercent = Math.round(displayPercent ?? committed ?? usagePercent);
+    const showsCommitment = displayPercent == null && valid(committedPercent);
+    const visiblePercent = percent(displayPercent ?? committedPercent ?? usagePercent);
+    const basis = !showPercent ? '' : mode === 'value' ? 'Usage shown'
+        : showsCommitment ? (mode === 'bar-value' ? 'Committed % · Usage below' : 'Committed shown') : 'Usage shown';
+    const amount = (n?: number) => valid(n) && formatValue ? String(formatValue(n)) : '';
+    const readings = [{ label: 'Usage', color: 'meter-usage', value: amount(usageValue), share: percent(usagePercent) }];
+    if (valid(reservedPercent) || valid(reservedValue)) {
+        readings.push({ label: 'Reserved', color: 'meter-request', value: amount(reservedValue), share: percent(reservedPercent) });
+    }
+    if (valid(committedPercent) || valid(committedValue)) {
+        readings.push({ label: 'Committed', color: 'meter-commit', value: amount(committedValue), share: percent(committedPercent) });
+    }
+    const capacity = amount(capacityValue);
+    const denominator = capacity ? `${capacityLabel}: ${capacity}`
+        : capacityLabel !== 'Capacity' ? `Share of ${capacityLabel.toLowerCase()}` : '';
+    const description = [
+        [label, basis].filter(Boolean).join(' · '),
+        ...readings.map(row => `${row.label}: ${row.share}${row.value ? ` (${row.value})` : ''}`),
+        denominator, over && OVERCOMMIT_TOOLTIP, source,
+    ].filter(Boolean).join('\n');
+
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const timer = useRef<ReturnType<typeof setTimeout>>();
+    const clearTimer = useCallback(() => clearTimeout(timer.current), []);
+    useEffect(() => clearTimer, [clearTimer]);
+    const dismiss = useCallback(() => {
+        clearTimer();
+        setAnchor(null);
+    }, [clearTimer]);
 
     return (
-        <div className="resource-meter flex items-center gap-1.5" data-kind={type} data-over={isOverCommitted || undefined}
-            role="img" title={tooltip} aria-label={tooltip}>
-            <div className={`resource-meter-track ${barClassName} overflow-hidden relative flex`}>
-                <div className="meter-usage h-full shrink-0" style={{ width: `${usage}%` }} />
-                {reservedExcess > 0 && (
-                    <div className="meter-request h-full shrink-0" style={{ width: `${reservedExcess}%` }} />
-                )}
-                {committedExcess > 0 && (
-                    <div className="meter-commit h-full shrink-0" style={{ width: `${committedExcess}%` }} />
-                )}
-            </div>
-            {showPercent && (
-                <span>
-                    {visiblePercent}%{isOverCommitted && '*'}
-                </span>
+        <div className="resource-meter" data-kind={type} data-mode={mode} data-over={over || undefined}
+            role="img" aria-label={description} tabIndex={0}
+            onMouseEnter={event => {
+                clearTimer();
+                const target = event.currentTarget;
+                timer.current = setTimeout(() => setAnchor(target), 180);
+            }}
+            onMouseLeave={event => {
+                if (!event.currentTarget.matches(':focus-visible')) dismiss();
+            }}
+            onFocus={event => {
+                clearTimer();
+                if (event.currentTarget.matches(':focus-visible')) setAnchor(event.currentTarget);
+            }}
+            onBlur={dismiss}>
+            {mode !== 'value' && (
+                <div className={`resource-meter-gauge ${barClassName}`}>
+                    <div className="resource-meter-track">
+                        <div className="meter-usage" style={{ width: `${usage}%` }} />
+                        {reservedExcess > 0 && <div className="meter-request" style={{ width: `${reservedExcess}%` }} />}
+                        {committedExcess > 0 && <div className="meter-commit" style={{ width: `${committedExcess}%` }} />}
+                    </div>
+                    {mode === 'bar-value' && <small>{compact}</small>}
+                </div>
             )}
+            {showPercent && <span>{mode === 'value' ? compact : visiblePercent}{over && '*'}</span>}
+            {anchor && <MeterTooltip anchor={anchor} kind={type} dismiss={dismiss}>
+                <div className="meter-heading"><strong>{label}</strong>{basis && <span>{basis}</span>}</div>
+                <div className="meter-readings">
+                    {readings.map(row => (
+                        <div key={row.label}>
+                            <span><i className={row.color} />{row.label}</span>
+                            <b>{row.value}</b>
+                            <span>{row.share}</span>
+                        </div>
+                    ))}
+                </div>
+                {over && <p className="meter-warning">{OVERCOMMIT_TOOLTIP}</p>}
+                {denominator && <div className="meter-capacity">{capacity
+                    ? <>{capacityLabel}<b>{capacity}</b></> : denominator}</div>}
+                {source && <div className="meter-source">{source}</div>}
+            </MeterTooltip>}
         </div>
     );
 });

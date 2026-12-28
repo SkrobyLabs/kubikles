@@ -3,6 +3,7 @@ import React, { useRef, createContext, useContext, useState, useCallback, useEff
 import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
+import { ResourceMeterModeContext, defaultResourceMeterMode, type ResourceMeterMode } from '~/config/resourceMeter';
 import { validateConfig } from '~/lib/validation';
 import type { ConnectionDefaults, ContextOverrides } from '~/utils/contextPreferences';
 import type { SidebarLayoutSection } from '~/constants/menuStructure';
@@ -26,6 +27,7 @@ interface LogsConfig {
 
 interface UIConfig {
     compactRows: boolean;
+    resourceMeterMode: ResourceMeterMode;
     searchDebounceMs: number;
     copyFeedbackMs: number;
     scrollZoomEnabled: boolean;
@@ -127,6 +129,7 @@ const coreDefaults: AppConfig = {
     },
     ui: {
         compactRows: false,
+        resourceMeterMode: defaultResourceMeterMode,
         // Debounce delay for resource list search (ms)
         searchDebounceMs: 150,
         // How long "Copied!" feedback shows (ms)
@@ -467,7 +470,9 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return (
         <ConfigContext.Provider value={value}>
-            {children}
+            <ResourceMeterModeContext.Provider value={config.ui.resourceMeterMode}>
+                {children}
+            </ResourceMeterModeContext.Provider>
         </ConfigContext.Provider>
     );
 };

@@ -85,8 +85,8 @@ export function NodeCapacity({ node, stale, onHistory }: { node: any; stale: boo
                         {metric.memCommitted != null && ` · Memory ${formatBytes(metric.memCommitted)}`}
                     </summary>
                     <p className="inspection-message">
-                        The node list shows usage as a percentage of allocatable resources. Solid bars show usage,
-                        lighter segments show additional requests and stripes show further commitments.
+                        The node list shows usage. Its percentages use allocatable resources as the baseline.
+                        A lighter band extends usage to the requested amount. A solid end mark shows any further commitment.
                         An asterisk marks commitments above the allocatable amount.
                     </p>
                     <p className="inspection-message">

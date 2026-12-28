@@ -1165,3 +1165,42 @@ test('wide tables keep the leading resource name in view and release it in narro
     await expect.poll(() => name.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(0);
     await expect(row.locator('td.sticky')).toBeInViewport();
 });
+
+test('meter breakdown fits the split view and supports pointer, keyboard and Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await launch(page, 'nodes', 'desktop', nodes);
+    const row = page.locator('.inspection-list tr[data-index]').first();
+    await row.press('Enter');
+    const grid = page.locator('.inspection-workspace');
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    const cpu = row.locator('td[data-field=cpu]').getByRole('img');
+    const memory = row.locator('td[data-field=memory]').getByRole('img');
+    await expect(cpu).not.toHaveAttribute('title');
+    const tooltip = page.locator('.resource-meter-tooltip');
+    await cpu.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip.locator('.meter-readings > div')).toHaveCount(3);
+    await expect(tooltip).toContainText('Committed');
+    await expect(tooltip).toContainText('3.5 cores');
+    await expect(tooltip).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
+    await expect(grid).toHaveAttribute('data-layout', 'side');
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Tab');
+    await memory.focus();
+    await expect(tooltip.locator('.meter-heading')).toContainText('Memory');
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
+    await expect(memory).toBeFocused();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('zoom:apply', { detail: 1.2 })));
+    await expect.poll(() => page.evaluate(() => parseFloat(document.body.style.zoom))).toBeCloseTo(1.2);
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await grid.getByRole('button', { name: 'Back to Nodes' }).click();
+    await cpu.hover();
+    await expect(tooltip).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(async () => {
+        const anchor = await cpu.boundingBox(), bubble = await tooltip.boundingBox();
+        return !!(anchor && bubble && (anchor.y > bubble.y + bubble.height || bubble.y > anchor.y + anchor.height));
+    }).toBe(true);
+});

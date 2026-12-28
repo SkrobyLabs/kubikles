@@ -5,14 +5,16 @@ Use **Metrics → Overview** to see current CPU and memory usage alongside reque
 
 ## Read the meters
 
-| View | Number beside the meter | Denominator |
+| View | Default reading | Denominator |
 | --- | --- | --- |
 | Nodes and node topology | Measured usage | Resources allocatable to workloads on that node |
 | Pods | Commitment | Total capacity of the pod’s node |
 | Namespaces | Combined pod commitments | Allocatable resources on reporting nodes |
 | Overview, live consumption | Measured usage in cores or bytes | Node rows use allocatable resources. Pod rows use total node capacity. |
 
-The solid segment shows usage. A lighter extension shows requests above usage, and stripes show any remaining commitment. Point at a meter for the amounts and percentages. An asterisk marks a commitment that exceeds the denominator. The displayed usage on a node can still be low. In **Pods**, sorting CPU or memory ranks commitment. Numeric filters compare measured usage.
+In **Settings → Appearance → CPU and memory display**, choose **Bar and percentage** (default), **Current value** or **Bar with value below** for resource lists and node topology. Short values always show measured usage, such as `721m` for millicores, `1.8c` for cores or `2.54GB` for memory in decimal units. In the combined view, the percentage still uses the basis above. The Overview distribution chart keeps its separate usage column.
+
+The first band shows usage. A lighter band extends it to the requested amount, and a solid end mark shows any further commitment. Hover over a reading or focus it with the keyboard to see amounts, percentages, the capacity basis and the source when available. Press **Esc** to dismiss the breakdown. An asterisk marks a commitment that exceeds the denominator. The displayed usage on a node can still be low. In **Pods**, sorting CPU or memory ranks commitment. Numeric filters compare measured usage.
 
 For each pod, Kubikles takes the larger of usage and the effective request separately for CPU and memory. Each node’s committed amount is the sum of its pods’ commitments or measured node usage, whichever is larger. Requests provide a fallback when individual usage is unavailable. Open a node and expand **Committed** to check the calculation. In **Resident pods**, choose **CPU** or **Memory** and **Requests** or **Usage** to see which pods contribute most.
 
