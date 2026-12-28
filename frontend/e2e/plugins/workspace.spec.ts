@@ -149,6 +149,33 @@ test('pod inspection aligns uneven readings and pins the exact identity and time
     await expect(row).toBeVisible();
 });
 
+test('pod conditions separate the transition time from status and reason at wide and narrow widths', async ({ page }) => {
+    const transition = '2026-05-15T11:54:00Z';
+    const samplePod = pod('checkout');
+    const conditions = [
+        { type: 'PodScheduled', status: 'True', lastTransitionTime: transition },
+        { type: 'Ready', status: 'False', reason: 'ContainersNotReady', message: 'Waiting for worker', lastTransitionTime: transition },
+    ];
+    await launch(page, 'pods', 'desktop', { ListPods: [{ ...samplePod, status: { ...samplePod.status, conditions } }] });
+    await page.locator('tbody tr').filter({ hasText: 'checkout' }).press('Enter');
+    const details = page.locator('.object-details:visible').last();
+    await expect(details.getByText('Waiting for worker')).toBeVisible();
+    for (const width of [1280, 580]) {
+        await page.setViewportSize({ width, height: 760 });
+        for (const { type, reason } of conditions) {
+            const row = details.locator('.detail-pair').filter({ hasText: type });
+            if (reason) await expect(row).toContainText(reason);
+            await expect(row.locator('time')).toHaveAttribute('datetime', transition);
+            await expect.poll(() => row.evaluate(el => {
+                const status = el.querySelector('strong')!.parentElement!.getBoundingClientRect();
+                const stamp = el.querySelector('time')!.getBoundingClientRect();
+                return (stamp.left - status.right >= 8 || stamp.top - status.bottom >= 3)
+                    && stamp.right <= el.getBoundingClientRect().right + 1;
+            })).toBe(true);
+        }
+    }
+});
+
 test('node inspection ranks requests separately from usage and shows pressure transitions', async ({ page }) => {
     await launch(page, 'nodes', 'desktop', nodes);
     await page.getByText('worker-1', { exact: true }).first().click();

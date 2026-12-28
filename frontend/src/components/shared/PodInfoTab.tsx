@@ -196,12 +196,16 @@ export default function PodInfoTab({ pod }: { pod: any }) {
                 {!!pod.status?.conditions?.length && <>
                     <h3 className="font-semibold mb-1">Conditions</h3>
                     {pod.status.conditions.map((condition: any) => <DetailRow label={condition.type} key={condition.type}>
-                        <strong className={condition.status === 'True' ? 'text-green-400' : 'text-amber-400'}>{condition.status}</strong>
-                        {condition.reason && <span> · {condition.reason}</span>}
-                        {condition.message && <p>{condition.message}</p>}
-                        {condition.lastTransitionTime && <time className="text-xs text-gray-400" dateTime={condition.lastTransitionTime}>
-                            {condition.lastTransitionTime}
-                        </time>}
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <span>
+                                <strong className={condition.status === 'True' ? 'text-green-400' : 'text-amber-400'}>{condition.status}</strong>
+                                {condition.reason && <> · {condition.reason}</>}
+                            </span>
+                            {condition.lastTransitionTime && <time className="text-xs text-gray-400 tabular-nums" dateTime={condition.lastTransitionTime}>
+                                {condition.lastTransitionTime}
+                            </time>}
+                        </div>
+                        {condition.message && <p className="mt-1">{condition.message}</p>}
                     </DetailRow>)}
                     <h3 className="font-semibold mt-4 mb-1">Placement and identity</h3>
                 </>}
