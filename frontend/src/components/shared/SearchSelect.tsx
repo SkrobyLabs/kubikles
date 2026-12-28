@@ -1,3 +1,4 @@
+import { useAnchoredPopup } from './useAnchoredPopup';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ChevronDownIcon, MagnifyingGlassIcon, PlusCircleIcon } from '@heroicons/react/24/outline';
 
@@ -49,6 +50,11 @@ export default function SearchSelect({
     const [hoveredValue, setHoveredValue] = useState<any>(undefined);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const list = useRef<HTMLDivElement>(null);
+    const popup = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(isOpen, trigger, popup, { matchWidth: 208, maxHeight: 272, onAnchorHidden: () => setIsOpen(false) });
+    const [active, setActive] = useState<unknown>();
 
     // Helper to get the value from an option (for comparison)
     const getValueFromOption = (option: any) => {
@@ -82,23 +88,26 @@ export default function SearchSelect({
     };
 
     useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
+        if (!isOpen) return;
+        function handleClickOutside(event: Event) {
             if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
                 setIsOpen(false);
             }
         }
         document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("focusin", handleClickOutside);
         return () => {
             document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("focusin", handleClickOutside);
         };
-    }, [wrapperRef]);
+    }, [isOpen]);
 
     useEffect(() => {
-        if (isOpen && inputRef.current) {
-            inputRef.current.focus();
-        }
-        if (!isOpen) {
+        if (isOpen) {
+            (inputRef.current || list.current?.querySelector<HTMLElement>('[role="option"]'))?.focus();
+        } else {
             setSearchTerm("");
+            setActive(undefined);
         }
     }, [isOpen]);
 
@@ -152,12 +161,12 @@ export default function SearchSelect({
     }, [options, searchTerm, isOptionSelected, getDisplayLabel, preserveOrder]);
 
     // Memoize "all namespaces" (non-empty options) - used in multiple places
-    const allNamespaces = useMemo(() => options.filter((opt: any) => opt !== ''), [options]);
+    const allNamespaces = useMemo(() => options.map(getValueFromOption).filter(value => value !== ''), [options, getValueFromOption]);
 
     // Memoize non-empty filtered options - used in rendering
     const nonEmptyFilteredOptions = useMemo(
-        () => filteredOptions.filter((opt: any) => getValueFromOption(opt) !== ''),
-        [filteredOptions, getValueFromOption]
+        () => multiSelect ? filteredOptions.filter((opt: any) => getValueFromOption(opt) !== '') : filteredOptions,
+        [filteredOptions, getValueFromOption, multiSelect]
     );
 
     // Memoize selection state for "All Namespaces" checkbox
@@ -184,18 +193,23 @@ export default function SearchSelect({
         return { allSelected, someSelected, indeterminate: someSelected && !allSelected, matchingNamespaces };
     }, [value, nonEmptyFilteredOptions, getValueFromOption]);
 
-    const handleOptionClick = (option: any, event?: React.MouseEvent) => {
+    const closeAndFocus = () => {
+        setIsOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+    };
+
+    const handleOptionClick = (option: any, event: React.MouseEvent | React.KeyboardEvent) => {
         const optionValue = getValueFromOption(option);
 
         if (modifierEnabled && event && (event.ctrlKey || event.shiftKey)) {
+            closeAndFocus();
             onModifierSelect!(optionValue);
-            setIsOpen(false);
             return;
         }
 
         if (!multiSelect) {
+            closeAndFocus();
             onChange(optionValue);
-            setIsOpen(false);
             return;
         }
 
@@ -245,9 +259,59 @@ export default function SearchSelect({
         }
     };
 
+    const tabStop = Math.max(0, nonEmptyFilteredOptions.findIndex(option => getValueFromOption(option) === active));
+
+    function navigate(event: React.KeyboardEvent<HTMLDivElement>) {
+        if (disabled || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        const key = event.key;
+        const arrow = key === 'ArrowDown' || key === 'ArrowUp';
+        if (!isOpen) {
+            if (arrow) {
+                event.preventDefault();
+                event.stopPropagation();
+                handleToggle();
+            }
+            return;
+        }
+        if (key === 'Escape') {
+            event.stopPropagation();
+            event.preventDefault();
+            closeAndFocus();
+            return;
+        }
+        const items = Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') || []);
+        if (!items.length) return;
+        const index = items.indexOf(event.target as HTMLElement);
+        if (arrow || (index >= 0 && (key === 'Home' || key === 'End'))) {
+            event.preventDefault();
+            event.stopPropagation();
+            const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 :
+                key === 'ArrowDown' ? (index + 1) % items.length : index <= 0 ? items.length - 1 : index - 1;
+            items[next].focus();
+        } else if ((index >= 0 && (key === 'Enter' || key === ' ')) || (key === 'Enter' && event.target === inputRef.current)) {
+            event.preventDefault();
+            event.stopPropagation();
+            handleOptionClick(nonEmptyFilteredOptions[Math.max(0, index)], event);
+        }
+    }
+
+    const all = searchTerm ? matchingSelectionState : allSelectionState;
+    const toggleGroup = () => {
+        if (!searchTerm) {
+            onChange(all.someSelected ? [] : ['*']);
+            return;
+        }
+        const current = Array.isArray(value) ? value.filter(v => v !== '*') : [];
+        const { matchingNamespaces } = matchingSelectionState;
+        onChange(all.someSelected
+            ? current.filter(v => !matchingNamespaces.includes(v))
+            : [...new Set([...current, ...matchingNamespaces])]);
+    };
+
     return (
-        <div className={`relative no-drag ${className}`} ref={wrapperRef}>
+        <div className={`relative no-drag ${className}`} ref={wrapperRef} onKeyDown={navigate}>
             <button
+                type="button" ref={trigger} aria-haspopup="listbox" aria-expanded={isOpen}
                 onClick={handleToggle}
                 disabled={disabled}
                 className={`w-full flex items-center justify-between px-3 py-2 bg-surface border border-border rounded text-sm text-text transition-colors ${
@@ -263,20 +327,21 @@ export default function SearchSelect({
             </button>
 
             {isOpen && (
-                <div className="absolute z-50 w-full mt-1 bg-surface border border-border rounded shadow-lg max-h-60 flex flex-col">
+                <div ref={popup} className="fixed z-50 bg-surface border border-border rounded-md shadow-lg flex flex-col overflow-auto overscroll-contain">
                     {(searchable || multiSelect) && (
                     <div className="p-2 border-b border-border sticky top-0 bg-surface">
                         {searchable && (
                         <div className="relative">
-                            <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-2 top-1/2 transform -translate-y-1/2" />
+                            <MagnifyingGlassIcon className="pointer-events-none h-4 w-4 text-gray-400 absolute left-2 top-1/2 transform -translate-y-1/2" />
                             <input
                                 autoCapitalize="off"
                                 ref={inputRef}
                                 type="text"
                                 className="w-full bg-background border border-border rounded pl-8 pr-2 py-1 text-sm text-text focus:outline-none focus:border-primary"
                                 placeholder="Search..."
+                                aria-label={`Search · ${placeholder.replace(/\.{3}$/, '')}`}
                                 value={searchTerm}
-                                onChange={(e: any) => setSearchTerm(e.target.value)}
+                                onChange={event => { setSearchTerm(event.target.value); setActive(undefined); }}
                                 onClick={(e) => e.stopPropagation()}
                                 autoComplete="off"
                                 autoCorrect="off"
@@ -284,58 +349,20 @@ export default function SearchSelect({
                             />
                         </div>
                         )}
-                        {multiSelect && !searchTerm && (
-                            <button
-                                className="w-full mt-2 pl-1 pr-3 py-2 text-sm bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors flex items-center gap-2"
-                                onClick={() => {
-                                    if (allSelectionState.allSelected) {
-                                        onChange([]);
-                                    } else if (!allSelectionState.someSelected) {
-                                        onChange(['*']);
-                                    } else {
-                                        onChange([]);
-                                    }
-                                }}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={allSelectionState.allSelected}
-                                    ref={(el) => { if (el) el.indeterminate = allSelectionState.indeterminate; }}
-                                    onChange={() => {}}
-                                />
-                                <span>{labels.all} ({allNamespaces.length})</span>
-                            </button>
-                        )}
-                        {multiSelect && searchTerm && nonEmptyFilteredOptions.length > 0 && (
-                            <button
-                                className="w-full mt-2 pl-1 pr-3 py-2 text-sm bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors flex items-center gap-2"
-                                onClick={() => {
-                                    const currentValue = Array.isArray(value) ? value : [];
-                                    const { matchingNamespaces, allSelected, someSelected } = matchingSelectionState;
-
-                                    if (allSelected) {
-                                        onChange(currentValue.filter((v: any) => !matchingNamespaces.includes(v)));
-                                    } else if (!someSelected) {
-                                        onChange([...new Set([...currentValue, ...matchingNamespaces])]);
-                                    } else {
-                                        onChange(currentValue.filter((v: any) => !matchingNamespaces.includes(v)));
-                                    }
-                                }}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={matchingSelectionState.allSelected}
-                                    ref={(el) => { if (el) el.indeterminate = matchingSelectionState.indeterminate; }}
-                                    onChange={() => {}}
-                                />
-                                <span>Select all matching ({nonEmptyFilteredOptions.length})</span>
-                            </button>
+                        {multiSelect && (!searchTerm || nonEmptyFilteredOptions.length > 0) && (
+                            <label className="w-full mt-2 pl-1 pr-3 py-2 text-sm bg-primary/10 text-primary rounded hover:bg-primary/20 cursor-pointer flex items-center gap-2">
+                                <input type="checkbox" checked={all.allSelected}
+                                    ref={el => { if (el) el.indeterminate = all.indeterminate; }}
+                                    onChange={toggleGroup} />
+                                <span>{searchTerm ? `Select all matching (${nonEmptyFilteredOptions.length})` : `${labels.all} (${allNamespaces.length})`}</span>
+                            </label>
                         )}
                     </div>
                     )}
-                    <div className="overflow-y-auto flex-1">
+                    <div className="overflow-y-auto flex-auto min-h-10" ref={list} role="listbox" aria-label={placeholder}
+                        aria-multiselectable={multiSelect || undefined}>
                         {nonEmptyFilteredOptions.length > 0 ? (
-                            nonEmptyFilteredOptions.map((option) => {
+                            nonEmptyFilteredOptions.map((option, index) => {
                                 const optionValue = getValueFromOption(option);
                                 const modifierHandlers = modifierEnabled ? {
                                     onMouseEnter: (e: React.MouseEvent) => {
@@ -358,21 +385,23 @@ export default function SearchSelect({
                                 <div
                                     {...(optionAttributes ? optionAttributes(option) : null)}
                                     {...modifierHandlers}
-                                    key={optionValue || '__all__'}
-                                    className={`px-3 py-2 text-sm cursor-pointer hover:bg-primary/10 flex items-center gap-2 ${isOptionSelected(option) ? 'text-primary font-medium' : 'text-text'}`}
+                                    key={optionValue ?? '__all__'}
+                                    role="option"
+                                    aria-selected={isOptionSelected(option)}
+                                    tabIndex={index === tabStop ? 0 : -1}
+                                    onFocus={() => setActive(optionValue)}
+                                    className={`px-3 py-2 text-sm cursor-pointer hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary flex items-center gap-2 ${isOptionSelected(option) ? 'text-primary font-medium' : 'text-text'}`}
                                     onClick={(e) => handleOptionClick(option, e)}
                                 >
                                     {multiSelect && (
-                                        <input
-                                            type="checkbox"
-                                            checked={isOptionSelected(option)}
-                                            onChange={() => {}}
-                                        />
+                                        <span aria-hidden="true" className="w-4 h-4 grid place-items-center border border-border rounded text-xs">
+                                            {isOptionSelected(option) ? '✓' : ''}
+                                        </span>
                                     )}
                                     {renderOption ? (
                                         renderOption(option, isOptionSelected(option))
                                     ) : (
-                                        <span className="flex-1">{getDisplayLabel(option)}</span>
+                                        <span className="flex-1 min-w-0 break-words">{getDisplayLabel(option)}</span>
                                     )}
                                     {showAddIcon && (
                                         <span title={modifierHint} aria-label={modifierHint} data-testid="search-select-add-icon" className="shrink-0">

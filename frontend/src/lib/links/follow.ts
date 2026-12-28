@@ -145,7 +145,7 @@ function focusMessage(outcome: Exclude<FocusOutcome, { found: true }>, obj: stri
 /**
  * Follows the link. cancelled is polled after every wait; a non-null value stops the follow.
  */
-export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () => CancelReason | null): Promise<FollowResult> {
+export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () => CancelReason | null, source: 'local' | 'shared' = 'shared'): Promise<FollowResult> {
     let changed = false;
     const notes: string[] = [];
     const withNotes = (text: string) => [text, ...notes].join(' ');
@@ -208,7 +208,11 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     }
     let reason = cancelled();
     if (reason) return stopped(reason);
-    const resolved = await resolveContext(link.cluster, {
+    // A local button points at one named context in this session. Never let a
+    // parsed link opt into that path or substitute another matching cluster.
+    const local = source === 'local' && contexts.find(c => c.name === link.cluster.context);
+    if (source === 'local' && !local) return fail('warning', 'Context unavailable', 'This context is no longer configured.');
+    const resolved = local ? { ok: true as const, name: local.name, verified: true, reasons: [] } : await resolveContext(link.cluster, {
         contexts,
         probe: p.probe,
         search: p.search,
@@ -349,7 +353,7 @@ export async function followLink(link: LinkSpec, p: FollowPorts, cancelled: () =
     if (fetched) return fetched;
     if (!object) return fail('warning', `${res.kind} not found`, `${obj} does not exist in context "${name}".`);
     if (recreated) {
-        if (action === 'edit' || action === 'shell' || action === 'files') {
+        if (local || action === 'edit' || action === 'shell' || action === 'files') {
             return fail('warning', `${res.kind} was recreated`,
                 `${obj} was deleted and created again after the link was made. Kubikles did not open the new object.`,
                 { openCurrent: { ...link, resource: { ...res, uid: undefined } } });

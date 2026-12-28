@@ -3,6 +3,7 @@ package debug
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"kubikles/pkg/events"
 )
@@ -183,4 +184,29 @@ func TestLog_ConcurrentAccess(t *testing.T) {
 	wg.Wait()
 	// Just verify no panic and calls were recorded (may not be exactly 50
 	// due to recording emitter not being synchronized, but no crash)
+}
+
+func TestTemporaryCaptureExpiresWithoutUIAndManualEnableClearsDeadline(t *testing.T) {
+	rec := &recordingEmitter{}
+	l := &Logger{emitter: rec}
+	defer setGlobal(l)()
+
+	SetEnabledUntil(time.Now().Add(time.Minute))
+	Log(CategoryK8s, "during", nil)
+	if len(rec.calls) != 1 || !IsEnabled() {
+		t.Fatal("capture not started")
+	}
+	l.expiresAt = time.Now().Add(-time.Second)
+	Log(CategoryK8s, "after", nil)
+	if len(rec.calls) != 1 || IsEnabled() {
+		t.Fatal("capture continued beyond deadline")
+	}
+	SetEnabled(true)
+	if !IsEnabled() || !l.expiresAt.IsZero() {
+		t.Fatal("manual capture retained stale deadline")
+	}
+	SetEnabledUntil(time.Time{})
+	if IsEnabled() {
+		t.Fatal("empty deadline must stop timed capture")
+	}
 }

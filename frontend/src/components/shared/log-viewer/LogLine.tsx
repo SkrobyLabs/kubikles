@@ -1,7 +1,7 @@
 import React from 'react';
-import { converter, normalizeAnsiCodes, stripAnsiCodes, highlightMatchesInHtml } from './logUtils';
+import { converter, normalizeAnsiCodes, stripAnsiCodes, highlightMatchesInHtml, parseLogPrefix } from './logUtils';
 
-// Contrasting colors for pod/container name prefixes (designed for dark backgrounds)
+// Stable source hues. The log stylesheet adjusts them to the active theme.
 const PREFIX_COLORS = [
     '#60a5fa', // blue-400
     '#34d399', // emerald-400
@@ -18,44 +18,13 @@ const PREFIX_COLORS = [
 ];
 
 // Simple hash function to get consistent color index for a name
-const getColorForName = (name: any) => {
+const prefixStyle = (name: string) => {
     let hash = 0;
     for (let i = 0; i < name.length; i++) {
         hash = ((hash << 5) - hash) + name.charCodeAt(i);
         hash = hash & hash; // Convert to 32bit integer
     }
-    return PREFIX_COLORS[Math.abs(hash) % PREFIX_COLORS.length];
-};
-
-// Parse prefix from content: [podName/containerName] or [containerName] or [podName]
-// Only match valid K8s resource names (lowercase alphanumeric, hyphens, dots) with optional /container suffix.
-// This avoids matching application-level log prefixes like [INFO], [Microsoft.Hosting.Lifetime], or timestamps.
-const parseLogPrefix = (content: any) => {
-    const match = content.match(/^\[([a-z0-9][a-z0-9\-.]*(\/[a-z0-9][a-z0-9\-.]*)?)\]\s*/);
-    if (match) {
-        const prefixContent = match[1];
-        const slashIndex = prefixContent.indexOf('/');
-
-        if (slashIndex !== -1) {
-            // Format: [podName/containerName]
-            return {
-                type: 'pod-container',
-                podName: prefixContent.slice(0, slashIndex),
-                containerName: prefixContent.slice(slashIndex + 1),
-                fullPrefix: prefixContent,
-                rest: content.slice(match[0].length)
-            };
-        } else {
-            // Format: [name] - could be either pod or container depending on context
-            return {
-                type: 'single',
-                name: prefixContent,
-                fullPrefix: prefixContent,
-                rest: content.slice(match[0].length)
-            };
-        }
-    }
-    return null;
+    return { '--log-hue': PREFIX_COLORS[Math.abs(hash) % PREFIX_COLORS.length] } as React.CSSProperties;
 };
 
 // Rendering an entry is a pure function of (entry, parsePrefixes): the converter is not
@@ -79,7 +48,7 @@ const getRenderedLine = (entry: any, parsePrefixes: boolean): RenderedLine => {
     return rendered;
 };
 
-function SkipIndicator({ count }: { count: number }) {
+export function SkipIndicator({ count }: { count: number }) {
     return (
         <div className="flex items-center justify-center py-1 text-gray-500 text-xs italic select-none">
             <span className="px-2 bg-gray-800/50 rounded">
@@ -100,6 +69,11 @@ interface LogLineProps {
     lineId?: number;
     /** Whether the line matches the search. Falls back to entry.isMatch. */
     isMatch?: boolean;
+    onInspect?: (entry: any) => void;
+    selected?: boolean;
+    anchor?: boolean;
+    gutter?: React.ReactNode;
+    snapshotPrefix?: React.ReactNode;
 }
 
 // Search props only matter to matching lines, so a term change must not re-render the rest.
@@ -109,6 +83,11 @@ const logLinePropsEqual = (prev: LogLineProps, next: LogLineProps) => {
         || prev.wrapLines !== next.wrapLines
         || prev.parsePrefixes !== next.parsePrefixes
         || prev.lineId !== next.lineId
+        || prev.selected !== next.selected
+        || prev.anchor !== next.anchor
+        || prev.onInspect !== next.onInspect
+        || prev.gutter !== next.gutter
+        || prev.snapshotPrefix !== next.snapshotPrefix
         || prev.isMatch !== next.isMatch) return false;
     const matched = next.isMatch ?? next.entry.isMatch;
     if (matched && (prev.searchTerm !== next.searchTerm || prev.searchRegex !== next.searchRegex)) return false;
@@ -127,7 +106,12 @@ export const LogLine = React.memo(function LogLine({
     wrapLines,
     parsePrefixes,
     lineId,
-    isMatch
+    isMatch,
+    selected,
+    gutter,
+    snapshotPrefix,
+    onInspect,
+    anchor,
 }: LogLineProps) {
     // Skip indicator (for filtered view)
     if (entry.isSkipIndicator) return <SkipIndicator count={entry.skippedCount} />;
@@ -150,17 +134,17 @@ export const LogLine = React.memo(function LogLine({
             // Format: [podName/containerName] - color each part differently
             return (
                 <span className="select-none mr-1 shrink-0 font-medium">
-                    [<span style={{ color: getColorForName(prefixInfo.podName) }}>{prefixInfo.podName}</span>
+                    [<span className="log-prefix" style={prefixStyle(prefixInfo.podName)}>{prefixInfo.podName}</span>
                     <span className="text-gray-500">/</span>
-                    <span style={{ color: getColorForName(prefixInfo.containerName) }}>{prefixInfo.containerName}</span>]
+                    <span className="log-prefix" style={prefixStyle(prefixInfo.containerName)}>{prefixInfo.containerName}</span>]
                 </span>
             );
         } else {
             // Format: [name] - single color
             return (
                 <span
-                    className="select-none mr-1 shrink-0 font-medium"
-                    style={{ color: getColorForName(prefixInfo.name) }}
+                    className="log-prefix select-none mr-1 shrink-0 font-medium"
+                    style={prefixStyle(prefixInfo.name)}
                 >
                     [{prefixInfo.name}]
                 </span>
@@ -171,14 +155,22 @@ export const LogLine = React.memo(function LogLine({
     return (
         <div
             data-log-idx={lineId ?? entry.originalIndex}
-            className={`flex ${matched ? 'bg-yellow-500/10' : ''} ${wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}
+            data-match={matched || undefined} data-focused={selected || undefined} data-marker={anchor || undefined}
+            className={`flex ${snapshotPrefix ? 'log-line' : ''} ${matched ? 'bg-yellow-500/10' : ''} ${wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}
         >
-            {showTimestamps && entry.timestamp && (
+            {gutter}
+            {onInspect && entry.timestamp && Number.isFinite(Date.parse(entry.timestamp)) ? (
+                <button type="button" className="log-time select-none" onClick={() => onInspect(entry)}
+                    aria-label={`Inspect log line at ${entry.timestamp}`} aria-pressed={!!selected}
+                    title={showTimestamps ? entry.timestamp + ' · Pause and inspect' : 'Pause and inspect line'}>
+                    {showTimestamps ? entry.timestamp.slice(11, 23).replace(/Z$/, '') : '·'}
+                </button>
+            ) : showTimestamps && entry.timestamp && (
                 <span className="text-gray-500 select-none mr-2 shrink-0">
                     {entry.timestamp}
                 </span>
             )}
-            {renderPrefix()}
+            {snapshotPrefix ?? renderPrefix()}
             <span data-log-content="" dangerouslySetInnerHTML={{ __html: htmlContent }} />
         </div>
     );

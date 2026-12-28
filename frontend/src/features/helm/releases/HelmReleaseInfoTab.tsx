@@ -1,3 +1,4 @@
+import { WorkloadHealth } from './WorkloadHealth';
 import React, { useState } from 'react';
 import { CheckIcon, CheckCircleIcon, XCircleIcon, ExclamationTriangleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { formatAge } from '~/utils/formatting';
@@ -76,7 +77,7 @@ const getStatusClass = (status: any) => {
     return 'text-gray-400';
 };
 
-export default function HelmReleaseInfoTab({ release }: any) {
+export default function HelmReleaseInfoTab({ release, refresh, isStale }: any) {
     const formatDate = (timestamp: any) => {
         if (!timestamp) return 'N/A';
         const date = new Date(timestamp);
@@ -84,7 +85,8 @@ export default function HelmReleaseInfoTab({ release }: any) {
     };
 
     return (
-        <div className="flex flex-col h-full overflow-auto p-4">
+        <div className="h-full overflow-auto p-4">
+            {!isStale && <WorkloadHealth release={release} refresh={refresh} />}
             <div className="bg-surface rounded-lg border border-border p-4">
                 {/* Name */}
                 <DetailRow label="Name">

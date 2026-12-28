@@ -101,7 +101,7 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
       title: getTabTitle(resource) || name || 'Unknown',
       icon: getResourceIcon(resourceType),
       content: <DetailsComponent {...props} />,
-      resourceMeta: { kind: resourceLabel, name, namespace },
+      resourceMeta: { kind: resourceLabel, name, namespace, uid: resource.metadata?.uid },
     });
   };
 
@@ -128,7 +128,7 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
           tabContext={currentContext}
         />
       ),
-      resourceMeta: { kind: resourceLabel, name, namespace },
+      resourceMeta: { kind: resourceLabel, name, namespace, uid: resource.metadata?.uid },
     });
   };
 
@@ -159,7 +159,7 @@ export function useBaseResourceActions<T extends K8sResource = K8sResource>(
               onClose={() => closeTab(tabId)}
             />
           ),
-          resourceMeta: { kind: resourceLabel, name, namespace },
+          resourceMeta: { kind: resourceLabel, name, namespace, uid: resource.metadata?.uid },
         });
       }
     : undefined;

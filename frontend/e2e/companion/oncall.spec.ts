@@ -132,3 +132,75 @@ test('requires exactly one selected CRD target before its single execution', asy
   await expect(page.getByRole('region', { name: 'Recent action result' })).toContainText('accepted')
   expect((await simulation.stats()).posts).toBe(1)
 })
+
+test('a failed result lookup keeps the recorded decision and earlier actions retain their own changes', async ({ page }) => {
+  const simulation = await installCompanionSimulation(page)
+  await page.goto(workloadRoute)
+  const result = page.getByRole('region', { name: 'Recent action result' })
+  const scale = async (value: string) => {
+    await page.getByLabel('Requested replicas').fill(value)
+    await page.getByRole('button', { name: 'Preview Scale' }).tap()
+    await page.getByRole('button', { name: 'Confirm Scale' }).tap()
+    await expect(result).toContainText('Replicas 2 → ' + value)
+  }
+  await scale('3')
+  await page.route('**/companion/api/v1/resource-actions/result?*', route => route.abort('failed'))
+  await result.getByRole('button', { name: 'Check outcome' }).tap()
+  await expect(result).toContainText('last recorded outcome')
+  await expect(result).toContainText('Accepted')
+  await page.getByText('New action', { exact: true }).tap()
+  await scale('4')
+  await result.getByText('Earlier actions (1)').tap()
+  await expect(result.locator('.phone-action-history')).toContainText('Replicas 2 → 3')
+  await expect(result.locator('.phone-action-result')).toHaveCount(2)
+  expect((await simulation.stats()).posts).toBe(2)
+})
+
+test('the phone filters large provider choices by UID and refuses to review another target', async ({ page }) => {
+  const simulation = await installCompanionSimulation(page)
+  await page.route('**/companion/api/v1/resource-actions/preview', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (body.data.requiresSelection) {
+      const original = body.data.targets[0]
+      body.data.targets = Array.from({ length: 18 }, (_, index) => ({
+        ...original, identity: { ...original.identity, uid: 'target-' + index, namespace: 'team-' + index },
+      }))
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto(widgetRoute)
+  await page.getByRole('button', { name: 'Preview Restart Widget' }).tap()
+  await page.getByLabel('Find action target').fill('target-12')
+  const row = page.getByRole('button', { name: /Widget: widget-target/ })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('team-12')
+  await expect(row).toContainText('UID target-12')
+  await page.screenshot({ path: test.info().outputPath('phone-target.png'), scale: 'css' })
+  await row.tap()
+  await expect(page.getByText(/target or proposed change no longer matches/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirm Restart Widget' })).toHaveCount(0)
+  expect((await simulation.stats()).posts).toBe(0)
+})
+
+test('elapsed confirmations disable dispatch while preserving the requested count on cancel', async ({ page }) => {
+  const simulation = await installCompanionSimulation(page)
+  await page.clock.install({ time: new Date('2026-12-20T10:00:00Z') })
+  await page.route('**/companion/api/v1/resource-actions/preview', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.data.expiresAt = '2026-12-20T10:01:00Z'
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto(workloadRoute)
+  await page.getByLabel('Requested replicas').fill('5')
+  await page.getByRole('button', { name: 'Preview Scale' }).tap()
+  const submit = page.getByRole('button', { name: 'Confirm Scale' })
+  await expect(submit).toBeEnabled()
+  await page.clock.fastForward(61_000)
+  await expect(page.getByRole('alert')).toContainText('Cancel and preview again.')
+  await expect(submit).toBeDisabled()
+  await page.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(page.getByLabel('Requested replicas')).toHaveValue('5')
+  expect((await simulation.stats()).posts).toBe(0)
+})

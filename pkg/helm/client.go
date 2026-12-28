@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 	"helm.sh/helm/v3/pkg/cli"
@@ -125,21 +126,41 @@ func (c *Client) listReleasesInNamespace(contextName, namespace string) ([]Relea
 
 // GetRelease returns detailed information about a specific release
 func (c *Client) GetRelease(contextName, namespace, name string) (*ReleaseDetail, error) {
+	return c.GetRevision(contextName, namespace, name, 0)
+}
+
+func hookManifests(rel *release.Release) string {
+	var hooks []string
+	for _, h := range rel.Hooks {
+		if h != nil && h.Manifest != "" {
+			hooks = append(hooks, h.Manifest)
+		}
+	}
+	return strings.Join(hooks, "\n---\n")
+}
+
+// GetRevision keeps all artifacts on the same Helm record. Zero selects latest.
+func (c *Client) GetRevision(contextName, namespace, name string, revision int) (*ReleaseDetail, error) {
 	actionConfig, err := c.getActionConfig(namespace, contextName)
 	if err != nil {
 		return nil, err
 	}
 
 	getAction := action.NewGet(actionConfig)
+	getAction.Version = revision
 	r, err := getAction.Run(name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get release %s: %w", name, err)
 	}
-
+	computed, err := chartutil.CoalesceValues(r.Chart, r.Config)
+	if err != nil {
+		return nil, fmt.Errorf("could not compute values for revision %d", r.Version)
+	}
 	detail := &ReleaseDetail{
 		Release:        releaseToModel(r),
 		Values:         r.Config,
-		ComputedValues: r.Chart.Values,
+		ComputedValues: computed,
+		Hooks:          hookManifests(r),
 		Notes:          r.Info.Notes,
 		Manifest:       r.Manifest,
 	}
@@ -201,12 +222,13 @@ func (c *Client) GetReleaseHistory(contextName, namespace, name string) ([]Relea
 	history := make([]ReleaseHistory, 0, len(releases))
 	for _, r := range releases {
 		history = append(history, ReleaseHistory{
-			Revision:    r.Version,
-			Status:      r.Info.Status.String(),
-			Chart:       r.Chart.Metadata.Name,
-			AppVersion:  r.Chart.Metadata.AppVersion,
-			Updated:     r.Info.LastDeployed.Time,
-			Description: r.Info.Description,
+			Revision:     r.Version,
+			Status:       r.Info.Status.String(),
+			Chart:        r.Chart.Metadata.Name,
+			ChartVersion: r.Chart.Metadata.Version,
+			AppVersion:   r.Chart.Metadata.AppVersion,
+			Updated:      r.Info.LastDeployed.Time,
+			Description:  r.Info.Description,
 		})
 	}
 
@@ -611,7 +633,7 @@ func (c *Client) TemplateRelease(releaseName, namespace string, opts UpgradeOpti
 	}
 
 	result := &TemplateResult{
-		Manifests: rel.Manifest,
+		Manifests: withHooks(rel.Manifest, hookManifests(rel)),
 	}
 	if rel.Info != nil {
 		result.Notes = rel.Info.Notes
@@ -670,14 +692,33 @@ func (c *Client) DryRunUpgrade(contextName, namespace, releaseName string, opts 
 	}
 
 	result := &DryRunResult{
-		CurrentManifest:  currentRelease.Manifest,
-		ProposedManifest: proposedRelease.Manifest,
+		CurrentManifest:  withHooks(currentRelease.Manifest, hookManifests(currentRelease)),
+		ProposedManifest: withHooks(proposedRelease.Manifest, hookManifests(proposedRelease)),
 	}
 	if proposedRelease.Info != nil {
 		result.Notes = proposedRelease.Info.Notes
 	}
 
 	return result, nil
+}
+
+// ChartDefaults reads the candidate chart without applying values or installing it.
+func (c *Client) ChartDefaults(opts UpgradeOptions) (map[string]interface{}, error) {
+	var path string
+	var err error
+	if opts.IsOCI {
+		path, err = c.locateOCIChart(opts.RepoURL, opts.OCIRepository, opts.Version)
+	} else {
+		path, err = c.locateChart(opts.RepoName+"/"+opts.ChartName, opts.Version)
+	}
+	if err != nil {
+		return nil, err
+	}
+	chart, err := loader.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	return chart.Values, nil
 }
 
 // ValidateValues validates values against the chart's values.schema.json if present
@@ -701,14 +742,17 @@ func (c *Client) ValidateValues(opts UpgradeOptions) ([]ValidationError, error) 
 		return nil, fmt.Errorf("failed to load chart: %w", err)
 	}
 
-	// Check if the chart has a JSON schema
-	if chart.Schema == nil {
-		return []ValidationError{}, nil // No schema, nothing to validate
-	}
+	return validateChartValues(chart, opts.Values)
+}
 
-	values := opts.Values
+// Preflight follows Helm's dependency selection before coalescing values.
+// An enabled subchart may have a schema even when its parent has none.
+func validateChartValues(chart *chart.Chart, values map[string]interface{}) ([]ValidationError, error) {
 	if values == nil {
 		values = make(map[string]interface{})
+	}
+	if err := chartutil.ProcessDependenciesWithMerge(chart, values); err != nil {
+		return nil, fmt.Errorf("resolve chart dependencies: %w", err)
 	}
 
 	// Merge provided values with chart defaults for complete validation

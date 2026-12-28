@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+    moveSidebarItem, visibleLayout,
     removeItemFromLayout,
     renameItemInLayout,
     addItemToLayout,
@@ -379,5 +380,31 @@ describe('reconcileLayout', () => {
         const withEmpty = reconcileLayout(layout, []);
         // Should produce same sections
         expect(withUndefined.sections.map(s => s.id)).toEqual(withEmpty.sections.map(s => s.id));
+    });
+});
+
+describe('editable sidebar projection', () => {
+    it('keeps labels through reordering, hiding and reparenting, including a previously removed page', () => {
+        const layout = makeLayout([
+            { id: 'a', title: 'Alpha', items: ['pods', 'nodes'], itemLabels: { pods: 'My Pods' } },
+            { id: 'b', title: 'Beta', items: [], isCustom: true },
+        ]);
+        const sorted = moveSidebarItem(layout, 'pods', 'a', 1);
+        expect(sorted[0].items).toEqual(['nodes', 'pods']);
+        expect(sorted[0].itemLabels.pods).toBe('My Pods');
+        const moved = moveSidebarItem(sorted, 'pods', 'b');
+        expect(moved[0].itemLabels).toBeUndefined();
+        expect(moved[1].itemLabels.pods).toBe('My Pods');
+        expect(visibleLayout(moved, ['pods'])[1].items).toEqual([]);
+        expect(visibleLayout(moved)[1].items).toEqual(['pods']);
+        expect(moveSidebarItem(moved, 'events', 'b', 0)[1].items).toEqual(['events', 'pods']);
+        expect(layout[0].items).toEqual(['pods', 'nodes']);
+    });
+
+    it('keeps the discovered resources section protected', () => {
+        const layout = getDefaultLayout();
+        expect(moveSidebarItem(layout, 'pods', 'custom-resources')).toBe(layout);
+        expect(moveSidebarItem(layout, 'crds', 'workloads')).toBe(layout);
+        expect(visibleLayout(layout, ['crds']).find(group => group.id === 'custom-resources').items).toEqual(['crds']);
     });
 });

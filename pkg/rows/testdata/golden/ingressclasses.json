@@ -1,11 +1,12 @@
 {
  "type": "ingressclasses",
  "now": 1748779200000,
- "columns": ["name","controller","default","age"],
+ "columns": ["name","controller","default","parameters","age"],
  "filterTypes": {
   "name": "regex",
   "controller": "select",
   "default": "select",
+  "parameters": "select",
   "age": "numeric"
  },
  "fixtures": [
@@ -533,300 +534,350 @@
    "name": "alpha",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T01:28:00Z"
   },
   "uid-0001": {
    "name": "Alpha",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T18:02:00Z"
   },
   "uid-0002": {
    "name": "ALPHA",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T23:12:00Z"
   },
   "uid-0003": {
    "name": "beta",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T01:20:00Z"
   },
   "uid-0004": {
    "name": "Beta-2",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T22:00:00Z"
   },
   "uid-0005": {
    "name": "beta-10",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T14:14:00Z"
   },
   "uid-0006": {
    "name": "beta-9",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T07:23:00Z"
   },
   "uid-0007": {
    "name": "10-item",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-29T21:51:00Z"
   },
   "uid-0008": {
    "name": "9-item",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T09:29:00Z"
   },
   "uid-0009": {
    "name": "item-a",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T14:03:00Z"
   },
   "uid-0010": {
    "name": "item_b",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T14:00:00Z"
   },
   "uid-0011": {
    "name": "kube-system",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T01:58:00Z"
   },
   "uid-0012": {
    "name": "kube-public",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T21:26:00Z"
   },
   "uid-0013": {
    "name": "default",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T05:56:00Z"
   },
   "uid-0014": {
    "name": "x",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T05:37:00Z"
   },
   "uid-0015": {
    "name": "X",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T13:48:00Z"
   },
   "uid-0016": {
    "name": "zeta",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T01:08:00Z"
   },
   "uid-0017": {
    "name": "eta.v1",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-0018": {
    "name": "eta-v1",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T21:21:00Z"
   },
   "uid-0019": {
    "name": "eta v2",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T13:26:00Z"
   },
   "uid-0020": {
    "name": "cafe",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T10:38:00Z"
   },
   "uid-0021": {
    "name": "café",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T06:19:00Z"
   },
   "uid-0022": {
    "name": "Café",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T09:49:00Z"
   },
   "uid-0023": {
    "name": "zebra",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T11:46:00Z"
   },
   "uid-0024": {
    "name": "éclair",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T17:04:00Z"
   },
   "uid-0025": {
    "name": "Éclair",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T14:57:00Z"
   },
   "uid-0026": {
    "name": "resume",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T17:11:00Z"
   },
   "uid-0027": {
    "name": "résumé",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T07:10:00Z"
   },
   "uid-0028": {
    "name": "日本語",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T09:50:00Z"
   },
   "uid-0029": {
    "name": "emoji-😀",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T04:18:00Z"
   },
   "uid-0030": {
    "name": "Ａfullwidth",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T01:53:00Z"
   },
   "uid-0031": {
    "name": "name.with.dots",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T04:26:00Z"
   },
   "uid-edge-1": {
    "name": "default-class",
    "controller": "k8s.io/ingress-nginx",
    "default": "Yes",
+   "parameters": "—",
    "age": "2025-06-01T10:40:00Z"
   },
   "uid-edge-2": {
    "name": "not-default",
    "controller": "x",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:39:00Z"
   },
   "uid-edge-3": {
    "name": "no-controller",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-edge-4": {
    "name": "no-spec",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:37:00Z"
   },
   "uid-edge-5": {
    "name": "no-timestamp",
    "controller": "x",
    "default": "No",
+   "parameters": "—",
    "age": null
   },
   "uid-tie-00": {
    "name": "tie-a",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-01": {
    "name": "tie-A",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-02": {
    "name": "tie-á",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-03": {
    "name": "tie-à",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-04": {
    "name": "tie-ä",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-05": {
    "name": "tie-b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-06": {
    "name": "Tie-b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-07": {
    "name": "tie_b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-08": {
    "name": "tie b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-09": {
    "name": "tie-10",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-10": {
    "name": "tie-2",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-11": {
    "name": "tie z",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-12": {
    "name": "tié",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   }
  },
@@ -835,300 +886,350 @@
    "name": "alpha",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T01:28:00Z"
   },
   "uid-0001": {
    "name": "Alpha",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T18:02:00Z"
   },
   "uid-0002": {
    "name": "ALPHA",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T23:12:00Z"
   },
   "uid-0003": {
    "name": "beta",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T01:20:00Z"
   },
   "uid-0004": {
    "name": "Beta-2",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T22:00:00Z"
   },
   "uid-0005": {
    "name": "beta-10",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T14:14:00Z"
   },
   "uid-0006": {
    "name": "beta-9",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T07:23:00Z"
   },
   "uid-0007": {
    "name": "10-item",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-29T21:51:00Z"
   },
   "uid-0008": {
    "name": "9-item",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T09:29:00Z"
   },
   "uid-0009": {
    "name": "item-a",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T14:03:00Z"
   },
   "uid-0010": {
    "name": "item_b",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T14:00:00Z"
   },
   "uid-0011": {
    "name": "kube-system",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T01:58:00Z"
   },
   "uid-0012": {
    "name": "kube-public",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T21:26:00Z"
   },
   "uid-0013": {
    "name": "default",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T05:56:00Z"
   },
   "uid-0014": {
    "name": "x",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T05:37:00Z"
   },
   "uid-0015": {
    "name": "X",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T13:48:00Z"
   },
   "uid-0016": {
    "name": "zeta",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T01:08:00Z"
   },
   "uid-0017": {
    "name": "eta.v1",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-0018": {
    "name": "eta-v1",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T21:21:00Z"
   },
   "uid-0019": {
    "name": "eta v2",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T13:26:00Z"
   },
   "uid-0020": {
    "name": "cafe",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T10:38:00Z"
   },
   "uid-0021": {
    "name": "café",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T06:19:00Z"
   },
   "uid-0022": {
    "name": "Café",
    "controller": "traefik.io/ingress-controller",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T09:49:00Z"
   },
   "uid-0023": {
    "name": "zebra",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T11:46:00Z"
   },
   "uid-0024": {
    "name": "éclair",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T17:04:00Z"
   },
   "uid-0025": {
    "name": "Éclair",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T14:57:00Z"
   },
   "uid-0026": {
    "name": "resume",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T17:11:00Z"
   },
   "uid-0027": {
    "name": "résumé",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T07:10:00Z"
   },
   "uid-0028": {
    "name": "日本語",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T09:50:00Z"
   },
   "uid-0029": {
    "name": "emoji-😀",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T04:18:00Z"
   },
   "uid-0030": {
    "name": "Ａfullwidth",
    "controller": "example.com/other",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-31T01:53:00Z"
   },
   "uid-0031": {
    "name": "name.with.dots",
    "controller": "Example.com/Upper",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T04:26:00Z"
   },
   "uid-edge-1": {
    "name": "default-class",
    "controller": "k8s.io/ingress-nginx",
    "default": "Yes",
+   "parameters": "—",
    "age": "2025-06-01T10:40:00Z"
   },
   "uid-edge-2": {
    "name": "not-default",
    "controller": "x",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:39:00Z"
   },
   "uid-edge-3": {
    "name": "no-controller",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-edge-4": {
    "name": "no-spec",
    "controller": "",
    "default": "No",
+   "parameters": "—",
    "age": "2025-06-01T10:37:00Z"
   },
   "uid-edge-5": {
    "name": "no-timestamp",
    "controller": "x",
    "default": "No",
+   "parameters": "—",
    "age": ""
   },
   "uid-tie-00": {
    "name": "tie-a",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-01": {
    "name": "tie-A",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-02": {
    "name": "tie-á",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-03": {
    "name": "tie-à",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-04": {
    "name": "tie-ä",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-05": {
    "name": "tie-b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-06": {
    "name": "Tie-b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-07": {
    "name": "tie_b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-08": {
    "name": "tie b",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-09": {
    "name": "tie-10",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-10": {
    "name": "tie-2",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-11": {
    "name": "tie z",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-12": {
    "name": "tié",
    "controller": "k8s.io/ingress-nginx",
    "default": "No",
+   "parameters": "—",
    "age": "2025-05-30T10:00:00Z"
   }
  },
@@ -1137,300 +1238,350 @@
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 10.533333333333333
   },
   "uid-0001": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 17.966666666666665
   },
   "uid-0002": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 12.8
   },
   "uid-0003": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 34.666666666666664
   },
   "uid-0004": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 38
   },
   "uid-0005": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 21.766666666666666
   },
   "uid-0006": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 28.616666666666667
   },
   "uid-0007": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 62.15
   },
   "uid-0008": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50.516666666666666
   },
   "uid-0009": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 21.95
   },
   "uid-0010": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 46
   },
   "uid-0011": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 58.03333333333333
   },
   "uid-0012": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 38.56666666666667
   },
   "uid-0013": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 30.066666666666666
   },
   "uid-0014": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 6.383333333333334
   },
   "uid-0015": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 22.2
   },
   "uid-0016": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 58.86666666666667
   },
   "uid-0017": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 1.3666666666666667
   },
   "uid-0018": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 38.65
   },
   "uid-0019": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 46.56666666666667
   },
   "uid-0020": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 25.366666666666667
   },
   "uid-0021": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 5.683333333333334
   },
   "uid-0022": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 26.183333333333334
   },
   "uid-0023": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 0.23333333333333334
   },
   "uid-0024": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 42.93333333333333
   },
   "uid-0025": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 45.05
   },
   "uid-0026": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 18.816666666666666
   },
   "uid-0027": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 52.833333333333336
   },
   "uid-0028": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 2.1666666666666665
   },
   "uid-0029": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 31.7
   },
   "uid-0030": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 34.11666666666667
   },
   "uid-0031": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 7.566666666666666
   },
   "uid-edge-1": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 1.3333333333333333
   },
   "uid-edge-2": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 1.35
   },
   "uid-edge-3": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 1.3666666666666667
   },
   "uid-edge-4": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 1.3833333333333333
   },
   "uid-edge-5": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": null
   },
   "uid-tie-00": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-01": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-02": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-03": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-04": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-05": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-06": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-07": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-08": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-09": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-10": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-11": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   },
   "uid-tie-12": {
    "name": null,
    "controller": null,
    "default": null,
+   "parameters": null,
    "age": 50
   }
  },
@@ -1446,6 +1597,10 @@
   "default": {
    "asc": ["uid-0023","uid-edge-2","uid-0017","uid-edge-3","uid-edge-4","uid-0028","uid-0021","uid-0014","uid-0031","uid-0000","uid-0002","uid-0001","uid-0026","uid-0005","uid-0009","uid-0015","uid-0020","uid-0022","uid-0006","uid-0013","uid-0029","uid-0030","uid-0003","uid-0004","uid-0012","uid-0018","uid-0024","uid-0025","uid-0010","uid-0019","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0008","uid-0027","uid-0011","uid-0016","uid-0007","uid-edge-1"],
    "desc": ["uid-edge-1","uid-0023","uid-edge-2","uid-0017","uid-edge-3","uid-edge-4","uid-0028","uid-0021","uid-0014","uid-0031","uid-0000","uid-0002","uid-0001","uid-0026","uid-0005","uid-0009","uid-0015","uid-0020","uid-0022","uid-0006","uid-0013","uid-0029","uid-0030","uid-0003","uid-0004","uid-0012","uid-0018","uid-0024","uid-0025","uid-0010","uid-0019","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0008","uid-0027","uid-0011","uid-0016","uid-0007"]
+  },
+  "parameters": {
+   "asc": ["uid-0023","uid-edge-1","uid-edge-2","uid-0017","uid-edge-3","uid-edge-4","uid-0028","uid-0021","uid-0014","uid-0031","uid-0000","uid-0002","uid-0001","uid-0026","uid-0005","uid-0009","uid-0015","uid-0020","uid-0022","uid-0006","uid-0013","uid-0029","uid-0030","uid-0003","uid-0004","uid-0012","uid-0018","uid-0024","uid-0025","uid-0010","uid-0019","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0008","uid-0027","uid-0011","uid-0016","uid-0007"],
+   "desc": ["uid-0023","uid-edge-1","uid-edge-2","uid-0017","uid-edge-3","uid-edge-4","uid-0028","uid-0021","uid-0014","uid-0031","uid-0000","uid-0002","uid-0001","uid-0026","uid-0005","uid-0009","uid-0015","uid-0020","uid-0022","uid-0006","uid-0013","uid-0029","uid-0030","uid-0003","uid-0004","uid-0012","uid-0018","uid-0024","uid-0025","uid-0010","uid-0019","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0008","uid-0027","uid-0011","uid-0016","uid-0007"]
   },
   "age": {
    "asc": ["uid-0007","uid-0016","uid-0011","uid-0027","uid-0008","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0019","uid-0010","uid-0025","uid-0024","uid-0018","uid-0012","uid-0004","uid-0003","uid-0030","uid-0029","uid-0013","uid-0006","uid-0022","uid-0020","uid-0015","uid-0009","uid-0005","uid-0026","uid-0001","uid-0002","uid-0000","uid-0031","uid-0014","uid-0021","uid-0028","uid-edge-4","uid-0017","uid-edge-3","uid-edge-2","uid-edge-1","uid-0023"],
@@ -2192,6 +2347,12 @@
    "counts": {
     "No": 49,
     "Yes": 1
+   }
+  },
+  "parameters": {
+   "values": ["—"],
+   "counts": {
+    "—": 50
    }
   }
  }

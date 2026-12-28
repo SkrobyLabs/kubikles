@@ -1,33 +1,34 @@
-import { useState, useMemo, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { DetailFields, Json, ReferenceLink, useDisclosure, type DetailNavigation } from './DetailFields'
 import { Icon } from './Icon'
 import { health } from './ResourceListView'
 import type { CompanionAPI } from './api'
 import type { ViewScope } from './navigation'
 import type { ActionOutcome, PodContainer, ResourceDetail, ResourceEvents } from './types'
+import type { ReviewedAction } from './oncallController'
 import { PodActions } from './PodActions'
 import { ResourceActions, type RetainedResult } from './ResourceActions'
 import { formatAge, formatWhen } from '../utils/formatting'
 
 export type DetailExtension = (scope: Pick<ViewScope, 'identity' | 'signal' | 'isCurrent'>) => ReactNode
-type DetailProps = {
+type DetailProps = DetailNavigation & {
   detail: ResourceDetail
   scope: ViewScope
   api: CompanionAPI
-  onOpenLogs: (container?: string) => void
-  onOpenOwner?: () => void
+  onOpenLogs: (container?: string, previous?: boolean, field?: string) => void
   locked?: boolean
   onRefresh: () => void
   onActionTerminal?: (message: string) => void
   onActionUncertain?: () => void
   events?: ResourceEvents
   actionResult?: RetainedResult
-  onActionOutcome?: (outcome: ActionOutcome) => void
-  onActionUnknown?: (requestId: string, identity: ResourceDetail['identity']) => void
+  onActionOutcome?: (outcome: ActionOutcome, review?: ReviewedAction) => void
+  onActionUnknown?: (requestId: string, identity: ResourceDetail['identity'], review?: ReviewedAction) => void
   onActionBusyChange?: (busy: boolean) => void
   renderExtension?: DetailExtension
 }
 
-export function PodDetailView({ detail, scope, api, onOpenLogs, onOpenOwner, onRefresh, onActionTerminal, onActionUncertain, onActionBusyChange, renderExtension, locked }: DetailProps) {
+export function PodDetailView({ detail, scope, api, onOpenLogs, onRefresh, onActionTerminal, onActionUncertain, onActionBusyChange, renderExtension, locked }: DetailProps) {
   const pod = detail.pod
   const containers = pod?.containers || []
   // Highlight failures on entry without shuffling a reader's open rows each poll.
@@ -36,7 +37,7 @@ export function PodDetailView({ detail, scope, api, onOpenLogs, onOpenOwner, onR
   const ordered = [...containers].sort((a, b) => Number(priority.has(b.name)) - Number(priority.has(a.name)))
   const owner = pod.owner && pod.owner.kind + '/' + pod.owner.name
   return <section aria-label="Pod details" className="companion-details">
-    <p className="companion-scope"><span className="sr-only">Context </span>{detail.identity.context}
+    <p className="sr-only"><span className="sr-only">Context </span>{detail.identity.context}
       {' · '}<span className="sr-only">Namespace </span>{detail.identity.namespace || 'Unknown'}</p>
     <p className="companion-phase">
       <span data-health={health({ status: pod.phase, ready: pod.ready })}>{pod.phase || 'Unknown'}</span>
@@ -45,22 +46,26 @@ export function PodDetailView({ detail, scope, api, onOpenLogs, onOpenOwner, onR
     <dl className="companion-vitals">
       <div><Row label="Restarts" value={String(pod.restarts ?? 0)} /></div>
       <div><Row label="Age" value={ageOf(detail)} /></div>
-      <div><Row label="Node" value={pod.node || 'Not assigned'} /></div>
-      <div><dt>Owner</dt><dd>{owner && onOpenOwner
-        ? <button className="companion-owner" type="button" onClick={() => scope.isCurrent() && onOpenOwner()}>{owner}</button>
+      <div><dt>Node</dt><dd>{pod.node
+        ? <ReferenceLink field="node" target={{ kind: 'Node', apiVersion: 'v1', name: pod.node }}>{pod.node}</ReferenceLink>
+        : 'Not assigned'}</dd></div>
+      <div><dt>Owner</dt><dd>{owner && pod.owner?.uid
+        ? <ReferenceLink field="owner" target={pod.owner}>{owner}</ReferenceLink>
         : owner || 'None'}</dd></div>
     </dl>
-    <button type="button" className="companion-primary companion-open-logs" onClick={() => scope.isCurrent() && onOpenLogs()}>
+    <button type="button" className="companion-primary companion-open-logs" data-field="logs" onClick={() => scope.isCurrent() && onOpenLogs()}>
       <Icon name="logs" size={19} /> Logs
     </button>
     <h2>Containers <small>{containers.length}</small></h2>
     <ul className="companion-container-list">
       {ordered.map(container => <ContainerRow key={String(container.init) + '/' + container.name}
         container={container} expanded={priority.has(container.name)}
-        onLogs={() => scope.isCurrent() && onOpenLogs(container.name)} />)}
+        onLogs={(previous, field) => scope.isCurrent() && onOpenLogs(container.name, previous, field)} />)}
     </ul>
     {!containers.length ? <p>Container details are unavailable.</p> : null}
     <Metadata detail={detail} />
+    <Json title="Specification" value={detail.spec ?? detail.object?.spec} />
+    <Json title="Status" value={detail.status ?? detail.object?.status} />
     <div className="companion-resource-actions">
       {locked ? <p>Check the pod status before considering another action.</p>
         : <PodActions scope={scope} api={api} onRefresh={onRefresh} onTerminal={onActionTerminal}
@@ -81,23 +86,33 @@ function needsInspection(container: PodContainer, phase?: string) {
   return !container.init || !!asRecord(container.state).waiting || (Number(terminated.exitCode) > 0)
 }
 
-function ContainerRow({ container, expanded, onLogs }: { container: PodContainer; expanded: boolean; onLogs: () => void }) {
-  const [open, setOpen] = useState(expanded)
+function ContainerRow({ container, expanded, onLogs }: { container: PodContainer; expanded: boolean; onLogs: (previous: boolean, field: string) => void }) {
+  const id = 'container/' + container.name
+  const disclosure = useDisclosure(id, expanded)
+  const exit = useDisclosure(id + '/exit')
   const state = container.ready ? 'Ready' : containerState(container.state)
   const prior = asRecord(asRecord(container.lastState).terminated)
-  return <li><details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+  return <li><details {...disclosure}>
     <summary>
       <strong>{container.name || 'Unnamed container'}</strong>
       <span>{container.init ? 'Init container' : 'Container'}</span>
       <small><span data-health={health({ status: state })}>{state}</span>
         {container.restarts ?? 0} {container.restarts === 1 ? 'restart' : 'restarts'}</small>
     </summary>
-    {open ? <div className="companion-container-body">
+    {disclosure.open ? <div className="companion-container-body">
       <p>{container.image || 'Image unavailable'}</p>
-      {prior.reason ? <p>Previous · {String(prior.reason)}{prior.exitCode !== undefined ? ' · Exit ' + String(prior.exitCode) : ''}</p> : null}
-      <Json title="Current state" value={container.state} />
-      <Json title="Previous state" value={container.lastState} />
-      <button type="button" aria-label={'Logs for ' + container.name} onClick={onLogs}><Icon name="logs" size={16} /> Container logs</button>
+      {Object.keys(prior).length > 0 && <details {...exit} className="phone-exit">
+        <summary>Last exit · {String(prior.reason || 'Terminated')}{prior.exitCode !== undefined ? ' · ' + String(prior.exitCode) : ''}</summary>
+        {exit.open && <>
+          {typeof prior.finishedAt === 'string' && <p>Finished {formatWhen(prior.finishedAt)}</p>}
+          {typeof prior.message === 'string' && prior.message && <p>{prior.message}</p>}
+          <button type="button" data-field={id + '/previous'} aria-label={'Previous logs for ' + container.name}
+            onClick={() => onLogs(true, id + '/previous')}><Icon name="logs" size={16} /> Previous logs</button>
+        </>}
+      </details>}
+      <Json title="Current state" id={id + '/state'} value={container.state} />
+      <Json title="Previous state" id={id + '/lastState'} value={container.lastState} />
+      <button type="button" data-field={id + '/current'} aria-label={'Logs for ' + container.name} onClick={() => onLogs(false, id + '/current')}><Icon name="logs" size={16} /> Container logs</button>
     </div> : null}
   </details></li>
 }
@@ -110,6 +125,13 @@ function containerState(value: unknown) {
 }
 
 export function ResourceDetailView(props: DetailProps) {
+  const { detail, kinds, position, follow } = props
+  return <DetailFields key={detail.identity.uid} identity={detail.identity} kinds={kinds} position={position} follow={follow}>
+    <DetailBody {...props} />
+  </DetailFields>
+}
+
+function DetailBody(props: DetailProps) {
   const { detail, scope, api, onRefresh, events, actionResult, onActionOutcome, onActionUnknown, onActionBusyChange, renderExtension } = props
   const secret = detail.kind.group === '' && detail.kind.resource === 'secrets'
   if (detail.pod) return <PodDetailView key={detail.identity.uid} {...props} />
@@ -147,25 +169,17 @@ function CopyUID({ uid }: { uid: string }) {
 
 function Metadata({ detail }: { detail: ResourceDetail }) {
   return <>
+    {detail.metadata.ownerReferences?.map((owner, index) => owner.uid && owner.uid !== detail.pod?.owner?.uid &&
+      <div className="phone-owner-field" key={owner.uid || index}>
+        <span>{owner.controller ? 'Controller' : 'Owner'}</span>
+        <ReferenceLink field={'metadata.ownerReferences[' + index + ']'} target={owner}>{owner.kind}/{owner.name}</ReferenceLink>
+      </div>)}
     <Json title="Labels" value={detail.metadata.labels} />
     <Json title="Annotations" value={detail.metadata.annotations} />
     <Json title="Finalizers" value={detail.metadata.finalizers} />
   </>
 }
 function Row({ label, value }: { label: string; value: string }) { return <><dt>{label}</dt><dd>{value}</dd></> }
-function Json({ title, value }: { title: string; value: unknown }) {
-  if (value === undefined || value === null || (typeof value === 'object' && !Object.keys(value as object).length)) return null
-  return <JsonDisclosure title={title} value={value} />
-}
-
-function JsonDisclosure({ title, value }: { title: string; value: unknown }) {
-  const [open, setOpen] = useState(false)
-  const text = useMemo(() => open ? JSON.stringify(value, null, 2) : undefined, [open, value])
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{title}</summary>{open ? <pre>{text}</pre> : null}
-  </details>
-}
-
 function Health({ detail, events, actionResult }: { detail: ResourceDetail; events?: ResourceEvents; actionResult?: { outcome?: ActionOutcome; identity: ResourceDetail['identity'] } }) {
   const status = asRecord(detail.status ?? detail.object?.status)
   const spec = asRecord(detail.spec ?? detail.object?.spec)

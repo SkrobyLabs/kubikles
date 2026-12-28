@@ -12,6 +12,16 @@ export function formatPriorityValue(value: any): string {
     return value?.toString() || '0';
 }
 
+export function priorityValueCell(raw: unknown) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return '—';
+    const width = 48 * Math.log10(Math.abs(value) + 1) / Math.log10(2147483649);
+    return <span className="priority-value" title={value.toLocaleString() + ' · logarithmic distance from zero'}>
+        <span aria-hidden="true"><i style={{ left: `${value < 0 ? 50 - width : 50}%`, width: `${width}%` }} data-negative={value < 0} /></span>
+        {formatPriorityValue(value)}
+    </span>;
+}
+
 export interface PriorityClassViewColumnDeps {
     onEditYaml: (item: any) => void;
     onShowDependencies: (item: any) => void;
@@ -22,7 +32,7 @@ export interface PriorityClassViewColumnDeps {
 export function buildPriorityClassViewColumns(deps: PriorityClassViewColumnDeps): ViewColumn[] {
     return defineViewColumns('priorityclasses', [
         { key: 'name', label: 'Name', render: item => item.metadata.name },
-        { key: 'value', label: 'Value', render: item => <span className="font-mono">{formatPriorityValue(item.cells.value)}</span> },
+        { key: 'value', label: 'Value', render: item => priorityValueCell(item.cells.value) },
         {
             key: 'globalDefault',
             label: 'Global Default',

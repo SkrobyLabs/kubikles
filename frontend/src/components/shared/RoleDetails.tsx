@@ -1,9 +1,10 @@
+import { RoleGrants } from './inspection/AccessPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailSection, DetailRow, LabelsDisplay, AnnotationsDisplay } from './DetailComponents';
+import { ObjectTitle, DetailSection, DetailRow, LabelsDisplay, AnnotationsDisplay } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 const WRITE_VERBS = new Set(['create', 'update', 'patch', 'delete', 'deletecollection']);
@@ -83,18 +84,16 @@ export default function RoleDetails({ role, tabContext = '' }: any) {
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="Role" name={name} namespace={namespace} />
                     <span className="px-2 py-0.5 text-xs rounded bg-blue-500/10 text-blue-400 border border-blue-500/30">
                         {rules.length} rule{rules.length !== 1 ? 's' : ''}
                     </span>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -115,7 +114,8 @@ export default function RoleDetails({ role, tabContext = '' }: any) {
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <RoleGrants role={role} />}
                 {/* Details */}
                 <DetailSection title="Details">
                     <DetailRow label="Name" value={name} />

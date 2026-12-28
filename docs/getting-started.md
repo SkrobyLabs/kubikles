@@ -50,6 +50,8 @@ This will:
 - Open the desktop application window
 - Auto-reload on file changes
 
+On macOS, follow the [desktop rendering guide](desktop-rendering.md) to run an isolated app with simulated cluster data. The test saves a screenshot gallery and layout measurements.
+
 ## Production Build
 
 Build the application:

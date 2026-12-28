@@ -1,168 +1,148 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Squares2X2Icon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowDownIcon, ArrowUpIcon, LockClosedIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { defaultListOrder } from './resourceAttention';
+import { MIN_COLUMN_WIDTHS, fixedField, movableNeighbor, type ColumnWidths } from './resourceListColumns';
 
-/**
- * Column Configurator Component
- *
- * Provides a popover button to configure which columns are visible in a table.
- * Includes "Show All" and "Reset to Default" options.
- */
-export default function ColumnConfigurator({
-    columns,
-    hiddenColumns,
-    onToggleColumn,
-    onShowAll,
-    onResetDefaults,
-    defaultHiddenColumns = new Set<any>(),
-}: { columns: any; hiddenColumns: any; onToggleColumn: any; onShowAll: any; onResetDefaults: any; defaultHiddenColumns?: any }) {
-    const [isOpen, setIsOpen] = useState(false);
-    const [searchTerm, setSearchTerm] = useState('');
-    const containerRef = useRef<any>(null);
-    const searchInputRef = useRef<any>(null);
+interface Field { key: string; label: React.ReactNode; defaultHidden?: boolean; isColumnSelector?: boolean; isSelectionColumn?: boolean }
+interface Props {
+    columns: Field[];
+    hidden: Set<string>;
+    order: string[];
+    widths: ColumnWidths;
+    overrides: ColumnWidths;
+    sample: Record<string, string>;
+    onDismiss: () => void;
+    onApply: (hidden: Set<string>, order: string[], widths: ColumnWidths) => void;
+}
 
-    // Filter out special columns (selection, column selector)
-    const configurableColumns = columns.filter(
-        (col: any) => !col.isColumnSelector && !col.isSelectionColumn
-    );
+function inOrder(fields: Field[], keys: string[]) {
+    if (!keys.length) return defaultListOrder(fields);
+    const index = new Map(keys.map((key, i) => [key, i]));
+    return [...fields].sort((a, b) => (index.get(a.key) ?? Infinity) - (index.get(b.key) ?? Infinity));
+}
 
-    // Filter columns by search term
-    const filteredColumns = useMemo(() => {
-        if (!searchTerm.trim()) return configurableColumns;
-        const term = searchTerm.toLowerCase();
-        return configurableColumns.filter((col: any) =>
-            col.label.toLowerCase().includes(term) ||
-            col.key.toLowerCase().includes(term)
-        );
-    }, [configurableColumns, searchTerm]);
+// Read the already-rendered sample. No extra fetches, access to hidden values,
+// or mounting row renderers (which may start watches or interactive menus).
+export function renderedSample(root: HTMLElement | null) {
+    const sample: Record<string, string> = {};
+    const row = root?.querySelector('tr[data-index]');
+    row?.querySelectorAll<HTMLElement>('td[data-field]').forEach(td => {
+        const key = td.dataset.field;
+        if (key && !/password|token|secret|data|value/i.test(key)) sample[key] = td.innerText.trim().slice(0, 100);
+    });
+    return sample;
+}
 
-    // Count visible columns
-    const visibleCount = configurableColumns.filter((col: any) => !hiddenColumns.has(col.key)).length;
-    const totalCount = configurableColumns.length;
-
-    // Close dropdown when clicking outside
+export default function ColumnConfigurator({ columns, hidden, order, widths, overrides, sample, onDismiss, onApply }: Props) {
+    const id = useId();
+    const dialog = useRef<HTMLDialogElement>(null);
+    const fields = columns.filter(c => !c.isColumnSelector && !c.isSelectionColumn);
+    const [draft, setDraft] = useState(() => inOrder(fields, order));
+    const [excluded, setExcluded] = useState(() => new Set(fields.filter(c => hidden.has(c.key) && !fixedField(c)).map(c => c.key)));
+    const [sizes, setSizes] = useState(overrides);
+    const [query, setQuery] = useState('');
+    const [reset, setReset] = useState(false);
+    const visible = draft.filter(c => !excluded.has(c.key));
+    const fieldName = (col: Field) => typeof col.label === 'string' ? col.label : col.key;
+    const width = (col: Field) => sizes[col.key] || (reset ? undefined : widths[col.key]) || MIN_COLUMN_WIDTHS[col.key] || 100;
     useEffect(() => {
-        const handleClickOutside = (e: any) => {
-            if (containerRef.current && !(containerRef.current as any).contains(e.target)) {
-                setIsOpen(false);
-                setSearchTerm('');
-            }
-        };
-        if (isOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-            return () => document.removeEventListener('mousedown', handleClickOutside);
-        }
-    }, [isOpen]);
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
+    }, []);
 
-    // Focus search input when opening (only if many columns)
-    useEffect(() => {
-        if (isOpen && configurableColumns.length > 8 && searchInputRef.current) {
-            (searchInputRef.current as any).focus();
-        }
-    }, [isOpen, configurableColumns.length]);
+    function move(index: number, by: -1 | 1) {
+        const dest = movableNeighbor(draft, index, by);
+        if (!draft[dest] || fixedField(draft[dest]) || fixedField(draft[index])) return;
+        const next = [...draft];
+        [next[index], next[dest]] = [next[dest], next[index]];
+        setDraft(next);
+    }
 
-    // Close on Escape key
-    useEffect(() => {
-        const handleKeyDown = (e: any) => {
-            if (e.key === 'Escape' && isOpen) {
-                setIsOpen(false);
-                setSearchTerm('');
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen]);
+    function restoreDefaults() {
+        setExcluded(new Set(fields.filter(col => col.defaultHidden).map(col => col.key)));
+        setDraft(defaultListOrder(fields));
+        setSizes({});
+        setReset(true);
+        setQuery('');
+    }
 
-    return (
-        <div className="relative no-drag" ref={containerRef}>
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                title="Configure visible columns"
-            >
-                <Squares2X2Icon className="w-4 h-4" />
-            </button>
+    function apply() {
+        const keys = draft.map(col => col.key);
+        const sameAsDefault = defaultListOrder(fields).every((col, i) => col.key === keys[i]);
+        onApply(excluded, sameAsDefault ? [] : keys, sizes);
+        onDismiss();
+    }
 
-            {isOpen && (
-                <div className="absolute right-0 top-full mt-1 w-56 bg-surface border border-border rounded-lg shadow-xl z-50">
-                    {/* Header */}
-                    <div className="px-3 py-2 border-b border-border">
-                        <div className="text-sm font-medium text-text">Columns</div>
-                        <div className="text-xs text-gray-500">{visibleCount} of {totalCount} visible</div>
+    const shown = draft.filter(c => (fieldName(c) + ' ' + c.key).toLowerCase().includes(query.trim().toLowerCase()));
+    return createPortal(
+        <dialog ref={dialog} className="workspace-dialog column-dialog" aria-labelledby={id} aria-modal="true"
+            onCancel={e => { e.preventDefault(); onDismiss(); }}>
+            <header>
+                <h2 id={id}>Choose columns</h2>
+                <span>{visible.length} of {fields.length} visible</span>
+                <button type="button" onClick={onDismiss} aria-label="Close column settings"><XMarkIcon /></button>
+            </header>
+            <div className="column-preview" tabIndex={0} aria-label="Column preview">
+                {visible.map(col => (
+                    <div key={col.key} style={{ width: width(col) }}>
+                        <strong className="truncate">{fieldName(col)}</strong>
+                        <span className="truncate">{sample[col.key] || '—'}</span>
                     </div>
-
-                    {/* Search input */}
-                    <div className="px-2 py-2 border-b border-border">
-                        <div className="relative">
-                            <MagnifyingGlassIcon className="w-3.5 h-3.5 text-gray-500 absolute left-2 top-1/2 -translate-y-1/2" />
-                            <input
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                ref={searchInputRef}
-                                type="text"
-                                value={searchTerm}
-                                onChange={(e: any) => setSearchTerm(e.target.value)}
-                                placeholder="Search columns..."
-                                className="w-full pl-7 pr-2 py-1 text-xs bg-background border border-border rounded focus:outline-none focus:border-primary"
-                                autoComplete="off"
-                            />
-                        </div>
-                    </div>
-
-                    {/* Column list */}
-                    <div className="max-h-64 overflow-auto py-1">
-                        {filteredColumns.length === 0 ? (
-                            <div className="px-3 py-2 text-xs text-gray-500 text-center">
-                                No matching columns
-                            </div>
-                        ) : filteredColumns.map((col: any) => {
-                            const isVisible = !hiddenColumns.has(col.key);
-                            const isDefaultHidden = defaultHiddenColumns.has(col.key);
-                            return (
-                                <label
-                                    key={col.key}
-                                    className="flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-white/5 cursor-pointer"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={isVisible}
-                                        onChange={() => onToggleColumn(col.key)}
-                                        className="w-3 h-3 rounded border-gray-600 bg-background text-primary focus:ring-primary"
-                                    />
-                                    <span className={`flex-1 truncate ${isVisible ? 'text-gray-200' : 'text-gray-500'}`}>
-                                        {col.label}
-                                    </span>
-                                    {isDefaultHidden && isVisible && (
-                                        <span className="text-[10px] text-gray-600">custom</span>
-                                    )}
-                                </label>
-                            );
-                        })}
-                    </div>
-
-                    {/* Actions */}
-                    <div className="px-3 py-2 border-t border-border flex items-center gap-2">
-                        <button
-                            onClick={() => {
-                                onShowAll();
-                                setIsOpen(false);
+                ))}
+            </div>
+            <div className="column-search">
+                <input type="search" autoFocus autoComplete="off" placeholder="Find a field…" aria-label="Search columns"
+                    value={query} onChange={e => setQuery(e.target.value)} />
+                <button onClick={() => setExcluded(new Set())}>Show all</button>
+                <button onClick={restoreDefaults}>Reset</button>
+            </div>
+            <div className="column-fields">
+                {shown.map(col => {
+                    const i = draft.indexOf(col);
+                    const title = fieldName(col);
+                    const locked = fixedField(col);
+                    const included = !excluded.has(col.key);
+                    return <div className="column-field" key={col.key}
+                        onKeyDown={e => {
+                            if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                            e.preventDefault();
+                            move(i, e.key === 'ArrowUp' ? -1 : 1);
+                        }}>
+                        <label>
+                            <input type="checkbox" checked={included} disabled={locked} onChange={() => {
+                                const next = new Set(excluded);
+                                if (included) next.add(col.key); else next.delete(col.key);
+                                setExcluded(next);
+                            }} />
+                            <span className="truncate">{title}</span>
+                            {locked && <LockClosedIcon title="Fixed field" />}
+                        </label>
+                        <input type="number" min="50" max="1200" step="10" value={sizes[col.key] ?? ''}
+                            placeholder={String(Math.round(width(col)))} disabled={!included} aria-label={`${title} width in pixels`}
+                            onChange={e => {
+                                const next = { ...sizes };
+                                if (e.target.value) next[col.key] = Number(e.target.value);
+                                else delete next[col.key];
+                                setSizes(next);
                             }}
-                            className="flex-1 px-2 py-1 text-xs text-gray-400 hover:text-white bg-background hover:bg-white/10 border border-border rounded transition-colors"
-                        >
-                            Show All
-                        </button>
-                        <button
-                            onClick={() => {
-                                onResetDefaults();
-                                setIsOpen(false);
-                            }}
-                            className="flex-1 px-2 py-1 text-xs text-gray-400 hover:text-white bg-background hover:bg-white/10 border border-border rounded transition-colors"
-                        >
-                            Reset
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
+                            onBlur={() => {
+                                if (sizes[col.key] != null) setSizes({ ...sizes, [col.key]: Math.max(50, Math.min(1200, Math.round(sizes[col.key]))) });
+                            }} />
+                        <span>px</span>
+                        <button aria-label={`Move ${title} up`} disabled={locked || movableNeighbor(draft, i, -1) < 0}
+                            onClick={() => move(i, -1)}><ArrowUpIcon /></button>
+                        <button aria-label={`Move ${title} down`} disabled={locked || movableNeighbor(draft, i, 1) < 0}
+                            onClick={() => move(i, 1)}><ArrowDownIcon /></button>
+                    </div>;
+                })}
+                {!shown.length && <p>No matching columns</p>}
+            </div>
+            <footer>
+                <span>Alt + ↑ or ↓ moves a field</span>
+                <button onClick={onDismiss}>Cancel</button>
+                <button className="workspace-primary" disabled={!visible.length} onClick={apply}>Apply columns</button>
+            </footer>
+        </dialog>, document.body);
 }

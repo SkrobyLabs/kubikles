@@ -1,0 +1,9 @@
+.policy-range { position: relative; height: 5px; margin: 13px 6px; background: var(--color-surface-light); border-radius: 3px; }
+.policy-range i {
+    display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--color-primary);
+    position: absolute; top: 50%; transform: translate(-50%,-50%);
+}
+.policy-range i.desired { background: transparent; border: 2px solid var(--workspace-ink); width: 17px; height: 17px; }
+.policy-bound { display: grid; grid-template-columns: 110px minmax(35px,1fr) minmax(53px,22%); gap: 12px; align-items: center; font-size: 12px; }
+.policy-bound code { text-align: right; }
+.policy-bound .policy-range { margin: 11px 6px; }

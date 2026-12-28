@@ -22,6 +22,7 @@ const companionAPI = "/companion/api/v1"
 
 func (e *serviceEpoch) registerResourceRoutes(mux *http.ServeMux) {
 	mux.Handle(companionAPI+"/contexts", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleContexts))))
+	mux.Handle(companionAPI+"/scope-access", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleScopeAccess))))
 	mux.Handle(companionAPI+"/namespaces", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleNamespaces))))
 	mux.Handle(companionAPI+"/kinds", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleKinds))))
 	mux.Handle(companionAPI+"/resources", e.authenticated(http.MethodGet, resourceDiagnostics(http.HandlerFunc(e.handleResources))))
@@ -399,7 +400,7 @@ func cloneStrings(in map[string]string) map[string]string {
 func ownerReferences(in []metav1.OwnerReference) []OwnerReference {
 	out := make([]OwnerReference, 0, len(in))
 	for _, owner := range in {
-		out = append(out, OwnerReference{Kind: owner.Kind, Name: owner.Name, UID: string(owner.UID), Controller: owner.Controller != nil && *owner.Controller})
+		out = append(out, OwnerReference{APIVersion: owner.APIVersion, Kind: owner.Kind, Name: owner.Name, UID: string(owner.UID), Controller: owner.Controller != nil && *owner.Controller})
 	}
 	return out
 }

@@ -1,120 +1,86 @@
-import React, { useState } from 'react';
-import {
-    ExclamationTriangleIcon,
-    ArrowPathIcon,
-    ClipboardIcon,
-    ClipboardDocumentCheckIcon,
-    CommandLineIcon
-} from '@heroicons/react/24/outline';
+import React, { useEffect, useState } from 'react';
+import { ExclamationTriangleIcon, ArrowPathIcon, ClipboardIcon } from '@heroicons/react/24/outline';
+import { useK8s, useUI } from '~/context';
+import type { FrozenList } from '~/context/MainListContext';
+import { diagnosticText, failureStage } from '~/utils/diagnosticText';
+import { viewLabel } from '~/lib/links/kinds';
+import { utcTime } from '../layout/Evidence';
 
-const providerIcons = {
-    aws: '☁️',
-    azure: '☁️',
-    gcloud: '☁️',
-    network: '🔌',
-    unknown: '⚠️'
-};
+const ContextManager = React.lazy(() => import('../layout/ContextManager'));
 
-export default function ConnectionError({ error, onRetry, isRetrying }: any) {
-    const [copied, setCopied] = useState(false);
+interface Props {
+    error: { title: string; raw: string; message: string; suggestion?: string; at?: number };
+    onRetry: () => void;
+    isRetrying: boolean;
+    snapshot?: FrozenList;
+}
 
-    if (!error) return null;
-
-    const handleCopy = async () => {
-        const text = `${error.title}\n${error.message}\n\nRaw error: ${error.raw}`;
+export default function ConnectionError({ error, onRetry, isRetrying, snapshot }: Props) {
+    const { currentContext, refreshContextsIfChanged, selectedNamespaces } = useK8s();
+    const { activeView } = useUI();
+    const [manager, setManager] = useState(false);
+    const [copy, setCopy] = useState('Copy error');
+    const [now, setNow] = useState(Date.now);
+    const [attempt, setAttempt] = useState(0);
+    const [started, setStarted] = useState(0);
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+    useEffect(() => { setCopy('Copy error'); }, [error]);
+    const stage = failureStage(error.raw);
+    const elapsed = (ms: number) => Math.max(0, Math.floor((now-ms)/1000)) + 's';
+    const raw = diagnosticText(error.raw);
+    const scope = selectedNamespaces.includes('*') ? 'All namespaces' : selectedNamespaces.join(', ');
+    async function handleCopy() {
+        const message = [currentContext, stage, error.title, error.message, error.suggestion, raw].filter(Boolean).join('\n');
         try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        } catch (err: any) {
-            console.error('Failed to copy:', err);
-        }
-    };
-
-    return (
-        <div className="flex-1 flex items-center justify-center bg-background p-8">
-            <div className="max-w-lg w-full">
-                <div className="bg-surface border border-red-500/30 rounded-lg shadow-lg overflow-hidden">
-                    {/* Header */}
-                    <div className="bg-red-500/10 px-6 py-4 border-b border-red-500/20">
-                        <div className="flex items-center gap-3">
-                            <div className="text-2xl">{(providerIcons as Record<string, any>)[error.provider] || providerIcons.unknown}</div>
-                            <div>
-                                <h2 className="text-lg font-semibold text-red-400">
-                                    {error.title}
-                                </h2>
-                                <p className="text-sm text-gray-400">
-                                    Failed to connect to Kubernetes cluster
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Body */}
-                    <div className="px-6 py-4 space-y-4">
-                        <p className="text-gray-300">
-                            {error.message}
-                        </p>
-
-                        {error.suggestion && (
-                            <div className="bg-blue-500/10 border border-blue-500/20 rounded-md p-3">
-                                <div className="flex items-start gap-2">
-                                    <CommandLineIcon className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
-                                    <div>
-                                        <p className="text-sm font-medium text-blue-400">Suggestion</p>
-                                        <p className="text-sm text-gray-300 mt-1">{error.suggestion}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Raw error details */}
-                        <details className="text-sm">
-                            <summary className="cursor-pointer text-gray-400 hover:text-gray-300 flex items-center gap-2">
-                                <ExclamationTriangleIcon className="h-4 w-4" />
-                                Show raw error
-                            </summary>
-                            <div className="mt-2 p-3 bg-black/30 rounded-md font-mono text-xs text-gray-400 break-all">
-                                {error.raw}
-                            </div>
-                        </details>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="px-6 py-4 bg-black/20 border-t border-gray-700/50 flex items-center justify-between">
-                        <button
-                            onClick={handleCopy}
-                            className="flex items-center gap-2 px-3 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/10 rounded-md transition-colors"
-                        >
-                            {copied ? (
-                                <>
-                                    <ClipboardDocumentCheckIcon className="h-4 w-4 text-green-400" />
-                                    <span className="text-green-400">Copied</span>
-                                </>
-                            ) : (
-                                <>
-                                    <ClipboardIcon className="h-4 w-4" />
-                                    <span>Copy error</span>
-                                </>
-                            )}
-                        </button>
-
-                        <button
-                            onClick={onRetry}
-                            disabled={isRetrying}
-                            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition-colors"
-                        >
-                            <ArrowPathIcon className={`h-4 w-4 ${isRetrying ? 'animate-spin' : ''}`} />
-                            {isRetrying ? 'Retrying...' : 'Retry Connection'}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Additional help */}
-                <p className="mt-4 text-center text-sm text-gray-500">
-                    Make sure your kubeconfig is valid and the cluster is accessible.
-                </p>
-            </div>
+            await navigator.clipboard.writeText(diagnosticText(message));
+            setCopy('Copied');
+        } catch { setCopy('Clipboard unavailable'); }
+    }
+    return <section className="flex-1 overflow-auto bg-background p-5">
+        <div className="inspection-line">
+            <ExclamationTriangleIcon className="h-5 w-5 inspection-warning"/>
+            <h3>Disconnected · {currentContext || 'No context'}</h3>
+            <button className="workspace-control" onClick={() => setManager(true)}>Switch context</button>
+            <button className="workspace-control primary" disabled={isRetrying} onClick={() => {
+                setStarted(Date.now()); setAttempt(n => n + 1); onRetry();
+            }}><ArrowPathIcon className={`h-4 w-4 ${isRetrying ? 'animate-spin' : ''}`}/>{isRetrying ? 'Retrying…' : 'Retry Connection'}</button>
         </div>
-    );
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4 items-start">
+            <section className="inspection-card">
+                <div className="inspection-line"><h3>{stage}</h3><span role="status">
+                    {isRetrying && started ? `Attempt ${attempt} · ${elapsed(started)}` :
+                        `${error.at ? 'Failed ' + elapsed(error.at) + ' ago · ' : ''}Manual retry`}
+                </span></div>
+                <b>{diagnosticText(error.title)}</b><p className="text-sm break-all">{diagnosticText(error.message)}</p>
+                {error.suggestion && <p className="inspection-message">{diagnosticText(error.suggestion)}</p>}
+                <details>
+                    <summary className="cursor-pointer text-sm">Show raw error</summary>
+                    <pre className="text-xs whitespace-pre-wrap break-all p-2">{raw}</pre>
+                </details>
+                <div className="inspection-line"><button className="workspace-control" onClick={handleCopy}><ClipboardIcon className="h-4 w-4"/>{copy}</button>
+                    <small>Known credential fields are masked.</small></div>
+            </section>
+            <section className="inspection-card">
+                <div className="inspection-line"><h3>{viewLabel(activeView)} · {scope}</h3><b>Read only</b></div>
+                {!snapshot ? <p>No previously loaded rows for this view and scope.</p> : <>
+                    <p className="text-xs">Frozen · {utcTime(snapshot.at)} · {snapshot.rows.length} of {snapshot.count} rows</p>
+                    <div className="inspection-table">
+                        <table aria-label="Last loaded identities">
+                            <thead><tr><th>Name</th><th>Namespace</th><th>Last status</th></tr></thead>
+                            <tbody>{snapshot.rows.map((row, index) => <tr key={index}>
+                                <td title={row.uid} className="wrap">{row.name}</td><td>{row.namespace || '—'}</td><td>{row.status}</td>
+                            </tr>)}</tbody>
+                        </table>
+                    </div>
+                </>}
+                <p className="inspection-message">Reconnect to refresh the list. Open a current object to resume actions.</p>
+            </section>
+        </div>
+        {manager && <React.Suspense fallback={<span role="status">Opening contexts…</span>}>
+            <ContextManager onClose={() => setManager(false)} onContextsChanged={refreshContextsIfChanged} />
+        </React.Suspense>}
+    </section>;
 }

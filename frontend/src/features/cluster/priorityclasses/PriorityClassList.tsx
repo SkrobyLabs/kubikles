@@ -14,7 +14,7 @@ import { DeletePriorityClass, GetPriorityClassYaml } from 'wailsjs/go/app/App';
 import { formatAge } from '~/utils/formatting';
 import { priorityClassSemantics } from './semantics';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
-import { buildPriorityClassViewColumns, formatPriorityValue } from './viewColumns';
+import { buildPriorityClassViewColumns, priorityValueCell } from './viewColumns';
 import { useWithFullObject } from '~/hooks/useViewObject';
 
 const PRIORITYCLASS_INITIAL_SORT = { key: 'value', direction: 'desc' };
@@ -50,7 +50,7 @@ export default function PriorityClassList({ isVisible }: { isVisible: boolean })
             key: 'value',
             label: 'Value',
             render: (item: any) => (
-                <span className="font-mono">{formatPriorityValue(item.value)}</span>
+                priorityValueCell(item.value)
             ),
             getValue: priorityClassSemantics.value.getValue
         },

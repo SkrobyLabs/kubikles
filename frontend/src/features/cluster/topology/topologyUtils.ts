@@ -25,7 +25,7 @@ export function getNamespaceColor(namespace: string): string {
 }
 
 export type ZoomLevel = 'far' | 'medium' | 'close';
-export type ColorMode = 'status' | 'resource';
+export type ColorMode = 'status' | 'resource' | 'cpu' | 'memory';
 export type EvictionCategory = 'reschedulable' | 'killable' | 'daemon';
 
 /** Map continuous zoom value to discrete level */
@@ -35,22 +35,24 @@ export function getZoomLevel(zoom: number): ZoomLevel {
     return 'close';
 }
 
-/** Compute simple grid positions for N nodes */
-export function computeGridPositions(
-    nodeCount: number,
-    nodeWidth: number = 300,
-    nodeHeight: number = 220,
-    hSpacing: number = 400,
-    vSpacing: number = 350,
-): { x: number; y: number }[] {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
+/** Reserve space for both zoom levels before React Flow measures the cards.
+ * Two-line meters, wrapped labels and expanded grids can exceed that estimate. */
+export function computeGridPositions(podCounts: number[], measuredHeights: number[] = []): { x: number; y: number }[] {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(podCounts.length)));
     const positions: { x: number; y: number }[] = [];
-    for (let i = 0; i < nodeCount; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        positions.push({ x: col * hSpacing, y: row * vSpacing });
+    let y = 0;
+    for (let row = 0; row < podCounts.length; row += cols) {
+        const counts = podCounts.slice(row, row + cols);
+        counts.forEach((_, col) => positions.push({ x: col * (NODE_WIDTH + 32), y }));
+        const max = Math.max(...counts);
+        y += 28 + Math.max(cardHeight(max, 'medium'), cardHeight(max, 'close'), ...measuredHeights.slice(row, row + cols));
     }
     return positions;
+}
+
+export function cardHeight(podCount: number, level: ZoomLevel) {
+    const namespaceSpace = level === 'close' && podCount ? 48 : 0;
+    return 120 + computePodGridHeight(podCount, level) + namespaceSpace;
 }
 
 /** Node card layout constants */
@@ -124,7 +126,7 @@ export function getPodStatusBgColor(status: string): string {
 // ---------------------------------------------------------------------------
 
 /** Pod metrics map: keyed by "namespace/name" */
-export type PodMetricsMap = Record<string, { cpuCommitted: number; memCommitted: number }>;
+export type PodMetricsMap = Record<string, { cpuCommitted: number; memCommitted: number; cpuUsage?: number; memoryUsage?: number }>;
 
 /**
  * Get committed resources for a pod: max(usage, request).
@@ -177,6 +179,14 @@ export function getPodResourceColor(pod: any, maxes: ResourceMaxes, podMetrics?:
 
 /** Get the color for a pod based on the active color mode */
 export function getPodSquareColor(pod: any, colorMode: ColorMode, maxes?: ResourceMaxes, podMetrics?: PodMetricsMap): string {
+    if (colorMode === 'cpu' || colorMode === 'memory') {
+        const request = getPodResourceRequests(pod);
+        const amount = colorMode === 'cpu' ? request.cpuMillis : request.memBytes;
+        const ceiling = colorMode === 'cpu' ? maxes?.maxCpu : maxes?.maxMem;
+        if (!amount || !ceiling) return '#6b7280';
+        const ratio = amount / ceiling;
+        return ratio > .75 ? '#ef4444' : ratio > .5 ? '#f59e0b' : ratio > .25 ? '#22c55e' : '#3b82f6';
+    }
     if (colorMode === 'resource') return getPodResourceColor(pod, maxes || { maxCpu: 0, maxMem: 0 }, podMetrics);
     return getPodStatusBgColor(getPodStatus(pod));
 }
@@ -225,7 +235,11 @@ function secondaryCompare(a: any, b: any): number {
 /** Sort pods: primary by color mode, secondary by namespace then name */
 export function sortPods(pods: any[], colorMode: ColorMode, maxes: ResourceMaxes, podMetrics?: PodMetricsMap): any[] {
     const sorted = pods.slice();
-    if (colorMode === 'resource') {
+    if (colorMode === 'cpu' || colorMode === 'memory') {
+        const key = colorMode === 'cpu' ? 'cpuMillis' : 'memBytes';
+        const values = new Map(pods.map(pod => [pod, getPodResourceRequests(pod)[key]]));
+        sorted.sort((a, b) => (values.get(b)! - values.get(a)!) || secondaryCompare(a, b));
+    } else if (colorMode === 'resource') {
         sorted.sort((a, b) => {
             const d = getPodResourceIntensity(b, maxes, podMetrics) - getPodResourceIntensity(a, maxes, podMetrics);
             return d !== 0 ? d : secondaryCompare(a, b);

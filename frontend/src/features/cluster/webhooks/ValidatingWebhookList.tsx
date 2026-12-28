@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { AdmissionRules } from '~/components/shared/inspection/Admission';
+import { ListValidatingWebhookConfigurations } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -77,9 +81,14 @@ export default function ValidatingWebhookList({ isVisible }: { isVisible: boolea
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, validatingWebhookConfigurations, ['*'], () => ListValidatingWebhookConfigurations(''));
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Validating rules" label="Rules" scope="Cluster">
+                    <AdmissionRules read={grouped.read} />
+                </InspectionAction>}
                 title="Validating Webhook Configurations"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

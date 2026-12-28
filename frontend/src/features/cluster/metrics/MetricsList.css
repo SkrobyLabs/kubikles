@@ -1,0 +1,68 @@
+.metric-settings button, .metric-settings select, .metric-settings input {
+    @apply inline-flex min-w-0 items-center justify-center gap-1.5 rounded border border-border bg-background px-3 py-1.5 text-sm text-text;
+}
+.metric-settings select { padding-right: 2.25rem; }
+.metric-settings button:hover:not(:disabled), .metric-settings select:hover {
+    @apply border-primary;
+}
+.metric-settings button:disabled {
+    @apply cursor-default opacity-50;
+}
+.metric-settings button.metric-primary {
+    @apply text-primary;
+    border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.metric-settings .metric-row {
+    @apply flex flex-wrap items-center justify-between gap-3;
+}
+.metric-settings .metric-summary > .metric-row, .metric-settings .metric-service {
+    @apply p-4;
+}
+.metric-settings .metric-badge {
+    @apply rounded px-1.5 py-0.5 text-xs text-primary;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.metric-settings summary {
+    @apply cursor-pointer text-gray-400 hover:text-text;
+}
+.metric-manual {
+    @apply mb-3 rounded-lg border border-primary bg-surface p-4;
+}
+.metric-manual .metric-service {
+    @apply mt-3 border-t border-border px-0 pb-0;
+}
+.metric-fields {
+    @apply flex flex-wrap gap-2;
+}
+.metric-fields label {
+    @apply flex min-w-24 flex-col gap-1 text-xs text-gray-400;
+    flex: 1 1 120px;
+}
+.metric-fields label:first-child { flex-basis: 215px; }
+.metric-fields label:nth-child(4) { flex: 0 1 90px; }
+
+.metric-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px,100%),1fr)); gap: 10px; margin: 12px 0 16px; }
+.metric-totals > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--workspace-muted); }
+.metric-totals svg { width: 16px; height: 16px; }
+.metric-totals b { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.metric-breakdown { width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metric-breakdown :is(th, td) + :is(th, td) { padding-inline-start: 12px; }
+.metric-breakdown :is(th, td):last-child { width: 25%; }
+.metric-ranking table { min-width: 490px; }
+.metric-ranking table td { padding-block: 9px; font-size: 13px; }
+.metric-ranking table tr:hover { background: var(--workspace-hover); }
+.metric-ranking td .inspection-bar { width: clamp(52px,7vw,124px); vertical-align: middle; margin-right: 9px; }
+.metric-ranking th[aria-sort=descending] button { color: var(--color-primary); }
+.metric-ranking :is(th,td):last-child { text-align: right; }
+.metric-coverage { margin-top: 10px; padding: 10px; background: var(--color-background); border-radius: 6px; font-size: 12px; color: var(--workspace-ink); }
+.metric-coverage-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.metric-coverage-line > span:first-child { min-width: 50px; }
+.metric-checks { display: flex; gap: 2px; flex: 1 1 175px; max-width: 320px; }
+.metric-checks i { flex: 1; height: 11px; background: var(--color-border); border-radius: 2px; }
+.metric-checks i[data-found=true] { background: var(--color-primary); }
+.metric-settings .metric-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 1px; background: var(--color-border); }
+.metric-settings .metric-summary > .metric-row { background: var(--color-surface); align-items: flex-start; }
+.metric-settings .metric-summary > .metric-row + .metric-row { border-top: none; }
+.metric-settings .metric-service, .metric-settings .metric-summary > .metric-row { min-width: 0; overflow-wrap: anywhere; }
+.metric-settings .metric-row button, .metric-settings .metric-row select { font-size: 12px; border-radius: 6px; }

@@ -1,3 +1,4 @@
+import { getPodController } from '~/utils/k8s-helpers';
 import type { K8sPod, K8sContainerStatus } from '~/types/k8s';
 
 export interface ResolvedLogTarget {
@@ -7,7 +8,20 @@ export interface ResolvedLogTarget {
     siblingPods: string[];
     podContainerMap: Record<string, string[]>;
     ownerName?: string;
+    layoutWorkload?: string;
     podCreationTime?: string;
+}
+
+// A pod may have a generated name, and its ReplicaSet changes on each rollout.
+// Only remove a suffix verified by the pod's template hash. Keep bundle names separate.
+export function getLogWorkload(pod: K8sPod, ownerName = ''): string {
+    const controller = getPodController(pod);
+    if (!controller || (ownerName && ownerName !== controller.name)) return ownerName;
+    const hash = pod.metadata?.labels?.['pod-template-hash'];
+    if (controller.kind === 'ReplicaSet' && hash && controller.name.endsWith('-' + hash)) {
+        return controller.name.slice(0, -hash.length - 1);
+    }
+    return controller.name;
 }
 
 const hasRunningState = (status?: K8sContainerStatus): boolean => Boolean(status?.state?.running);
@@ -70,6 +84,7 @@ export const resolveLogTargetFromPods = (
         siblingPods: sortedPods.map((pod) => pod.metadata.name),
         podContainerMap,
         ownerName,
+        layoutWorkload: getLogWorkload(selectedPod, ownerName),
         podCreationTime: selectedPod.metadata.creationTimestamp || '',
     };
 };

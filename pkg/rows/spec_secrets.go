@@ -98,10 +98,8 @@ func secretsSpec() *Spec {
 					return stringOrNil(t)
 				}},
 			ageColumn(creationAge),
-			// The legacy keys column joined key names, which list items never carried (it
-			// only had values on objects that arrived through a watch event). The view shows the
-			// count; key names need the object.
-			{Key: "keys", Kind: KindNumber, CellType: "number", FilterType: FilterNone,
+			// A key count is available in both Table and full object snapshots.
+			{Key: "keys", Kind: KindNumber, CellType: "number", FilterType: FilterNumeric,
 				Cell: func(r *Row) interface{} {
 					_, n := secretInfo(r)
 					return numberCell(n)
@@ -132,8 +130,7 @@ func secretsSpec() *Spec {
 			t, _ := secretInfo(r)
 			return t == HelmReleaseSecretType
 		}}},
-		Notes: "Intentional difference from the legacy list: keys is the number of data keys instead of the joined key names; " +
-			"key names are shown after fetching the object on demand. The size column is the sum of the base64 lengths of the " +
+		Notes: "Key names are shown after fetching the object on demand. The size column is the sum of the base64 lengths of the " +
 			"data values, computed in Go (the view sends the number, never a value). It needs the data, so a view that projects, " +
 			"sorts or filters by size holds full objects (NeedsFor) while the default view stays on the Table shard, " +
 			"where the size cell is empty (null) until the shard has been raised to full objects, never a wrong number; a shard raised to full stays full " +

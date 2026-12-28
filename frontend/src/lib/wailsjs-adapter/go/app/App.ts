@@ -90,14 +90,19 @@ const AppProxy = new Proxy({}, handler);
 export function GetPlugins(...args) { return AppProxy.GetPlugins(...args); }
 export function GetLocalPluginManager(...args) { return AppProxy.GetLocalPluginManager(...args); }
 export function PreviewLocalPluginRelease(...args) { return AppProxy.PreviewLocalPluginRelease(...args); }
+export function ApplyBulkTarget(...args) { return AppProxy.ApplyBulkTarget(...args); }
 export function ApplyLocalPluginRelease(...args) { return AppProxy.ApplyLocalPluginRelease(...args); }
 export function SetLocalPluginPinned(...args) { return AppProxy.SetLocalPluginPinned(...args); }
+export function PreviewHelmIndex(...args) { return AppProxy.PreviewHelmIndex(...args); }
 export function PreviewLocalPlugin(...args) { return AppProxy.PreviewLocalPlugin(...args); }
 export function InstallLocalPlugin(...args) { return AppProxy.InstallLocalPlugin(...args); }
 export function PreviewLocalPluginFromGit(...args) { return AppProxy.PreviewLocalPluginFromGit(...args); }
 export function InstallLocalPluginFromGit(...args) { return AppProxy.InstallLocalPluginFromGit(...args); }
 export function PreviewLocalPluginFromURL(...args) { return AppProxy.PreviewLocalPluginFromURL(...args); }
+export function PreviewLocalPluginRescan(...args) { return AppProxy.PreviewLocalPluginRescan(...args); }
 export function PreviewLocalPluginURLAsset(...args) { return AppProxy.PreviewLocalPluginURLAsset(...args); }
+export function CheckBulkTarget(...args) { return AppProxy.CheckBulkTarget(...args); }
+export function ApplyLocalPluginRescan(...args) { return AppProxy.ApplyLocalPluginRescan(...args); }
 export function CheckLocalPluginURLUpdate(...args) { return AppProxy.CheckLocalPluginURLUpdate(...args); }
 export function InstallLocalPluginFromURL(...args) { return AppProxy.InstallLocalPluginFromURL(...args); }
 export function RunLocalPlugin(...args) { return AppProxy.RunLocalPlugin(...args); }
@@ -116,6 +121,8 @@ export function StartIngressForwardProfile(...args) { return AppProxy.StartIngre
 export function StopIngressForwardProfile(...args) { return AppProxy.StopIngressForwardProfile(...args); }
 export function RemoveIngressForwardProfile(...args) { return AppProxy.RemoveIngressForwardProfile(...args); }
 export function DiscoverIngressForwardProfile(...args) { return AppProxy.DiscoverIngressForwardProfile(...args); }
+export function CheckShellTarget(...args) { return AppProxy.CheckShellTarget(...args); }
+export function ChoosePodUpload(...args) { return AppProxy.ChoosePodUpload(...args); }
 export function CleanupIngressForwardDNS(...args) { return AppProxy.CleanupIngressForwardDNS(...args); }
 
 // Export each function individually for tree-shaking compatibility
@@ -136,9 +143,12 @@ export function CancelLinkProbes(...args) { return AppProxy.CancelLinkProbes(...
 export function CancelListRequest(...args) { return AppProxy.CancelListRequest(...args); }
 export function CancelMetricsRequest(...args) { return AppProxy.CancelMetricsRequest(...args); }
 export function CheckAIProvider(...args) { return AppProxy.CheckAIProvider(...args); }
+export function CheckManifest(...args) { return AppProxy.CheckManifest(...args); }
+export function CheckPortForwardBinding(...args) { return AppProxy.CheckPortForwardBinding(...args); }
 export function CheckRBACAccess(...args) { return AppProxy.CheckRBACAccess(...args); }
 export function RestoreAISession(...args) { return AppProxy.RestoreAISession(...args); }
 
+export function CleanupNodeDebugPod(...args) { return AppProxy.CleanupNodeDebugPod(...args); }
 export function ClearAISession(...args) { return AppProxy.ClearAISession(...args); }
 export function ClearAPIKey(...args) { return AppProxy.ClearAPIKey(...args); }
 export function ClearPrometheusConfig(...args) { return AppProxy.ClearPrometheusConfig(...args); }
@@ -151,6 +161,7 @@ export function ExportCompanionTrust(...args) { return AppProxy.ExportCompanionT
 export function CreateNodeDebugPod(...args) { return AppProxy.CreateNodeDebugPod(...args); }
 export function CreatePodDirectory(...args) { return AppProxy.CreatePodDirectory(...args); }
 export function DeleteContext(...args) { return AppProxy.DeleteContext(...args); }
+export function CreateResourceYAML(...args) { return AppProxy.CreateResourceYAML(...args); }
 export function DeleteCRD(...args) { return AppProxy.DeleteCRD(...args); }
 export function DeleteCRDWithUID(...args) { return AppProxy.DeleteCRDWithUID(...args); }
 export function DeleteCSIDriver(...args) { return AppProxy.DeleteCSIDriver(...args); }
@@ -227,6 +238,7 @@ export function GetAllPodsLogsBefore(...args) { return AppProxy.GetAllPodsLogsBe
 export function GetAllPodsLogsFromStart(...args) { return AppProxy.GetAllPodsLogsFromStart(...args); }
 export function GetAvailablePort(...args) { return AppProxy.GetAvailablePort(...args); }
 export function GetCRDPrinterColumns(...args) { return AppProxy.GetCRDPrinterColumns(...args); }
+export function GetCRDViewInfo(...args) { return AppProxy.GetCRDViewInfo(...args); }
 export function GetCRDYaml(...args) { return AppProxy.GetCRDYaml(...args); }
 export function GetCSIDriverYaml(...args) { return AppProxy.GetCSIDriverYaml(...args); }
 export function GetCSINodeYaml(...args) { return AppProxy.GetCSINodeYaml(...args); }
@@ -237,6 +249,7 @@ export function GetClusterRoleYaml(...args) { return AppProxy.GetClusterRoleYaml
 export function GetConfigMapData(...args) { return AppProxy.GetConfigMapData(...args); }
 export function GetConfigMapYaml(...args) { return AppProxy.GetConfigMapYaml(...args); }
 export function GetContextDetails(...args) { return AppProxy.GetContextDetails(...args); }
+export function GetForwardTargetPorts(...args) { return AppProxy.GetForwardTargetPorts(...args); }
 export function GetFullContextDetail(...args) { return AppProxy.GetFullContextDetail(...args); }
 export function SetMetricsOverlayConfig(...args) { return AppProxy.SetMetricsOverlayConfig(...args); }
 export function UpdateContextDetail(...args) { return AppProxy.UpdateContextDetail(...args); }
@@ -259,12 +272,16 @@ export function GetEndpointsYaml(...args) { return AppProxy.GetEndpointsYaml(...
 export function GetEventYAML(...args) { return AppProxy.GetEventYAML(...args); }
 export function GetFlowTimeline(...args) { return AppProxy.GetFlowTimeline(...args); }
 export function GetHPAYaml(...args) { return AppProxy.GetHPAYaml(...args); }
+export function GetHelmCachedCharts(...args) { return AppProxy.GetHelmCachedCharts(...args); }
+export function GetHelmChartDefaults(...args) { return AppProxy.GetHelmChartDefaults(...args); }
 export function GetHelmChartVersions(...args) { return AppProxy.GetHelmChartVersions(...args); }
 export function GetHelmRelease(...args) { return AppProxy.GetHelmRelease(...args); }
 export function GetHelmReleaseAllValues(...args) { return AppProxy.GetHelmReleaseAllValues(...args); }
 export function GetHelmReleaseHistory(...args) { return AppProxy.GetHelmReleaseHistory(...args); }
 export function GetHelmReleaseResources(...args) { return AppProxy.GetHelmReleaseResources(...args); }
+export function GetHelmReleaseRevision(...args) { return AppProxy.GetHelmReleaseRevision(...args); }
 export function GetHelmReleaseValues(...args) { return AppProxy.GetHelmReleaseValues(...args); }
+export function GetIngressCertificateInfo(...args) { return AppProxy.GetIngressCertificateInfo(...args); }
 export function GetIngressClassYaml(...args) { return AppProxy.GetIngressClassYaml(...args); }
 export function GetIngressForwardState(...args) { return AppProxy.GetIngressForwardState(...args); }
 export function GetIngressYaml(...args) { return AppProxy.GetIngressYaml(...args); }
@@ -279,6 +296,13 @@ export function GetListOutcome(...args) { return AppProxy.GetListOutcome(...args
 export function GetListRequestStats(...args) { return AppProxy.GetListRequestStats(...args); }
 export function GetManagedHosts(...args) { return AppProxy.GetManagedHosts(...args); }
 export function GetMetricsEventMarkers(...args) { return AppProxy.GetMetricsEventMarkers(...args); }
+export function GetLiveNodeMetrics(...args) { return AppProxy.GetLiveNodeMetrics(...args); }
+export function GetLivePodMetrics(...args) { return AppProxy.GetLivePodMetrics(...args); }
+export function GetMetricsSources(...args) { return AppProxy.GetMetricsSources(...args); }
+export function ReadMetricsHistory(...args) { return AppProxy.ReadMetricsHistory(...args); }
+export function RescanMetricsSources(...args) { return AppProxy.RescanMetricsSources(...args); }
+export function SelectMetricsSource(...args) { return AppProxy.SelectMetricsSource(...args); }
+export function TestMetricsService(...args) { return AppProxy.TestMetricsService(...args); }
 export function GetMetricsRequestStats(...args) { return AppProxy.GetMetricsRequestStats(...args); }
 export function GetMutatingWebhookConfigurationYaml(...args) { return AppProxy.GetMutatingWebhookConfigurationYaml(...args); }
 export function GetMultiPodLogs(...args) { return AppProxy.GetMultiPodLogs(...args); }
@@ -397,6 +421,8 @@ export function LogoutOCIRegistry(...args) { return AppProxy.LogoutOCIRegistry(.
 export function OpenCrashLogDir(...args) { return AppProxy.OpenCrashLogDir(...args); }
 export function OpenIssueRulesDir(...args) { return AppProxy.OpenIssueRulesDir(...args); }
 export function OpenThemesDir(...args) { return AppProxy.OpenThemesDir(...args); }
+export function PreviewOCIRepository(...args) { return AppProxy.PreviewOCIRepository(...args); }
+export function PreviewPodText(...args) { return AppProxy.PreviewPodText(...args); }
 export function ProbeClusterUID(...args) { return AppProxy.ProbeClusterUID(...args); }
 export function RefreshIngressHostnames(...args) { return AppProxy.RefreshIngressHostnames(...args); }
 export function ReloadIssueRules(...args) { return AppProxy.ReloadIssueRules(...args); }
@@ -435,9 +461,11 @@ export function SendTerminalInput(...args) { return AppProxy.SendTerminalInput(.
 export function SetAPIKey(...args) { return AppProxy.SetAPIKey(...args); }
 export function SetVertexConfig(...args) { return AppProxy.SetVertexConfig(...args); }
 export function SetClientPoolSize(...args) { return AppProxy.SetClientPoolSize(...args); }
+export function SetConnectionTestTimeouts(...args) { return AppProxy.SetConnectionTestTimeouts(...args); }
 export function SetDebugClusterConfig(...args) { return AppProxy.SetDebugClusterConfig(...args); }
 export function SetDebugEnabled(...args) { return AppProxy.SetDebugEnabled(...args); }
 export function SetEventCoalescerFrameInterval(...args) { return AppProxy.SetEventCoalescerFrameInterval(...args); }
+export function SetDebugEnabledUntil(...args) { return AppProxy.SetDebugEnabledUntil(...args); }
 export function SetEmitter(...args) { return AppProxy.SetEmitter(...args); }
 export function SetExtraKubeconfigPaths(...args) { return AppProxy.SetExtraKubeconfigPaths(...args); }
 export function SetForceHTTP1(...args) { return AppProxy.SetForceHTTP1(...args); }
@@ -470,7 +498,9 @@ export function SubscribeResourceWatcher(...args) { return AppProxy.SubscribeRes
 export function SubscribeResourceWatcherFrom(...args) { return AppProxy.SubscribeResourceWatcherFrom(...args); }
 export function SuspendCronJob(...args) { return AppProxy.SuspendCronJob(...args); }
 export function SwitchContext(...args) { return AppProxy.SwitchContext(...args); }
+export function TestAIProvider(...args) { return AppProxy.TestAIProvider(...args); }
 export function TestConnection(...args) { return AppProxy.TestConnection(...args); }
+export function TestContextDraft(...args) { return AppProxy.TestContextDraft(...args); }
 export function TestCrash(...args) { return AppProxy.TestCrash(...args); }
 export function TestEmit(...args) { return AppProxy.TestEmit(...args); }
 export function TestPrometheusEndpoint(...args) { return AppProxy.TestPrometheusEndpoint(...args); }
@@ -522,8 +552,6 @@ export function UpdateStorageClassYaml(...args) { return AppProxy.UpdateStorageC
 export function UpdateValidatingWebhookConfigurationYaml(...args) { return AppProxy.UpdateValidatingWebhookConfigurationYaml(...args); }
 export function UpgradeHelmRelease(...args) { return AppProxy.UpgradeHelmRelease(...args); }
 export function UploadFileToPod(...args) { return AppProxy.UploadFileToPod(...args); }
-export function UploadToPod(...args) { return AppProxy.UploadToPod(...args); }
-
 export function BulkBenchIPC(...args) { return AppProxy.BulkBenchIPC(...args); }
 export function GetBulkInfo(...args) { return AppProxy.GetBulkInfo(...args); }
 export function GetBulkProbeReport(...args) { return AppProxy.GetBulkProbeReport(...args); }

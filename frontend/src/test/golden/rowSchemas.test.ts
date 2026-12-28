@@ -10,7 +10,7 @@ import { getFieldsMetadata } from '~/utils/search/fieldMappings';
 
 // The generated schema (from the Go row specs) must stay in step with the legacy list code it
 // replaces for migrated types: same column keys, same filter types, same predefined values and
-// the same search fields and aliases. Secrets differ on purpose in keys and size (see
+// the same search fields and aliases. Secrets differ on purpose in size (see
 // spec_secrets.go).
 const legacy: Record<string, Record<string, any>> = {
     namespaces: namespaceSemantics,
@@ -18,7 +18,7 @@ const legacy: Record<string, Record<string, any>> = {
     secrets: secretSemantics,
     events: eventSemantics,
 };
-const intentional: Record<string, string[]> = { secrets: ['keys', 'size'] };
+const intentional: Record<string, string[]> = { secrets: ['size'] };
 
 describe('generated row schemas', () => {
     it.each(Object.keys(legacy))('%s matches the legacy semantics module', type => {

@@ -3,7 +3,7 @@ import type { SessionInfo } from './types'
 
 export type SessionPhase = 'booting' | 'pairing' | 'authenticated' | 'reconnecting' | 'unauthenticated' | 'logoutPending'
 export type GateReason = 'ready' | 'invitation' | 'ended' | 'signedOut' | 'unreachable'
-export type SessionState = { phase: SessionPhase; gate?: GateReason; session?: Omit<SessionInfo, 'csrfToken'>; generation: number; connected: boolean; message?: string }
+export type SessionState = { phase: SessionPhase; reviewDesktop?: boolean; gate?: GateReason; session?: Omit<SessionInfo, 'csrfToken'>; generation: number; connected: boolean; message?: string }
 export type SessionEvent = Pick<EventSource, 'close' | 'onerror' | 'onmessage'>
 export type SessionPorts = {
   api?: CompanionAPI
@@ -56,6 +56,7 @@ export class SessionController {
   private publish(next: Partial<SessionState>) {
     this.state = { ...this.state, ...next }
     if (this.state.phase !== 'unauthenticated') this.state.gate = undefined
+    if (!this.state.session) this.state.reviewDesktop = undefined
     this.listeners.forEach(listener => listener(this.state))
   }
 
@@ -158,7 +159,7 @@ export class SessionController {
     this.publish({ phase: 'pairing', connected: false, message: undefined })
     try {
       const session = await this.api.request<SessionInfo>('POST', '/companion/api/v1/pair', { body: { invitation: token } })
-      this.authenticate(session)
+      this.authenticate(session, true)
     } catch (error) {
       if (error instanceof CompanionAPIError && error.status === 409 && error.code === 'already_paired') {
         await this.validateSession()
@@ -176,12 +177,17 @@ export class SessionController {
     }
   }
 
-  private authenticate(session: SessionInfo) {
+  confirmDesktop(generation: number) {
+    if (generation !== this.state.generation || this.state.phase !== 'authenticated' || !this.state.connected || this.hasLatch()) return
+    this.publish({ reviewDesktop: false })
+  }
+
+  private authenticate(session: SessionInfo, reviewDesktop = false) {
     if (this.destroyed || this.hasLatch()) return
     const generation = this.state.generation + 1
     if (this.state.session) this.ports.onClear?.()
     this.api.setSession(session.csrfToken, generation)
-    this.publish({ phase: 'authenticated', session: publicSession(session), generation, connected: true, message: undefined })
+    this.publish({ phase: 'authenticated', session: publicSession(session), generation, reviewDesktop, connected: true, message: undefined })
     this.openEvents(generation)
   }
 
@@ -197,7 +203,10 @@ export class SessionController {
       .then(session => {
         if (!this.destroyed && !this.hasLatch() && expected === this.state.generation) {
           this.clearReconnect()
-          if (this.state.session?.id === session.id) {
+          const previous = this.state.session
+          if (previous && previous.serverFingerprint !== session.serverFingerprint) {
+            this.authenticate(session, true)
+          } else if (previous?.id === session.id) {
             this.api.setSession(session.csrfToken, expected)
             this.publish({ phase: 'authenticated', session: publicSession(session), connected: true, message: undefined })
             if (!renewing || !this.events) this.openEvents(expected)

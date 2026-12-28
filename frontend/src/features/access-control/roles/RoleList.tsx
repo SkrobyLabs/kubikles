@@ -1,4 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { RolesByRule } from '~/components/shared/inspection/AccessPanels';
+import { ListRoles } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -81,9 +85,14 @@ export default function RoleList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, openBulkDelete]);
 
+    const grouped = useListed(view, roles, selectedNamespaces, ListRoles);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Role coverage" label="Rule coverage" scope={selectedNamespaces.join(', ')}>
+                    <RolesByRule read={grouped.read} />
+                </InspectionAction>}
                 title="Roles"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

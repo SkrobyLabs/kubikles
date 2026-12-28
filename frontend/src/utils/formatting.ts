@@ -62,13 +62,38 @@ export const formatAge = (timestamp: string | undefined): string => {
     return remainingDays > 0 ? `${years}y ${remainingDays}d` : `${years}y`;
 };
 
+const decimalByteUnits = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+
+// Use the same decimal memory units as the detailed readings. Three significant
+// digits keep small differences visible (2.54GB), without padding values like 1KB.
+export function formatMeterValue(kind: 'cpu' | 'memory', value?: number | null, style: 'compact' | 'detail' = 'compact'): string {
+    if (value == null || !Number.isFinite(value) || value < 0) return '—';
+    const space = style === 'detail' ? ' ' : '';
+    const smallest = kind === 'cpu' ? 'm' : space + 'B';
+    if (value === 0) return '0' + smallest;
+    if (value < 1) return '<1' + smallest;
+    if (kind === 'cpu') {
+        if (Math.round(value) < 1000) return Math.round(value) + 'm';
+        const cores = Number((value / 1000).toPrecision(3));
+        return cores + (style === 'compact' ? 'c' : cores === 1 ? ' core' : ' cores');
+    }
+
+    let amount = value;
+    let unit = 0;
+    // Promote at the rounding boundary, so 999,900 bytes reads 1MB.
+    while (amount >= 999.5 && unit < decimalByteUnits.length - 1) {
+        amount /= 1000;
+        unit++;
+    }
+    return Number(amount.toPrecision(3)) + space + decimalByteUnits[unit];
+}
+
 export const formatBytes = (bytes: number | null | undefined): string => {
     if (bytes === 0 || bytes == null) return '0 B';
     const k = 1000;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(Math.abs(bytes)) / Math.log(k));
+    const i = Math.max(0, Math.min(decimalByteUnits.length - 1, Math.floor(Math.log(Math.abs(bytes)) / Math.log(k))));
     const value = bytes / Math.pow(k, i);
-    return `${value.toFixed(i > 0 ? 1 : 0)} ${sizes[Math.min(i, sizes.length - 1)]}`;
+    return `${value.toFixed(i > 0 ? 1 : 0)} ${decimalByteUnits[i]}`;
 };
 
 export const formatCpu = (millicores: number | null | undefined): string => {
@@ -79,15 +104,24 @@ export const formatCpu = (millicores: number | null | undefined): string => {
     return `${Math.round(millicores)}m`;
 };
 
-// formatChartTime formats a metrics-chart axis label, choosing date vs time
-// granularity based on the selected duration window.
-export const formatChartTime = (timestamp: string, duration: string): string => {
+// Keep axes, the selected reading and pinned observations on the same clock.
+export const formatChartTime = (timestamp: string | number, duration: string): string => {
     const date = new Date(timestamp);
-    if (duration === '30d' || duration === 'all') {
-        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    }
-    if (duration === '7d' || duration === '24h') {
-        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    }
-    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    if (!Number.isFinite(date.getTime())) return '';
+    const clock = date.toISOString().slice(11, 16);
+    if (!['30d', 'all', '7d', '24h'].includes(duration)) return clock;
+    const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return duration === '30d' || duration === 'all' ? day : `${day} ${clock}`;
 };
+
+export interface BuildVersion {
+    commit?: string;
+    version?: string;
+    isDirty?: boolean;
+}
+
+// Packaged builds expose the same revision twice, once abbreviated as "version".
+export function formatBuildVersion(info?: BuildVersion | null) {
+    const revision = info?.commit || info?.version;
+    return revision ? revision + (info?.isDirty ? ' (modified)' : '') : 'Version unavailable';
+}

@@ -47,12 +47,37 @@ describe('companion action controller', () => {
     expect(requests.filter(request => request.method === 'POST')).toHaveLength(0)
     controller.open(scope)
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
-    controller.ask(); void controller.confirm(); void controller.confirm()
+    await controller.ask(); void controller.confirm(); void controller.confirm()
     expect(controller.snapshot().phase).toBe('submitting')
     expect(requests.filter(request => request.method === 'POST')).toHaveLength(1)
     resolvePost(response({ outcome: 'accepted', identity }))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('terminal'))
     expect(controller.snapshot().message).toContain('accepted')
+  })
+
+  it('never arms a failed recheck or submits the original preview during a pending recheck', async () => {
+    for (const changed of [
+      { ...preview, allowed: false, reason: 'Pod is terminating.' },
+      { ...preview, identity: { ...identity, resourceVersion: '2' } },
+      { ...preview, owner: { kind: 'Deployment', name: 'web', uid: 'new-owner' } },
+      { ...preview, expiresAt: '1970-01-01T00:00:00Z' },
+    ]) {
+      let finish!: (value: Response) => void
+      const api = vi.fn().mockResolvedValueOnce(response(preview))
+        .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+      const controller = new ActionController(new CompanionAPI(api), { now: () => 0 })
+      controller.open(new ScopeManager().replace(1, identity))
+      await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+      const pending = controller.ask()
+      expect(controller.snapshot()).toMatchObject({ phase: 'confirming', checking: true, verified: false })
+      await controller.confirm()
+      finish(response(changed))
+      await pending
+      expect(controller.snapshot()).toMatchObject({ phase: 'confirming', checking: false, verified: false })
+      expect(controller.snapshot().message).toBeTruthy()
+      await controller.confirm()
+      expect(api).toHaveBeenCalledTimes(2)
+    }
   })
 
   it('keeps old responses from mutating a replacement scope and refreshes terminal outcomes', async () => {
@@ -79,7 +104,7 @@ describe('companion action controller', () => {
     const controller = new ActionController(api, { now: () => 0, onUncertain: uncertain })
     controller.open(scopes.replace(1, identity))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
-    controller.ask(); void controller.confirm()
+    await controller.ask(); void controller.confirm()
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('submitting'))
     scopes.invalidate()
     expect(uncertain).toHaveBeenCalledTimes(1)
@@ -98,11 +123,24 @@ describe('companion action controller', () => {
       const controller = new ActionController(api, { now: () => 0 })
       controller.open(new ScopeManager().replace(1, identity))
       await vi.waitFor(() => expect(controller.snapshot().phase).toBe('unavailable'))
-      controller.ask(); await controller.confirm()
+      await controller.ask(); await controller.confirm()
       expect(requests.filter(request => request.method === 'POST')).toHaveLength(0)
     }
   })
 
+  it('marks an unverified successful response uncertain without submitting again', async () => {
+    const uncertain = vi.fn()
+    const post = vi.fn(async () => response({ outcome: 'accepted', identity: { ...identity, uid: 'other' } }))
+    const api = new CompanionAPI(async (_input, init) => init?.method === 'POST' ? post() : response(preview))
+    const controller = new ActionController(api, { now: () => 0, onUncertain: uncertain })
+    controller.open(new ScopeManager().replace(1, identity))
+    await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
+    await controller.ask()
+    await controller.confirm()
+    await controller.confirm()
+    expect(uncertain).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledTimes(1)
+  })
   it('refreshes a completed terminal outcome once without replaying its POST', async () => {
     const refreshed = vi.fn()
     const requests: RequestInit[] = []
@@ -110,7 +148,7 @@ describe('companion action controller', () => {
     const controller = new ActionController(api, { now: () => 0, onRefresh: refreshed, requestID: () => '00000000-0000-4000-8000-000000000005' })
     controller.open(new ScopeManager().replace(1, identity))
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
-    controller.ask(); await controller.confirm(); await controller.confirm()
+    await controller.ask(); await controller.confirm(); await controller.confirm()
     expect(controller.snapshot().phase).toBe('terminal')
     expect(refreshed).toHaveBeenCalledTimes(1)
     expect(requests.filter(request => request.method === 'POST')).toHaveLength(1)
@@ -125,7 +163,7 @@ describe('companion action controller', () => {
     const controller = new ActionController(api, { now: () => 0, onUncertain: () => { notice = actionUncertaintyNotice(scope.sessionGeneration, scope.identity) } })
     controller.open(scope)
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('ready'))
-    controller.ask(); void controller.confirm()
+    await controller.ask(); void controller.confirm()
     await vi.waitFor(() => expect(controller.snapshot().phase).toBe('submitting'))
     scopes.invalidate()
     expect(actionNoticeMatches(notice, 3, { ...identity, resourceVersion: '2' })).toBe(true)

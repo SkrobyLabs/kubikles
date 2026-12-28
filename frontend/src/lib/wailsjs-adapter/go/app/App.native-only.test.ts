@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const methods = [
     'SetPluginEnabled', 'SetPluginPermission',
     'GetLocalPluginManager', 'PreviewLocalPlugin', 'InstallLocalPlugin', 'RemoveLocalPlugin',
-    'RescanLocalPlugins', 'OpenLocalPluginFolder',
+    'RescanLocalPlugins', 'OpenLocalPluginFolder', 'PreviewLocalPluginRescan', 'ApplyLocalPluginRescan',
     'PreviewLocalPluginFromGit', 'InstallLocalPluginFromGit', 'RunLocalPlugin',
     'PreviewLocalPluginFromURL', 'PreviewLocalPluginURLAsset', 'CheckLocalPluginURLUpdate', 'InstallLocalPluginFromURL',
     'PreviewLocalPluginRelease', 'ApplyLocalPluginRelease', 'SetLocalPluginPinned',
@@ -64,6 +64,10 @@ describe('native-only adapter methods', () => {
         expect(calls.get('InstallLocalPluginFromGit')).toHaveBeenCalledWith('review-token');
         expect(calls.get('RunLocalPlugin')).toHaveBeenCalledWith('local:example', 'revision', 'input');
         await app.RescanLocalPlugins();
+        await app.PreviewLocalPluginRescan();
+        await app.ApplyLocalPluginRescan('reviewed');
+        expect(calls.get('PreviewLocalPluginRescan')).toHaveBeenCalledWith();
+        expect(calls.get('ApplyLocalPluginRescan')).toHaveBeenCalledWith('reviewed');
         await app.OpenLocalPluginFolder();
         await app.RemoveLocalPlugin('local:example', 'revision');
         expect(calls.get('PreviewLocalPlugin')).toHaveBeenCalledWith('example.json', '{}');

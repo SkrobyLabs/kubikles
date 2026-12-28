@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { SliceIndex } from '~/components/shared/inspection/Backends';
+import { ListEndpointSlices } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -88,9 +92,14 @@ export default function EndpointSliceList({ isVisible }: { isVisible: boolean })
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, endpointSlices, selectedNamespaces, ListEndpointSlices);
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="EndpointSlice groups" label="By service" scope={selectedNamespaces.join(', ')}>
+                    <SliceIndex read={grouped.read} />
+                </InspectionAction>}
                 title="Endpoint Slices"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

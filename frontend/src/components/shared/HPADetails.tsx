@@ -1,9 +1,10 @@
+import { ScalingMetrics } from './inspection/PolicyPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, ChartBarIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 export default function HPADetails({ hpa, tabContext = '' }: any) {
@@ -67,71 +68,16 @@ export default function HPADetails({ hpa, tabContext = '' }: any) {
         return `${ref.kind}/${ref.name}`;
     };
 
-    const formatMetric = (metric: any) => {
-        if (!metric) return '-';
-        const type = metric.type;
-        switch (type) {
-            case 'Resource': {
-                const resource = metric.resource;
-                const target = resource?.target;
-                let targetStr = '-';
-                if (target?.type === 'Utilization') {
-                    targetStr = `${target.averageUtilization}%`;
-                } else if (target?.type === 'AverageValue') {
-                    targetStr = target.averageValue;
-                } else if (target?.type === 'Value') {
-                    targetStr = target.value;
-                }
-                return `${resource?.name} (${targetStr})`;
-            }
-            case 'Pods':
-                return `Pods: ${metric.pods?.metric?.name || '-'}`;
-            case 'Object':
-                return `Object: ${metric.object?.metric?.name || '-'}`;
-            case 'External':
-                return `External: ${metric.external?.metric?.name || '-'}`;
-            default:
-                return type;
-        }
-    };
-
-    const formatCurrentMetric = (current: any) => {
-        if (!current) return '-';
-        const type = current.type;
-        switch (type) {
-            case 'Resource': {
-                const resource = current.resource;
-                if (resource?.current?.averageUtilization !== undefined) {
-                    return `${resource.current.averageUtilization}%`;
-                }
-                return resource?.current?.averageValue || '-';
-            }
-            case 'Pods':
-                return current.pods?.current?.averageValue || '-';
-            case 'Object':
-                return current.object?.current?.value || '-';
-            case 'External':
-                return current.external?.current?.value || '-';
-            default:
-                return '-';
-        }
-    };
-
-    const metrics = spec.metrics || [];
-    const currentMetrics = status.currentMetrics || [];
-
     const conditions = status.conditions || [];
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="HPA" name={name} namespace={namespace} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -152,32 +98,8 @@ export default function HPADetails({ hpa, tabContext = '' }: any) {
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
-                {/* Metrics */}
-                <DetailSection title="Metrics">
-                    {metrics.length === 0 ? (
-                        <span className="text-gray-500">No metrics configured</span>
-                    ) : (
-                        <div className="space-y-2">
-                            {metrics.map((metric: any, idx: number) => {
-                                const current = currentMetrics[idx];
-                                return (
-                                    <div key={idx} className="bg-background-dark rounded border border-border p-3 flex justify-between items-center">
-                                        <div>
-                                            <div className="text-sm text-gray-300">{formatMetric(metric)}</div>
-                                            <div className="text-xs text-gray-500">Target</div>
-                                        </div>
-                                        <div className="text-right">
-                                            <div className="text-sm text-gray-300">{formatCurrentMetric(current)}</div>
-                                            <div className="text-xs text-gray-500">Current</div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </DetailSection>
-
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                <ScalingMetrics hpa={hpa} stale={!!isStale} />
                 {/* Conditions */}
                 {conditions.length > 0 && (
                     <DetailSection title="Conditions">

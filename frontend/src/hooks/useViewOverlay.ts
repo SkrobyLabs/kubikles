@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { SetMetricsOverlayConfig } from 'wailsjs/go/app/App';
-import { useConfig } from '../context';
+import { connectionSetting } from '~/utils/contextPreferences';
+import { useK8s, useConfig } from '../context';
 import type { ViewSnapshot } from '../lib/views/viewClient';
 import { useValueStore, useSyncValueStore, type ValueStore } from '../utils/valueStore';
 
@@ -12,8 +13,9 @@ import { useValueStore, useSyncValueStore, type ValueStore } from '../utils/valu
  */
 export function useMetricsOverlayConfig(enabled: boolean): void {
     const { getConfig } = useConfig();
+    const { currentContext } = useK8s();
     const preferred = (getConfig('metrics.preferredSource') ?? 'auto') as string;
-    const interval = (getConfig('kubernetes.metricsPollIntervalMs') ?? 30000) as number;
+    const interval = connectionSetting(getConfig, currentContext, 'metricsPollIntervalMs') ?? 30000;
     useEffect(() => {
         if (!enabled) return;
         try {

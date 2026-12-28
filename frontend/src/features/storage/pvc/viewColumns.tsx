@@ -45,7 +45,7 @@ export const renderAccessModes = (modes: any) => {
 };
 
 /** Schema columns the list hides until the user shows them. */
-export const PVC_HIDDEN_BY_DEFAULT = ['volumeMode', 'requested', 'selector'] as const;
+export const PVC_HIDDEN_BY_DEFAULT = ['volumeMode', 'selector'] as const;
 
 export interface PVCViewColumnDeps {
     onEditYaml: (item: any) => void;
@@ -71,7 +71,7 @@ export function buildPVCViewColumns(deps: PVCViewColumnDeps): ViewColumn[] {
         { key: 'age', label: 'Age', render: item => formatAge(item.cells.age ?? undefined) },
         // Hidden by default columns
         { key: 'volumeMode', label: 'Volume Mode', defaultHidden: true, render: item => item.cells.volumeMode },
-        { key: 'requested', label: 'Requested', defaultHidden: true, render: item => item.cells.requested || '-' },
+        { key: 'requested', label: 'Requested', render: item => item.cells.requested || '-' },
         {
             key: 'selector',
             label: 'Selector',

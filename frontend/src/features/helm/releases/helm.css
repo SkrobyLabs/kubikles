@@ -1,0 +1,22 @@
+.helm-revisions { display: grid; grid-template-columns: minmax(150px, 215px) minmax(0, 1fr); min-height: 0; height: 100%; }
+.helm-revisions > nav { border-right: 1px solid var(--workspace-rule); overflow: auto; background: var(--color-surface); }
+.helm-revisions > nav button { width: 100%; padding: 12px 14px; text-align: left; font-size: 12px; border-bottom: 1px solid var(--workspace-rule); border-left: 3px solid transparent; overflow-wrap: anywhere; }
+.helm-revisions > nav button:hover { background: var(--workspace-hover); }
+.helm-revisions > nav button[aria-current] { background: var(--workspace-tint); border-left-color: var(--color-primary); }
+.helm-revisions > nav button > span { display: block; margin-top: 3px; color: var(--workspace-ink); }
+.helm-revisions > article { padding: 14px; overflow: auto; }
+.helm-artifact { font-size: 12px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--workspace-rule); border-radius: 6px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.helm-revisions .object-tabs { flex-wrap: wrap; gap: 5px 12px; margin-bottom: 10px; }
+@container object (max-width: 650px) {
+    .helm-revisions { grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr); }
+    .helm-revisions > nav { display: flex; border-right: 0; }
+    .helm-revisions > nav button { flex: none; width: 155px; padding: 7px; }
+    .helm-revisions > nav button time { display: none; }
+    .helm-revisions > article { padding: 10px; }
+}
+.helm-preview { height: 90vh; width: min(1180px, 95vw); border: 1px solid var(--color-border); border-radius: 12px; margin: auto; }
+.helm-preview::backdrop { background: #0b112aa3; }
+
+.workspace-dialog.helm-upgrade { width: min(840px, calc(100vw - 32px)); max-height: 92dvh; }
+.helm-upgrade .text-gray-500 { color: var(--workspace-ink); }
+.helm-upgrade .text-gray-300 { color: var(--color-text); }

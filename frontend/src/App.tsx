@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
     K8sProvider, useK8s,
     UIProvider, useUI,
@@ -10,7 +10,9 @@ import {
     ThemeProvider
 } from '~/context';
 import Sidebar from '~/components/layout/Sidebar';
-import BottomPanel from '~/components/layout/BottomPanel';
+import { EvidenceProvider } from '~/components/layout/Evidence';
+import InspectionWorkspace from '~/components/layout/InspectionWorkspace';
+import '~/components/layout/workspace.css';
 import ContextTabStrip from '~/components/layout/ContextTabStrip';
 import { PluginPageOutlet } from '~/plugins/PluginPageOutlet';
 import { usePluginPages } from '~/plugins/pages';
@@ -18,7 +20,7 @@ import { PluginPanel, PluginProviders } from '~/plugins/PluginHost';
 import ToastContainer from '~/components/shared/ToastContainer';
 // Feature imports - organized by category
 // Pulls in Monaco, so it must not be part of the startup chunk graph.
-const ConfigEditorDialog = lazy(() => import('~/components/shared/ConfigEditorDialog'));
+const ConfigEditor = lazy(() => import('~/components/shared/ConfigEditor'));
 const CreateResourceModal = lazy(() => import('~/components/shared/CreateResourceModal'));
 const PodList = lazy(() => import('~/features/workloads/pods/PodList'));
 const DeploymentList = lazy(() => import('~/features/workloads/deployments/DeploymentList'));
@@ -62,361 +64,20 @@ const CRDList = lazy(() => import('~/features/customresources/definitions/CRDLis
 const CustomResourceList = lazy(() => import('~/features/customresources/instances/CustomResourceList'));
 const PortForwardList = lazy(() => import('~/features/portforwards/PortForwardList'));
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
-import { LogMessage, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
-import { EventsOn } from 'wailsjs/runtime/runtime';
+import Logger from '~/utils/Logger';
+import { checkOverrides, connectionSetting } from '~/utils/contextPreferences';
+import { LogMessage, SetConnectionTestTimeouts, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
+import { Environment, EventsOn } from 'wailsjs/runtime/runtime';
+import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { isMacPlatform } from '~/utils/platform';
 import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';
 import ConnectionError from '~/components/shared/ConnectionError';
 import LinkController from '~/components/links/LinkController';
 import LinkBoundary from '~/components/links/LinkBoundary';
-import { MainListContext } from '~/context/MainListContext';
+import { MainListContext, type FrozenList } from '~/context/MainListContext';
 import { mainLinkAttrs } from '~/lib/links/capture';
 import { splitCrView } from '~/lib/links/kinds';
-
-// Resource templates by view
-const resourceTemplates: Record<string, (ns?: string) => string> = {
-    pods: (ns) => `apiVersion: v1
-kind: Pod
-metadata:
-  name: my-pod
-  namespace: ${ns || 'default'}
-spec:
-  containers:
-    - name: main
-      image: nginx:latest
-      ports:
-        - containerPort: 80
-`,
-    configmaps: (ns) => `apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: my-configmap
-  namespace: ${ns || 'default'}
-data:
-  key1: value1
-  key2: value2
-`,
-    secrets: (ns) => `apiVersion: v1
-kind: Secret
-metadata:
-  name: my-secret
-  namespace: ${ns || 'default'}
-type: Opaque
-stringData:
-  username: admin
-  password: changeme
-`,
-    deployments: (ns) => `apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: my-deployment
-  namespace: ${ns || 'default'}
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: my-app
-  template:
-    metadata:
-      labels:
-        app: my-app
-    spec:
-      containers:
-        - name: main
-          image: nginx:latest
-          ports:
-            - containerPort: 80
-`,
-    services: (ns) => `apiVersion: v1
-kind: Service
-metadata:
-  name: my-service
-  namespace: ${ns || 'default'}
-spec:
-  selector:
-    app: my-app
-  ports:
-    - port: 80
-      targetPort: 80
-  type: ClusterIP
-`,
-    namespaces: () => `apiVersion: v1
-kind: Namespace
-metadata:
-  name: my-namespace
-`,
-    jobs: (ns) => `apiVersion: batch/v1
-kind: Job
-metadata:
-  name: my-job
-  namespace: ${ns || 'default'}
-spec:
-  template:
-    spec:
-      containers:
-        - name: job
-          image: busybox
-          command: ["echo", "Hello"]
-      restartPolicy: Never
-`,
-    cronjobs: (ns) => `apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: my-cronjob
-  namespace: ${ns || 'default'}
-spec:
-  schedule: "*/5 * * * *"
-  jobTemplate:
-    spec:
-      template:
-        spec:
-          containers:
-            - name: job
-              image: busybox
-              command: ["echo", "Hello"]
-          restartPolicy: Never
-`,
-    statefulsets: (ns) => `apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: my-statefulset
-  namespace: ${ns || 'default'}
-spec:
-  serviceName: my-statefulset
-  replicas: 1
-  selector:
-    matchLabels:
-      app: my-app
-  template:
-    metadata:
-      labels:
-        app: my-app
-    spec:
-      containers:
-        - name: main
-          image: nginx:latest
-          ports:
-            - containerPort: 80
-`,
-    daemonsets: (ns) => `apiVersion: apps/v1
-kind: DaemonSet
-metadata:
-  name: my-daemonset
-  namespace: ${ns || 'default'}
-spec:
-  selector:
-    matchLabels:
-      app: my-app
-  template:
-    metadata:
-      labels:
-        app: my-app
-    spec:
-      containers:
-        - name: main
-          image: nginx:latest
-`,
-    ingresses: (ns) => `apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: my-ingress
-  namespace: ${ns || 'default'}
-spec:
-  rules:
-    - host: example.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: my-service
-                port:
-                  number: 80
-`,
-    pvcs: (ns) => `apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: my-pvc
-  namespace: ${ns || 'default'}
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 1Gi
-`,
-    serviceaccounts: (ns) => `apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: my-serviceaccount
-  namespace: ${ns || 'default'}
-`,
-    roles: (ns) => `apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: my-role
-  namespace: ${ns || 'default'}
-rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list", "watch"]
-`,
-    rolebindings: (ns) => `apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: my-rolebinding
-  namespace: ${ns || 'default'}
-subjects:
-  - kind: ServiceAccount
-    name: my-serviceaccount
-    namespace: ${ns || 'default'}
-roleRef:
-  kind: Role
-  name: my-role
-  apiGroup: rbac.authorization.k8s.io
-`,
-    clusterroles: () => `apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: my-clusterrole
-rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list", "watch"]
-`,
-    clusterrolebindings: () => `apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: my-clusterrolebinding
-subjects:
-  - kind: ServiceAccount
-    name: my-serviceaccount
-    namespace: default
-roleRef:
-  kind: ClusterRole
-  name: my-clusterrole
-  apiGroup: rbac.authorization.k8s.io
-`,
-    networkpolicies: (ns) => `apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: my-networkpolicy
-  namespace: ${ns || 'default'}
-spec:
-  podSelector:
-    matchLabels:
-      app: my-app
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: allowed-app
-      ports:
-        - protocol: TCP
-          port: 80
-`,
-    hpas: (ns) => `apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: my-hpa
-  namespace: ${ns || 'default'}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: my-deployment
-  minReplicas: 1
-  maxReplicas: 10
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 50
-`,
-    pdbs: (ns) => `apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: my-pdb
-  namespace: ${ns || 'default'}
-spec:
-  minAvailable: 1
-  selector:
-    matchLabels:
-      app: my-app
-`,
-    resourcequotas: (ns) => `apiVersion: v1
-kind: ResourceQuota
-metadata:
-  name: my-quota
-  namespace: ${ns || 'default'}
-spec:
-  hard:
-    pods: "10"
-    requests.cpu: "4"
-    requests.memory: 8Gi
-    limits.cpu: "8"
-    limits.memory: 16Gi
-`,
-    limitranges: (ns) => `apiVersion: v1
-kind: LimitRange
-metadata:
-  name: my-limitrange
-  namespace: ${ns || 'default'}
-spec:
-  limits:
-    - default:
-        cpu: 500m
-        memory: 512Mi
-      defaultRequest:
-        cpu: 100m
-        memory: 128Mi
-      type: Container
-`,
-};
-
-// Get template for current view
-const getResourceTemplate = (viewId: string, namespace: string) => {
-    const templateFn = resourceTemplates[viewId];
-    if (templateFn) {
-        return templateFn(namespace);
-    }
-    // No template available - return empty
-    return '';
-};
-
-// Get modal title for current view
-const getCreateModalTitle = (viewId: string) => {
-    const titles: Record<string, string> = {
-        pods: 'Create Pod',
-        configmaps: 'Create ConfigMap',
-        secrets: 'Create Secret',
-        deployments: 'Create Deployment',
-        services: 'Create Service',
-        namespaces: 'Create Namespace',
-        jobs: 'Create Job',
-        cronjobs: 'Create CronJob',
-        statefulsets: 'Create StatefulSet',
-        daemonsets: 'Create DaemonSet',
-        ingresses: 'Create Ingress',
-        pvcs: 'Create PersistentVolumeClaim',
-        serviceaccounts: 'Create ServiceAccount',
-        roles: 'Create Role',
-        rolebindings: 'Create RoleBinding',
-        clusterroles: 'Create ClusterRole',
-        clusterrolebindings: 'Create ClusterRoleBinding',
-        networkpolicies: 'Create NetworkPolicy',
-        hpas: 'Create HorizontalPodAutoscaler',
-        pdbs: 'Create PodDisruptionBudget',
-        resourcequotas: 'Create ResourceQuota',
-        limitranges: 'Create LimitRange',
-    };
-    return titles[viewId] || 'Create Resource';
-};
 
 // Zoom constants
 const ZOOM_STEP = 0.1;
@@ -429,18 +90,8 @@ function MainLayout() {
     const {
         activeView,
         setActiveView,
-        bottomTabs,
         activeTabId,
-        setActiveTabId,
         closeTab,
-        closeOtherTabs,
-        closeTabsToRight,
-        closeAllTabs,
-        reorderTabs,
-        togglePinTab,
-        isTabStale,
-        panelHeight,
-        setPanelHeight,
     } = useUI();
     const { offline } = usePluginPages();
 
@@ -452,6 +103,7 @@ function MainLayout() {
         refreshNamespaces,
         triggerRefresh,
         currentNamespace,
+        selectedNamespaces,
         connectionError,
         isConnecting,
         retryConnection
@@ -464,20 +116,55 @@ function MainLayout() {
 
     const { getConfig, showConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
-    const isDragging = useRef(false);
-    const lastSelectableRegion = useRef<HTMLElement | null>(null);
-    const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-    const [showGenericCreateModal, setShowGenericCreateModal] = useState(false);
-
     // Zoom state - persisted to localStorage
     const [zoomLevel, setZoomLevel] = useState(() => {
         const saved = localStorage.getItem(ZOOM_STORAGE_KEY);
         return saved ? parseFloat(saved) : ZOOM_DEFAULT;
     });
 
-    // Apply zoom level to document body and emit event for settings sync
+    // CSS zoom scales the controls, but leaves media query widths unchanged.
+    const docked = `(min-width: ${870 * zoomLevel}px)`;
+    const [compact, setCompact] = useState(() => !window.matchMedia(docked).matches);
+    const [navigation, setNavigation] = useState(!compact);
+    useLayoutEffect(() => {
+        const media = window.matchMedia(docked);
+        const update = () => {
+            if (compact === !media.matches) return; // Keep a manual toggle within the same layout.
+            setCompact(!media.matches);
+            setNavigation(media.matches);
+        };
+        update();
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, [docked, compact]);
     useEffect(() => {
+        if (!navigation || !compact) return;
+        const dismiss = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"],[role="listbox"]')) {
+                setNavigation(false);
+            }
+        };
+        window.addEventListener('keydown', dismiss);
+        return () => window.removeEventListener('keydown', dismiss);
+    }, [navigation, compact]);
+    const lastSelectableRegion = useRef<HTMLElement | null>(null);
+    const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+    const openCommands = useCallback(() => {
+        if (compact) setNavigation(false);
+        setCommandPaletteOpen(true);
+    }, [compact]);
+    const [mac, setMac] = useState(() => isMacPlatform());
+    const desktop = !isInServerMode();
+    useEffect(() => {
+        if (desktop) Environment().then((env: { platform: string }) => setMac(env.platform === 'darwin')).catch(() => {});
+    }, [desktop]);
+    const jumpShortcut = mac ? '⌘ K' : 'Ctrl K';
+    const [showGenericCreateModal, setShowGenericCreateModal] = useState(false);
+
+    // Apply zoom level to document body and emit event for settings sync
+    useLayoutEffect(() => {
         document.body.style.zoom = zoomLevel.toString();
+        document.body.style.setProperty('--workspace-zoom', zoomLevel.toString());
         localStorage.setItem(ZOOM_STORAGE_KEY, zoomLevel.toString());
         // Emit custom event for settings panel to sync
         window.dispatchEvent(new CustomEvent('zoom:changed', { detail: zoomLevel }));
@@ -495,11 +182,17 @@ function MainLayout() {
             setZoomLevel(ZOOM_DEFAULT);
         };
 
+        const applySetting = (event: Event) => {
+            const zoom = (event as CustomEvent<number>).detail;
+            if (Number.isFinite(zoom) && zoom >= ZOOM_MIN && zoom <= ZOOM_MAX) setZoomLevel(zoom);
+        };
+        window.addEventListener('zoom:apply', applySetting);
         const cancelZoomIn = EventsOn('zoom:in', handleZoomIn);
         const cancelZoomOut = EventsOn('zoom:out', handleZoomOut);
         const cancelZoomReset = EventsOn('zoom:reset', handleZoomReset);
 
         return () => {
+            window.removeEventListener('zoom:apply', applySetting);
             cancelZoomIn();
             cancelZoomOut();
             cancelZoomReset();
@@ -530,44 +223,30 @@ function MainLayout() {
     }, [eventCoalescerMs]);
 
     // Apply Kubernetes API timeout from config
-    const apiTimeoutMs = getConfig('kubernetes.apiTimeoutMs') || 60000;
+    const apiTimeoutMs = connectionSetting(getConfig, currentContext, 'apiTimeoutMs') || 60000;
     useEffect(() => {
         SetK8sAPITimeout(apiTimeoutMs);
     }, [apiTimeoutMs]);
 
+    const testTimeout = getConfig('kubernetes.connectionTestTimeoutSeconds') || 5;
+    const testOverrides = checkOverrides(getConfig('kubernetes.contextOverrides'));
+    useEffect(() => {
+        SetConnectionTestTimeouts(testTimeout, testOverrides).catch((error: unknown) =>
+            Logger.warn('Unable to update connection check timeouts', error, 'k8s'));
+    }, [testTimeout, JSON.stringify(testOverrides)]);
+
     // Apply extra kubeconfig paths from config
     const extraKubeconfigPaths = getConfig('kubernetes.extraKubeconfigPaths') || [];
+    const hadExtraPaths = useRef(false);
     useEffect(() => {
-        SetExtraKubeconfigPaths(extraKubeconfigPaths);
+        let current = true;
+        const changed = hadExtraPaths.current || extraKubeconfigPaths.length > 0;
+        hadExtraPaths.current = extraKubeconfigPaths.length > 0;
+        SetExtraKubeconfigPaths(extraKubeconfigPaths).then(() => {
+            if (current && changed) void refreshContextsIfChanged();
+        }).catch((error: unknown) => Logger.warn('Unable to update kubeconfig paths', error, 'k8s'));
+        return () => { current = false; };
     }, [JSON.stringify(extraKubeconfigPaths)]);
-
-    // Resizing Logic
-    const handleMouseDown = (e: React.MouseEvent) => {
-        e.preventDefault();
-        isDragging.current = true;
-        document.body.style.userSelect = 'none';
-        document.body.style.cursor = 'row-resize';
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-        if (!isDragging.current) return;
-        const windowHeight = window.innerHeight;
-        const newHeight = ((windowHeight - e.clientY) / windowHeight) * 100;
-        // Limit height between 20% and 80%
-        if (newHeight > 20 && newHeight < 80) {
-            setPanelHeight(newHeight);
-        }
-    };
-
-    const handleMouseUp = () => {
-        isDragging.current = false;
-        document.body.style.userSelect = '';
-        document.body.style.cursor = '';
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-    };
 
     // Track last-clicked selectable region for Cmd+A scoping
     useEffect(() => {
@@ -583,10 +262,14 @@ function MainLayout() {
     // Global Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            // Cmd+Shift+P / Ctrl+Shift+P - Command Palette
-            if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+            if (e.target instanceof Element && e.target.closest('dialog.settings-dialog')) return;
+            // Leave terminal and editor key sequences to the focused control.
+            const jump = !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k'
+                && !(e.target instanceof Element && e.target.closest('.xterm,.monaco-editor,textarea,[contenteditable="true"],[aria-modal="true"]'));
+            const commands = e.shiftKey && e.key.toLowerCase() === 'p';
+            if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !e.isComposing && (jump || commands)) {
                 e.preventDefault();
-                setCommandPaletteOpen(true);
+                openCommands();
                 return;
             }
 
@@ -635,6 +318,7 @@ function MainLayout() {
             // Cmd+R / Ctrl+R - Refresh
             if ((e.metaKey || e.ctrlKey) && e.key === 'r') {
                 e.preventDefault();
+                if (connectionError || isConnecting) return;
                 const msg = "Refresh triggered via shortcut";
                 console.log(msg);
                 LogMessage(msg).catch((err: any) => console.error("Failed to log debug:", err));
@@ -651,10 +335,20 @@ function MainLayout() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab]);
+    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab, connectionError, isConnecting, openCommands]);
 
     // The main list takes Kubikles link requests for this view and context.
-    const mainListInfo = useMemo(() => ({ view: activeView, context: currentContext }), [activeView, currentContext]);
+    const frozen = useRef(new Map<string, FrozenList>());
+    const key = JSON.stringify([currentContext, activeView, selectedNamespaces]);
+    const mainListInfo = useMemo(() => ({
+        view: activeView, context: currentContext,
+        remember(snapshot: FrozenList) {
+            const cache = frozen.current;
+            cache.delete(key);
+            cache.set(key, snapshot);
+            if (cache.size > 8) cache.delete(cache.keys().next().value!);
+        },
+    }), [activeView, currentContext, key]);
 
     // Custom resource view id: cr:{group}:{version}:{plural}:{kind}:{namespaced} (lib/links/kinds.ts).
     const parsedCRView = useMemo(() => {
@@ -723,19 +417,28 @@ function MainLayout() {
 
     return (
         <>
-            <div className="flex h-full bg-background text-text font-sans">
+            <div className="kubikles-workspace flex h-full bg-background text-text font-sans" data-navigation={navigation ? 'open' : 'closed'}
+                data-native-mac={desktop && mac || undefined} data-drawer={compact || undefined}>
+                {compact && navigation && <button type="button" className="workspace-shade" aria-label="Close navigation" onClick={() => setNavigation(false)} />}
                 <Sidebar
                     activeView={activeView}
-                    onViewChange={setActiveView}
+                    onViewChange={view => {
+                        setActiveView(view);
+                        if (compact) setNavigation(false);
+                    }}
                     contexts={sortedContexts}
                     currentContext={currentContext}
                     onContextChange={handleContextChange}
                     onContextAdd={handleContextAdd}
                     onContextSelectorOpen={refreshContextsIfChanged}
                     contextColor={currentContextColor}
+                    onNavigation={() => setNavigation(false)}
+                    onCommands={openCommands}
+                    jumpShortcut={jumpShortcut}
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
-                    <ContextTabStrip />
+                    <ContextTabStrip navigation={navigation} onNavigation={() => setNavigation(true)}
+                        onCommands={openCommands} jumpShortcut={jumpShortcut} />
                     {!offline.has(activeView) && isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">
@@ -748,50 +451,18 @@ function MainLayout() {
                     ) : !offline.has(activeView) && connectionError ? (
                         <ConnectionError
                             error={connectionError}
+                            snapshot={frozen.current.get(key)}
                             onRetry={retryConnection}
                             isRetrying={isConnecting}
                         />
                     ) : (
-                        /* Split View Container */
-                        <div className="flex-1 flex flex-col overflow-hidden">
-                            {/* Top Pane: Resource List */}
-                            <div
-                                className="flex-1 overflow-hidden"
-                                style={{ height: bottomTabs.length > 0 ? `${100 - panelHeight}%` : '100%' }}
-                                {...mainLinkAttrs}
-                                data-selectable-region
-                                tabIndex={-1}
-                            >
+                        <InspectionWorkspace>
+                            <div className="h-full min-w-0 overflow-hidden" {...mainLinkAttrs} data-selectable-region tabIndex={-1}>
                                 <MainListContext.Provider value={mainListInfo}>
                                     <PluginPageOutlet view={activeView} renderCore={renderContent} />
                                 </MainListContext.Provider>
                             </div>
-
-                            {/* Bottom Pane */}
-                            {bottomTabs.length > 0 && (
-                                <>
-                                    {/* Drag Handle */}
-                                    <div
-                                        className="h-1 bg-border hover:bg-primary cursor-row-resize transition-colors"
-                                        onMouseDown={handleMouseDown}
-                                    />
-                                    <BottomPanel
-                                        tabs={bottomTabs}
-                                        activeTabId={activeTabId}
-                                        onTabChange={setActiveTabId}
-                                        onTabClose={closeTab}
-                                        onCloseOthers={closeOtherTabs}
-                                        onCloseToRight={closeTabsToRight}
-                                        onCloseAll={closeAllTabs}
-                                        onReorder={reorderTabs}
-                                        onTogglePin={togglePinTab}
-                                        isTabStale={isTabStale}
-                                        contextColorOf={colorOf}
-                                        height={`${panelHeight}%`}
-                                    />
-                                </>
-                            )}
-                        </div>
+                        </InspectionWorkspace>
                     )}
                 </main>
                 <PluginPanel />
@@ -802,7 +473,7 @@ function MainLayout() {
             <ConfirmModal />
             {showConfigEditor && (
                 <Suspense fallback={null}>
-                    <ConfigEditorDialog />
+                    <ConfigEditor />
                 </Suspense>
             )}
             <CommandPalette
@@ -810,14 +481,14 @@ function MainLayout() {
                 onClose={() => setCommandPaletteOpen(false)}
                 onCreateResource={() => setShowGenericCreateModal(true)}
             />
-            {showGenericCreateModal && (
+            {showGenericCreateModal && !connectionError && !isConnecting && (
                 <Suspense fallback={null}>
                     <CreateResourceModal
                         isOpen={showGenericCreateModal}
                         onClose={() => setShowGenericCreateModal(false)}
                         onSuccess={triggerRefresh}
-                        title={getCreateModalTitle(activeView)}
-                        template={getResourceTemplate(activeView, currentNamespace)}
+                        view={activeView}
+                        namespace={currentNamespace}
                     />
                 </Suspense>
             )}
@@ -825,25 +496,29 @@ function MainLayout() {
     );
 }
 
+function Workspace() {
+    const { config } = useConfig();
+    const [chooseOnLaunch] = useState(() => config.app?.startup === 'pick');
+    return <K8sProvider chooseOnLaunch={chooseOnLaunch}>
+        <UIProvider restorePins={config.app?.restorePins === true}>
+            <ContextTabsProvider restore={config.app?.startup === 'tabs'}>
+                <PluginProviders>
+                    <MenuProvider>
+                        <EvidenceProvider><MainLayout /></EvidenceProvider>
+                        <ToastContainer />
+                    </MenuProvider>
+                </PluginProviders>
+            </ContextTabsProvider>
+        </UIProvider>
+    </K8sProvider>;
+}
+
 function App() {
     return (
         <ThemeProvider>
             <DebugProvider>
                 <ConfigProvider>
-                    <NotificationProvider>
-                        <K8sProvider>
-                            <UIProvider>
-                                <ContextTabsProvider>
-                                    <PluginProviders>
-                                        <MenuProvider>
-                                            <MainLayout />
-                                            <ToastContainer />
-                                        </MenuProvider>
-                                    </PluginProviders>
-                                </ContextTabsProvider>
-                            </UIProvider>
-                        </K8sProvider>
-                    </NotificationProvider>
+                    <NotificationProvider><Workspace /></NotificationProvider>
                 </ConfigProvider>
             </DebugProvider>
         </ThemeProvider>

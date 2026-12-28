@@ -101,7 +101,7 @@ func (e *serviceEpoch) handlePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSessionCookie(w, credential, e.registry.now())
-	writeJSON(w, r.Context(), http.StatusOK, map[string]SessionInfo{"data": e.registry.sessionInfo(session)})
+	writeJSON(w, r.Context(), http.StatusOK, map[string]SessionInfo{"data": e.sessionInfo(session)})
 }
 
 func (e *serviceEpoch) authenticated(allowedMethod string, next http.Handler) http.Handler {
@@ -157,13 +157,21 @@ func (e *serviceEpoch) authenticated(allowedMethod string, next http.Handler) ht
 	})
 }
 
+// Report the same public leaf certificate fingerprint shown in Link phone.
+// Keep private trust material and session cookies out of the response.
+func (e *serviceEpoch) sessionInfo(session *companionSession) SessionInfo {
+	info := e.registry.sessionInfo(session)
+	info.ServerFingerprint = e.serverIdentity.Fingerprint
+	return info
+}
+
 func (e *serviceEpoch) handleSession(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
 	scope := sessionFromContext(r.Context())
-	writeJSON(w, r.Context(), http.StatusOK, map[string]SessionInfo{"data": e.registry.sessionInfo(scope.session)})
+	writeJSON(w, r.Context(), http.StatusOK, map[string]SessionInfo{"data": e.sessionInfo(scope.session)})
 }
 
 func (e *serviceEpoch) handleLogout(w http.ResponseWriter, r *http.Request) {

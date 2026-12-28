@@ -17,7 +17,11 @@ export function AddHelmRepository(arg1:string,arg2:string,arg3:number):Promise<v
 
 export function AddPortForwardConfig(arg1:app.PortForwardConfig):Promise<app.PortForwardConfig>;
 
+export function ApplyBulkTarget(arg1:k8s.BulkTarget):Promise<void>;
+
 export function ApplyLocalPluginRelease(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PluginStatus>>;
+
+export function ApplyLocalPluginRescan(arg1:string):Promise<Array<app.PluginStatus>>;
 
 export function ApplyYAML(arg1:string):Promise<void>;
 
@@ -37,11 +41,23 @@ export function CancelMetricsRequest(arg1:string):Promise<boolean>;
 
 export function CheckAIProvider():Promise<app.AIProviderStatus>;
 
+export function CheckBulkTarget(arg1:k8s.BulkTarget):Promise<string>;
+
 export function CheckLocalPluginURLUpdate(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
+
+export function CheckManifest(arg1:string,arg2:string):Promise<Array<Record<string, string>>>;
+
+export function CheckPortForwardBinding(arg1:string,arg2:string,arg3:number):Promise<number>;
 
 export function CheckRBACAccess(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string):Promise<k8s.RBACCheckResult>;
 
+export function CheckShellTarget(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
+
+export function ChoosePodUpload():Promise<string>;
+
 export function CleanupIngressForwardDNS():Promise<void>;
+
+export function CleanupNodeDebugPod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ClearAISession(arg1:string):Promise<string>;
 
@@ -61,9 +77,11 @@ export function ConfirmDialog(arg1:string,arg2:string):Promise<boolean>;
 
 export function CreateCompanionInvitation():Promise<app.CompanionInvitation>;
 
-export function CreateNodeDebugPod(arg1:string,arg2:string):Promise<app.NodeDebugPodResult>;
+export function CreateNodeDebugPod(arg1:string,arg2:string,arg3:string,arg4:string):Promise<app.NodeDebugPodResult>;
 
-export function CreatePodDirectory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function CreatePodDirectory(arg1:app.PodFileScope,arg2:string):Promise<void>;
+
+export function CreateResourceYAML(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteCRD(arg1:string):Promise<void>;
 
@@ -127,7 +145,7 @@ export function DeletePVC(arg1:string,arg2:string):Promise<void>;
 
 export function DeletePod(arg1:string,arg2:string):Promise<void>;
 
-export function DeletePodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DeletePodFile(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
 export function DeletePortForwardConfig(arg1:string):Promise<void>;
 
@@ -163,11 +181,11 @@ export function DisableCompanion():Promise<void>;
 
 export function DiscoverIngressForwardProfile(arg1:string):Promise<app.IngressForwardDiscovery>;
 
-export function DownloadPodFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DownloadPodFile(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
-export function DownloadPodFiles(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>):Promise<void>;
+export function DownloadPodFiles(arg1:app.PodFileScope,arg2:string,arg3:Array<string>):Promise<void>;
 
-export function DownloadPodFolder(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function DownloadPodFolder(arg1:app.PodFileScope,arg2:string):Promise<void>;
 
 export function EnableCompanion(arg1:app.CompanionConfig):Promise<void>;
 
@@ -229,6 +247,8 @@ export function GetBulkProbeReport():Promise<Record<string, any>>;
 
 export function GetCRDPrinterColumns(arg1:string):Promise<Array<k8s.PrinterColumn>>;
 
+export function GetCRDViewInfo(arg1:string,arg2:string,arg3:string):Promise<k8s.CRDViewInfo>;
+
 export function GetCRDYaml(arg1:string):Promise<string>;
 
 export function GetCSIDriverYaml(arg1:string):Promise<string>;
@@ -285,9 +305,15 @@ export function GetEventYAML(arg1:string,arg2:string):Promise<string>;
 
 export function GetFlowTimeline(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean):Promise<Array<k8s.FlowTimelineEntry>>;
 
+export function GetForwardTargetPorts(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<number>>;
+
 export function GetFullContextDetail(arg1:string):Promise<k8s.FullContextDetail>;
 
 export function GetHPAYaml(arg1:string,arg2:string):Promise<string>;
+
+export function GetHelmCachedCharts(arg1:string):Promise<helm.ChartIndex>;
+
+export function GetHelmChartDefaults(arg1:helm.UpgradeOptions):Promise<Record<string, any>>;
 
 export function GetHelmChartVersions(arg1:string,arg2:string):Promise<Array<helm.ChartVersion>>;
 
@@ -299,7 +325,11 @@ export function GetHelmReleaseHistory(arg1:string,arg2:string):Promise<Array<hel
 
 export function GetHelmReleaseResources(arg1:string,arg2:string):Promise<Array<helm.ResourceReference>>;
 
+export function GetHelmReleaseRevision(arg1:string,arg2:string,arg3:number):Promise<helm.ReleaseDetail>;
+
 export function GetHelmReleaseValues(arg1:string,arg2:string):Promise<Record<string, any>>;
+
+export function GetIngressCertificateInfo(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.CertificateInfo>>;
 
 export function GetIngressClassYaml(arg1:string):Promise<string>;
 
@@ -327,6 +357,10 @@ export function GetListOutcome(arg1:string):Promise<app.ListOutcomeResult>;
 
 export function GetListRequestStats():Promise<app.ListRequestStats>;
 
+export function GetLiveNodeMetrics(arg1:string,arg2:string):Promise<k8s.NodeMetricsResult>;
+
+export function GetLivePodMetrics(arg1:string,arg2:string):Promise<k8s.PodMetricsResult>;
+
 export function GetLocalPluginManager():Promise<app.LocalPluginManager>;
 
 export function GetManagedHosts():Promise<Array<string>>;
@@ -334,6 +368,8 @@ export function GetManagedHosts():Promise<Array<string>>;
 export function GetMetricsEventMarkers(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<k8s.LifecycleMarker>>;
 
 export function GetMetricsRequestStats():Promise<app.MetricsRequestStats>;
+
+export function GetMetricsSources(arg1:string):Promise<app.MetricSources>;
 
 export function GetMultiPodLogs(arg1:string,arg2:Record<string, string>,arg3:Array<string>,arg4:string,arg5:number,arg6:number):Promise<Array<k8s.MultiLogEntry>>;
 
@@ -541,7 +577,7 @@ export function ListPVCs(arg1:string,arg2:string):Promise<Array<v1.PersistentVol
 
 export function ListPVs(arg1:string):Promise<Array<v1.PersistentVolume>>;
 
-export function ListPodFiles(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<app.PodFileInfo>>;
+export function ListPodFiles(arg1:app.PodFileScope,arg2:string):Promise<Array<app.PodFileInfo>>;
 
 export function ListPods(arg1:string,arg2:string):Promise<Array<v1.Pod>>;
 
@@ -601,6 +637,8 @@ export function PrepareCompanionTrust(arg1:string):Promise<companion.TrustMetada
 
 export function PrepareResourceAction(arg1:resourceactions.ResourceRef,arg2:string,arg3:string):Promise<resourceactions.Plan>;
 
+export function PreviewHelmIndex(arg1:string):Promise<helm.ChartIndex>;
+
 export function PreviewLocalPlugin(arg1:string,arg2:string):Promise<app.PluginStatus>;
 
 export function PreviewLocalPluginFromGit():Promise<app.LocalPluginGitReview>;
@@ -609,9 +647,17 @@ export function PreviewLocalPluginFromURL(arg1:string):Promise<app.LocalPluginUR
 
 export function PreviewLocalPluginRelease(arg1:string,arg2:string,arg3:string):Promise<app.PluginStatus>;
 
+export function PreviewLocalPluginRescan():Promise<app.LocalPluginScan>;
+
 export function PreviewLocalPluginURLAsset(arg1:string,arg2:string):Promise<app.LocalPluginURLReview>;
 
+export function PreviewOCIRepository(arg1:string,arg2:string,arg3:string,arg4:string):Promise<helm.ChartIndex>;
+
+export function PreviewPodText(arg1:app.PodFileScope,arg2:string):Promise<string>;
+
 export function ProbeClusterUID(arg1:string,arg2:boolean):Promise<string>;
+
+export function ReadMetricsHistory(arg1:app.MetricHistoryRequest):Promise<app.MetricHistory>;
 
 export function RefreshIngressHostnames(arg1:Array<string>):Promise<void>;
 
@@ -632,6 +678,8 @@ export function RenameContext(arg1:string,arg2:string):Promise<void>;
 export function ReportBulkProbe(arg1:Record<string, any>):Promise<void>;
 
 export function RescanLocalPlugins():Promise<Array<app.PluginStatus>>;
+
+export function RescanMetricsSources(arg1:string):Promise<app.MetricSources>;
 
 export function ResetCompanionTrust():Promise<void>;
 
@@ -661,7 +709,7 @@ export function RunLocalPlugin(arg1:string,arg2:string,arg3:string):Promise<stri
 
 export function SaveDataEntryValue(arg1:k8s.DataEntry,arg2:string):Promise<void>;
 
-export function SaveDebugLogs(arg1:string,arg2:string):Promise<void>;
+export function SaveDebugLogs(arg1:string,arg2:string):Promise<boolean>;
 
 export function SaveIngressForwardProfile(arg1:app.IngressForwardProfile):Promise<app.IngressForwardProfile>;
 
@@ -689,7 +737,9 @@ export function SelectCompanionTLSFile(arg1:string):Promise<string>;
 
 export function SelectKubeconfigFile():Promise<string>;
 
-export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string):Promise<boolean>;
+export function SelectMetricsSource(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
+
+export function SendAIMessage(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:Array<string>,arg7:number,arg8:string,arg9:string):Promise<boolean>;
 
 export function SendTerminalInput(arg1:string,arg2:string):Promise<void>;
 
@@ -703,9 +753,13 @@ export function SetBulkTransport(arg1:string):Promise<void>;
 
 export function SetClientPoolSize(arg1:number):Promise<void>;
 
+export function SetConnectionTestTimeouts(arg1:number,arg2:Record<string, number>):Promise<void>;
+
 export function SetDebugClusterConfig(arg1:k8s.DebugClusterConfig):Promise<void>;
 
 export function SetDebugEnabled(arg1:boolean):Promise<void>;
+
+export function SetDebugEnabledUntil(arg1:number):Promise<void>;
 
 export function SetEmitter(arg1:events.Emitter):Promise<void>;
 
@@ -791,11 +845,17 @@ export function SuspendCronJob(arg1:string,arg2:string,arg3:boolean):Promise<voi
 
 export function SwitchContext(arg1:string):Promise<void>;
 
+export function TestAIProvider(arg1:string,arg2:string):Promise<app.AIProviderStatus>;
+
 export function TestConnection(arg1:number):Promise<void>;
+
+export function TestContextDraft(arg1:string,arg2:k8s.ContextUpdateRequest):Promise<Record<string, string>>;
 
 export function TestCrash(arg1:boolean):Promise<void>;
 
 export function TestEmit():Promise<void>;
+
+export function TestMetricsService(arg1:string,arg2:number,arg3:k8s.MetricEndpoint):Promise<app.MetricSource>;
 
 export function TestPrometheusEndpoint(arg1:string,arg2:string,arg3:number):Promise<void>;
 
@@ -897,6 +957,4 @@ export function UpdateView(arg1:string,arg2:rows.ViewPatch):Promise<rows.ViewSta
 
 export function UpgradeHelmRelease(arg1:string,arg2:string,arg3:helm.UpgradeOptions):Promise<void>;
 
-export function UploadFileToPod(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
-
-export function UploadToPod(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+export function UploadFileToPod(arg1:app.PodFileScope,arg2:string,arg3:string,arg4:boolean):Promise<void>;

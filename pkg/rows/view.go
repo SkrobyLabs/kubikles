@@ -146,6 +146,7 @@ type View struct {
 
 type stateSig struct {
 	total, filtered, loaded, expected int
+	listedAtMS                        int64
 	phase, errMsg                     string
 	forbidden                         bool
 	overlays                          string
@@ -525,10 +526,10 @@ func (v *View) markDirtyLocked(win bool) {
 
 func (v *View) signatureLocked() (stateSig, ViewState) {
 	st := v.stateLocked(false)
-	return stateSig{st.Total, st.Filtered, st.Loaded, st.Expected, st.Phase, st.Error, st.Forbidden, overlaySig(st.Overlays)}, st
+	return stateSig{st.Total, st.Filtered, st.Loaded, st.Expected, st.ListedAtMS, st.Phase, st.Error, st.Forbidden, overlaySig(st.Overlays)}, st
 }
 
-// checkStateLocked marks the view dirty when counts or the load phase moved.
+// Successful relists also matter when the rows and phase did not change.
 func (v *View) checkStateLocked() {
 	sig, _ := v.signatureLocked()
 	if sig != v.lastSig {
@@ -650,17 +651,22 @@ func (v *View) stateLocked(withFilterable bool) ViewState {
 	if len(v.cfg.ovPlans) > 0 || v.pods != nil {
 		st.Overlays = make(map[string]OverlayInfo, len(v.cfg.ovPlans)+1)
 		for _, p := range v.cfg.ovPlans {
-			st.Overlays[p.name] = OverlayInfo{Available: v.ov[p.name].AvailableState()}
+			st.Overlays[p.name] = v.ov[p.name].info()
 		}
 		if v.pods != nil {
 			st.Overlays["pods"] = OverlayInfo{Available: BoolPtr(v.pods.ready())}
 		}
 	}
 	var (
-		anyUnsynced, anyRefreshing, anyIncomplete bool
+		anyUnsynced, anyRefreshing, anyIncomplete, unknownTime bool
 	)
 	for _, s := range v.subs {
 		ls := s.lease.State()
+		if !ls.Synced || ls.ListedAtMS <= 0 {
+			unknownTime = true
+		} else if st.ListedAtMS == 0 || ls.ListedAtMS < st.ListedAtMS {
+			st.ListedAtMS = ls.ListedAtMS
+		}
 		st.Loaded += ls.Loaded
 		st.Expected += ls.Expected
 		if ls.Degraded {
@@ -680,6 +686,9 @@ func (v *View) stateLocked(withFilterable bool) ViewState {
 		case ls.Phase == store.PhaseRefreshing || ls.Phase == store.PhaseLoading || ls.Phase == store.PhaseBackoff:
 			anyRefreshing = true
 		}
+	}
+	if unknownTime {
+		st.ListedAtMS = 0
 	}
 	switch {
 	case anyIncomplete:
@@ -954,7 +963,7 @@ func (v *View) takeNotice() (ViewNotice, bool) {
 	st := v.stateLocked(false)
 	n := ViewNotice{
 		V: v.id, Version: st.Version, Total: st.Total, Filtered: st.Filtered, Phase: st.Phase,
-		Loaded: st.Loaded, Expected: st.Expected, WindowChanged: v.dirtyWin, Closed: v.closedWhy,
+		Loaded: st.Loaded, Expected: st.Expected, ListedAtMS: st.ListedAtMS, WindowChanged: v.dirtyWin, Closed: v.closedWhy,
 		Overlays: st.Overlays,
 	}
 	n.Transitions = v.trans.drain()

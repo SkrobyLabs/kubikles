@@ -45,25 +45,27 @@ func (a *App) SetDebugEnabled(enabled bool) {
 	pkgdebug.SetEnabled(enabled)
 }
 
+// SetDebugEnabledUntil sets an absolute expiration for a temporary capture.
+func (a *App) SetDebugEnabledUntil(expiresAt int64) {
+	pkgdebug.SetEnabledUntil(time.UnixMilli(expiresAt))
+}
+
 // SaveDebugLogs opens a native save dialog and writes JSON debug logs to the selected file
-func (a *App) SaveDebugLogs(jsonContent, defaultFilename string) error {
+func (a *App) SaveDebugLogs(jsonContent, defaultFilename string) (bool, error) {
 	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Save Debug Logs",
 		Filters: []runtime.FileFilter{
-			{
-				DisplayName: "JSON Files (*.json)",
-				Pattern:     "*.json",
-			},
+			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
 		},
 	})
-	if err != nil {
-		return err
+	if err != nil || filePath == "" {
+		return false, err
 	}
-	if filePath == "" {
-		return nil // User canceled
+	if err := os.WriteFile(filePath, []byte(jsonContent), 0600); err != nil {
+		return false, err
 	}
-	return os.WriteFile(filePath, []byte(jsonContent), 0644) //nolint:gosec // User-exported file
+	return true, nil
 }
 
 // GetCrashLogPath returns the path to the crash log file

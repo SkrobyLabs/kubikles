@@ -57,7 +57,7 @@ const TableRow = React.memo(({ item, context, ...props }: any) => {
         const index = props['data-index'];
         item = typeof index === 'number' ? rowAt(index) : undefined;
     }
-    const isHighlighted = highlightedUid === item?.metadata?.uid;
+    const isHighlighted = !!highlightedUid && highlightedUid === item?.metadata?.uid;
     const isSelected = selectable && selection?.isSelected(item?.metadata?.uid);
     const meta = item?.metadata;
     // Markers for Kubikles links (see lib/links/capture.ts).
@@ -71,7 +71,22 @@ const TableRow = React.memo(({ item, context, ...props }: any) => {
             // One ref callback per shimmer: it runs when the row starts to shimmer or mounts while it
             // shimmers. For a row link it also moves the focus there, so a screen reader reads the row.
             ref={isShimmering ? shimmerRefFor(shimmerNonce, { focus: shimmerFocus }) : undefined}
-            tabIndex={isLinked ? -1 : undefined}
+            tabIndex={item && onRowClick ? 0 : isLinked ? -1 : undefined}
+            data-inspected={isHighlighted || undefined}
+            data-selected={isSelected || undefined}
+            onKeyDown={e => {
+                if (e.target !== e.currentTarget || !item || !onRowClick) return;
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onRowClick(item);
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    const other = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+                    if (other instanceof HTMLElement && other.tabIndex === 0) {
+                        e.preventDefault();
+                        other.focus();
+                    }
+                }
+            }}
             aria-current={isLinked ? 'true' : undefined}
             className={`transition-colors ${isLinked ? 'kubikles-linked-row outline-none' : ''} ${
                 isSelected
@@ -81,7 +96,11 @@ const TableRow = React.memo(({ item, context, ...props }: any) => {
                         : 'hover:bg-white/5'
             } ${onRowClick ? 'cursor-pointer' : ''}`}
             // A row whose data has not arrived yet (a placeholder) has nothing to open.
-            onClick={() => item && onRowClick && onRowClick(item)}
+            onClick={e => {
+                if (!item || !onRowClick) return;
+                if (!(e.target as HTMLElement).closest('a,button,input,[role="button"]')) e.currentTarget.focus({ preventScroll: true });
+                onRowClick(item);
+            }}
         />
     );
 }, tableRowPropsEqual);
@@ -92,7 +111,7 @@ export const virtuosoComponents = {
     Table: ({ style, context, ...props }: any) => (
         <table
             {...props}
-            className="text-left border-collapse w-full"
+            className="text-left border-separate border-spacing-0 w-full"
             style={{ ...style, tableLayout: 'fixed' as const }}
         />
     ),
@@ -100,7 +119,7 @@ export const virtuosoComponents = {
         <thead {...props} ref={ref} className="bg-surface sticky top-0 z-10" />
     )),
     TableBody: forwardRef<HTMLTableSectionElement>(({ context, ...props }: any, ref) => (
-        <tbody {...props} ref={ref} className="divide-y divide-border" />
+        <tbody {...props} ref={ref} />
     )),
     TableRow,
 };
@@ -137,7 +156,8 @@ export const RowCells = React.memo(function RowCells({ item, index, columns, col
                             }}
                         >
                             <div className="flex items-center justify-center pointer-events-none">
-                                <RowCheckbox checked={selected} onChange={noop} />
+                                <RowCheckbox checked={selected} onChange={noop}
+                                    label={`Select ${[item.metadata?.namespace || item.namespace, item.metadata?.name || item.name].filter(Boolean).join('/') || 'row ' + (index + 1)}`} />
                             </div>
                         </td>
                     );
@@ -153,6 +173,7 @@ export const RowCells = React.memo(function RowCells({ item, index, columns, col
                 return (
                     <td
                         key={col.key}
+                        data-field={col.key}
                         className={`p-3 text-sm text-text whitespace-nowrap ${col.isColumnSelector ? 'sticky right-0 bg-background overflow-visible' : 'overflow-hidden text-ellipsis'} ${col.align === 'center' ? 'text-center' : ''}`}
                         style={{ width: `${width}px`, minWidth: `${width}px` }}
                         title={ageTimestamp ? formatWhen(ageTimestamp) : typeof content === 'string' ? content : undefined}

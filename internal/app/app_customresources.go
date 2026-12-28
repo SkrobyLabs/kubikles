@@ -59,6 +59,17 @@ func (a *App) GetCRDPrinterColumns(crdName string) ([]k8s.PrinterColumn, error) 
 	return a.k8sClient.GetCRDPrinterColumns(currentContext, crdName)
 }
 
+// GetCRDViewInfo uses the same version-specific printer columns as windowed lists.
+func (a *App) GetCRDViewInfo(group, version, resource string) (k8s.CRDViewInfo, error) {
+	if a.k8sClient == nil {
+		return k8s.CRDViewInfo{}, errNoK8sClient
+	}
+	if err := k8s.ValidateCustomResourceGVR(group, version, resource); err != nil {
+		return k8s.CRDViewInfo{}, err
+	}
+	return a.k8sClient.ResolveCRDView(a.GetCurrentContext(), group, version, resource)
+}
+
 // Custom Resource instance operations (dynamic)
 func (a *App) ListCustomResources(requestId, group, version, resource, namespace string) ([]map[string]interface{}, error) {
 	currentContext := a.GetCurrentContext()

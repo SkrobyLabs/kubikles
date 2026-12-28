@@ -21,6 +21,7 @@ export type ReadState = {
   search: string
   complete: boolean
   stale?: boolean
+  listUpdatedAt?: number
   error?: CompanionAPIError
   detail?: ResourceDetail
   events?: ResourceEvents
@@ -113,6 +114,7 @@ export class ReadController {
 
   private openSelection(kind: ResourceKind, route?: CompanionRoute) {
     const namespace = kind.namespaced ? route?.namespace ?? this.state.namespace : ''
+    if (route?.view === 'list' && kind.namespaced) this.selectedNamespaces.set(route.context, namespace)
     this.publish({ kind, namespace })
     return route?.name && route.view !== 'list' ? this.loadDetail(route.name, route.uid) : this.loadList(kind, namespace)
   }
@@ -167,9 +169,32 @@ export class ReadController {
     return this.loadList()
   }
 
+  preferredNamespace(context: string) {
+    return context === this.state.context && this.state.kind?.namespaced
+      ? this.state.namespace : this.selectedNamespaces.get(context) ?? ''
+  }
+  async selectScope(context: string, namespace: string) {
+    if (!this.state.contexts.includes(context)) return
+    if (context === this.state.context && this.state.kind?.namespaced) {
+      if (namespace !== this.state.namespace) await this.selectNamespace(namespace)
+      return
+    }
+    this.selectedNamespaces.set(context, namespace)
+    await this.selectContext(context)
+  }
+  // Only surface counts from a complete, successful read of this exact scope.
+  // Discovery itself shouldn't enumerate objects of every kind.
+  loadedCount(kind: ResourceKind) {
+    const scope = this.listScope
+    if (!scope || !this.state.complete || this.state.stale || this.state.error ||
+        scope.context !== this.state.context || !matches(scope.kind, kind) ||
+        scope.namespace !== (kind.namespaced ? this.preferredNamespace(scope.context) : '')) return
+    return (this.state.updates ?? this.state.items).length
+  }
   async selectKind(kind: ResourceKind) {
-    this.publish({ kind, namespace: kind.namespaced ? this.state.namespace : '', items: [], updates: undefined, search: '', detail: undefined, events: undefined, complete: false })
-    await this.loadList(kind, kind.namespaced ? this.state.namespace : '')
+    const namespace = kind.namespaced ? this.preferredNamespace(this.state.context) : ''
+    this.publish({ kind, namespace, items: [], updates: undefined, search: '', detail: undefined, events: undefined, complete: false })
+    await this.loadList(kind, namespace)
   }
   async selectNamespace(namespace: string) {
     if (!this.state.kind?.namespaced) return
@@ -199,6 +224,7 @@ export class ReadController {
     this.listScope = { context: this.state.context, kind, namespace }
     this.publish({
       phase: refreshing ? 'refreshing' : 'loading',
+      listUpdatedAt: refreshing ? this.state.listUpdatedAt : undefined,
       items: refreshing ? this.state.items : [], complete: refreshing, stale: refreshing && this.state.stale,
       error: undefined, detail: undefined, events: undefined, updates: poll ? this.state.updates : undefined,
     })
@@ -237,7 +263,8 @@ export class ReadController {
             items = retained
           }
           const unchanged = items.length === this.state.items.length && items.every((item, i) => item === this.state.items[i])
-          this.publish({ items: unchanged ? this.state.items : items, updates, stale: false, complete: !continuation, phase: continuation ? 'loading' : 'complete' })
+          this.publish({ listUpdatedAt: continuation ? this.state.listUpdatedAt : Date.now(),
+            items: unchanged ? this.state.items : items, updates, stale: false, complete: !continuation, phase: continuation ? 'loading' : 'complete' })
         }
       } while (continuation)
     } catch (error) {
@@ -249,7 +276,7 @@ export class ReadController {
       const stale = refreshing && failure.retryable && (failure.status === 0 || failure.status === 429 || failure.status >= 500)
       const denied = failure.status === 401 || failure.status === 403
       const items = denied ? [] : stale ? this.state.items : [...values.values()]
-      this.publish({ items, updates: undefined, stale, complete: stale,
+      this.publish({ items, updates: undefined, stale, complete: stale, listUpdatedAt: stale ? this.state.listUpdatedAt : undefined,
         phase: stale || !items.length ? 'error' : 'incomplete', error: failure })
     } finally {
       if (generation === this.generation && this.work === abort) this.work = undefined
@@ -278,6 +305,9 @@ export class ReadController {
         : this.api.request<ResourceEvents>('GET', '/companion/api/v1/resource-events', options).catch(() => undefined)
       const detail = await resource
       if (generation !== this.generation || abort.signal.aborted) return
+      if (uid && detail.identity.uid !== uid) {
+        throw new CompanionAPIError(409, { code: 'stale_resource', message: 'The resource identity changed.' })
+      }
       const old = this.state.detail
       const same = old && old.identity.uid === detail.identity.uid && old.identity.resourceVersion === detail.identity.resourceVersion
       // Manual refresh renews expired action previews even at the same version.
@@ -298,6 +328,12 @@ export class ReadController {
     }
   }
 
+  beginDetailNavigation() {
+    ++this.generation
+    this.cancelRead()
+    this.publish({ detail: undefined, events: undefined, phase: 'loading', error: undefined })
+  }
+
   async loadDetailRoute(route: CompanionRoute) {
     if ((route.view !== 'detail' && route.view !== 'logs') || !route.name) return
     if (this.state.context !== route.context || !this.state.kinds.length) return this.selectContext(route.context, route)
@@ -313,6 +349,7 @@ export class ReadController {
     const kind = this.state.kinds.find(value => matches(value, route))
     if (!kind) return this.unavailableKind()
     const namespace = kind.namespaced ? route.namespace : ''
+    if (kind.namespaced) this.selectedNamespaces.set(route.context, namespace)
     const reuse = this.hasList(kind, namespace) && !this.state.stale && !this.state.error
     this.publish({ kind, namespace, search, complete: reuse, detail: undefined, events: undefined,
       items: reuse ? this.state.items : [], updates: reuse ? this.state.updates : undefined })

@@ -1,487 +1,245 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { XMarkIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
-import { GetRandomAvailablePort, GetPodPorts, GetServicePorts } from 'wailsjs/go/app/App';
-import { useForm, portForwardConfigSchema } from '~/lib/validation';
+import {
+    AddPortForwardConfig, UpdatePortForwardConfig, StartPortForward, GetActivePortForwards,
+    CheckPortForwardBinding, GetForwardTargetPorts,
+} from 'wailsjs/go/app/App';
+import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
+import { forwardURL, hasListener } from '~/utils/forwardAddress';
+import { portForwardConfigSchema } from '~/lib/validation';
+import type { PortForwardConfigFormValues } from '~/lib/validation/schemas/portForward';
+import './forwarding.css';
 
-export default function PortForwardDialog({
-    open,
-    onOpenChange,
-    config,
-    onSave,
-    contexts,
-    currentContext
-}: any) {
-    const [availablePorts, setAvailablePorts] = useState<any[]>([]);
-    const [loadingPorts, setLoadingPorts] = useState(false);
+interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    currentContext: string;
+    contexts?: string[];
+    config?: any;
+    target?: { namespace: string; resourceType: 'pod' | 'service'; resourceName: string; remotePort: number; label: string };
+    onChanged?: () => void;
+    failure?: string;
+}
 
-    const isEditing = !!config;
+export default function PortForwardDialog(props: Props) {
+    if (!props.open) return null;
+    return createPortal(<ForwardForm {...props} />, document.body);
+}
 
-    const form = useForm({
-        schema: portForwardConfigSchema,
-        initialValues: {
-            id: '',
-            context: currentContext || '',
-            namespace: '',
-            resourceType: 'pod' as const,
-            resourceName: '',
-            localPort: 0,
-            remotePort: 0,
-            label: '',
-            favorite: false,
-            https: false,
-            autoStart: false,
-            keepAlive: false,
-            startNow: true,
-            openInBrowser: false
-        },
-        onSubmit: async (values) => {
-            await onSave(values);
-        },
-    });
+type Draft = PortForwardConfigFormValues;
+const integerPort = (value: number) => Number.isInteger(value) && value > 0 && value <= 65535;
+const message = (err: unknown) => err instanceof Error ? err.message : String(err);
 
-    // Initialize form when dialog opens
-    useEffect(() => {
-        if (open) {
-            if (config) {
-                // Editing existing config
-                form.reset({
-                    id: config.id || '',
-                    context: config.context || currentContext || '',
-                    namespace: config.namespace || '',
-                    resourceType: config.resourceType || 'pod',
-                    resourceName: config.resourceName || '',
-                    localPort: config.localPort || 0,
-                    remotePort: config.remotePort || 0,
-                    label: config.label || '',
-                    favorite: config.favorite || false,
-                    https: config.https || false,
-                    autoStart: config.autoStart || false,
-                    keepAlive: config.keepAlive || false,
-                    startNow: false,
-                    openInBrowser: false
-                });
-                setAvailablePorts([]);
-            } else {
-                // New config
-                form.reset({
-                    id: '',
-                    context: currentContext || '',
-                    namespace: '',
-                    resourceType: 'pod',
-                    resourceName: '',
-                    localPort: 0,
-                    remotePort: 0,
-                    label: '',
-                    favorite: false,
-                    https: false,
-                    autoStart: false,
-                    keepAlive: false,
-                    startNow: true,
-                    openInBrowser: false
-                });
-                // Get a random available port
-                GetRandomAvailablePort()
-                    .then((port: any) => form.setValue('localPort', port))
-                    .catch(console.error);
-                setAvailablePorts([]);
-            }
-        }
-    }, [open, config, currentContext]);
-
-    // Fetch available ports when resource changes
-    const fetchResourcePorts = useCallback(async () => {
-        if (!form.values.namespace || !form.values.resourceName) {
-            setAvailablePorts([]);
-            return;
-        }
-
-        setLoadingPorts(true);
-        try {
-            let ports;
-            if (form.values.resourceType === 'pod') {
-                ports = await GetPodPorts(form.values.namespace, form.values.resourceName);
-            } else {
-                ports = await GetServicePorts(form.values.namespace, form.values.resourceName);
-            }
-            setAvailablePorts(ports || []);
-            // Auto-select first port if none selected
-            if (ports && ports.length > 0 && !form.values.remotePort) {
-                form.setValue('remotePort', ports[0]);
-            }
-        } catch (err: any) {
-            console.error('Failed to fetch ports:', err);
-            setAvailablePorts([]);
-        } finally {
-            setLoadingPorts(false);
-        }
-    }, [form.values.namespace, form.values.resourceName, form.values.resourceType]);
-
-    useEffect(() => {
-        if (open && form.values.resourceName) {
-            fetchResourcePorts();
-        }
-    }, [open, form.values.resourceName, fetchResourcePorts]);
-
-    const handleClose = () => {
-        onOpenChange(false);
+function ForwardForm({ onOpenChange, currentContext, contexts = [], config, target, onChanged, failure }: Props) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const alive = useRef(false);
+    const [draft, setDraft] = useState<Draft>(() => ({
+        id: '', context: currentContext, resourceType: 'pod', resourceName: '', namespace: '', remotePort: 0, localPort: 0,
+        label: '', favorite: false, autoStart: false, keepAlive: false, https: false, ...target, ...config,
+        localAddress: config ? config.localAddress || 'localhost' : '127.0.0.1', startNow: !config, openInBrowser: false,
+    }));
+    const [availablePorts, ports] = useState<number[]>([]);
+    const [portNotice, notice] = useState('');
+    const [binding, setBinding] = useState<{ key: string; suggested?: number; error?: string }>();
+    const [review, setReview] = useState(false);
+    const [pending, setPending] = useState('');
+    const [error, setError] = useState(failure || '');
+    const [running, setRunning] = useState(false);
+    const [attempt, retry] = useState(0);
+    const [random, randomize] = useState(0);
+    const [pickPort, setPickPort] = useState(!config?.localPort);
+    const fixed = !!draft.id || !!target;
+    const { id, context, resourceName, resourceType, remotePort, namespace, localPort, localAddress } = draft;
+    const bindingKey = JSON.stringify([id, localPort, localAddress, attempt, random, pickPort]);
+    const checked = binding?.key === bindingKey ? binding : undefined;
+    const collision = !!checked?.suggested && checked.suggested !== localPort && !pickPort;
+    const valid = !!context && !!namespace.trim() && !!resourceName.trim() && integerPort(remotePort) && integerPort(localPort);
+    const canStart = valid && !running && !!checked && !checked.error && !collision && !pickPort;
+    const endpoint = `${context || 'Context'} / ${namespace || 'Namespace'} / ${resourceType}/${resourceName || '…'}:${remotePort || '…'}`;
+    const patch = (v: Partial<Draft>) => {
+        setReview(false);
+        setError('');
+        setDraft(prev => ({ ...prev, ...v }));
     };
-
-    const randomizePort = useCallback(async () => {
-        try {
-            const port = await GetRandomAvailablePort();
-            form.setValue('localPort', port);
-        } catch (err: any) {
-            console.error('Failed to get random port:', err);
-        }
+    const changeTarget = (values: Partial<Draft>) => {
+        ports([]);
+        patch({ ...values, remotePort: 0 });
+    };
+    useEffect(() => {
+        const el = dialog.current!;
+        alive.current = true;
+        el.showModal();
+        return () => { alive.current = false; el.close(); };
     }, []);
+    useEffect(() => {
+        if (!id) return;
+        let active = true;
+        void GetActivePortForwards().then((rows: any[]) => {
+            if (active) setRunning(!!rows?.some(r => r.config?.id === id && hasListener(r.status)));
+        }).catch(() => { /* updates to a running binding are also blocked by the manager */ });
+        return () => { active = false; };
+    }, [id, attempt]);
+    useEffect(() => {
+        if (fixed || !context || !namespace || !resourceName) { notice(''); return; }
+        let active = true;
+        notice('Checking declared ports…');
+        const timer = window.setTimeout(async () => {
+            try {
+                const result = await GetForwardTargetPorts(context, namespace, resourceType, resourceName) || [];
+                if (!active) return;
+                ports(result);
+                notice(result.length ? '' : 'No declared ports. Enter a port directly.');
+                if (result.length) setDraft(prev => prev.remotePort ? prev : { ...prev, remotePort: result[0] });
+            } catch {
+                if (active) notice('Port discovery unavailable. Enter a known port.');
+            }
+        }, 300);
+        return () => { active = false; clearTimeout(timer); };
+    }, [fixed, context, namespace, resourceType, resourceName]);
 
-    if (!open) return null;
+    useEffect(() => {
+        if (!pickPort && !integerPort(localPort)) return;
+        let active = true;
+        const timer = window.setTimeout(async () => {
+            try {
+                const suggested = await CheckPortForwardBinding(id, localAddress, pickPort ? 0 : localPort);
+                if (!active) return;
+                if (!integerPort(suggested)) throw Error('No free loopback port found.');
+                if (pickPort) {
+                    setDraft(d => ({ ...d, localPort: suggested }));
+                    setPickPort(false);
+                } else setBinding({ key: bindingKey, suggested });
+            } catch (err) {
+                if (active) setBinding({ key: bindingKey, error: message(err) });
+            }
+        }, pickPort ? 0 : 170);
+        return () => { active = false; clearTimeout(timer); };
+    }, [id, localAddress, localPort, bindingKey, pickPort]);
 
-    return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
-            <div className="absolute inset-0 bg-black/50" onClick={handleClose} />
-            <div className="relative bg-surface border border-border rounded-lg shadow-xl w-full max-w-md mx-4 p-6">
-                <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-semibold">
-                        {isEditing ? 'Edit Port Forward' : 'Add Port Forward'}
-                    </h2>
-                    <button
-                        onClick={handleClose}
-                        className="p-1 text-gray-400 hover:text-white rounded hover:bg-white/10"
-                    >
-                        <XMarkIcon className="w-5 h-5" />
-                    </button>
-                </div>
+    async function save(start: boolean) {
+        if (!valid || pending || (start && !canStart)) return;
+        const parsed = portForwardConfigSchema.safeParse({ ...draft, startNow: start });
+        if (!parsed.success) { setError(parsed.error.issues[0].message); return; }
+        if (start && !review) { setReview(true); return; }
+        setPending('Saving…');
+        setError('');
+        let saved = false;
+        let launched = false;
+        try {
+            const { openInBrowser, startNow, ...body } = parsed.data;
+            if (start && await CheckPortForwardBinding(id, localAddress, localPort) !== localPort)
+                throw Error('The requested port is busy. Use the new suggestion or save stopped.');
+            if (!alive.current) return;
+            let savedID = id;
+            if (savedID) await UpdatePortForwardConfig({ ...config, ...body });
+            else {
+                const created = await AddPortForwardConfig({ ...body, createdAt: undefined });
+                if (!created?.id) throw Error('The saved forward did not return an ID.');
+                savedID = created.id;
+                if (alive.current) setDraft(d => ({ ...d, id: savedID }));
+            }
+            saved = true;
+            onChanged?.();
+            if (startNow) {
+                setPending('Starting…');
+                await StartPortForward(savedID);
+                launched = true;
+                if (openInBrowser) {
+                    setPending('Waiting for listener…');
+                    for (let i = 0; i < 40; i++) {
+                        const forward = (await GetActivePortForwards() || []).find((r: any) => r.config?.id === savedID);
+                        if (!alive.current) return;
+                        if (forward?.status === 'running') { BrowserOpenURL(forwardURL(body)); break; }
+                        if (forward?.status === 'error') throw Error(forward.error || 'Listener failed.');
+                        if (i === 39) throw Error('No ready listener reported within 10 seconds.');
+                        await new Promise(done => window.setTimeout(done, 250));
+                    }
+                }
+            }
+            onChanged?.();
+            if (alive.current) onOpenChange(false);
+        } catch (err) {
+            if (!alive.current) return;
+            setError((saved ? launched ? 'Saved. Browser not opened. ' : 'Saved, but the listener failed to start. ' : '') + message(err));
+            setReview(false);
+            retry(n => n + 1);
+        } finally {
+            if (alive.current) setPending('');
+        }
+    }
 
-                <form onSubmit={form.handleSubmit} className="space-y-4">
-                    {isEditing ? (
-                        /* Edit mode - show resource info as read-only */
-                        <>
-                            {/* Resource Info */}
-                            <div className="bg-surface-light rounded-lg p-3 space-y-2">
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-gray-500">Resource</span>
-                                    <span className="text-gray-200 capitalize">{form.values.resourceType}: {form.values.resourceName}</span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-gray-500">Namespace</span>
-                                    <span className="text-gray-200">{form.values.namespace}</span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-gray-500">Remote Port</span>
-                                    <span className="text-gray-200 font-mono">{form.values.remotePort}</span>
-                                </div>
-                            </div>
-
-                            {/* Label */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    Label (optional)
-                                </label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    {...form.getFieldProps('label')}
-                                    placeholder="My Port Forward"
-                                    className="w-full"
-                                />
-                            </div>
-
-                            {/* Local Port */}
-                            <div>
-                                <label className="flex items-center gap-1 font-medium text-gray-300 mb-1">
-                                    Local Port
-                                    <button
-                                        type="button"
-                                        onClick={randomizePort}
-                                        className="p-0.5 text-gray-500 hover:text-primary transition-colors"
-                                        title="Randomize port"
-                                    >
-                                        <ArrowPathIcon className="w-3.5 h-3.5" />
-                                    </button>
-                                </label>
-                                <input
-                                    type="number"
-                                    value={form.values.localPort || ''}
-                                    onChange={(e: any) => form.setValue('localPort', parseInt(e.target.value) || 0)}
-                                    onBlur={() => form.setFieldTouched('localPort')}
-                                    placeholder="8080"
-                                    min="1"
-                                    max="65535"
-                                    className="w-full"
-                                />
-                                {form.touched.localPort && form.errors.localPort && (
-                                    <span className="text-red-400 text-xs mt-1 block">{form.errors.localPort}</span>
-                                )}
-                            </div>
-                        </>
-                    ) : (
-                        /* Create mode - full form */
-                        <>
-                            {/* Label */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    Label (optional)
-                                </label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    {...form.getFieldProps('label')}
-                                    placeholder="My Port Forward"
-                                    className="w-full"
-                                />
-                            </div>
-
-                            {/* Context */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    Context
-                                </label>
-                                <select
-                                    value={form.values.context}
-                                    onChange={(e: any) => form.setValue('context', e.target.value)}
-                                    onBlur={() => form.setFieldTouched('context')}
-                                    className="w-full"
-                                >
-                                    <option value="">Select context...</option>
-                                    {contexts.map((ctx: any) => (
-                                        <option key={ctx} value={ctx}>{ctx}</option>
-                                    ))}
-                                </select>
-                                {form.touched.context && form.errors.context && (
-                                    <span className="text-red-400 text-xs mt-1 block">{form.errors.context}</span>
-                                )}
-                            </div>
-
-                            {/* Namespace */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    Namespace
-                                </label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    {...form.getFieldProps('namespace')}
-                                    placeholder="default"
-                                    className="w-full"
-                                />
-                                {form.touched.namespace && form.errors.namespace && (
-                                    <span className="text-red-400 text-xs mt-1 block">{form.errors.namespace}</span>
-                                )}
-                            </div>
-
-                            {/* Resource Type */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    Resource Type
-                                </label>
-                                <div className="flex gap-4">
-                                    <label className="flex items-center gap-2">
-                                        <input
-                                            type="radio"
-                                            name="resourceType"
-                                            value="pod"
-                                            checked={form.values.resourceType === 'pod'}
-                                            onChange={(e: any) => form.setValue('resourceType', e.target.value as 'pod' | 'service')}
-                                        />
-                                        <span>Pod</span>
-                                    </label>
-                                    <label className="flex items-center gap-2">
-                                        <input
-                                            type="radio"
-                                            name="resourceType"
-                                            value="service"
-                                            checked={form.values.resourceType === 'service'}
-                                            onChange={(e: any) => form.setValue('resourceType', e.target.value as 'pod' | 'service')}
-                                        />
-                                        <span>Service</span>
-                                    </label>
-                                </div>
-                            </div>
-
-                            {/* Resource Name */}
-                            <div>
-                                <label className="block font-medium text-gray-300 mb-1">
-                                    {form.values.resourceType === 'pod' ? 'Pod Name' : 'Service Name'}
-                                </label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    {...form.getFieldProps('resourceName')}
-                                    placeholder={form.values.resourceType === 'pod' ? 'my-pod-abc123' : 'my-service'}
-                                    className="w-full"
-                                />
-                                {form.touched.resourceName && form.errors.resourceName && (
-                                    <span className="text-red-400 text-xs mt-1 block">{form.errors.resourceName}</span>
-                                )}
-                            </div>
-                        </>
-                    )}
-
-                    {/* Ports - only show in create mode */}
-                    {!isEditing && (
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="flex items-center gap-1 font-medium text-gray-300 mb-1">
-                                Local Port
-                                <button
-                                    type="button"
-                                    onClick={randomizePort}
-                                    className="p-0.5 text-gray-500 hover:text-primary transition-colors"
-                                    title="Randomize port"
-                                >
-                                    <ArrowPathIcon className="w-3.5 h-3.5" />
-                                </button>
-                            </label>
-                            <input
-                                type="number"
-                                value={form.values.localPort || ''}
-                                onChange={(e: any) => form.setValue('localPort', parseInt(e.target.value) || 0)}
-                                onBlur={() => form.setFieldTouched('localPort')}
-                                placeholder="8080"
-                                min="1"
-                                max="65535"
-                                className="w-full"
-                            />
-                            {form.touched.localPort && form.errors.localPort && (
-                                <span className="text-red-400 text-xs mt-1 block">{form.errors.localPort}</span>
-                            )}
-                        </div>
-                        <div>
-                            <label className="block font-medium text-gray-300 mb-1">
-                                Remote Port
-                                {loadingPorts && <span className="ml-2 text-xs text-gray-500">Loading...</span>}
-                            </label>
-                            {availablePorts.length > 0 ? (
-                                <select
-                                    value={form.values.remotePort || ''}
-                                    onChange={(e: any) => form.setValue('remotePort', parseInt(e.target.value) || 0)}
-                                    onBlur={() => form.setFieldTouched('remotePort')}
-                                    className="w-full"
-                                >
-                                    <option value="">Select port...</option>
-                                    {availablePorts.map((port: any) => (
-                                        <option key={port} value={port}>{port}</option>
-                                    ))}
-                                </select>
-                            ) : (
-                                <input
-                                    type="number"
-                                    value={form.values.remotePort || ''}
-                                    onChange={(e: any) => form.setValue('remotePort', parseInt(e.target.value) || 0)}
-                                    onBlur={() => form.setFieldTouched('remotePort')}
-                                    placeholder="80"
-                                    min="1"
-                                    max="65535"
-                                    className="w-full"
-                                />
-                            )}
-                            {form.touched.remotePort && form.errors.remotePort && (
-                                <span className="text-red-400 text-xs mt-1 block">{form.errors.remotePort}</span>
-                            )}
-                        </div>
+    const flags = [
+        ['favorite', 'Favorite'], ['autoStart', 'Start on context switch'], ['keepAlive', 'Keep alive across contexts'],
+        ['openInBrowser', 'Open browser when ready'],
+    ] as const;
+    return <dialog className="forward-dialog" ref={dialog} aria-labelledby="forward-heading"
+        onCancel={e => { e.preventDefault(); if (!pending) onOpenChange(false); }}
+        onClick={e => { if (e.target === e.currentTarget && !pending) onOpenChange(false); }}>
+        <form className="flex flex-col min-h-0 h-full" onSubmit={e => { e.preventDefault(); void save(true); }}>
+            <header className="forward-title">
+                <h2 id="forward-heading">{review ? 'Review port forward' : id ? 'Edit port forward' : 'New port forward'}</h2>
+                <button type="button" className="workspace-control" disabled={!!pending} aria-label="Close dialog" onClick={() => onOpenChange(false)}>×</button>
+            </header>
+            <div className="forward-body">
+                <fieldset disabled={!!pending} hidden={review}>
+                    <h3>Remote target</h3>
+                    {fixed ? <p className="forward-route">{endpoint}</p> : <div className="forward-fields">
+                        <label>Context<select value={context} onChange={e => changeTarget({ context: e.target.value })}>
+                            {[...new Set([currentContext, ...contexts])].map(ctx => <option key={ctx} value={ctx}>{ctx || 'Choose context'}</option>)}
+                        </select></label>
+                        <label>Namespace<input value={namespace} autoComplete="off" placeholder="default"
+                            onChange={e => changeTarget({ namespace: e.target.value.trim() })} /></label>
+                        <label>Kind<select value={resourceType} onChange={e => changeTarget({ resourceType: e.target.value as Draft['resourceType'] })}>
+                            <option value="pod">Pod</option><option value="service">Service</option>
+                        </select></label>
+                        <label>Resource name<input value={resourceName} autoComplete="off" spellCheck={false}
+                            onChange={e => changeTarget({ resourceName: e.target.value.trim() })} /></label>
+                        <label>Remote port<input type="number" min={1} max={65535} value={remotePort || ''} list="forward-declared-ports"
+                            onChange={e => patch({ remotePort: Number(e.target.value) })} /></label>
+                        <datalist id="forward-declared-ports">{availablePorts.map(n => <option key={n} value={n} />)}</datalist>
+                        <div className="inspection-message">{portNotice || availablePorts.join(', ')}</div>
+                    </div>}
+                    <h3>Local listener</h3>
+                    <div className="forward-fields">
+                        <label>Loopback address<select value={localAddress} disabled={running}
+                            onChange={e => patch({ localAddress: e.target.value as Draft['localAddress'] })}>
+                            <option>127.0.0.1</option><option>::1</option><option>localhost</option>
+                        </select></label>
+                        <label>Local port<input type="number" min={1} max={65535} value={localPort || ''} disabled={running}
+                            onChange={e => { setPickPort(false); patch({ localPort: Number(e.target.value) }); }} /></label>
+                        <button type="button" className="workspace-control" disabled={running}
+                            onClick={() => { randomize(n => n + 1); setPickPort(true); setError(''); }}>Suggest free port</button>
+                        <label>Browser scheme<select value={draft.https ? 'https' : 'http'} onChange={e => patch({ https: e.target.value === 'https' })}>
+                            <option>http</option><option>https</option>
+                        </select></label>
                     </div>
-                    )}
-
-                    {/* Options */}
-                    <div className="space-y-2">
-                        {!isEditing && (
-                            <>
-                                <label className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
-                                        {...form.getFieldProps('startNow')}
-                                        checked={form.values.startNow}
-                                    />
-                                    <span className="text-gray-300">Start immediately</span>
-                                </label>
-                                <label className={`flex items-center gap-2 ${!form.values.startNow && 'opacity-50'}`}>
-                                    <input
-                                        type="checkbox"
-                                        {...form.getFieldProps('openInBrowser')}
-                                        checked={form.values.openInBrowser}
-                                        disabled={!form.values.startNow}
-                                    />
-                                    <span className="text-gray-300">Open in browser</span>
-                                </label>
-                            </>
-                        )}
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                {...form.getFieldProps('autoStart')}
-                                checked={form.values.autoStart}
-                            />
-                            <span className="text-gray-300">Auto-start on context switch</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                {...form.getFieldProps('keepAlive')}
-                                checked={form.values.keepAlive}
-                            />
-                            <span className="text-gray-300">Keep alive across contexts</span>
-                        </label>
-                        <div className="flex gap-6">
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    {...form.getFieldProps('https')}
-                                    checked={form.values.https}
-                                />
-                                <span className="text-gray-300">Use HTTPS</span>
-                            </label>
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    {...form.getFieldProps('favorite')}
-                                    checked={form.values.favorite}
-                                />
-                                <span className="text-gray-300">Favorite</span>
-                            </label>
-                        </div>
+                    {running && <p className="inspection-message">Stop this forward before changing its listener.</p>}
+                    <label className="block mt-3">Label<input value={draft.label} autoComplete="off" onChange={e => patch({ label: e.target.value })} /></label>
+                    <div className="forward-flags">
+                        {flags.map(([key, label]) => <label key={key}><input type="checkbox" checked={draft[key]}
+                            disabled={key === 'openInBrowser' && running} onChange={e => patch({ [key]: e.target.checked })} /> {label}</label>)}
                     </div>
-
-                    {/* Error */}
-                    {form.submitError && (
-                        <div className="text-sm text-red-400 bg-red-500/10 px-3 py-2 rounded">
-                            {form.submitError}
-                        </div>
-                    )}
-
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            className="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={form.isSubmitting || !form.isValid}
-                            className="px-4 py-2 text-sm bg-primary hover:bg-primary/80 text-white rounded transition-colors disabled:opacity-50"
-                        >
-                            {form.isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Add Port Forward'}
-                        </button>
-                    </div>
-                </form>
+                </fieldset>
+                <div className="forward-route"><strong>{forwardURL(draft)}</strong> → {endpoint}</div>
+                <p className="inspection-message">Loopback only · reachable from this device. The browser scheme changes the URL.</p>
+                {review && <p>{flags.filter(([k]) => draft[k]).map(([, l]) => l).join(' · ')}</p>}
+                {(!integerPort(localPort) && !pickPort || remotePort !== 0 && !integerPort(remotePort)) &&
+                    <p className="inspection-message warning">Enter whole ports from 1 to 65535.</p>}
+                {collision && <p role="status" className="inspection-message warning">Port {localPort} is busy or reserved.
+                    <button type="button" className="inspection-link ml-2" onClick={() => patch({ localPort: checked!.suggested })}>Use {checked?.suggested}</button>
+                </p>}
+                {checked?.error && <p role="status" className="inspection-message warning">{checked.error}
+                    <button type="button" className="inspection-link ml-2" onClick={() => retry(n => n + 1)}>Retry check</button></p>}
+                {error && <p className="inspection-message warning" role="alert">{error}</p>}
             </div>
-        </div>,
-        document.body
-    );
+            <footer className="forward-actions">
+                <button type="button" className="workspace-control" disabled={!!pending}
+                    onClick={() => review ? setReview(false) : onOpenChange(false)}>{review ? 'Back' : 'Cancel'}</button>
+                {!review && <button type="button" className="workspace-control ml-auto" disabled={!valid || !!pending} onClick={() => save(false)}>
+                    {running ? 'Save changes' : 'Save stopped'}</button>}
+                {!running && <button type="submit" className="workspace-control forward-primary ml-auto" disabled={!canStart || !!pending}>
+                    {pending || (review ? 'Start forward' : 'Review and start')}</button>}
+            </footer>
+        </form>
+    </dialog>;
 }

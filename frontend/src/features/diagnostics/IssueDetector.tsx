@@ -1,5 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { useK8s } from '~/context';
+import { useK8s, useUI } from '~/context';
+import { usePluginPages } from '~/plugins/pages';
+import { ObjectLink } from '~/components/shared/inspection/ObjectLink';
+import { PinObservation, utcTime } from '~/components/layout/Evidence';
+import { requestOpenLocal } from '~/lib/links/bus';
+import './diagnostics.css';
 import { useIssueDetector } from '~/context/IssueDetectorContext';
 import { FindingActions } from '~/plugins/PluginHost';
 import type { Finding, ScanResult } from '~/hooks/useIssueDetector';
@@ -35,7 +40,9 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export default function IssueDetector({ onClose }: { onClose?: () => void }) {
-    const { namespaces } = useK8s();
+    const { namespaces, currentContext } = useK8s();
+    const { available } = usePluginPages();
+    const { openDiagnostic } = useUI();
     const {
         scanning, progress, result, rules, error,
         runScan, reloadRules, openRulesDir,
@@ -53,6 +60,12 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
         showRulesPanel, setShowRulesPanel,
     } = useIssueDetector();
 
+    const skipped = Object.entries(result?.skippedRules || {});
+    const incomplete = !!(skipped.length || result?.errors?.length);
+    const scope = result?.scope;
+    const changed = scope && JSON.stringify(scope) !== JSON.stringify({
+        namespaces: selectedNamespaces, categories: selectedCategories, disabled: Array.from(disabledRules), clusterWide,
+    });
     const [ruleSearch, setRuleSearch] = useState('');
 
     // Track whether we already auto-expanded for the current result
@@ -129,6 +142,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                     f.ruleName.toLowerCase().includes(q) ||
                     f.description.toLowerCase().includes(q) ||
                     f.resource.name.toLowerCase().includes(q) ||
+                    f.resource.namespace?.toLowerCase().includes(q) ||
                     f.resource.kind.toLowerCase().includes(q)
                 );
             }
@@ -185,20 +199,25 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                     return {
                         ruleID,
                         ruleName: findings[0].ruleName,
+                        affected: new Set(findings.map(f => [f.resource.namespace, f.resource.kind, f.resource.name].join('/'))).size,
                         severity: findings[0].severity,
                         findings,
                         subGroups,
                     };
                 });
+                const rank = (severity: string) => ({ critical: 0, warning: 1, info: 2 }[severity] ?? 3);
+                ruleGroups.sort((a,b) => rank(a.severity) - rank(b.severity) || b.affected - a.affected || a.ruleID.localeCompare(b.ruleID));
                 return { key: k, totalFindings: groups[k].length, ruleGroups };
             });
     }, [filteredFindings, groupBy]);
 
     // Auto-expand groups when a new result comes in (once per result object)
-    if (result && autoExpandedForResult.current !== result && grouped.length > 0) {
-        autoExpandedForResult.current = result;
-        setExpandedGroups(new Set(grouped.map(g => g.key)));
-    }
+    React.useEffect(() => {
+        if (result && autoExpandedForResult.current !== result && grouped.length > 0) {
+            autoExpandedForResult.current = result;
+            setExpandedGroups(new Set(grouped.map(g => g.key)));
+        }
+    }, [result, grouped, setExpandedGroups]);
 
     const severityCounts = useMemo(() => {
         if (!result?.findings) return { critical: 0, warning: 0, info: 0 };
@@ -224,7 +243,8 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                 return (
                     <div key={fKey}>
                         <button
-                            onClick={() => toggleFinding(fKey)}
+                            aria-expanded={expanded}
+                                onClick={() => toggleFinding(fKey)}
                             className="w-full flex items-center gap-2 px-4 py-1.5 hover:bg-surface-light/30 transition-colors text-left text-xs"
                         >
                             <span className="font-mono text-gray-400 flex-shrink-0">
@@ -244,7 +264,19 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
 
                         {expanded && (
                             <div className="px-4 pb-2 pt-1 ml-4 space-y-1.5">
-                                <p className="text-xs text-gray-300">{f.description}</p>
+                                <div className="inspection-line">
+                                    {f.resource.kind === 'Secret' ? <button className="inspection-link" onClick={() =>
+                                        requestOpenLocal({ target: 'tab', cluster: { context: currentContext }, view: 'secrets',
+                                            namespaces: f.resource.namespace ? [f.resource.namespace] : [], resource: f.resource, action: 'details' })}>
+                                        Inspect {f.resource.name}</button> :
+                                        <ObjectLink {...f.resource}>Inspect {f.resource.name}</ObjectLink>}
+                                    {result?.completedAt && <>
+                                        <time className="text-xs text-gray-400">{utcTime(result.completedAt)}</time>
+                                        <PinObservation value={{ context: currentContext, ...f.resource, source: 'Issue Detector',
+                                            at: result.completedAt, text: f.ruleID + ' · ' + f.ruleName }} label="Pin finding" />
+                                    </>}
+                                </div>
+                                <p className="text-sm text-gray-300">{f.description}</p>
                                 {f.suggestedFix && (
                                     <div className="text-xs text-gray-400 bg-surface p-2 rounded border border-border">
                                         <span className="text-gray-500 font-medium">Fix: </span>
@@ -270,14 +302,14 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
     );
 
     return (
-        <div className="h-full flex flex-col bg-background text-text">
+        <div className="diagnostic-workspace">
             {/* Header */}
-            <div className="flex-shrink-0 border-b border-border p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold flex items-center gap-2">
+            <div className="border-b border-border bg-surface px-4 pb-3">
+                <div className="workspace-page-head !px-0 !border-none">
+                    <h1>
                         <BugAntIcon className="h-5 w-5 text-amber-400" />
                         Issue Detector
-                    </h2>
+                    </h1>
                     <div className="flex items-center gap-2">
                         <button
                             onClick={() => setShowRulesPanel(!showRulesPanel)}
@@ -295,11 +327,12 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                 </div>
 
                 {/* Filters row */}
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs text-gray-400">Namespace:</label>
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <label className="text-xs text-gray-400">Namespace</label>
                         <select
-                            className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            className="workspace-control max-w-full"
+                            aria-label="Namespace"
                             value={selectedNamespaces.length === 0 ? '__all__' : selectedNamespaces[0]}
                             onChange={e => {
                                 const val = e.target.value;
@@ -315,10 +348,11 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         </select>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs text-gray-400">Category:</label>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <label className="text-xs text-gray-400">Category</label>
                         <select
-                            className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            className="workspace-control max-w-full"
+                            aria-label="Category"
                             value={selectedCategories.length === 0 ? '__all__' : selectedCategories[0]}
                             onChange={e => {
                                 const val = e.target.value;
@@ -345,7 +379,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                     <button
                         onClick={handleScan}
                         disabled={scanning}
-                        className="ml-auto px-4 py-1.5 bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed rounded text-sm font-medium text-white flex items-center gap-2 transition-colors"
+                        className="workspace-control primary ml-auto disabled:cursor-not-allowed"
                     >
                         {scanning ? (
                             <ArrowPathIcon className="h-4 w-4 animate-spin" />
@@ -381,7 +415,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
             )}
 
             {/* Results area */}
-            <div className="flex-1 min-h-0 flex overflow-hidden">
+            <div className="diagnostic-content flex relative">
                 {/* Main content */}
                 <div className="flex-1 min-h-0 overflow-auto">
                     {!result && !scanning ? (
@@ -392,6 +426,13 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         </div>
                     ) : result ? (
                         <div className="p-4 space-y-3">
+                            {scope && <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                                <b>{currentContext} / {scope.namespaces.join(', ') || 'All namespaces'}</b>
+                                · {scope.clusterWide ? 'Includes cluster-wide' : 'Namespaced only'}
+                                · {scope.categories.join(', ') || 'All categories'}
+                                {result.completedAt && <time>{utcTime(result.completedAt)}</time>}
+                                {changed && <b className="inspection-warning">Scan settings changed · Run again to update</b>}
+                            </div>}
                             {/* Summary bar */}
                             <div className="flex flex-wrap items-center gap-4 p-3 bg-surface rounded border border-border text-sm">
                                 <div className="flex items-center gap-3">
@@ -411,14 +452,25 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                 <span className="text-gray-500">|</span>
                                 <span className="text-gray-400">{(result.durationMs / 1000).toFixed(1)}s</span>
 
-                                {result.errors && result.errors.length > 0 && (
-                                    <>
-                                        <span className="text-gray-500">|</span>
-                                        <Tooltip content={result.errors.join('\n')}>
-                                            <span className="text-amber-400 cursor-help">{result.errors.length} warning(s)</span>
-                                        </Tooltip>
-                                    </>
-                                )}
+                                <details className={incomplete ? 'inspection-warning' : 'text-gray-400'}>
+                                    <summary className="cursor-pointer">Scan coverage · {skipped.length} skipped · {result.errors?.length || 0} warnings</summary>
+                                    <section className="inspection-card text-text text-xs">
+                                        <h3>Resources read</h3>
+                                        <p>{Object.entries(result.resourcesFetched || {}).map(([kind, count]) => kind + ' ' + count).join(' · ') || 'No resource counts reported'}</p>
+                                        {skipped.length > 0 && <h3>Skipped rules</h3>}
+                                        {skipped.map(([id, why]) => <p key={id}><b>{id}</b> {rules.find(rule => rule.id === id)?.name} · {why}</p>)}
+                                        {(result.errors || []).map((warning, index) => {
+                                            const kind = warning.match(/failed to fetch ([a-z0-9]+):/i)?.[1];
+                                            return <div className="inspection-line" key={index}>
+                                                <span className="break-words">{warning}</span>
+                                                {kind && /denied|forbidden|unauthorized/i.test(warning) && available('rbac-checker') &&
+                                                    <button className="inspection-link" onClick={() => openDiagnostic('rbac-checker', {
+                                                        initialAction: { verb: 'list', resource: kind, namespace: scope?.namespaces[0] || '' },
+                                                    })}>Check list access</button>}
+                                            </div>;
+                                        })}
+                                    </section>
+                                </details>
                             </div>
 
                             {/* Filter toolbar */}
@@ -429,8 +481,8 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                         <button
                                             key={g}
                                             onClick={() => {
+                                                autoExpandedForResult.current = null;
                                                 setGroupBy(g);
-                                                setExpandedGroups(new Set(grouped.map(gr => gr.key)));
                                             }}
                                             className={`px-2 py-0.5 rounded text-xs transition-colors ${
                                                 groupBy === g ? 'bg-primary text-white' : 'bg-surface text-gray-300 hover:bg-surface-light'
@@ -442,7 +494,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                 </div>
 
                                 <div className="relative flex-1 min-w-[200px] max-w-xs">
-                                    <MagnifyingGlassIcon className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
+                                    <MagnifyingGlassIcon className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
                                     <input
                                         type="text"
                                         value={searchFilter}
@@ -480,7 +532,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                             {filteredFindings.length === 0 ? (
                                 <div className="text-center py-8 text-gray-500 text-sm">
                                     {(result.findings?.length ?? 0) === 0
-                                        ? 'No issues found - your cluster looks healthy!'
+                                        ? (incomplete ? 'No findings in completed checks. Some checks were skipped.' : result.rulesRun ? 'No findings in the scanned resources' : 'No rules ran for this selection')
                                         : 'No findings match the current filters'}
                                 </div>
                             ) : (
@@ -510,7 +562,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                                             <div key={ruleKey} className="bg-background">
                                                                 {/* Rule header */}
                                                                 <button
-                                                                    onClick={() => toggleRuleGroup(ruleKey)}
+                                                                    aria-expanded={ruleExpanded} onClick={() => toggleRuleGroup(ruleKey)}
                                                                     className="w-full flex items-center gap-3 px-4 py-2 hover:bg-surface-light/50 transition-colors text-left"
                                                                 >
                                                                     {ruleExpanded
@@ -520,7 +572,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                                                     <sevCfg.icon className={`h-4 w-4 flex-shrink-0 ${sevCfg.color}`} />
                                                                     <span className="text-xs font-mono text-gray-500 flex-shrink-0">{rg.ruleID}</span>
                                                                     <span className="text-sm text-text flex-1 truncate">{rg.ruleName}</span>
-                                                                    <span className="text-xs text-gray-500 flex-shrink-0">({rg.findings.length})</span>
+                                                                    <span className="text-xs text-gray-500 flex-shrink-0">{rg.affected} affected · {rg.findings.length} findings</span>
                                                                 </button>
 
                                                                 {/* Resources under this rule */}
@@ -573,7 +625,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
 
                 {/* Rules side panel */}
                 {showRulesPanel && (
-                    <div className="w-80 flex-shrink-0 border-l border-border flex flex-col bg-background">
+                    <div className="w-80 max-w-full max-md:absolute max-md:right-0 max-md:inset-y-0 flex-shrink-0 border-l border-border flex flex-col bg-background">
                         <div className="flex items-center justify-between p-3 border-b border-border">
                             <h3 className="text-sm font-medium">Rules</h3>
                             <div className="flex items-center gap-1">
@@ -596,7 +648,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         {/* Search */}
                         <div className="px-3 py-2 border-b border-border">
                             <div className="relative">
-                                <MagnifyingGlassIcon className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
+                                <MagnifyingGlassIcon className="pointer-events-none h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                                 <input
                                     type="text"
                                     value={ruleSearch}

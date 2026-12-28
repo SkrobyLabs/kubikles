@@ -15,7 +15,7 @@ export const DEPLOYMENT_CARRIER_COLUMNS = ['podRefs', 'readyText', 'imageList'] 
 
 /** Schema columns the list hides until the user shows them. */
 export const DEPLOYMENT_HIDDEN_BY_DEFAULT = [
-    'strategy', 'replicas', 'updatedReplicas', 'availableReplicas', 'image', 'selector', 'readyText', 'imageList', 'podRefs',
+    'strategy', 'image', 'selector', 'readyText', 'imageList', 'podRefs',
 ] as const;
 
 export interface DeploymentViewColumnDeps {
@@ -44,11 +44,11 @@ export function buildDeploymentViewColumns(deps: DeploymentViewColumnDeps): View
         },
         { key: 'ready', label: 'Ready', render: item => item.cells.readyText },
         { key: 'age', label: 'Age', render: item => formatAge(item.cells.age ?? undefined) },
-        // Hidden by default columns
+        // Rollout counts and optional details
         { key: 'strategy', label: 'Strategy', defaultHidden: true, render: item => item.cells.strategy },
-        { key: 'replicas', label: 'Replicas', defaultHidden: true, render: item => item.cells.replicas },
-        { key: 'updatedReplicas', label: 'Updated', defaultHidden: true, render: item => item.cells.updatedReplicas },
-        { key: 'availableReplicas', label: 'Available', defaultHidden: true, render: item => item.cells.availableReplicas },
+        { key: 'replicas', label: 'Desired', render: item => item.cells.replicas },
+        { key: 'updatedReplicas', label: 'Updated', render: item => item.cells.updatedReplicas },
+        { key: 'availableReplicas', label: 'Available', render: item => item.cells.availableReplicas },
         {
             key: 'image',
             label: 'Image',

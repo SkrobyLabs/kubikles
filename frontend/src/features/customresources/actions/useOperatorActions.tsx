@@ -19,7 +19,7 @@ export function useOperatorActions(crdInfo: CRDInfo, context: string) {
         context, group: crdInfo.group, version: crdInfo.version, resource: crdInfo.resource,
         namespace: resource.metadata?.namespace || '', name: resource.metadata?.name, uid: resource.metadata?.uid,
     } });
-    return { actions, openAction, dialog: active && <OperatorActionDialog
+    return { actions, openAction, dialog: active && <OperatorActionDialog key={JSON.stringify([active.ref,active.action.id])}
         action={active.action} source={active.ref} onClose={() => setActive(null)}
     /> };
 }

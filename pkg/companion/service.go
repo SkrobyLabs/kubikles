@@ -39,10 +39,14 @@ type Config struct {
 
 // Status is a non-secret projection of the companion service state.
 type Status struct {
-	Enabled          bool   `json:"enabled"`
-	Connected        bool   `json:"connected"`
-	BindAddress      string `json:"bindAddress"`
-	AdvertisedOrigin string `json:"advertisedOrigin"`
+	ServerFingerprint  string `json:"serverFingerprint,omitempty"`
+	ServerExpiresAt    string `json:"serverExpiresAt,omitempty"`
+	ManagedCertificate bool   `json:"managedCertificate"`
+	DesktopContext     string `json:"desktopContext,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	Connected          bool   `json:"connected"`
+	BindAddress        string `json:"bindAddress"`
+	AdvertisedOrigin   string `json:"advertisedOrigin"`
 }
 
 // Invitation is returned once to the native desktop UI. Its URL contains the
@@ -88,7 +92,9 @@ type serviceEpoch struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 
-	eventStreams int // authenticated browser event streams, guarded by service.mu
+	serverIdentity     TrustMetadata
+	managedCertificate bool
+	eventStreams       int // authenticated browser event streams, guarded by service.mu
 
 	connectionsMu sync.Mutex
 	connections   map[net.Conn]struct{}
@@ -152,6 +158,7 @@ func (s *Service) enable(ctx context.Context, config Config, store *TrustStore) 
 	epochCtx, cancel := context.WithCancel(context.Background())
 	e := &serviceEpoch{
 		service: s, config: config, origin: origin, listener: listener,
+		serverIdentity: publicIdentity(tlsConfig.Certificates[0].Leaf), managedCertificate: store != nil,
 		registry: newSessionRegistry(s.now, s.entropy, s.kubeClient, epochCtx), cancel: cancel,
 		done: make(chan struct{}), connections: make(map[net.Conn]struct{}),
 	}
@@ -247,7 +254,16 @@ func (s *Service) Status() Status {
 	if s.active == nil {
 		return Status{}
 	}
-	return Status{Enabled: true, Connected: s.active.eventStreams > 0, BindAddress: s.active.config.BindAddress, AdvertisedOrigin: s.active.origin.String()}
+	status := Status{Enabled: true, Connected: s.active.eventStreams > 0, BindAddress: s.active.config.BindAddress,
+		AdvertisedOrigin: s.active.origin.String(), ServerFingerprint: s.active.serverIdentity.Fingerprint,
+		ManagedCertificate: s.active.managedCertificate}
+	if !s.active.serverIdentity.ExpiresAt.IsZero() {
+		status.ServerExpiresAt = s.active.serverIdentity.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	if s.kubeClient != nil {
+		status.DesktopContext = s.kubeClient.GetCurrentContext()
+	}
+	return status
 }
 
 // CreateInvitation replaces any prior invitation and returns the new pairing URL.

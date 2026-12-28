@@ -1,5 +1,6 @@
 const shapes = {
   back: 'M20 12H4m7-7-7 7 7 7',
+  scan: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 12h16',
   search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM15 15l6 6',
   refresh: 'M21 4v6h-6M3 20v-6h6M4.5 9a8 8 0 0 1 13.3-3L21 10M3 14l3.2 4a8 8 0 0 0 13.3-3',
   restart: 'M3 5v6h6M3 11l3-4a8 8 0 1 1 0 10',

@@ -32,9 +32,11 @@ export const useConfigMapActions = (): any => {
             title: `${configMap.metadata.name}`,
             icon: DocumentTextIcon,
             actionLabel: 'Edit',
+            keepAlive: true,
             content: (
                 <ConfigMapEditor
-                    namespace={configMap.metadata.namespace}
+                    expectedUID={configMap.metadata.uid}
+                    namespace={configMap.metadata.namespace!}
                     resourceName={configMap.metadata.name}
                     onClose={() => closeTab(tabId)}
                     tabContext={currentContext}
@@ -52,9 +54,11 @@ export const useConfigMapActions = (): any => {
             title: `${configMap.metadata.name}`,
             icon: DocumentTextIcon,
             actionLabel: 'Edit',
+            keepAlive: true,
             content: (
                 <ConfigMapEditor
-                    namespace={configMap.metadata.namespace}
+                    expectedUID={configMap.metadata.uid}
+                    namespace={configMap.metadata.namespace!}
                     resourceName={configMap.metadata.name}
                     onClose={() => closeTab(tabId)}
                     tabContext={currentContext}
@@ -76,7 +80,7 @@ export const useConfigMapActions = (): any => {
                 <DependencyGraph
                     tabContext={currentContext}
                     resourceType="configmap"
-                    namespace={configMap.metadata.namespace}
+                    namespace={configMap.metadata.namespace!}
                     resourceName={configMap.metadata.name}
                     onClose={() => closeTab(tabId)}
                 />

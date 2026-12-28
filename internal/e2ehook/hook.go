@@ -6,7 +6,9 @@
 // listens on loopback and every request must carry the token, because /eval
 // runs arbitrary script in the app's webview.
 //
-//	POST /eval            body: the body of an async function; replies with
+// The macOS build also supports snapshot, click and hover. Use window points for x and y.
+//
+//	POST /eval            body of an async function
 //	                      {"ok":true,"value":...} or {"ok":false,"error":"..."}
 //	POST /window?op=...   hide | show | minimise | unminimise
 package e2ehook
@@ -53,6 +55,10 @@ func Bindings() []interface{} { return []interface{}{e2eBridge} }
 
 // minE2ETokenLen is the shortest accepted token.
 const minE2ETokenLen = 32
+
+// Native operations are only available in the macOS test build.
+var snapshot func() ([]byte, error)
+var pointer func(x, y float64, click bool)
 
 // Start starts the hook when its environment variables are set.
 func Start(ctx context.Context) {
@@ -101,7 +107,7 @@ func Start(ctx context.Context) {
 		b.pending[id] = ch
 		b.mu.Unlock()
 		wailsruntime.WindowExecJS(ctx, fmt.Sprintf(
-			"(async()=>{let r;try{r={ok:true,value:await (async()=>{%s\n})()}}catch(e){r={ok:false,error:String((e&&e.stack)||e)}}"+
+			"(async()=>{let r;try{r={ok:true,value:await (async()=>{%s\n})()}}catch(e){r={ok:false,error:String(e)+'\\n'+String(e?.stack||'')}}"+
 				"let s;try{s=JSON.stringify(r)}catch(e){s=JSON.stringify({ok:false,error:'unserialisable result: '+e})}"+
 				"window.go.e2ehook.E2EBridge.Result(%d,s)})()", body, id))
 		w.Header().Set("Content-Type", "application/json")
@@ -118,6 +124,33 @@ func Start(ctx context.Context) {
 	}))
 	mux.HandleFunc("/window", authed(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("op") {
+		case "click", "hover":
+			if pointer == nil {
+				http.Error(w, "webview input requires macOS", http.StatusNotImplemented)
+				return
+			}
+			q := r.URL.Query()
+			x, xErr := strconv.ParseFloat(q.Get("x"), 64)
+			y, yErr := strconv.ParseFloat(q.Get("y"), 64)
+			if xErr != nil || yErr != nil || !(x >= 0 && y >= 0) {
+				http.Error(w, "expected x and y coordinates", http.StatusBadRequest)
+				return
+			}
+			pointer(x, y, q.Get("op") == "click")
+		case "snapshot":
+			if snapshot == nil {
+				http.Error(w, "webview snapshots require macOS", http.StatusNotImplemented)
+				return
+			}
+			data, err := snapshot()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(data)
+			return
 		case "hide":
 			wailsruntime.WindowHide(ctx)
 		case "show":

@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
 import { app } from 'wailsjs/go/models';
-import { hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
+import { accentTextColor, hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
 
 // Type aliases for clarity
 type Theme = app.Theme;
@@ -84,20 +84,23 @@ const applyThemeColors = (theme: Theme | null): void => {
     root.setAttribute('data-theme-type', theme.type || 'dark');
 
     // Apply color variables
-    root.style.setProperty('--color-background', colors.background || '#1e1e1e');
-    root.style.setProperty('--color-background-dark', colors.backgroundDark || '#1a1a1a');
-    root.style.setProperty('--color-surface', colors.surface || '#252526');
-    root.style.setProperty('--color-surface-light', colors.surfaceLight || '#2d2d2d');
-    root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#3d3d3d');
-    const primary = colors.primary || '#007acc';
+    root.style.setProperty('--color-background', colors.background || '#101826');
+    root.style.setProperty('--color-background-dark', colors.backgroundDark || '#0b1220');
+    const surface = colors.surface || '#172234';
+    const text = colors.text || '#e7edf8';
+    root.style.setProperty('--color-surface', surface);
+    root.style.setProperty('--color-surface-light', colors.surfaceLight || '#202e43');
+    root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#293a54');
+    const primary = colors.primary || '#87acff';
     const action = primaryActionColors(primary);
     root.style.setProperty('--color-primary', primary);
+    root.style.setProperty('--color-accent-text', accentTextColor(primary, surface, text));
     root.style.setProperty('--color-on-primary', action.text);
     root.style.setProperty('--color-primary-hover', action.hover);
-    root.style.setProperty('--color-text', colors.text || '#cccccc');
-    root.style.setProperty('--color-text-muted', colors.textMuted || '#808080');
-    root.style.setProperty('--color-border', colors.border || '#3e3e42');
-    root.style.setProperty('--color-border-rgb', hexToRgbTriplet(colors.border || '#3e3e42') || '62 62 66');
+    root.style.setProperty('--color-text', text);
+    root.style.setProperty('--color-text-muted', colors.textMuted || '#a4b3ca');
+    root.style.setProperty('--color-border', colors.border || '#32435c');
+    root.style.setProperty('--color-border-rgb', hexToRgbTriplet(colors.border || '#32435c') || '50 67 92');
     root.style.setProperty('--color-success', colors.success || '#4CC38A');
     root.style.setProperty('--color-success-dark', colors.successDark || '#3AA876');
     root.style.setProperty('--color-error', colors.error || '#E5484D');
@@ -106,9 +109,9 @@ const applyThemeColors = (theme: Theme | null): void => {
     root.style.setProperty('--color-warning-dark', colors.warningDark || '#D98C1C');
     root.style.setProperty('--color-red-orange', colors.redOrange || '#E66B2F');
     root.style.setProperty('--color-red-orange-dark', colors.redOrangeDark || '#C75A27');
-    root.style.setProperty('--color-scrollbar-track', colors.scrollbarTrack || '#252526');
-    root.style.setProperty('--color-scrollbar-thumb', colors.scrollbarThumb || '#3e3e42');
-    root.style.setProperty('--color-scrollbar-thumb-hover', colors.scrollbarThumbHover || '#007acc');
+    root.style.setProperty('--color-scrollbar-track', colors.scrollbarTrack || '#172234');
+    root.style.setProperty('--color-scrollbar-thumb', colors.scrollbarThumb || '#32435c');
+    root.style.setProperty('--color-scrollbar-thumb-hover', colors.scrollbarThumbHover || '#87acff');
 
     // Apply gray palette if theme provides one (otherwise CSS defaults apply)
     const grayShades: [string, string | undefined][] = [
@@ -145,7 +148,11 @@ const loadFontPreferences = (): FontPreferences => {
     try {
         const saved = localStorage.getItem(FONT_STORAGE_KEY);
         if (saved) {
-            return JSON.parse(saved) as FontPreferences;
+            const fonts = JSON.parse(saved);
+            return {
+                ui: UI_FONTS.find(f => f.id === fonts.ui)?.id ?? 'inter',
+                mono: MONO_FONTS.find(f => f.id === fonts.mono)?.id ?? 'jetbrains',
+            };
         }
     } catch (e: any) {
         console.error('Failed to load font preferences:', e);
@@ -167,20 +174,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [themes, setThemes] = useState<ThemeList>([]);
     const [loading, setLoading] = useState<boolean>(true);
 
-    // Font preferences
-    const [uiFont, setUiFontState] = useState<string>('inter');
-    const [monoFont, setMonoFontState] = useState<string>('jetbrains');
+    const [fonts, updateFonts] = useState(loadFontPreferences);
+    const { ui: uiFont, mono: monoFont } = fonts;
+    const setUiFont = useCallback((ui: string) => updateFonts(prev => ({ ...prev, ui })), []);
+    const setMonoFont = useCallback((mono: string) => updateFonts(prev => ({ ...prev, mono })), []);
+    useLayoutEffect(() => {
+        applyFonts(uiFont, monoFont);
+        saveFontPreferences(uiFont, monoFont);
+    }, [uiFont, monoFont]);
 
-    // Load initial theme, fonts, and theme list
     useEffect(() => {
         const loadInitialTheme = async () => {
             try {
-                // Load font preferences first
-                const fontPrefs = loadFontPreferences();
-                setUiFontState(fontPrefs.ui);
-                setMonoFontState(fontPrefs.mono);
-                applyFonts(fontPrefs.ui, fontPrefs.mono);
-
                 const [theme, themeList] = await Promise.all([
                     GetCurrentTheme(),
                     GetThemes()
@@ -245,20 +250,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             console.error('Failed to refresh themes:', err);
         }
     }, []);
-
-    // Set UI font
-    const setUiFont = useCallback((fontId: string) => {
-        setUiFontState(fontId);
-        applyFonts(fontId, monoFont);
-        saveFontPreferences(fontId, monoFont);
-    }, [monoFont]);
-
-    // Set monospace font
-    const setMonoFont = useCallback((fontId: string) => {
-        setMonoFontState(fontId);
-        applyFonts(uiFont, fontId);
-        saveFontPreferences(uiFont, fontId);
-    }, [uiFont]);
 
     const value: ThemeContextValue = useMemo(() => ({
         currentTheme,

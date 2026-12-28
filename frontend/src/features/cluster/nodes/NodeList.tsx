@@ -1,3 +1,4 @@
+import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState, useCallback, useContext, useEffect } from 'react';
 import { MainListContext } from '~/context/MainListContext';
 import { hasListFocus, subscribeListFocus } from '~/lib/links/listFocus';
@@ -67,7 +68,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
 
     const topologyOnView = !!view && viewMode === 'topology';
     const viewNodes = useAllViewObjects(view ?? null, viewSnapshot ?? null, isVisible && topologyOnView);
-    // The topology draws every node: the view's search and column filters were set by the list
+    // The topology applies search locally to full objects. The view filters were set by the list
     // ResourceList, which is unmounted in topology mode, so clear them (the list pushes its own
     // values again when it mounts).
     useEffect(() => {
@@ -77,7 +78,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     const nodesLoading: boolean = topologyOnView ? viewNodes.loading : loading;
 
     // Delay metrics fetch until nodes are loaded to prioritize showing node list first
-    const { metrics, available: metricsAvailable } = useNodeMetrics(isVisible && (!view || topologyOnView), !nodesLoading && nodes.length > 0);
+    const { metrics, available: metricsAvailable, sourceLabel } = useNodeMetrics(isVisible && (!view || topologyOnView), !nodesLoading && nodes.length > 0);
     // In view mode the backend polls the metrics source while the view is open.
     useMetricsOverlayConfig(isVisible && !!view);
     const metricsAvailability = useOverlayAvailability(viewSnapshot, OVERLAY_NODE_METRICS);
@@ -330,15 +331,15 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
         <div className="flex items-center gap-0.5 bg-surface rounded-md p-0.5 border border-border">
             <button
                 onClick={() => chooseViewMode('list')}
-                className={`p-1.5 rounded transition-colors ${viewMode === 'list' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                title="List view"
+                className={`p-1.5 rounded transition-colors ${viewMode === 'list' ? 'bg-surface-light text-primary' : 'text-gray-500 hover:text-gray-300'}`}
+                title="List view" aria-pressed={viewMode === 'list'}
             >
                 <TableCellsIcon className="h-4 w-4" />
             </button>
             <button
                 onClick={() => chooseViewMode('topology')}
-                className={`p-1.5 rounded transition-colors ${viewMode === 'topology' ? 'bg-surface-light text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                title="Topology view"
+                className={`p-1.5 rounded transition-colors ${viewMode === 'topology' ? 'bg-surface-light text-primary' : 'text-gray-500 hover:text-gray-300'}`}
+                title="Topology view" aria-pressed={viewMode === 'topology'}
             >
                 <Squares2X2Icon className="h-4 w-4" />
             </button>
@@ -346,7 +347,7 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
     );
 
     if (viewMode === 'topology') {
-        return (
+        return <MetricSourceContext.Provider value={sourceLabel}>
             <ResourceList loadState={loadState}
                 title="Nodes"
                 columns={columns}
@@ -358,10 +359,12 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                 onRowClick={view ? showDetails : handleShowDetails}
                 volatileInputs={metrics}
                 customHeaderActions={viewToggle}
-                customBody={
+                customBody={visibleNodes =>
                     <NodeTopology
+                        key={currentContext}
                         isVisible={isVisible}
-                        nodes={nodes}
+                        nodes={visibleNodes}
+                        filtered={visibleNodes.length < nodes.length}
                         nodesLoading={nodesLoading}
                         metrics={metrics}
                         metricsAvailable={metricsAvailable}
@@ -369,11 +372,11 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                     />
                 }
             />
-        );
+        </MetricSourceContext.Provider>;
     }
 
     return (
-        <>
+        <MetricSourceContext.Provider value={view ? viewSnapshot?.state?.overlays?.[OVERLAY_NODE_METRICS]?.sourceLabel : sourceLabel}>
             <ResourceList
                 title="Nodes"
                 columns={view ? viewColumns : columns}
@@ -398,6 +401,6 @@ export default function NodeList({ isVisible }: { isVisible: boolean }) {
                 actionLabel={bulkActionModal.action === 'uncordon' ? 'Uncordon' : 'Cordon'}
                 onExportYaml={exportYaml}
             />
-        </>
+        </MetricSourceContext.Provider>
     );
 }

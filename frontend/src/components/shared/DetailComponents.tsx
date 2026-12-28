@@ -1,5 +1,13 @@
+import './inspection/details.css';
 import React, { useState } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
+
+export function ObjectTitle({ kind, name, namespace }: { kind: string; name: string; namespace?: string }) {
+    return <div className="object-title selectable">
+        <h2>{name}</h2>
+        <div className="object-subtitle"><span>{kind}</span>{namespace}</div>
+    </div>;
+}
 
 /**
  * Copyable label component - displays a value that can be clicked to copy
@@ -94,12 +102,12 @@ export const CopyableTextBlock = ({ value, maxLines = 10 }: { value: any; maxLin
  * Memoized to prevent re-renders when parent updates with same props
  */
 export const DetailRow = React.memo(({ label, value, children }: { label: string; value?: any; children?: React.ReactNode }) => (
-    <div className="flex py-2 border-b border-border/50">
+    <div className="detail-pair flex py-2 border-b border-border/50">
         <div className="w-32 text-xs font-medium text-gray-500 uppercase tracking-wider shrink-0">
             {label}
         </div>
         <div className="flex-1 text-sm text-gray-200">
-            {children || value || <span className="text-gray-500">N/A</span>}
+            {children ?? (value == null || value === '' ? <span className="text-gray-500">N/A</span> : typeof value === 'boolean' ? String(value) : value)}
         </div>
     </div>
 ));
@@ -140,7 +148,7 @@ export const WorkloadImagesRow = React.memo(({ podSpec }: { podSpec: any }) => {
  * Memoized to prevent re-renders when parent updates with same props
  */
 export const DetailSection = React.memo(({ title, headerAction, children }: { title?: string; headerAction?: React.ReactNode; children?: React.ReactNode }) => (
-    <div className="bg-surface rounded-lg border border-border p-4 mb-4">
+    <div className="detail-section bg-surface rounded-lg border border-border p-4 mb-4">
         {title && (
             headerAction ? (
                 <div className="flex flex-wrap items-center gap-3 mb-3 pb-2 border-b border-border">

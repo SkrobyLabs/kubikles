@@ -1,278 +1,177 @@
 import { usePluginPanels, usePlugins } from '~/plugins/PluginHost';
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
 import { useCommandPaletteItems } from '~/hooks/useCommandPaletteItems';
-import { useUI } from '~/context';
-import { useConfig } from '~/context';
+import { useUI, useConfig, useK8s } from '~/context';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
-import { requestCopyCurrent, requestOpenFromClipboard } from '~/lib/links/bus';
+import { requestCopyCurrent, requestOpenFromClipboard, requestTabCopy, requestOpenLocal } from '~/lib/links/bus';
+import { actionsForKind, isNamespacedView, viewLabel, type LinkAction } from '~/lib/links/kinds';
+import { usePluginPages } from '~/plugins/pages';
 
-/**
- * CommandPalette - VS Code-style command palette for quick navigation
- *
- * Triggered by Cmd+Shift+P (Mac) / Ctrl+Shift+P (Windows)
- * Allows searching and navigating to any resource view including CRDs
- * Also supports actions like "Create Resource"
- */
-export default function CommandPalette({ isOpen, onClose, onCreateResource }: any) {
-    const { setActiveView } = useUI();
+type Command = {
+    id: string;
+    label: string;
+    group: string;
+    scope: string;
+    description?: string;
+    reason?: string;
+    object?: boolean;
+    run: () => void;
+};
+
+const actionNames: Partial<Record<LinkAction, string>> = {
+    details: 'Open details', edit: 'Edit YAML', logs: 'View logs', deps: 'Show dependencies', files: 'Browse files',
+};
+
+function rank(command: Command, search: string) {
+    if (!search) return command.object ? 1 : 0;
+    const label = command.label.toLowerCase();
+    const path = (command.group + ' ' + (command.description || '')).toLowerCase();
+    const score = label === search ? 100 : label.startsWith(search) ? 80 : label.includes(search) ? 60 :
+        path.includes(search) ? 40 : command.object && command.scope.toLowerCase().includes(search) ? 20 : -1;
+    return score < 0 ? -1 : score + (command.object ? 10 : 0);
+}
+
+export default function CommandPalette({ isOpen, onClose, onCreateResource }: {
+    isOpen: boolean; onClose: () => void; onCreateResource?: () => void;
+}) {
+    const { setActiveView, activeView, activeTabId, bottomTabs, togglePinTab, openDiagnostic } = useUI();
+    const { currentContext, selectedNamespaces, connectionError, isConnecting } = useK8s();
     const { active } = usePlugins();
+    const { offline, available } = usePluginPages();
     const { toggle } = usePluginPanels();
     const { openConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
     const { toggleDebug } = useDebugLogs();
-    const { items: navigationItems, loading } = useCommandPaletteItems();
-
-    const items = useMemo(() => {
-        const topActions = [];
-        if (onCreateResource) {
-            topActions.push({
-                id: 'action:create-resource',
-                label: 'Create Resource',
-                path: 'Actions > Create Resource',
-                type: 'action',
-                action: 'create-resource'
-            });
-        }
-        // App utilities at the bottom
-        const appActions = [
-            { id: 'action:copy-link', label: 'Copy Kubikles Link', path: 'Kubikles > Copy a link to the current view', type: 'action', action: 'copy-link' },
-            { id: 'action:open-link', label: 'Open Kubikles Link from Clipboard', path: 'Kubikles > Open the link in the clipboard', type: 'action', action: 'open-link' },
-            ...active.filter(plugin => plugin.Panel).map(({ id, name }) => ({
-                id: 'action:panel:' + id, label: name, path: 'Kubikles > ' + name, type: 'action', action: 'panel', panel: id,
-            })),
-            { id: 'action:settings', label: 'Settings', path: 'Kubikles > Settings', type: 'action', action: 'settings' },
-            { id: 'action:performance', label: 'Performance', path: 'Kubikles > Performance', type: 'action', action: 'performance' },
-            { id: 'action:debug', label: 'Debug', path: 'Kubikles > Debug', type: 'action', action: 'debug' },
-            { id: 'action:report-bug', label: 'Report a Bug', path: 'Kubikles > Report a Bug', type: 'action', action: 'report-bug' },
-        ];
-        return [...topActions, ...navigationItems, ...appActions];
-    }, [navigationItems, onCreateResource, active]);
+    const { items: navigation, loading } = useCommandPaletteItems();
     const [query, setQuery] = useState('');
-    const [selectedIndex, setSelectedIndex] = useState(0);
-    const inputRef = useRef<any>(null);
-    const listRef = useRef<any>(null);
+    const [index, setIndex] = useState(0);
+    const input = useRef<HTMLInputElement>(null);
+    const list = useRef<HTMLDivElement>(null);
+    const invoking = useRef<HTMLElement | null>(null);
+    const tab = bottomTabs.find(item => item.id === activeTabId);
+    const destination = tab?.linkTarget;
+    const blocked = connectionError ? 'Reconnect to the cluster to continue' : isConnecting ? 'Waiting for the cluster connection' : !currentContext ? 'Select a context first' : undefined;
+    const scope = selectedNamespaces.includes('*') ? 'All namespaces' : selectedNamespaces.join(', ');
 
-    // Filter items based on query
-    const filteredItems = useMemo(() => {
-        if (!query.trim()) {
-            return items;
+    const commands = useMemo(() => {
+        if (!isOpen) return [];
+        const choices: Command[] = [];
+        if (tab && destination) {
+            const { kind, name, namespace, view } = destination;
+            const context = tab.context || currentContext;
+            const target = [context, namespace, kind, name].filter(Boolean).join(' / ');
+            const reason = context !== currentContext ? 'Switch to ' + context + ' to use this tab' :
+                tab.needsReopen ? 'Reopen this object from a refreshed list' : blocked;
+            const add = (id: string, label: string, run: () => void, disabled = reason) => {
+                choices.push({ id: 'object:' + id, label, group: kind + ' · ' + name, scope: target, reason: disabled, object: true, run });
+            };
+            for (const action of actionsForKind(kind, view)) {
+                const label = actionNames[action];
+                if (!label || (action === 'files' && !active.some(plugin => plugin.PodFiles))) continue;
+                add(action, label, () => requestOpenLocal({ target: 'tab', cluster: { context }, view, action,
+                    resource: { name, kind, namespace, uid: tab.resourceMeta?.uid }, namespaces: namespace ? [namespace] : undefined }));
+            }
+            if (kind === 'Pod' && view === 'pods' && available('flow-timeline')) {
+                add('timeline', 'Analyze flow timeline', () => openDiagnostic('flow-timeline', { resourceType: 'pod', name, namespace }));
+            }
+            add('pin', tab.pinned ? 'Unpin tab' : 'Pin tab', () => togglePinTab(tab.id), '');
+            add('link', 'Copy resource link', () => requestTabCopy(tab.id), '');
         }
+        if (onCreateResource) choices.push({ id: 'create', label: 'Create Resource', group: 'Actions',
+            scope: [currentContext, scope].filter(Boolean).join(' / '), description: 'Open a draft from ' + viewLabel(activeView),
+            reason: blocked, run: onCreateResource });
+        for (const item of navigation) {
+            const group = item.path.split(' > ').slice(0, -1).join(' / ');
+            choices.push({ id: 'view:' + item.id, label: item.label, group,
+                scope: offline.has(item.viewId) ? 'Local workspace' : [currentContext, isNamespacedView(item.viewId) ? scope : 'Cluster scope'].filter(Boolean).join(' / '),
+                description: item.group || item.path, reason: offline.has(item.viewId) ? undefined : blocked,
+                run: () => setActiveView(item.viewId) });
+        }
+        function utility(id: string, label: string, run: () => void, description: string) {
+            choices.push({ id, label, run, group: 'Kubikles', scope: 'Application', description });
+        }
+        utility('copy', 'Copy Kubikles Link', requestCopyCurrent, 'Copy a link to the current view');
+        utility('clipboard', 'Open Kubikles Link from Clipboard', requestOpenFromClipboard, 'Review the clipboard link and destination');
+        active.filter(plugin => plugin.Panel).forEach(({ id, name }) => utility('panel:' + id, name, () => toggle(id), 'Toggle plugin panel'));
+        utility('settings', 'Settings', () => openConfigEditor(), 'Application preferences');
+        utility('performance', 'Performance', openPerformancePanel, 'View app performance');
+        utility('debug', 'Debug', toggleDebug, 'Toggle debug logs');
+        utility('report', 'Report a Bug', () => BrowserOpenURL('https://github.com/SkrobyLabs/kubikles/issues'), 'Open the Kubikles issue tracker in your browser');
+        const term = query.trim().toLowerCase();
+        return choices.map(command => ({ command, score: rank(command, term) })).filter(entry => entry.score >= 0)
+            .sort((a,b) => b.score - a.score).map(entry => entry.command);
+    }, [isOpen, query, active, currentContext, tab, destination, blocked, scope, navigation, activeView, available, offline,
+        onCreateResource, setActiveView, openDiagnostic, togglePinTab, toggle, openConfigEditor, openPerformancePanel, toggleDebug]);
 
-        const lowerQuery = query.toLowerCase();
-
-        // Filter and score items
-        const scored = items
-            .map((item: any) => {
-                const labelLower = item.label.toLowerCase();
-                const pathLower = item.path.toLowerCase();
-
-                let score = 0;
-
-                // Exact label match - highest priority
-                if (labelLower === lowerQuery) {
-                    score = 100;
-                }
-                // Label starts with query
-                else if (labelLower.startsWith(lowerQuery)) {
-                    score = 80;
-                }
-                // Label contains query
-                else if (labelLower.includes(lowerQuery)) {
-                    score = 60;
-                }
-                // Path contains query (e.g., searching for group name)
-                else if (pathLower.includes(lowerQuery)) {
-                    score = 40;
-                }
-
-                return { item, score };
-            })
-            .filter(({ score }) => score > 0)
-            .sort((a, b) => b.score - a.score);
-
-        return scored.map(({ item }) => item);
-    }, [items, query]);
-
-    // Reset state when opening
+    const selectedIndex = Math.max(0, Math.min(index, commands.length - 1));
+    const selected = commands[selectedIndex];
     useEffect(() => {
-        if (isOpen) {
-            setQuery('');
-            setSelectedIndex(0);
-            // Focus input after a short delay to ensure it's mounted
-            setTimeout(() => {
-                inputRef.current?.focus();
-            }, 10);
-        }
+        if (!isOpen) return;
+        invoking.current = document.activeElement as HTMLElement;
+        setQuery('');
+        setIndex(0);
+        input.current?.focus();
     }, [isOpen]);
-
-    // Keep selected index in bounds
     useEffect(() => {
-        if (selectedIndex >= filteredItems.length) {
-            setSelectedIndex(Math.max(0, filteredItems.length - 1));
-        }
-    }, [filteredItems.length, selectedIndex]);
+        list.current?.children[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+    }, [selectedIndex, commands.length]);
 
-    // Scroll selected item into view
-    useEffect(() => {
-        if (listRef.current && filteredItems.length > 0) {
-            const selectedElement = listRef.current.children[selectedIndex];
-            if (selectedElement) {
-                selectedElement.scrollIntoView({ block: 'nearest' });
-            }
-        }
-    }, [selectedIndex, filteredItems.length]);
-
-    // Handle selection
-    const handleSelect = useCallback((item: any) => {
-        if (item.type === 'action') {
-            switch (item.action) {
-                case 'create-resource': onCreateResource?.(); break;
-                case 'panel': toggle(item.panel); break;
-                case 'settings': openConfigEditor(); break;
-                case 'performance': openPerformancePanel(); break;
-                case 'debug': toggleDebug(); break;
-                case 'report-bug': BrowserOpenURL('https://github.com/SkrobyLabs/kubikles/issues'); break;
-                // These run in the click or key event: a browser allows clipboard access only then.
-                case 'copy-link': requestCopyCurrent(); break;
-                case 'open-link': requestOpenFromClipboard(); break;
-            }
-        } else {
-            setActiveView(item.viewId);
-        }
+    function dismiss() {
         onClose();
-    }, [setActiveView, onClose, onCreateResource, toggle, openConfigEditor, openPerformancePanel, toggleDebug]);
-
-    // Handle keyboard navigation
-    const handleKeyDown = useCallback((e: any) => {
-        switch (e.key) {
-            case 'ArrowDown':
-                e.preventDefault();
-                setSelectedIndex(prev =>
-                    prev < filteredItems.length - 1 ? prev + 1 : prev
-                );
-                break;
-            case 'ArrowUp':
-                e.preventDefault();
-                setSelectedIndex(prev => prev > 0 ? prev - 1 : 0);
-                break;
-            case 'Enter':
-                e.preventDefault();
-                if (filteredItems[selectedIndex]) {
-                    handleSelect(filteredItems[selectedIndex]);
-                }
-                break;
-            case 'Escape':
-                e.preventDefault();
-                onClose();
-                break;
-            default:
-                break;
-        }
-    }, [filteredItems, selectedIndex, handleSelect, onClose]);
-
-    // Handle backdrop click
-    const handleBackdropClick = useCallback((e: any) => {
-        if (e.target === e.currentTarget) {
-            onClose();
-        }
-    }, [onClose]);
-
+        invoking.current?.focus({ preventScroll: true });
+    }
+    function choose(command?: Command) {
+        if (!command || command.reason) return;
+        command.run();
+        onClose();
+    }
     if (!isOpen) return null;
-
-    return createPortal(
-        <div
-            className="fixed inset-0 bg-black/60 flex items-start justify-center pt-[15vh] z-50"
-            role="dialog"
-            aria-modal="true"
-            onClick={handleBackdropClick}
-        >
-            <div
-                className="bg-surface border border-border rounded-lg shadow-2xl w-full max-w-xl flex flex-col overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Search Input */}
-                <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-                    <MagnifyingGlassIcon className="h-5 w-5 text-gray-400 shrink-0" />
-                    <input
-                        autoCorrect="off"
-                        autoCapitalize="off"
-                        ref={inputRef}
-                        type="text"
-                        value={query}
-                        onChange={(e: any) => {
-                            setQuery(e.target.value);
-                            setSelectedIndex(0);
-                        }}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Search resources..."
-                        className="flex-1 bg-transparent text-text placeholder-gray-500 outline-none text-sm"
-                        autoComplete="off"
-                        spellCheck={false}
-                    />
-                    {loading && (
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary shrink-0" />
-                    )}
+    return createPortal(<div className="command-backdrop" role="dialog" aria-modal="true" aria-label="Command palette"
+        onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
+        <div className="command-window">
+            <label className="inspection-line">
+                <MagnifyingGlassIcon className="h-5 w-5" />
+                <input ref={input} type="text" role="combobox" aria-label="Search commands and resources" aria-controls="palette-results"
+                    aria-expanded aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selectedIndex : undefined}
+                    placeholder="Search resources..." autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off"
+                    className="flex-1 min-w-0 text-sm bg-transparent" value={query}
+                    onChange={event => { setQuery(event.target.value); setIndex(0); }}
+                    onKeyDown={event => {
+                        if (event.nativeEvent.isComposing) return;
+                        switch (event.key) {
+                            case 'ArrowDown': setIndex(Math.min(selectedIndex + 1, Math.max(0, commands.length - 1))); break;
+                            case 'ArrowUp': setIndex(Math.max(0, selectedIndex - 1)); break;
+                            case 'Enter': choose(selected); break;
+                            case 'Escape': dismiss(); break;
+                            case 'Tab': break;
+                            default: return;
+                        }
+                        event.stopPropagation();
+                        event.preventDefault();
+                    }}/>
+                <span>{loading ? 'Loading…' : commands.length + ' results'}</span>
+            </label>
+            <div className="command-body">
+                <div id="palette-results" role="listbox" aria-label="Commands" ref={list}>
+                    {!commands.length && <p className="p-4">No results found</p>}
+                    {commands.map((item, i) => <button key={item.id} role="option" id={'command-' + i} tabIndex={-1}
+                        aria-selected={i === selectedIndex} aria-disabled={!!item.reason} onMouseDown={event => event.preventDefault()}
+                        onClick={() => choose(item)} onMouseMove={() => setIndex(i)}>
+                        <span>{item.label}</span><small>{item.group}</small>
+                    </button>)}
                 </div>
-
-                {/* Results List */}
-                <div
-                    ref={listRef}
-                    className="max-h-[50vh] overflow-y-auto"
-                >
-                    {filteredItems.length === 0 ? (
-                        <div className="px-4 py-8 text-center text-gray-500 text-sm">
-                            {query ? 'No results found' : 'No resources available'}
-                        </div>
-                    ) : (
-                        filteredItems.map((item: any, index: number) => (
-                            <button
-                                key={item.id}
-                                onClick={() => handleSelect(item)}
-                                onMouseEnter={() => setSelectedIndex(index)}
-                                className={`w-full px-4 py-2.5 flex items-center gap-2 text-left transition-colors ${
-                                    index === selectedIndex
-                                        ? 'bg-primary/20 text-text'
-                                        : 'text-gray-300 hover:bg-white/5'
-                                }`}
-                            >
-                                {/* Show + icon only for create actions */}
-                                {item.action === 'create-resource' && (
-                                    <PlusIcon className="h-4 w-4 text-primary shrink-0" />
-                                )}
-                                <span className="text-sm truncate">
-                                    {/* Render path with dimmed group names */}
-                                    {item.path.split(' > ').map((part: any, i: any, arr: any) => (
-                                        <span key={i}>
-                                            {i < arr.length - 1 ? (
-                                                <>
-                                                    <span className="text-gray-500">{part}</span>
-                                                    <span className="text-gray-600 mx-1.5">&gt;</span>
-                                                </>
-                                            ) : (
-                                                <span className={index === selectedIndex ? 'text-text font-medium' : 'text-gray-200'}>
-                                                    {part}
-                                                </span>
-                                            )}
-                                        </span>
-                                    ))}
-                                </span>
-                            </button>
-                        ))
-                    )}
-                </div>
-
-                {/* Footer with keyboard hints */}
-                <div className="px-4 py-2 border-t border-border flex items-center gap-4 text-xs text-gray-500">
-                    <span><kbd className="px-1.5 py-0.5 bg-background rounded border border-border">↑↓</kbd> navigate</span>
-                    <span><kbd className="px-1.5 py-0.5 bg-background rounded border border-border">↵</kbd> select</span>
-                    <span><kbd className="px-1.5 py-0.5 bg-background rounded border border-border">esc</kbd> close</span>
-                </div>
+                {selected && <aside aria-live="polite">
+                    <b>{selected.label}</b>
+                    <p>{selected.scope}</p>
+                    <p>{selected.description || selected.group}</p>
+                    {selected.reason && <p className="inspection-message warning">{selected.reason}</p>}
+                </aside>}
             </div>
-        </div>,
-        document.body
-    );
+            <footer>↑ ↓ Move · Enter Open · Esc Back</footer>
+        </div>
+    </div>, document.body);
 }

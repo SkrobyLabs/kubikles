@@ -1,0 +1,31 @@
+.wasm-tool {
+    height: 100%; min-width: 0; overflow: auto; display: flex; flex-direction: column; container-type: inline-size;
+    background: var(--color-background); color: var(--workspace-ink); font: 13px/1.45 var(--font-ui);
+}
+.wasm-tool svg { width: 16px; height: 16px; flex: none; }
+.wasm-tool .workspace-page-head > svg { width: 23px; height: 23px; color: var(--color-primary); }
+.wasm-tool h1, .wasm-review { overflow-wrap: anywhere; }
+.wasm-review { background: var(--color-surface); border-bottom: 1px solid var(--color-border); padding: 12px 20px; }
+.wasm-review .inspection-line { gap: 6px 18px; }
+.wasm-review .inspection-good { display: inline-flex; align-items: center; gap: 6px; }
+.wasm-review summary { font-size: 12px; color: var(--workspace-muted); cursor: pointer; }
+.wasm-review details p { font-size: 12px; margin-top: 5px; user-select: text; }
+.wasm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px; }
+.wasm-actions span { flex: 1 1 220px; color: var(--workspace-muted); }
+.wasm-pair { flex: 1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-height: 230px; padding: 0 20px 20px; gap: 16px; }
+.wasm-pair > div { border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.wasm-pair header {
+    display: flex; gap: 4px; flex-wrap: wrap; justify-content: space-between; padding: 10px 14px; font-weight: 550;
+    background: var(--color-surface-light); border-bottom: 1px solid var(--color-border);
+}
+.wasm-pair header span { font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wasm-pair :is(textarea,output,p) {
+    flex: 1; min-height: 0; overflow: auto; background: var(--color-surface); font: 13px/1.6 var(--font-mono);
+    color: var(--color-text); padding: 14px; resize: none; user-select: text; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.wasm-pair textarea:focus { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.wasm-pair output > span { color: var(--workspace-muted); font-family: var(--font-ui); }
+.wasm-pair [role=alert] { color: var(--color-error); }
+@container (max-width: 650px) {
+    .wasm-pair { min-height: 380px; grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(2,minmax(0,1fr)); }
+}

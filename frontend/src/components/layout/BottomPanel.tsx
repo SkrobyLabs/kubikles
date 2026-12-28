@@ -1,10 +1,11 @@
+import { useAnchoredPopup } from '../shared/useAnchoredPopup';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TabActiveContext } from '../shared/log-viewer/TabActiveContext';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
 import { PencilSquareIcon, ShareIcon, DocumentTextIcon, CommandLineIcon, FolderIcon, LinkIcon } from '@heroicons/react/24/outline';
 import { PluginBoundary } from '~/plugins/PluginBoundary';
 import { TabIdContext } from '~/context/TabIdContext';
-import { requestTabCopy } from '~/lib/links/bus';
+import { requestOpenLocal, requestTabCopy } from '~/lib/links/bus';
 import { LINK_SHORTCUT_LABEL } from '~/lib/links/shortcut';
 import { tabLinkAttrs } from '~/lib/links/capture';
 import { useConfig } from '~/context';
@@ -22,24 +23,9 @@ const actionIconMap: Record<string, any> = {
 interface ContextMenuState {
     x: number;
     y: number;
-    maxHeight: number;
     tabId: string;
     index: number;
 }
-
-const getClampedContextMenuPosition = (clientX: number, clientY: number) => {
-    const margin = 8;
-    const estimatedWidth = 180;
-    const estimatedHeight = 220;
-    const x = Math.max(margin, Math.min(clientX, window.innerWidth - estimatedWidth - margin));
-    const y = Math.max(margin, Math.min(clientY, window.innerHeight - estimatedHeight - margin));
-
-    return {
-        x,
-        y,
-        maxHeight: Math.max(48, window.innerHeight - y - margin),
-    };
-};
 
 interface BottomPanelProps {
     tabs: any[];
@@ -55,6 +41,8 @@ interface BottomPanelProps {
     /** Colour marker of the tab's context; null hides it (one context tab). */
     contextColorOf?: (context: string | null | undefined) => string | null;
     height?: string;
+    tools?: React.ReactNode;
+    minimized?: boolean;
 }
 
 export default function BottomPanel({
@@ -69,6 +57,8 @@ export default function BottomPanel({
     onTogglePin,
     isTabStale,
     contextColorOf,
+    tools,
+    minimized = false,
     height = '40%'
 }: BottomPanelProps) {
     // Filter out stale tabs unless they are pinned
@@ -81,6 +71,7 @@ export default function BottomPanel({
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [dropTarget, setDropTarget] = useState<number | null>(null);
     const contextMenuRef = useRef<HTMLDivElement | null>(null);
+    useAnchoredPopup(!!contextMenu, contextMenu, contextMenuRef, { gap: 0 });
     const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const scrollPositions = useRef<Record<string, number>>({});
     const contentRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -162,11 +153,9 @@ export default function BottomPanel({
 
     const handleContextMenu = (e: React.MouseEvent, tabId: string, index: number) => {
         e.preventDefault();
-        const position = getClampedContextMenuPosition(e.clientX, e.clientY);
         setContextMenu({
-            x: position.x,
-            y: position.y,
-            maxHeight: position.maxHeight,
+            x: e.clientX,
+            y: e.clientY,
             tabId,
             index
         });
@@ -204,10 +193,10 @@ export default function BottomPanel({
         e.preventDefault();
         if (draggedIndex !== null && draggedIndex !== toIndex && onReorder) {
             // Prevent dragging between pinned and unpinned sections
-            const draggedTab = tabs[draggedIndex];
-            const targetTab = tabs[toIndex];
+            const draggedTab = visibleTabs[draggedIndex];
+            const targetTab = visibleTabs[toIndex];
             if (draggedTab?.pinned === targetTab?.pinned) {
-                onReorder(draggedIndex, toIndex);
+                onReorder(tabs.indexOf(draggedTab), tabs.indexOf(targetTab));
             }
         }
         setDraggedIndex(null);
@@ -241,18 +230,29 @@ export default function BottomPanel({
         setContextMenu(null);
     };
 
-    if (!visibleTabs || visibleTabs.length === 0) return null;
+    if (!tabs.length) return null;
 
     const isLastTab = !!(contextMenu && contextMenu.index === visibleTabs.length - 1);
     const isOnlyTab = visibleTabs.length === 1;
+    const selected = visibleTabs.find((tab: any) => tab.id === activeTabId);
+    function closeFromKeyboard(id: string) {
+        onTabClose(id);
+        requestAnimationFrame(() => {
+            // Leave focus in a draft confirmation or a restored list if the
+            // close path has already moved it.
+            if (tabRefs.current[id] || document.activeElement !== document.body) return;
+            document.querySelector<HTMLButtonElement>('.inspection-tab [aria-selected="true"]')?.focus();
+        });
+    }
     const contextMenuTab = contextMenu ? visibleTabs.find((t: any) => t.id === contextMenu.tabId) : null;
 
     return (
         <div
-            className="border-t border-border bg-surface flex flex-col"
+            className="inspection-panel bg-surface flex flex-col min-w-0"
             style={{ height: height }}
         >
-            <div className="flex items-center bg-background border-b border-border overflow-x-auto" role="tablist">
+            <div className="inspection-header">
+            <div className="flex items-stretch flex-1 min-w-0 overflow-x-auto" role="tablist" aria-label="Inspector tabs">
                 {visibleTabs.map((tab: any, index: number) => {
                     const stale = isTabStale?.(tab);
                     const markerColor = contextColorOf?.(tab.context) ?? null;
@@ -275,7 +275,7 @@ export default function BottomPanel({
                                 }
                             }}
                             className={`
-                                flex items-center px-4 py-2 text-xs font-medium cursor-pointer border-r border-border min-w-[150px] max-w-[250px]
+                                inspection-tab flex items-center text-xs font-medium cursor-pointer border-r border-border max-w-[250px]
                                 ${stale
                                     ? 'bg-amber-900/20 text-amber-400/70 border-b-2 border-b-amber-500/50'
                                     : tab.id === activeTabId
@@ -287,60 +287,80 @@ export default function BottomPanel({
                                 transition-colors
                             `}
                             onClick={() => onTabChange(tab.id)}
-                            onKeyDown={(e) => {
-                                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                                e.preventDefault();
-                                onTabChange(tab.id);
-                            }}
-                            role="tab"
-                            tabIndex={0}
-                            aria-selected={tab.id === activeTabId}
+                            role="presentation"
                             style={markerColor ? { boxShadow: `inset 4px 0 0 ${markerColor}` } : undefined}
                             data-context-color={markerColor ?? undefined}
                             title={stale ? `From context: ${tab.context} (read-only)` : markerColor ? `Context: ${tab.context}` : undefined}
                             {...tabLinkAttrs(tab.id)}
                         >
-                            {tab.pinned && (
-                                <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
-                            )}
-                            {stale && (
-                                <span className="mr-1.5 text-amber-400" title="Stale - different context">⚠</span>
-                            )}
-                            {showTabIcons && (() => {
-                                const TabIcon = tab.icon || getTabIcon(tab.id);
-                                const ActionIcon = tab.actionLabel ? actionIconMap[tab.actionLabel] : null;
-                                return (
-                                    <>
-                                        {TabIcon && <TabIcon className="h-3.5 w-3.5 mr-1 shrink-0 opacity-70" />}
-                                        {ActionIcon && <ActionIcon className="h-3 w-3 mr-1.5 shrink-0 opacity-50" />}
-                                    </>
-                                );
-                            })()}
-                            <span className={`truncate flex-1 mr-2 select-none ${stale ? 'line-through opacity-70' : ''}`}>
-                                {!showTabIcons && tab.actionLabel ? `${tab.actionLabel}: ${tab.title}` : tab.title}
-                            </span>
+                            <button type="button" role="tab" aria-selected={tab.id === activeTabId}
+                                tabIndex={tab.id === activeTabId || (!activeTabId && index === 0) ? 0 : -1}
+                                aria-keyshortcuts={tab.pinned ? undefined : 'Delete'}
+                                onKeyDown={event => {
+                                    if (!tab.pinned && event.key === 'Delete') {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        closeFromKeyboard(tab.id);
+                                        return;
+                                    }
+                                    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    const count = visibleTabs.length;
+                                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 :
+                                        (index + (event.key === 'ArrowRight' ? 1 : -1) + count) % count;
+                                    const id = visibleTabs[next].id;
+                                    onTabChange(id);
+                                    tabRefs.current[id]?.querySelector<HTMLButtonElement>('[role=tab]')?.focus();
+                                }}>
+                                {tab.pinned && (
+                                    <BookmarkIcon className="h-3 w-3 mr-1.5 text-primary shrink-0" title="Pinned" />
+                                )}
+                                {stale && (
+                                    <span className="mr-1.5 text-amber-400" title="Stale - different context">⚠</span>
+                                )}
+                                {showTabIcons && (() => {
+                                    const TabIcon = tab.icon || getTabIcon(tab.id);
+                                    const ActionIcon = tab.actionLabel ? actionIconMap[tab.actionLabel] : null;
+                                    return (
+                                        <>
+                                            {TabIcon && <TabIcon className="h-3.5 w-3.5 mr-1 shrink-0 opacity-70" />}
+                                            {ActionIcon && <ActionIcon className="h-3 w-3 mr-1.5 shrink-0 opacity-50" />}
+                                        </>
+                                    );
+                                })()}
+                                <span className={`truncate flex-1 mr-2 select-none ${stale ? 'line-through opacity-70' : ''}`}>
+                                    {tab.hasDraft && <span className="inspection-warning" title="Unsaved draft">● </span>}
+                                    {!showTabIcons && tab.actionLabel ? `${tab.actionLabel}: ${tab.title}` : tab.title}
+                                </span>
+                            </button>
                             {!tab.pinned && (
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); onTabClose(tab.id); }}
-                                    className="text-gray-500 hover:text-red-400"
-                                >
-                                    ✕
-                                </button>
+                                <span aria-hidden="true" title={`Close ${tab.title}`}
+                                    onClick={event => { event.stopPropagation(); onTabClose(tab.id); }}
+                                    className="inspection-tab-close text-gray-500 hover:text-red-400">✕</span>
                             )}
                         </div>
                     );
                 })}
             </div>
+            {selected && !selected.pinned && <button key={selected.id} type="button" className="tab-key-close"
+                aria-label={`Close ${selected.title}`} onClick={() => closeFromKeyboard(selected.id)}>
+                Close tab
+            </button>}
+            {tools}
+            </div>
             {/* Render strategy based on tab.keepAlive:
                 - keepAlive: true  -> always mounted, use CSS display to hide (Terminal, LogViewer)
-                - keepAlive: false -> only mount when active (YamlEditor, DependencyGraph, etc.)
+                - hasDraft: true -> keep unsaved changes in memory until saved or discarded
+                Other tabs only mount while selected
             */}
             <div className="flex-1 overflow-hidden relative">
                 {tabs.map((tab) => {
                     const isVisible = visibleTabs.some((visibleTab: any) => visibleTab.id === tab.id);
-                    const isActive = isVisible && tab.id === activeTabId;
+                    const selected = isVisible && tab.id === activeTabId;
+                    const isActive = selected && !minimized;
                     // keepAlive tabs stay mounted, others only render when active
-                    if (!tab.keepAlive && !isActive) return null;
+                    if (!tab.keepAlive && !tab.hasDraft && !selected) return null;
                     return (
                         <div
                             key={tab.id}
@@ -354,7 +374,7 @@ export default function BottomPanel({
                         >
                             <TabIdContext.Provider value={tab.id}>
                                 <TabActiveContext.Provider value={isActive}>
-                                    {tab.pluginId
+                                    {tab.needsReopen ? <ReopenRequired tab={tab} /> : tab.pluginId
                                         ? <PluginBoundary name={tab.title}>{tab.content}</PluginBoundary>
                                         : tab.content}
                                 </TabActiveContext.Provider>
@@ -369,7 +389,7 @@ export default function BottomPanel({
                 <div
                     ref={contextMenuRef}
                     className="fixed bg-surface border border-border rounded shadow-lg py-1 z-50 min-w-[160px]"
-                    style={{ left: contextMenu.x, top: contextMenu.y, maxHeight: contextMenu.maxHeight, overflowY: 'auto' }}
+                    style={{ overflowY: 'auto' }}
                 >
                     <button
                         className="w-full px-3 py-1.5 text-left text-xs hover:bg-background text-text flex items-center gap-2"
@@ -422,4 +442,23 @@ export default function BottomPanel({
             )}
         </div>
     );
+}
+
+function ReopenRequired({ tab }: { tab: import('~/context/UIContext').BottomTab }) {
+    const target = tab.linkTarget;
+    const saved = tab.id.startsWith('saved-reference/');
+    return <div className="p-4">
+        <h3 className="text-sm font-semibold">Reopen {tab.title}</h3>
+        <p className="inspection-message">{saved
+            ? `Saved reference · ${tab.context} · ${target?.kind} · ${target?.namespace || 'Cluster scope'}`
+            : 'The connection was lost. Select this resource in the refreshed list to check its current identity.'}</p>
+        {saved && <p className="inspection-message">{tab.resourceMeta?.uid
+            ? `Check UID ${tab.resourceMeta.uid} against the live resource before opening.`
+            : 'Only the name was saved. The current object may have been replaced.'}</p>}
+        {target && tab.context && <button type="button" className="workspace-control" onClick={() => requestOpenLocal({
+            target: 'tab', cluster: { context: tab.context! }, view: target.view,
+            namespaces: target.namespace ? [target.namespace] : undefined,
+            resource: { kind: target.kind, namespace: target.namespace, name: target.name, uid: tab.resourceMeta?.uid }, action: 'details',
+        })}>Open current details</button>}
+    </div>;
 }

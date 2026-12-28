@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { loadPluginRuntime, type PluginStatus } from '../../src/plugins/runtime'
+import { bundled, loadPluginRuntime, type PluginStatus } from '../../src/plugins/runtime'
 import { pluginCatalog } from '../../src/plugins/catalog'
 import { PluginHost } from '../../src/plugins/PluginHost'
 import SidebarFooter from '../../src/components/layout/SidebarFooter'
@@ -34,6 +34,8 @@ const statusListeners = new Set<() => void>()
 const notifyStatus = () => statusListeners.forEach(notify => notify())
 const app = {
   GetCompanionStatus: async () => ({
+    serverFingerprint: running ? 'AC67BE91'.repeat(8) : '', serverExpiresAt: '2030-01-01T00:00:00Z',
+    desktopContext: 'test-desktop', managedCertificate: !!trust,
     enabled: running, connected: running && connected, bindAddress: running ? address + ':8443' : '',
     advertisedOrigin: running ? 'https://' + address + ':8443' : '',
   }),
@@ -101,14 +103,14 @@ function TestAssistant() {
 const statuses: PluginStatus[] = []
 if (!query.has('server')) {
   const enabled = !query.has('disabled')
-  statuses.push({ id: 'companion', name: 'Companion', active: enabled, enabled, description: '', readOnlyReason: '' })
+  statuses.push({ apiVersion: 1, live: false, id: 'companion', name: 'Companion', active: enabled, enabled, description: '', readOnlyReason: '' })
 }
 if (query.has('ai')) {
-  statuses.push({ id: 'ai', name: 'AI Assistant', active: true, enabled: true, description: '', readOnlyReason: '' })
+  statuses.push({ apiVersion: 1, live: false, id: 'ai', name: 'AI Assistant', active: true, enabled: true, description: '', readOnlyReason: '' })
 }
 
 loadPluginRuntime(async () => statuses, {
-  ...pluginCatalog, ai: async () => ({ default: { Footer: TestAssistant } }),
+  ...pluginCatalog, ai: bundled(async () => ({ default: { Footer: TestAssistant } })),
 }).then(runtime => createRoot(document.getElementById('root')!).render(
   <PluginHost runtime={runtime}>
     <aside className="flex h-screen w-64 flex-col justify-end border-r border-border bg-surface">

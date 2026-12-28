@@ -10,8 +10,16 @@ export function AddPortForwardConfig(arg1) {
   return window['go']['app']['App']['AddPortForwardConfig'](arg1);
 }
 
+export function ApplyBulkTarget(arg1) {
+  return window['go']['app']['App']['ApplyBulkTarget'](arg1);
+}
+
 export function ApplyLocalPluginRelease(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ApplyLocalPluginRelease'](arg1, arg2, arg3, arg4);
+}
+
+export function ApplyLocalPluginRescan(arg1) {
+  return window['go']['app']['App']['ApplyLocalPluginRescan'](arg1);
 }
 
 export function ApplyYAML(arg1) {
@@ -50,16 +58,40 @@ export function CheckAIProvider() {
   return window['go']['app']['App']['CheckAIProvider']();
 }
 
+export function CheckBulkTarget(arg1) {
+  return window['go']['app']['App']['CheckBulkTarget'](arg1);
+}
+
 export function CheckLocalPluginURLUpdate(arg1, arg2) {
   return window['go']['app']['App']['CheckLocalPluginURLUpdate'](arg1, arg2);
+}
+
+export function CheckManifest(arg1, arg2) {
+  return window['go']['app']['App']['CheckManifest'](arg1, arg2);
+}
+
+export function CheckPortForwardBinding(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CheckPortForwardBinding'](arg1, arg2, arg3);
 }
 
 export function CheckRBACAccess(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
   return window['go']['app']['App']['CheckRBACAccess'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
 
+export function CheckShellTarget(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['CheckShellTarget'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function ChoosePodUpload() {
+  return window['go']['app']['App']['ChoosePodUpload']();
+}
+
 export function CleanupIngressForwardDNS() {
   return window['go']['app']['App']['CleanupIngressForwardDNS']();
+}
+
+export function CleanupNodeDebugPod(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CleanupNodeDebugPod'](arg1, arg2, arg3);
 }
 
 export function ClearAISession(arg1) {
@@ -98,12 +130,16 @@ export function CreateCompanionInvitation() {
   return window['go']['app']['App']['CreateCompanionInvitation']();
 }
 
-export function CreateNodeDebugPod(arg1, arg2) {
-  return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2);
+export function CreateNodeDebugPod(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['CreateNodeDebugPod'](arg1, arg2, arg3, arg4);
 }
 
-export function CreatePodDirectory(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['CreatePodDirectory'](arg1, arg2, arg3, arg4);
+export function CreatePodDirectory(arg1, arg2) {
+  return window['go']['app']['App']['CreatePodDirectory'](arg1, arg2);
+}
+
+export function CreateResourceYAML(arg1, arg2) {
+  return window['go']['app']['App']['CreateResourceYAML'](arg1, arg2);
 }
 
 export function DeleteCRD(arg1) {
@@ -230,8 +266,8 @@ export function DeletePod(arg1, arg2) {
   return window['go']['app']['App']['DeletePod'](arg1, arg2);
 }
 
-export function DeletePodFile(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DeletePodFile'](arg1, arg2, arg3, arg4);
+export function DeletePodFile(arg1, arg2) {
+  return window['go']['app']['App']['DeletePodFile'](arg1, arg2);
 }
 
 export function DeletePortForwardConfig(arg1) {
@@ -302,16 +338,16 @@ export function DiscoverIngressForwardProfile(arg1) {
   return window['go']['app']['App']['DiscoverIngressForwardProfile'](arg1);
 }
 
-export function DownloadPodFile(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DownloadPodFile'](arg1, arg2, arg3, arg4);
+export function DownloadPodFile(arg1, arg2) {
+  return window['go']['app']['App']['DownloadPodFile'](arg1, arg2);
 }
 
-export function DownloadPodFiles(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['app']['App']['DownloadPodFiles'](arg1, arg2, arg3, arg4, arg5);
+export function DownloadPodFiles(arg1, arg2, arg3) {
+  return window['go']['app']['App']['DownloadPodFiles'](arg1, arg2, arg3);
 }
 
-export function DownloadPodFolder(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['DownloadPodFolder'](arg1, arg2, arg3, arg4);
+export function DownloadPodFolder(arg1, arg2) {
+  return window['go']['app']['App']['DownloadPodFolder'](arg1, arg2);
 }
 
 export function EnableCompanion(arg1) {
@@ -434,6 +470,10 @@ export function GetCRDPrinterColumns(arg1) {
   return window['go']['app']['App']['GetCRDPrinterColumns'](arg1);
 }
 
+export function GetCRDViewInfo(arg1, arg2, arg3) {
+  return window['go']['app']['App']['GetCRDViewInfo'](arg1, arg2, arg3);
+}
+
 export function GetCRDYaml(arg1) {
   return window['go']['app']['App']['GetCRDYaml'](arg1);
 }
@@ -546,12 +586,24 @@ export function GetFlowTimeline(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['GetFlowTimeline'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function GetForwardTargetPorts(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['GetForwardTargetPorts'](arg1, arg2, arg3, arg4);
+}
+
 export function GetFullContextDetail(arg1) {
   return window['go']['app']['App']['GetFullContextDetail'](arg1);
 }
 
 export function GetHPAYaml(arg1, arg2) {
   return window['go']['app']['App']['GetHPAYaml'](arg1, arg2);
+}
+
+export function GetHelmCachedCharts(arg1) {
+  return window['go']['app']['App']['GetHelmCachedCharts'](arg1);
+}
+
+export function GetHelmChartDefaults(arg1) {
+  return window['go']['app']['App']['GetHelmChartDefaults'](arg1);
 }
 
 export function GetHelmChartVersions(arg1, arg2) {
@@ -574,8 +626,16 @@ export function GetHelmReleaseResources(arg1, arg2) {
   return window['go']['app']['App']['GetHelmReleaseResources'](arg1, arg2);
 }
 
+export function GetHelmReleaseRevision(arg1, arg2, arg3) {
+  return window['go']['app']['App']['GetHelmReleaseRevision'](arg1, arg2, arg3);
+}
+
 export function GetHelmReleaseValues(arg1, arg2) {
   return window['go']['app']['App']['GetHelmReleaseValues'](arg1, arg2);
+}
+
+export function GetIngressCertificateInfo(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['GetIngressCertificateInfo'](arg1, arg2, arg3, arg4);
 }
 
 export function GetIngressClassYaml(arg1) {
@@ -630,6 +690,14 @@ export function GetListRequestStats() {
   return window['go']['app']['App']['GetListRequestStats']();
 }
 
+export function GetLiveNodeMetrics(arg1, arg2) {
+  return window['go']['app']['App']['GetLiveNodeMetrics'](arg1, arg2);
+}
+
+export function GetLivePodMetrics(arg1, arg2) {
+  return window['go']['app']['App']['GetLivePodMetrics'](arg1, arg2);
+}
+
 export function GetLocalPluginManager() {
   return window['go']['app']['App']['GetLocalPluginManager']();
 }
@@ -644,6 +712,10 @@ export function GetMetricsEventMarkers(arg1, arg2, arg3, arg4) {
 
 export function GetMetricsRequestStats() {
   return window['go']['app']['App']['GetMetricsRequestStats']();
+}
+
+export function GetMetricsSources(arg1) {
+  return window['go']['app']['App']['GetMetricsSources'](arg1);
 }
 
 export function GetMultiPodLogs(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -1058,8 +1130,8 @@ export function ListPVs(arg1) {
   return window['go']['app']['App']['ListPVs'](arg1);
 }
 
-export function ListPodFiles(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['ListPodFiles'](arg1, arg2, arg3, arg4);
+export function ListPodFiles(arg1, arg2) {
+  return window['go']['app']['App']['ListPodFiles'](arg1, arg2);
 }
 
 export function ListPods(arg1, arg2) {
@@ -1178,6 +1250,10 @@ export function PrepareResourceAction(arg1, arg2, arg3) {
   return window['go']['app']['App']['PrepareResourceAction'](arg1, arg2, arg3);
 }
 
+export function PreviewHelmIndex(arg1) {
+  return window['go']['app']['App']['PreviewHelmIndex'](arg1);
+}
+
 export function PreviewLocalPlugin(arg1, arg2) {
   return window['go']['app']['App']['PreviewLocalPlugin'](arg1, arg2);
 }
@@ -1194,12 +1270,28 @@ export function PreviewLocalPluginRelease(arg1, arg2, arg3) {
   return window['go']['app']['App']['PreviewLocalPluginRelease'](arg1, arg2, arg3);
 }
 
+export function PreviewLocalPluginRescan() {
+  return window['go']['app']['App']['PreviewLocalPluginRescan']();
+}
+
 export function PreviewLocalPluginURLAsset(arg1, arg2) {
   return window['go']['app']['App']['PreviewLocalPluginURLAsset'](arg1, arg2);
 }
 
+export function PreviewOCIRepository(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['PreviewOCIRepository'](arg1, arg2, arg3, arg4);
+}
+
+export function PreviewPodText(arg1, arg2) {
+  return window['go']['app']['App']['PreviewPodText'](arg1, arg2);
+}
+
 export function ProbeClusterUID(arg1, arg2) {
   return window['go']['app']['App']['ProbeClusterUID'](arg1, arg2);
+}
+
+export function ReadMetricsHistory(arg1) {
+  return window['go']['app']['App']['ReadMetricsHistory'](arg1);
 }
 
 export function RefreshIngressHostnames(arg1) {
@@ -1240,6 +1332,10 @@ export function ReportBulkProbe(arg1) {
 
 export function RescanLocalPlugins() {
   return window['go']['app']['App']['RescanLocalPlugins']();
+}
+
+export function RescanMetricsSources(arg1) {
+  return window['go']['app']['App']['RescanMetricsSources'](arg1);
 }
 
 export function ResetCompanionTrust() {
@@ -1354,8 +1450,12 @@ export function SelectKubeconfigFile() {
   return window['go']['app']['App']['SelectKubeconfigFile']();
 }
 
-export function SendAIMessage(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
-  return window['go']['app']['App']['SendAIMessage'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+export function SelectMetricsSource(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['SelectMetricsSource'](arg1, arg2, arg3, arg4);
+}
+
+export function SendAIMessage(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
+  return window['go']['app']['App']['SendAIMessage'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
 
 export function SendTerminalInput(arg1, arg2) {
@@ -1382,12 +1482,20 @@ export function SetClientPoolSize(arg1) {
   return window['go']['app']['App']['SetClientPoolSize'](arg1);
 }
 
+export function SetConnectionTestTimeouts(arg1, arg2) {
+  return window['go']['app']['App']['SetConnectionTestTimeouts'](arg1, arg2);
+}
+
 export function SetDebugClusterConfig(arg1) {
   return window['go']['app']['App']['SetDebugClusterConfig'](arg1);
 }
 
 export function SetDebugEnabled(arg1) {
   return window['go']['app']['App']['SetDebugEnabled'](arg1);
+}
+
+export function SetDebugEnabledUntil(arg1) {
+  return window['go']['app']['App']['SetDebugEnabledUntil'](arg1);
 }
 
 export function SetEmitter(arg1) {
@@ -1558,8 +1666,16 @@ export function SwitchContext(arg1) {
   return window['go']['app']['App']['SwitchContext'](arg1);
 }
 
+export function TestAIProvider(arg1, arg2) {
+  return window['go']['app']['App']['TestAIProvider'](arg1, arg2);
+}
+
 export function TestConnection(arg1) {
   return window['go']['app']['App']['TestConnection'](arg1);
+}
+
+export function TestContextDraft(arg1, arg2) {
+  return window['go']['app']['App']['TestContextDraft'](arg1, arg2);
 }
 
 export function TestCrash(arg1) {
@@ -1568,6 +1684,10 @@ export function TestCrash(arg1) {
 
 export function TestEmit() {
   return window['go']['app']['App']['TestEmit']();
+}
+
+export function TestMetricsService(arg1, arg2, arg3) {
+  return window['go']['app']['App']['TestMetricsService'](arg1, arg2, arg3);
 }
 
 export function TestPrometheusEndpoint(arg1, arg2, arg3) {
@@ -1770,10 +1890,6 @@ export function UpgradeHelmRelease(arg1, arg2, arg3) {
   return window['go']['app']['App']['UpgradeHelmRelease'](arg1, arg2, arg3);
 }
 
-export function UploadFileToPod(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['app']['App']['UploadFileToPod'](arg1, arg2, arg3, arg4, arg5);
-}
-
-export function UploadToPod(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['App']['UploadToPod'](arg1, arg2, arg3, arg4);
+export function UploadFileToPod(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['UploadFileToPod'](arg1, arg2, arg3, arg4);
 }

@@ -33,7 +33,7 @@ func TestPagedListStreamsProgressAndSyncs(t *testing.T) {
 	waitSynced(t, l)
 
 	st := l.State()
-	if st.Phase != PhaseWatching || st.Entries != 3 || st.Loaded != 3 || st.Expected != 3 || st.RV != "500" {
+	if st.ListedAtMS != f.clock.Now().UnixMilli() || st.Phase != PhaseWatching || st.Entries != 3 || st.Loaded != 3 || st.Expected != 3 || st.RV != "500" {
 		t.Fatalf("state = %+v", st)
 	}
 	snap, _ := l.Snapshot()

@@ -1,0 +1,221 @@
+.log-viewer {
+    container-type: inline-size;
+}
+.log-targets {
+    flex: 1 1 310px;
+    max-width: 560px;
+}
+@container (max-width: 1170px) {
+    .log-controls {
+        order: 1;
+        flex: 1 0 100%;
+    }
+}
+@container (max-width: 620px) {
+    .log-targets {
+        flex-basis: 220px;
+    }
+    .log-targets > div > span, .log-controls .log-service {
+        display: none;
+    }
+    .log-controls {
+        gap: 1px;
+    }
+    .log-controls > .bg-border {
+        display: none;
+    }
+    .log-controls > span > button {
+        padding: 4px;
+    }
+}
+.log-layout {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+.log-layout[data-log-mode="columns"] {
+    overflow-x: auto;
+}
+.log-layout [data-virtuoso-scroller] {
+    /* Virtuoso manages offsets when rows are measured and recycled. */
+    overflow-anchor: none;
+}
+.log-layout [data-virtuoso-scroller]::after {
+    content: '';
+    display: block;
+    pointer-events: none;
+    height: var(--log-height, 0px);
+    width: 1px;
+}
+.log-track {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: calc(var(--log-min, 0px) + var(--log-scrollbar, 0px));
+}
+.log-layout:not([data-log-mode="columns"]) .log-track {
+    min-width: 0;
+}
+/* Reserve the same native scrollbar gutter even for a list of one row. */
+.log-layout[data-log-mode="columns"] [data-virtuoso-scroller],
+.log-head {
+    overflow-y: scroll !important;
+    overflow-x: hidden;
+}
+.log-grid {
+    display: grid;
+    grid-template-columns: var(--log-tracks);
+    align-items: start;
+}
+.log-head {
+    flex: none;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 12px;
+    line-height: 18px;
+    border-bottom: 1px solid var(--color-border);
+    user-select: none;
+}
+.log-heading {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    padding: 4px 7px;
+    background: var(--color-surface);
+    touch-action: none;
+}
+.log-heading:hover,
+.log-heading:focus-within {
+    background: var(--color-surface-light);
+}
+.log-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+}
+.log-resize::after {
+    content: '';
+    position: absolute;
+    inset: 4px 2px;
+    background: var(--color-border);
+}
+.log-resize:hover::after,
+.log-resize:focus::after,
+.log-resize:active::after {
+    background: var(--color-primary);
+}
+.log-row {
+    padding: 1px 0;
+    line-height: 18px;
+}
+.log-prefix { color: var(--log-hue); }
+[data-theme-type="light"] .log-prefix {
+    color: color-mix(in srgb, var(--log-hue) 36%, var(--color-text));
+}
+.log-inspect {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 16px;
+    flex: none;
+    user-select: none;
+}
+.log-inspect > svg {
+    width: 14px;
+    height: 14px;
+}
+.log-inspect:hover, .log-inspect[aria-expanded=true] {
+    color: var(--color-text);
+    background: var(--color-surface-hover);
+    border-radius: 3px;
+}
+.log-cell {
+    display: flex;
+    align-items: flex-start;
+    padding: 0 7px;
+    min-width: 0;
+}
+.log-cell [data-log-content] {
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    text-align: left;
+}
+.log-message [data-log-content] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.log-wrap .log-message [data-log-content] {
+    -webkit-line-clamp: 3;
+}
+.log-stacked {
+    display: flex;
+    align-items: flex-start;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+.log-stack-fields {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.log-stack-fields > .log-cell {
+    max-width: 100%;
+}
+.log-stack-fields > .log-message {
+    flex-basis: 100%;
+}
+.log-label {
+    flex: none;
+    max-width: min(18ch, 30vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-right: 6px;
+    color: var(--workspace-muted, var(--color-text-muted));
+    user-select: none;
+}
+.log-match {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    user-select: none;
+    color: var(--color-warning);
+    margin-right: 8px;
+    border-bottom: 1px dotted;
+}
+.log-row mark, .log-details mark {
+    background: #fde047;
+    color: #18181b;
+}
+.log-details {
+    max-height: 43%;
+    min-height: min(100px, 40%);
+}
+.log-details dd {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.log-fields-dialog {
+    background: var(--color-surface);
+    color: var(--color-text);
+    margin: auto;
+    max-width: min(95vw, 520px);
+    width: 100%;
+    max-height: min(85vh, 660px);
+}
+.log-fields-dialog::backdrop {
+    background: rgb(0 0 0 / 40%);
+}

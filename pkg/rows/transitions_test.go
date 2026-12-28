@@ -140,3 +140,27 @@ func TestTransitionLogIsBounded(t *testing.T) {
 		t.Error("drain must clear the log")
 	}
 }
+
+func TestPodRecoveryRequiresObservedReadyChange(t *testing.T) {
+	env := newEnv(t)
+	pods := env.p.shard("pods")
+	row := func(n int32, status corev1.ConditionStatus) *store.Entry {
+		p := podOf(restartPod("a", "api", "rs", n))
+		p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: status}}
+		return entryOf(p, p)
+	}
+	pods.upsert(row(0, corev1.ConditionUnknown))
+	if _, err := env.m.Open(ViewSpec{ViewID: "pv", ClientToken: "t", Type: "pods", Namespaces: []string{"*"}, NotifyOn: []string{NotifyPods}}); err != nil {
+		t.Fatal(err)
+	}
+	pods.upsert(row(0, corev1.ConditionTrue))
+	if got := transitions(env); len(got) != 0 {
+		t.Fatalf("initial readiness was counted as recovery %+v", got)
+	}
+	pods.upsert(row(2, corev1.ConditionFalse))
+	pods.upsert(row(2, corev1.ConditionTrue))
+	got := transitions(env)
+	if len(got) != 2 || got[0].Kind != TransitionRestart || got[1].Kind != TransitionReady || got[1].UID != got[0].UID {
+		t.Fatalf("missing recovery %+v", got)
+	}
+}

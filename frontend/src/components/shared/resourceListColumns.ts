@@ -88,12 +88,23 @@ export interface ColumnDef {
     render?: (item: any) => React.ReactNode;
     getValue?: (item: any) => any;
     isColumnSelector?: boolean;
+    width?: number | string;
     isSelectionColumn?: boolean;
     defaultHidden?: boolean;
     filterable?: boolean;
     disableSort?: boolean;
     align?: 'left' | 'center' | 'right';
     initialSort?: 'asc' | 'desc';
+}
+
+export function fixedField(col: { key: string; defaultHidden?: boolean }) {
+    return !col.defaultHidden && ['name', 'status', 'conditions'].includes(col.key);
+}
+
+export function movableNeighbor<T extends { key: string; defaultHidden?: boolean }>(fields: T[], from: number, step: -1 | 1) {
+    let i = from + step;
+    while (fields[i] && fixedField(fields[i])) i += step;
+    return fields[i] ? i : -1;
 }
 
 // Column widths map type
@@ -118,8 +129,13 @@ export const calculateColumnWidths = (columns: ColumnDef[], data: any[], savedWi
     for (const col of columns) {
         // Skip columns that already have saved user widths
         if (savedWidths[col.key]) continue;
-        // Skip special columns
-        if (col.isColumnSelector || col.isSelectionColumn) continue;
+        // The pinned action slot may hold several controls, as in Helm sources.
+        if (col.isColumnSelector) {
+            const width = typeof col.width === 'string' && /^\d+px$/.test(col.width) ? parseInt(col.width, 10) : col.width;
+            if (typeof width === 'number' && width > 0) calculatedWidths[col.key] = width;
+            continue;
+        }
+        if (col.isSelectionColumn) continue;
         // Skip columns that render fixed-width visual components (e.g., resource bars)
         if (fixedWidthColumns.has(col.key)) continue;
 

@@ -130,9 +130,6 @@ func (a *App) resetViews() {
 	if a.overlays != nil {
 		// Samples of the old cluster must not seed the views opened on the new one.
 		a.overlays.hub.Reset()
-		a.overlays.mu.Lock()
-		a.overlays.prom = map[string]*k8s.PrometheusInfo{}
-		a.overlays.mu.Unlock()
 	}
 }
 

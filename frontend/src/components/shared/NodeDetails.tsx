@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
+import { NodeCapacity } from './inspection/NodeCapacity';
+import { getConditionsSummary } from '~/features/cluster/nodes/semantics';
 import { formatAge } from '~/utils/formatting';
 import { DetailRow, DetailSection, StatusBadge, CopyableLabel } from './DetailComponents';
 import { entriesFromObject, matchesSearch, normalizeSearchTerm, NoSectionMatches, useSectionSearch } from './detailSearch';
@@ -13,21 +15,6 @@ const TAB_BASIC = 'basic';
 const TAB_METRICS = 'metrics';
 const TAB_DIAGNOSTICS = 'diagnostics';
 
-function formatBytes(bytes: any) {
-    if (!bytes) return 'N/A';
-    const num = parseInt(bytes.replace(/Ki$/, '')) * 1024;
-    const gb = num / (1024 * 1024 * 1024);
-    return `${gb.toFixed(1)} GB`;
-}
-
-function formatCPU(cpu: any) {
-    if (!cpu) return 'N/A';
-    if (cpu.endsWith('m')) {
-        return `${(parseInt(cpu) / 1000).toFixed(2)} cores`;
-    }
-    return `${cpu} cores`;
-}
-
 export default function NodeDetails({ node, tabContext = '' }: any) {
     const { currentContext } = useK8s();
     const { openTab, closeTab, navigateWithSearch, getDetailTab, setDetailTab } = useUI();
@@ -38,7 +25,7 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
     const resourceContext = tabContext || currentContext;
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_METRICS, label: 'Metrics' },
         { id: TAB_DIAGNOSTICS, label: 'Diagnostics' },
     ], []);
@@ -52,8 +39,6 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
     const conditions = status.conditions || [];
     const addresses = status.addresses || [];
     const nodeInfo = status.nodeInfo || {};
-    const capacity = status.capacity || {};
-    const allocatable = status.allocatable || {};
     const taints = spec.taints || [];
     const { sectionSearch, getSectionTerm, renderSearch } = useSectionSearch();
 
@@ -167,6 +152,7 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
     };
 
     const getConditionVariant = (condition: any) => {
+        if (condition.status !== 'True' && condition.status !== 'False') return 'warning';
         // For Ready, True is good
         // For others (MemoryPressure, DiskPressure, PIDPressure), False is good
         if (condition.type === 'Ready') {
@@ -175,29 +161,31 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
         return condition.status === 'False' ? 'success' : 'error';
     };
 
-    const isReady = conditions.find((c: any) => c.type === 'Ready')?.status === 'True';
+    const { isReady, issues } = getConditionsSummary(node);
+    const faults = issues.filter(({ type }) => type !== 'NotReady' && type !== 'SchedulingDisabled');
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <div className="object-title node-title selectable">
                         {name}
                     </div>
                     <StatusBadge
                         status={isReady ? 'Ready' : 'NotReady'}
                         variant={isReady ? 'success' : 'error'}
                     />
+                    {faults.map(({ type }) => <StatusBadge key={type} status={type} variant="error" />)}
                     {spec.unschedulable && (
                         <StatusBadge status="Cordoned" variant="warning" />
                     )}
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs" role="group" aria-label="Detail sections">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -209,7 +197,8 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
+                        <button className="inspection-link" title="View pods on this node" disabled={!!isStale} onClick={handleViewPods}>Pods</button>
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -225,55 +214,40 @@ export default function NodeDetails({ node, tabContext = '' }: any) {
             {/* Content Area */}
             {activeTab === TAB_METRICS ? (
                 <NodeMetricsTab
+                    uid={node.metadata?.uid}
                     nodeName={name}
                     isStale={isStale}
                 />
             ) : activeTab === TAB_DIAGNOSTICS ? (
                 <NodeMemoryDiagnosticsTab
                     nodeName={name}
+                    node={node}
                     isStale={isStale}
                 />
             ) : (
-            <div className="h-full overflow-auto p-4">
-                {/* Capacity */}
-                <DetailSection title="Capacity">
-                    <div className="grid grid-cols-3 gap-4">
-                        <div className="text-center p-3 bg-background-dark rounded border border-border">
-                            <div className="text-lg font-bold text-gray-200">{formatCPU(capacity.cpu)}</div>
-                            <div className="text-xs text-gray-500">CPU Capacity</div>
-                            <div className="text-xs text-gray-600 mt-1">{formatCPU(allocatable.cpu)} allocatable</div>
-                        </div>
-                        <div className="text-center p-3 bg-background-dark rounded border border-border">
-                            <div className="text-lg font-bold text-gray-200">{formatBytes(capacity.memory)}</div>
-                            <div className="text-xs text-gray-500">Memory Capacity</div>
-                            <div className="text-xs text-gray-600 mt-1">{formatBytes(allocatable.memory)} allocatable</div>
-                        </div>
-                        <div className="text-center p-3 bg-background-dark rounded border border-border">
-                            <div className="text-lg font-bold text-gray-200">{capacity.pods || 'N/A'}</div>
-                            <div className="text-xs text-gray-500">Max Pods</div>
-                            <div className="text-xs text-gray-600 mt-1">{allocatable.pods} allocatable</div>
-                        </div>
-                    </div>
-                    <button
-                        onClick={handleViewPods}
-                        className="text-sm text-primary hover:text-primary/80 hover:underline mt-3"
-                    >
-                        View Pods on this Node →
-                    </button>
-                </DetailSection>
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                <NodeCapacity node={node} stale={!!isStale} onHistory={() => setActiveTab(TAB_METRICS)} />
 
                 {/* Conditions */}
                 <DetailSection title="Conditions" headerAction={renderSearch('conditions', 'Search conditions...')}>
                     <div className="space-y-2">
                         {filteredConditions.map((condition: any, idx: number) => (
                             <div key={idx} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                                <div className="flex items-center gap-2">
-                                    <StatusBadge status={condition.type} variant={getConditionVariant(condition)} />
-                                    <span className="text-sm text-gray-400">{condition.message}</span>
+                                <div className="node-condition">
+                                    <div className="inspection-line">
+                                        <StatusBadge status={`${condition.type} · ${condition.status || 'Unknown'}`} variant={getConditionVariant(condition)} />
+                                        {condition.reason && <strong>{condition.reason}</strong>}
+                                    </div>
+                                    {condition.message && <p>{condition.message}</p>}
+                                    <div className="inspection-line">
+                                        {condition.lastTransitionTime && <time title={condition.lastTransitionTime} dateTime={condition.lastTransitionTime}>
+                                            Transition · {formatAge(condition.lastTransitionTime)}
+                                        </time>}
+                                        {condition.lastHeartbeatTime && <time title={condition.lastHeartbeatTime} dateTime={condition.lastHeartbeatTime}>
+                                            Heartbeat · {formatAge(condition.lastHeartbeatTime)}
+                                        </time>}
+                                    </div>
                                 </div>
-                                <span className="text-xs text-gray-500" title={condition.lastHeartbeatTime}>
-                                    {formatAge(condition.lastHeartbeatTime)}
-                                </span>
                             </div>
                         ))}
                         {conditions.length > 0 && normalizeSearchTerm(getSectionTerm('conditions')) && filteredConditions.length === 0 && (

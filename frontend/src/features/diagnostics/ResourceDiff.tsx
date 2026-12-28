@@ -5,21 +5,16 @@ import {
     ListResourceNamesForContext
 } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
-import Tooltip from '~/components/shared/Tooltip';
+import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
+import './diagnostics.css';
 import SearchSelect from '~/components/shared/SearchSelect';
 import {
     ArrowsRightLeftIcon,
     ArrowPathIcon,
-    XMarkIcon,
-    DocumentDuplicateIcon,
-    CheckCircleIcon,
-    ExclamationCircleIcon,
-    MinusCircleIcon,
-    PlusCircleIcon,
-    ArrowsPointingInIcon,
-    Squares2X2Icon
+    XMarkIcon
 } from '@heroicons/react/24/outline';
 
+const clusterKind = (kind: string) => ['clusterrole', 'clusterrolebinding'].includes(kind.toLowerCase());
 const RESOURCE_TYPES = [
     { value: 'deployment', label: 'Deployment' },
     { value: 'statefulset', label: 'StatefulSet' },
@@ -48,435 +43,118 @@ const fetchResourceNamesByType = async (type: string, namespace: string, context
     return ListResourceNamesForContext(context, type, namespace);
 };
 
-function DiffLine({ line, sourceLineNum, targetLineNum }: { line: string; sourceLineNum: any; targetLineNum: any }) {
-    // Diff headers - no line number, distinct styling
-    if (line.startsWith('---')) {
-        return (
-            <div className="flex font-mono text-xs bg-red-900/20 text-red-400 border-b border-border">
-                <span className="w-8 border-r border-border shrink-0" />
-                <span className="w-8 border-r border-border shrink-0" />
-                <code className="pl-2 whitespace-pre select-text cursor-text font-semibold">{line}</code>
-            </div>
-        );
-    }
-    if (line.startsWith('+++')) {
-        return (
-            <div className="flex font-mono text-xs bg-green-900/20 text-green-400 border-b border-border">
-                <span className="w-8 border-r border-border shrink-0" />
-                <span className="w-8 border-r border-border shrink-0" />
-                <code className="pl-2 whitespace-pre select-text cursor-text font-semibold">{line}</code>
-            </div>
-        );
-    }
-    // Hunk headers (@@ -1,5 +1,5 @@)
-    if (line.startsWith('@@')) {
-        return (
-            <div className="flex font-mono text-xs bg-blue-900/20 text-blue-400">
-                <span className="w-8 border-r border-border shrink-0" />
-                <span className="w-8 border-r border-border shrink-0" />
-                <code className="pl-2 whitespace-pre select-text cursor-text">{line}</code>
-            </div>
-        );
-    }
-    // Addition - only target line number
-    if (line.startsWith('+')) {
-        return (
-            <div className="flex font-mono text-xs bg-green-900/30 text-green-300">
-                <span className="w-8 text-right pr-1 text-gray-600 select-none border-r border-border shrink-0" />
-                <span className="w-8 text-right pr-1 text-green-600 select-none border-r border-border shrink-0">{targetLineNum}</span>
-                <code className="pl-2 whitespace-pre select-text cursor-text">{line.substring(1)}</code>
-            </div>
-        );
-    }
-    // Deletion - only source line number
-    if (line.startsWith('-')) {
-        return (
-            <div className="flex font-mono text-xs bg-red-900/30 text-red-300">
-                <span className="w-8 text-right pr-1 text-red-600 select-none border-r border-border shrink-0">{sourceLineNum}</span>
-                <span className="w-8 text-right pr-1 text-gray-600 select-none border-r border-border shrink-0" />
-                <code className="pl-2 whitespace-pre select-text cursor-text">{line.substring(1)}</code>
-            </div>
-        );
-    }
-    // Context line (starts with space) - both line numbers
-    if (line.startsWith(' ')) {
-        return (
-            <div className="flex font-mono text-xs text-text">
-                <span className="w-8 text-right pr-1 text-gray-500 select-none border-r border-border shrink-0">{sourceLineNum}</span>
-                <span className="w-8 text-right pr-1 text-gray-500 select-none border-r border-border shrink-0">{targetLineNum}</span>
-                <code className="pl-2 whitespace-pre select-text cursor-text">{line.substring(1)}</code>
-            </div>
-        );
-    }
-    // Other lines
-    return (
-        <div className="flex font-mono text-xs text-text">
-            <span className="w-8 border-r border-border shrink-0" />
-            <span className="w-8 border-r border-border shrink-0" />
-            <code className="pl-2 whitespace-pre select-text cursor-text">{line}</code>
-        </div>
-    );
-}
+type ManifestLine = { text: string; number: number; type: 'same' | 'added' | 'removed' };
+type ManifestRow = { left?: ManifestLine; right?: ManifestLine; header?: string; block: number };
+type Field = { type: string; path: string; old?: string; new?: string };
+type Comparison = {
+    sourceYaml?: string; targetYaml?: string; unifiedDiff: string; sourceExists: boolean; targetExists: boolean;
+    changes?: Field[]; hasChanges: boolean; changeCount: number;
+};
 
-// Parse @@ hunk header to extract starting line numbers
-function parseHunkHeader(line: string) {
-    // Format: @@ -startSource,countSource +startTarget,countTarget @@
-    const match = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (match) {
-        return {
-            sourceStart: parseInt(match[1], 10),
-            targetStart: parseInt(match[2], 10)
-        };
-    }
-    return null;
-}
-
-function UnifiedDiffView({ diffLines }: { diffLines: string[] }) {
-    // Process diff lines and compute line numbers
-    const processedLines = useMemo(() => {
-        const result = [];
-        let sourceLineNum = 0;
-        let targetLineNum = 0;
-
-        for (const line of diffLines) {
-            // Parse hunk headers to reset line numbers
-            if (line.startsWith('@@')) {
-                const hunk = parseHunkHeader(line);
-                if (hunk) {
-                    sourceLineNum = hunk.sourceStart - 1; // -1 because we increment before use
-                    targetLineNum = hunk.targetStart - 1;
-                }
-                result.push({ line, sourceLineNum: null, targetLineNum: null });
-                continue;
-            }
-
-            // Headers - no line numbers
-            if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('\\')) {
-                result.push({ line, sourceLineNum: null, targetLineNum: null });
-                continue;
-            }
-
-            // Deletion - increment source only
-            if (line.startsWith('-')) {
-                sourceLineNum++;
-                result.push({ line, sourceLineNum, targetLineNum: null });
-                continue;
-            }
-
-            // Addition - increment target only
-            if (line.startsWith('+')) {
-                targetLineNum++;
-                result.push({ line, sourceLineNum: null, targetLineNum });
-                continue;
-            }
-
-            // Context line - increment both
-            if (line.startsWith(' ')) {
-                sourceLineNum++;
-                targetLineNum++;
-                result.push({ line, sourceLineNum, targetLineNum });
-                continue;
-            }
-
-            // Other lines
-            result.push({ line, sourceLineNum: null, targetLineNum: null });
-        }
-
-        return result;
-    }, [diffLines]);
-
-    if (processedLines.length === 0) {
-        return (
-            <div className="border border-border rounded overflow-hidden">
-                <div className="bg-surface px-3 py-2 text-sm font-medium border-b border-border">
-                    Unified Diff
-                </div>
-                <div className="p-4 text-center text-gray-500">
-                    No differences to show
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="border border-border rounded overflow-hidden">
-            <div className="bg-surface px-3 py-2 text-sm font-medium border-b border-border">
-                Unified Diff
-            </div>
-            <div className="overflow-auto max-h-[60vh]">
-                {processedLines.map((item: any, index: number) => (
-                    <DiffLine
-                        key={index}
-                        line={item.line}
-                        sourceLineNum={item.sourceLineNum}
-                        targetLineNum={item.targetLineNum}
-                    />
-                ))}
-            </div>
-        </div>
-    );
-}
-
-function ChangesSummary({ changes }: { changes: any[] }) {
-    if (!changes || changes.length === 0) return null;
-
-    const grouped = {
-        added: changes.filter((c: any) => c.type === 'added'),
-        removed: changes.filter((c: any) => c.type === 'removed'),
-        changed: changes.filter((c: any) => c.type === 'changed')
-    };
-
-    return (
-        <div className="border border-border rounded overflow-hidden">
-            <div className="bg-surface px-3 py-2 text-sm font-medium border-b border-border">
-                Structured Changes ({changes.length})
-            </div>
-            <div className="max-h-64 overflow-auto">
-                {grouped.added.length > 0 && (
-                    <div className="border-b border-border">
-                        <div className="px-3 py-1.5 bg-green-900/20 text-green-400 text-xs font-medium flex items-center gap-1.5">
-                            <PlusCircleIcon className="h-4 w-4" />
-                            Added ({grouped.added.length})
-                        </div>
-                        {grouped.added.map((c: any, i: number) => (
-                            <div key={i} className="px-3 py-1 text-xs font-mono border-b border-border/50 last:border-0">
-                                <span className="text-gray-400">{c.path}:</span>
-                                <span className="text-green-300 ml-2">{c.new}</span>
-                            </div>
-                        ))}
-                    </div>
-                )}
-                {grouped.removed.length > 0 && (
-                    <div className="border-b border-border">
-                        <div className="px-3 py-1.5 bg-red-900/20 text-red-400 text-xs font-medium flex items-center gap-1.5">
-                            <MinusCircleIcon className="h-4 w-4" />
-                            Removed ({grouped.removed.length})
-                        </div>
-                        {grouped.removed.map((c: any, i: number) => (
-                            <div key={i} className="px-3 py-1 text-xs font-mono border-b border-border/50 last:border-0">
-                                <span className="text-gray-400">{c.path}:</span>
-                                <span className="text-red-300 ml-2">{c.old}</span>
-                            </div>
-                        ))}
-                    </div>
-                )}
-                {grouped.changed.length > 0 && (
-                    <div>
-                        <div className="px-3 py-1.5 bg-amber-900/20 text-amber-400 text-xs font-medium flex items-center gap-1.5">
-                            <ArrowsRightLeftIcon className="h-4 w-4" />
-                            Changed ({grouped.changed.length})
-                        </div>
-                        {grouped.changed.map((c: any, i: number) => (
-                            <div key={i} className="px-3 py-1 text-xs font-mono border-b border-border/50 last:border-0">
-                                <span className="text-gray-400">{c.path}:</span>
-                                <span className="text-red-300 ml-2 line-through">{c.old}</span>
-                                <span className="text-gray-500 mx-1">-&gt;</span>
-                                <span className="text-green-300">{c.new}</span>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-}
-
-// Parse unified diff into side-by-side aligned lines
-// Groups consecutive deletions and additions to show changes on same row
-function parseDiffToSideBySide(unifiedDiff: string) {
-    if (!unifiedDiff) return { left: [], right: [] };
-
-    // Split and filter out trailing empty lines from split
-    const rawLines = unifiedDiff.split('\n');
-    const lines = rawLines.filter((line: string, idx: number) => {
-        // Keep all lines except trailing empty string from split
-        if (idx === rawLines.length - 1 && line === '') return false;
-        return true;
-    });
-
-    const left = [];  // Source (deletions shown here)
-    const right = []; // Target (additions shown here)
-
-    let leftLineNum = 0;
-    let rightLineNum = 0;
-    let i = 0;
-
-    while (i < lines.length) {
+function manifestRows(result: Comparison, split: boolean) {
+    const rows: ManifestRow[] = [];
+    let from = 0, to = 0, block = 0;
+    const lines = result.unifiedDiff ? result.unifiedDiff.trimEnd().split('\n') :
+        (result.sourceYaml || '').trimEnd().split('\n').map(line => ' ' + line);
+    for (let i = 0; i < lines.length;) {
         const line = lines[i];
-
-        // Skip diff headers and "no newline" markers
-        if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('@@') || line.startsWith('\\')) {
+        if (i < 2 && (line.startsWith('--- ') || line.startsWith('+++ '))) { i++; continue; }
+        const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+        if (hunk) {
+            from = Number(hunk[1]) - 1;
+            to = Number(hunk[2]) - 1;
+            rows.push({ header: line, block: 0 });
             i++;
-            continue;
-        }
-
-        // Collect consecutive deletions
-        const deletions = [];
-        while (i < lines.length && lines[i].startsWith('-')) {
-            deletions.push(lines[i].substring(1));
-            i++;
-        }
-
-        // Collect consecutive additions
-        const additions = [];
-        while (i < lines.length && lines[i].startsWith('+')) {
-            additions.push(lines[i].substring(1));
-            i++;
-        }
-
-        // If we found deletions or additions, pair them up
-        if (deletions.length > 0 || additions.length > 0) {
-            const maxLen = Math.max(deletions.length, additions.length);
-            for (let j = 0; j < maxLen; j++) {
-                const hasDeletion = j < deletions.length;
-                const hasAddition = j < additions.length;
-
-                if (hasDeletion) leftLineNum++;
-                if (hasAddition) rightLineNum++;
-
-                left.push({
-                    lineNum: hasDeletion ? leftLineNum : null,
-                    content: hasDeletion ? deletions[j] : '',
-                    type: hasDeletion ? 'removed' : 'empty'
-                });
-                right.push({
-                    lineNum: hasAddition ? rightLineNum : null,
-                    content: hasAddition ? additions[j] : '',
-                    type: hasAddition ? 'added' : 'empty'
-                });
+        } else if (/^[+-]/.test(line)) {
+            // Pair only adjacent removals/insertions. Shared lines consume
+            // one line on each side, even after unequal runs of edits.
+            const left: ManifestLine[] = [], right: ManifestLine[] = [];
+            block++;
+            while (i < lines.length && /^[+-]/.test(lines[i])) {
+                const change = lines[i++];
+                if (change[0] === '-') left.push({ text: change.slice(1), number: ++from, type: 'removed' });
+                else right.push({ text: change.slice(1), number: ++to, type: 'added' });
             }
-            continue;
-        }
-
-        // Context line (starts with space) or other
-        if (line.startsWith(' ')) {
-            leftLineNum++;
-            rightLineNum++;
-            left.push({
-                lineNum: leftLineNum,
-                content: line.substring(1),
-                type: 'context'
-            });
-            right.push({
-                lineNum: rightLineNum,
-                content: line.substring(1),
-                type: 'context'
-            });
+            if (split) {
+                for (let j = 0; j < Math.max(left.length, right.length); j++) rows.push({ left: left[j], right: right[j], block });
+            } else {
+                left.forEach(item => rows.push({ left: item, block }));
+                right.forEach(item => rows.push({ right: item, block }));
+            }
         } else {
-            // Other lines (possibly empty or unknown format) - treat as context
-            leftLineNum++;
-            rightLineNum++;
-            left.push({
-                lineNum: leftLineNum,
-                content: line,
-                type: 'context'
-            });
-            right.push({
-                lineNum: rightLineNum,
-                content: line,
-                type: 'context'
-            });
+            const text = line.startsWith(' ') ? line.slice(1) : line;
+            rows.push({ block: 0, left: { number: ++from, text, type: 'same' }, right: { number: ++to, text, type: 'same' } });
+            i++;
         }
-        i++;
     }
-
-    return { left, right };
+    return rows;
 }
 
-function SplitDiffLine({ line, side }: { line: any; side: string }) {
-    const bgClass = line.type === 'removed' ? 'bg-red-900/30' :
-                    line.type === 'added' ? 'bg-green-900/30' :
-                    line.type === 'empty' ? 'bg-gray-800/30' : '';
-    const textClass = line.type === 'removed' ? 'text-red-300' :
-                      line.type === 'added' ? 'text-green-300' :
-                      line.type === 'empty' ? '' : 'text-text';
-
-    return (
-        <div className={`flex font-mono text-xs ${bgClass} ${textClass}`}>
-            <span className="w-8 text-right pr-1 text-gray-500 select-none border-r border-border shrink-0">
-                {line.lineNum || ''}
-            </span>
-            <code className="pl-2 whitespace-pre select-text cursor-text">{line.content}</code>
-        </div>
-    );
+function CodeCell({ item, unified }: { item?: ManifestLine; unified?: ManifestRow }) {
+    return <div className="manifest-cell" data-change={item?.type || 'gap'}>
+        <span>{unified ? unified.left?.number : item?.number}</span>
+        {unified && <span>{unified.right?.number}</span>}
+        <span>{item?.type === 'added' ? '+' : item?.type === 'removed' ? '−' : ''}</span>
+        <code>{item?.text}</code>
+    </div>;
 }
 
-function SplitDiffView({ unifiedDiff, sourceName, targetName, sourceContext, targetContext }: { unifiedDiff: string; sourceName: string; targetName: string; sourceContext: string; targetContext: string }) {
-    const { left, right } = useMemo(() => parseDiffToSideBySide(unifiedDiff), [unifiedDiff]);
-    const leftRef = useRef<HTMLDivElement>(null);
-    const rightRef = useRef<HTMLDivElement>(null);
-    const syncingRef = useRef(false);
-
-    // Show context prefix when contexts differ
-    const showContexts = sourceContext && targetContext && sourceContext !== targetContext;
-    const sourceLabel = showContexts ? `[${sourceContext}] ${sourceName}` : sourceName;
-    const targetLabel = showContexts ? `[${targetContext}] ${targetName}` : targetName;
-
-    // Synchronized scrolling handler
-    const handleScroll = useCallback((source: string) => {
-        if (syncingRef.current) return;
-        syncingRef.current = true;
-
-        const sourceEl = source === 'left' ? leftRef.current : rightRef.current;
-        const targetEl = source === 'left' ? rightRef.current : leftRef.current;
-
-        if (sourceEl && targetEl) {
-            targetEl.scrollTop = sourceEl.scrollTop;
-        }
-
-        // Use requestAnimationFrame to avoid recursive scroll events
-        requestAnimationFrame(() => {
-            syncingRef.current = false;
-        });
-    }, []);
-
-    if (left.length === 0 && right.length === 0) {
-        return (
-            <div className="p-4 text-center text-gray-500">
-                No differences found - resources are identical
-            </div>
-        );
+function DiffReview({ result, left, right }: { result: Comparison; left: string; right: string }) {
+    const [mode, setMode] = useState('split');
+    const [onlyChanges, setOnlyChanges] = useState(false);
+    const [current, setCurrent] = useState(0);
+    const list = useRef<VirtuosoHandle>(null);
+    const fields = useMemo(() => [...result.changes || []].sort((a,b) => a.type.localeCompare(b.type) || a.path.localeCompare(b.path)), [result]);
+    const rows = useMemo(() => manifestRows(result, mode === 'split').filter(row => !onlyChanges || row.block), [result, onlyChanges, mode]);
+    const steps = useMemo(() => mode === 'changes' ? fields.map((_, i) => i)
+        : rows.flatMap((row, i) => row.block && row.block !== rows[i-1]?.block ? [i] : []), [fields, rows, mode]);
+    useEffect(() => {
+        setCurrent(0);
+        list.current?.scrollToIndex({ index: 0 });
+    }, [mode, onlyChanges, result]);
+    function move(by: number) {
+        if (!steps.length) return;
+        const next = (current + by + steps.length) % steps.length;
+        setCurrent(next);
+        list.current?.scrollToIndex({ index: steps[next], align: 'center' });
     }
-
-    return (
-        <div className="grid grid-cols-2 gap-0 border border-border rounded">
-            {/* Left side - Source */}
-            <div className="border-r border-border flex flex-col min-w-0">
-                <div className="bg-red-900/20 px-3 py-2 text-sm font-medium border-b border-border text-red-300 shrink-0 truncate">
-                    Source: {sourceLabel}
-                </div>
-                <div
-                    ref={leftRef}
-                    onScroll={() => handleScroll('left')}
-                    className="overflow-auto flex-1"
-                    style={{ maxHeight: '60vh' }}
-                >
-                    {left.map((line: any, idx: number) => (
-                        <SplitDiffLine key={idx} line={line} side="left" />
-                    ))}
-                </div>
+    return <section className="manifest-review" aria-label="Comparison" tabIndex={0} onKeyDown={event => {
+        if (!['ArrowDown', 'ArrowUp'].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+        event.preventDefault();
+        move(event.key === 'ArrowDown' ? 1 : -1);
+    }}>
+        <div className="diagnostic-tools">
+            {(!result.sourceExists || !result.targetExists) && <span className="inspection-warning">
+                {[!result.sourceExists && 'Source not found', !result.targetExists && 'Target not found'].filter(Boolean).join(' · ')}
+            </span>}
+            {result.sourceExists && result.targetExists && <b>{result.hasChanges ? `${result.changeCount} differences found` : 'Resources are identical'}</b>}
+            <div className="workspace-segment">
+                {['Split', 'Unified', 'Changes'].map(label => <button key={label} aria-pressed={mode === label.toLowerCase()}
+                    onClick={() => setMode(label.toLowerCase())}>{label}</button>)}
             </div>
-            {/* Right side - Target */}
-            <div className="flex flex-col min-w-0">
-                <div className="bg-green-900/20 px-3 py-2 text-sm font-medium border-b border-border text-green-300 shrink-0 truncate">
-                    Target: {targetLabel}
-                </div>
-                <div
-                    ref={rightRef}
-                    onScroll={() => handleScroll('right')}
-                    className="overflow-auto flex-1"
-                    style={{ maxHeight: '60vh' }}
-                >
-                    {right.map((line: any, idx: number) => (
-                        <SplitDiffLine key={idx} line={line} side="right" />
-                    ))}
-                </div>
-            </div>
+            {mode !== 'changes' && <label><input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />Changes only</label>}
+            <span className="ml-auto" role="status">{steps.length ? `${current+1} / ${steps.length} ${mode === 'changes' ? 'fields' : 'blocks'}` : 'No changes'}</span>
+            <button className="workspace-control" onClick={() => move(-1)} aria-label="Previous change" disabled={!steps.length}>↑</button>
+            <button className="workspace-control" onClick={() => move(1)} aria-label="Next change" disabled={!steps.length}>↓</button>
         </div>
-    );
+        <div className="manifest-pair manifest-labels"><b>{left}</b><b>{right}</b></div>
+        {mode === 'changes' ? <Virtuoso ref={list} key={mode} data={fields} itemContent={(index, change) =>
+            <div className="manifest-field" aria-current={index === current}>
+                <b>{change.type} · {change.path}</b>
+                <div className="manifest-pair"><code>{change.old ?? '—'}</code><code>{change.new ?? '—'}</code></div>
+            </div>} /> :
+            <Virtuoso ref={list} key={mode} data={rows} itemContent={(_, row) =>
+                row.header ? <code>{row.header}</code> :
+                <div className={mode === 'split' ? 'manifest-pair' : 'manifest-unified'} aria-current={row.block === current + 1}>
+                    {mode === 'split' ? <><CodeCell item={row.left} /><CodeCell item={row.right} /></> : <CodeCell unified={row} item={row.left || row.right} />}
+                </div>} />}
+    </section>;
 }
 
 function ResourceSelector({ id, label, data, onChange, contexts = [], defaultNamespaces = [] }: { id: string; label: string; data: any; onChange: (data: any) => void; contexts?: string[]; defaultNamespaces?: string[] }) {
+    const scopeKey = useRef(0);
+    const [notice, setNotice] = useState('');
+    const [nsError, setNsError] = useState('');
     const contextOptions = useMemo(() => ['', ...contexts], [contexts]);
     const [availableResources, setAvailableResources] = useState<string[]>([]);
     const [loadingResources, setLoadingResources] = useState(false);
@@ -485,6 +163,9 @@ function ResourceSelector({ id, label, data, onChange, contexts = [], defaultNam
 
     // Fetch namespaces when context changes
     useEffect(() => {
+        let mounted = true;
+        setNsError('');
+        setNamespaceOptions([]);
         const fetchNamespaces = async () => {
             setLoadingNamespaces(true);
             try {
@@ -493,24 +174,28 @@ function ResourceSelector({ id, label, data, onChange, contexts = [], defaultNam
                     .map((ns: any) => ns.metadata?.name)
                     .filter(Boolean)
                     .sort();
-                setNamespaceOptions(namespaceNames);
+                if (mounted) setNamespaceOptions(namespaceNames);
             } catch (err: any) {
-                console.error('[ResourceDiff] Failed to fetch namespaces:', err);
-                // Fall back to default namespaces on error
-                setNamespaceOptions(defaultNamespaces);
+                if (!mounted) return;
+                setNsError('Namespace list unavailable · ' + String(err));
+                if (!data.context) setNamespaceOptions(defaultNamespaces);
             } finally {
-                setLoadingNamespaces(false);
+                if (mounted) setLoadingNamespaces(false);
             }
         };
         fetchNamespaces();
+        return () => { mounted = false; };
     }, [data.context, defaultNamespaces]);
 
     // Fetch function that can be called on mount and on dropdown open
     const fetchResources = useCallback(async () => {
         // Cluster-scoped resources don't need namespace
-        const isClusterScoped = data.kind === 'clusterrole' || data.kind === 'clusterrolebinding';
+        const id = ++scopeKey.current;
+        setNotice('');
+        const isClusterScoped = clusterKind(data.kind);
         if (!data.kind || (!isClusterScoped && !data.namespace)) {
             setAvailableResources([]);
+            setLoadingResources(false);
             return;
         }
 
@@ -522,32 +207,36 @@ function ResourceSelector({ id, label, data, onChange, contexts = [], defaultNam
                 .map((r: any) => r.name)
                 .filter(Boolean)
                 .sort();
-            setAvailableResources(resourceNames);
+            if (id === scopeKey.current) setAvailableResources(resourceNames);
         } catch (err: any) {
-            console.error('[ResourceDiff] Failed to fetch resources:', err);
+            if (id !== scopeKey.current) return;
+            setNotice('Resource list unavailable · ' + String(err));
             setAvailableResources([]);
         } finally {
-            setLoadingResources(false);
+            if (id === scopeKey.current) setLoadingResources(false);
         }
     }, [data.kind, data.namespace, data.context]);
 
     // Fetch on mount and when type/namespace/context changes
     useEffect(() => {
+        setAvailableResources([]);
         fetchResources();
+        return () => { scopeKey.current++; };
     }, [fetchResources]);
 
     return (
         <div className="space-y-2">
             <h3 className="text-sm font-medium text-text">{label}</h3>
+            {(notice || nsError) && <div className="diagnostic-notices">{notice || nsError}</div>}
             <div className="grid grid-cols-2 gap-2">
                 {contexts.length > 1 && (
-                    <div className="col-span-2">
+                    <div>
                         <label className="block text-xs text-gray-400 mb-1">Context</label>
                         <SearchSelect
                             key={`${id}-context`}
                             options={contextOptions}
                             value={data.context}
-                            onChange={(val: any) => onChange({ ...data, context: val })}
+                            onChange={(val: any) => onChange({ ...data, context: val, name: '' })}
                             placeholder="(Current)"
                             getOptionLabel={(ctx: any) => ctx === '' ? '(Current)' : ctx}
                             preserveOrder={true}
@@ -574,13 +263,13 @@ function ResourceSelector({ id, label, data, onChange, contexts = [], defaultNam
                     <SearchSelect
                         key={`${id}-namespace`}
                         options={namespaceOptions}
-                        value={data.namespace}
+                        value={clusterKind(data.kind) ? 'Cluster scope' : data.namespace}
                         onChange={(val: any) => onChange({ ...data, namespace: val, name: '' })}
                         placeholder={loadingNamespaces ? "Loading..." : "Select namespace..."}
-                        disabled={loadingNamespaces}
+                        disabled={loadingNamespaces || clusterKind(data.kind)}
                     />
                 </div>
-                <div className="col-span-2">
+                <div>
                     <label className="block text-xs text-gray-400 mb-1">
                         Name {loadingResources && <span className="text-gray-500">(loading...)</span>}
                     </label>
@@ -630,252 +319,94 @@ export default function ResourceDiff({
         ...initialTarget
     });
 
-    const [result, setResult] = useState<any>(null);
+    const [result, setResult] = useState<Comparison | null>(null);
+    const [editing, setEditing] = useState(true);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState('unified'); // 'unified' | 'split' | 'changes'
+    const [managed, setManaged] = useState(false);
+    const sequence = useRef(0);
+    const sourceCtx = source.context || currentContext;
+    const targetCtx = target.context || currentContext;
+    const scope = (item: typeof source) => clusterKind(item.kind) ? '' : item.namespace;
+    const identity = (item: typeof source) => [item.context || currentContext, scope(item) || 'Cluster', item.kind, item.name].join(' / ');
 
-    // Track if we should auto-run diff when both source and target are provided
-    const autoRunRef = useRef(false);
-
-    // Update state when initial props change (e.g., when navigating from comparison menu)
+    function invalidate() {
+        sequence.current++;
+        setLoading(false);
+        setResult(null);
+        setError(null);
+        setEditing(true);
+    }
     useEffect(() => {
-        if (initialSource && (initialSource.name || initialSource.kind)) {
-            setSource((prev: any) => ({
-                ...prev,
-                context: initialSource.context || '',
-                kind: initialSource.kind || prev.kind,
-                namespace: initialSource.namespace || prev.namespace,
-                name: initialSource.name || ''
-            }));
-            // If both source and target have names, auto-run the diff
-            if (initialSource.name && initialTarget?.name) {
-                autoRunRef.current = true;
-            }
-        }
-    }, [initialSource?.context, initialSource?.kind, initialSource?.namespace, initialSource?.name]);
+        invalidate();
+        return () => { sequence.current++; };
+    }, [currentContext]);
 
-    useEffect(() => {
-        if (initialTarget && (initialTarget.name || initialTarget.kind)) {
-            setTarget((prev: any) => ({
-                ...prev,
-                context: initialTarget.context || '',
-                kind: initialTarget.kind || prev.kind,
-                namespace: initialTarget.namespace || prev.namespace,
-                name: initialTarget.name || ''
-            }));
-        }
-    }, [initialTarget?.context, initialTarget?.kind, initialTarget?.namespace, initialTarget?.name]);
-
-    const performDiff = useCallback(async () => {
-        if (!source.name || !target.name) {
-            setError('Both source and target resource names are required');
-            return;
-        }
-
+    async function compare(from = source, to = target, include = managed) {
+        if (!from.name || !to.name || !currentContext) return;
+        const ticket = ++sequence.current;
         setLoading(true);
         setError(null);
-
-        // Use currentContext when context is empty (meaning "current")
-        const sourceCtx = source.context || currentContext;
-        const targetCtx = target.context || currentContext;
-
+        setResult(null);
         try {
-            const diffResult = await DiffResources(
-                sourceCtx,
-                source.namespace,
-                source.kind,
-                source.name,
-                targetCtx,
-                target.namespace,
-                target.kind,
-                target.name,
-                [] // Use default ignore fields
+            const diff = await DiffResources(
+                from.context || currentContext, scope(from), from.kind, from.name,
+                to.context || currentContext, scope(to), to.kind, to.name,
+                include ? ['metadata.annotations.kubectl.kubernetes.io/last-applied-configuration'] : []
             );
-            setResult(diffResult);
-        } catch (err: any) {
-            setError((err as any)?.message || 'Failed to compare resources');
-            setResult(null);
+            if (ticket !== sequence.current) return;
+            setResult(diff);
+            setEditing(false);
+        } catch (err) {
+            if (ticket !== sequence.current) return;
+            setError(String(err));
+            setEditing(true);
         } finally {
-            setLoading(false);
+            if (ticket === sequence.current) setLoading(false);
         }
-    }, [source, target, currentContext]);
+    }
 
-    // Auto-run diff when both source and target are provided via initial props
+    // Keep the identities passed by an object shortcut, even when the two
+    // objects live in different clusters or only the target has changed.
     useEffect(() => {
-        if (autoRunRef.current && source.name && target.name) {
-            autoRunRef.current = false;
-            performDiff();
-        }
-    }, [source.name, target.name, performDiff]);
+        if (!initialSource.name && !initialTarget.name && !initialSource.kind && !initialTarget.kind) return;
+        const from = { ...source, ...initialSource }, to = { ...target, ...initialTarget };
+        invalidate();
+        setSource(from);
+        setTarget(to);
+        if (initialSource.name && initialTarget.name) void compare(from, to);
+    }, [initialSource.context, initialSource.kind, initialSource.namespace, initialSource.name,
+        initialTarget.context, initialTarget.kind, initialTarget.namespace, initialTarget.name]);
 
-    const diffLines = useMemo(() => {
-        if (!result?.unifiedDiff) return [];
-        return result.unifiedDiff.split('\n');
-    }, [result]);
-
-    return (
-        <div className="h-full flex flex-col bg-background text-text">
-            {/* Header */}
-            <div className="flex-shrink-0 border-b border-border p-4">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold flex items-center gap-2">
-                        <ArrowsRightLeftIcon className="h-5 w-5 text-purple-400" />
-                        Resource Diff
-                    </h2>
-                    {onClose && (
-                        <button
-                            onClick={onClose}
-                            className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                        >
-                            <XMarkIcon className="h-5 w-5" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Source and Target Selectors */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
-                    <ResourceSelector
-                        key="source"
-                        id="source"
-                        label="Source Resource"
-                        data={source}
-                        onChange={setSource}
-                        contexts={contexts}
-                        defaultNamespaces={namespaceOptions}
-                    />
-                    <ResourceSelector
-                        key="target"
-                        id="target"
-                        label="Target Resource"
-                        data={target}
-                        onChange={setTarget}
-                        contexts={contexts}
-                        defaultNamespaces={namespaceOptions}
-                    />
-                </div>
-
-                <div className="flex items-center justify-between">
-                    <button
-                        onClick={performDiff}
-                        disabled={loading || !source.name || !target.name}
-                        className="px-4 py-2 bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed rounded text-sm font-medium text-white flex items-center gap-2 transition-colors"
-                    >
-                        {loading ? (
-                            <ArrowPathIcon className="h-4 w-4 animate-spin" />
-                        ) : (
-                            <ArrowsRightLeftIcon className="h-4 w-4" />
-                        )}
-                        Compare
-                    </button>
-
-                    {result && (
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setViewMode('unified')}
-                                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                                    viewMode === 'unified'
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:bg-white/10'
-                                }`}
-                            >
-                                <ArrowsPointingInIcon className="h-4 w-4" />
-                                Unified
-                            </button>
-                            <button
-                                onClick={() => setViewMode('split')}
-                                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                                    viewMode === 'split'
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:bg-white/10'
-                                }`}
-                            >
-                                <Squares2X2Icon className="h-4 w-4" />
-                                Split
-                            </button>
-                            <button
-                                onClick={() => setViewMode('changes')}
-                                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                                    viewMode === 'changes'
-                                        ? 'bg-primary text-white'
-                                        : 'text-gray-400 hover:bg-white/10'
-                                }`}
-                            >
-                                <DocumentDuplicateIcon className="h-4 w-4" />
-                                Changes
-                            </button>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Error Display */}
-            {error && (
-                <div className="flex-shrink-0 p-4 bg-red-900/20 border-b border-red-800/50 text-red-400 text-sm flex items-center gap-2">
-                    <ExclamationCircleIcon className="h-5 w-5 flex-shrink-0" />
-                    {error}
-                </div>
-            )}
-
-            {/* Result Summary */}
-            {result && (
-                <div className="flex-shrink-0 p-3 border-b border-border bg-surface">
-                    <div className="flex items-center gap-4 text-sm">
-                        {!result.sourceExists && (
-                            <span className="text-amber-400 flex items-center gap-1">
-                                <ExclamationCircleIcon className="h-4 w-4" />
-                                Source not found
-                            </span>
-                        )}
-                        {!result.targetExists && (
-                            <span className="text-amber-400 flex items-center gap-1">
-                                <ExclamationCircleIcon className="h-4 w-4" />
-                                Target not found
-                            </span>
-                        )}
-                        {result.sourceExists && result.targetExists && (
-                            result.hasChanges ? (
-                                <span className="text-amber-400 flex items-center gap-1">
-                                    <ArrowsRightLeftIcon className="h-4 w-4" />
-                                    {result.changeCount} differences found
-                                </span>
-                            ) : (
-                                <span className="text-green-400 flex items-center gap-1">
-                                    <CheckCircleIcon className="h-4 w-4" />
-                                    Resources are identical
-                                </span>
-                            )
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {/* Diff Content */}
-            <div className="flex-1 min-h-0 overflow-auto p-4">
-                {loading ? (
-                    <div className="flex items-center justify-center h-32">
-                        <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
-                    </div>
-                ) : !result ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <ArrowsRightLeftIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>Select two resources to compare</p>
-                    </div>
-                ) : viewMode === 'changes' ? (
-                    <ChangesSummary changes={result.changes} />
-                ) : viewMode === 'split' ? (
-                    <SplitDiffView
-                        key={`${source.context}-${source.name}-${target.context}-${target.name}`}
-                        unifiedDiff={result.unifiedDiff}
-                        sourceName={`${source.namespace}/${source.name}`}
-                        targetName={`${target.namespace}/${target.name}`}
-                        sourceContext={source.context || currentContext}
-                        targetContext={target.context || currentContext}
-                    />
-                ) : (
-                    <UnifiedDiffView diffLines={diffLines} />
-                )}
-            </div>
+    return <div className="diagnostic-workspace">
+        <header className="workspace-page-head">
+            <h1><ArrowsRightLeftIcon className="h-5 w-5 text-blue-400"/>Resource Diff</h1>
+            {result && <button onClick={() => setEditing(!editing)} aria-expanded={editing}>{editing ? 'Hide selectors' : 'Edit selection'}</button>}
+            <button disabled={loading} onClick={() => {
+                setSource(target);
+                setTarget(source);
+                if (result) void compare(target, source);
+            }}>Swap</button>
+            <button className="workspace-control primary" disabled={loading || !sourceCtx || !targetCtx || !source.name || !target.name}
+                onClick={() => compare()}>{loading && <ArrowPathIcon className="h-4 w-4 animate-spin" />}{loading ? 'Comparing…' : 'Compare'}</button>
+            {onClose && <button aria-label="Close comparison" onClick={onClose}><XMarkIcon className="h-4 w-4" /></button>}
+        </header>
+        {editing && <div className="grid grid-cols-1 md:grid-cols-2 gap-5 px-4 pt-3">
+            <ResourceSelector id="source" label={`Source · ${sourceCtx || 'No context'}`} data={source}
+                onChange={(next: typeof source) => { invalidate(); setSource(next); }} contexts={contexts} defaultNamespaces={namespaceOptions}/>
+            <ResourceSelector id="target" label={`Target · ${targetCtx || 'No context'}`} data={target}
+                onChange={(next: typeof target) => { invalidate(); setTarget(next); }} contexts={contexts} defaultNamespaces={namespaceOptions}/>
+        </div>}
+        <div className="diagnostic-tools">
+            <label><input type="checkbox" checked={managed} disabled={loading} onChange={e => {
+                setManaged(e.target.checked);
+                if (result) void compare(source, target, e.target.checked);
+            }}/>Include server-managed fields and status</label>
+            <span className="text-gray-400">Last-applied configuration excluded</span>
+            {[source.kind, target.kind].some(kind => kind.toLowerCase() === 'secret') && <b>Secret values and annotations masked</b>}
         </div>
-    );
+        {error && <div role="alert" className="diagnostic-notices">{error}</div>}
+        {result ? <DiffReview result={result} left={identity(source)} right={identity(target)} /> :
+            <div className="flex items-center justify-center h-32 text-gray-500">{loading ? 'Comparing resources…' : 'Select two resources to compare'}</div>}
+    </div>;
 }

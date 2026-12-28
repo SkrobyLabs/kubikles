@@ -1,0 +1,31 @@
+.ai-panel { max-width: 75%; }
+.ai-panel > div:last-child { min-width: 0; }
+.ai-panel button:disabled { opacity: .5; cursor: not-allowed; }
+.ai-panel :is(.text-gray-400,.text-gray-500,.text-gray-600) { color: var(--workspace-muted); }
+.ai-composer {
+    padding: 11px 12px 14px; border-top: 1px solid var(--workspace-rule); color: var(--workspace-muted);
+    display: grid; gap: 7px; grid-template-columns: minmax(0,1fr); font-size: 12px; background: var(--color-surface);
+}
+.ai-destination { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; overflow-wrap: anywhere; }
+.ai-destination strong { color: var(--color-text); }
+.ai-composer textarea {
+    line-height: 19px; border: 1px solid var(--workspace-rule); border-radius: 7px; padding: 7px 9px;
+    font-size: 13px; background: var(--color-background); color: var(--color-text);
+    flex: 1; min-width: 0; resize: none; min-height: 35px;
+}
+.ai-composer textarea:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.ai-excerpts { max-height: 23vh; overflow: auto; }
+.ai-excerpts label { cursor: pointer; display: block; padding-top: 5px; overflow-wrap: anywhere; }
+.ai-excerpts pre,.ai-review pre {
+    font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-background);
+    color: var(--color-text); padding: 7px 9px; border-radius: 6px; margin-top: 4px;
+}
+.ai-excerpts pre { max-height: 8em; overflow: auto; }
+.ai-review h3 { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ai-review-line { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 8px; }
+.ai-review-line button { font-size: 12px; color: var(--workspace-muted); }
+.ai-review .draft-target { max-height: 22vh; overflow: auto; }
+[data-drawer] .ai-panel {
+    position: absolute; inset: var(--workspace-strip) 0 0 auto; height: auto;
+    max-width: 100%; z-index: 40; box-shadow: -3px 0 9px #0a163022;
+}

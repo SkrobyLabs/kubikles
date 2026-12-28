@@ -1,3 +1,5 @@
+import { defaultResourceMeterMode } from './resourceMeter';
+
 // Configuration schema - single source of truth for property metadata
 export const configSchema: Record<string, any> = {
     plugins: {
@@ -5,6 +7,24 @@ export const configSchema: Record<string, any> = {
     },
     app: {
         _meta: { label: 'App', description: 'Application information and diagnostics' },
+        startup: {
+            type: 'enum',
+            label: 'On startup',
+            description: 'Restore the last cluster and view, reopen all context tabs or choose a cluster before loading resources.',
+            options: [
+                { value: 'last', label: 'Last context' },
+                { value: 'tabs', label: 'Restore context tabs' },
+                { value: 'pick', label: 'Choose a context' },
+            ],
+            default: 'last'
+        },
+        restorePins: {
+            type: 'boolean',
+            label: 'Include pinned inspectors',
+            description: 'Remember resource names, namespaces and identifiers on this desktop. Open each reference to check its live identity.',
+            subtext: 'Shell sessions, log streams, form contents and unsaved edits are never restored.',
+            default: false
+        },
         crashLogPath: {
             type: 'readonly',
             label: 'Crash Log Location',
@@ -26,6 +46,16 @@ export const configSchema: Record<string, any> = {
     },
     logs: {
         _meta: { label: 'Logs', description: 'Log viewer settings' },
+        liveLines: {
+            type: 'number',
+            label: 'Live line limit',
+            description: 'Target lines kept per newly opened log stream. The oldest lines are trimmed in batches.',
+            subtext: 'Loading all logs or fetching older pages can retain more history.',
+            min: 1000,
+            max: 50000,
+            step: 1000,
+            default: 50000
+        },
         lineWrap: {
             type: 'boolean',
             label: 'Line Wrap',
@@ -124,7 +154,7 @@ export const configSchema: Record<string, any> = {
         connectionTestTimeoutSeconds: {
             type: 'number',
             label: 'Connection Test Timeout',
-            description: 'When switching contexts, a connectivity check runs first to fail fast if cluster is unreachable',
+            description: 'Deadline for the background API check when switching contexts and the manual connection test.',
             subtext: 'Increase for high-latency clusters. Decrease for faster failure detection.',
             min: 1,
             max: 30,
@@ -139,12 +169,33 @@ export const configSchema: Record<string, any> = {
             placeholder: 'e.g., alpine:latest, nicolaka/netshoot:latest',
             default: 'alpine:latest'
         },
+        contextOverrides: {
+            type: 'hidden',
+            label: 'Context overrides',
+            description: 'Change connection preferences for an individual Kubernetes context.',
+            default: {}
+        },
         extraKubeconfigPaths: {
             type: 'hidden',
             label: 'Additional Kubeconfig Paths',
             description: 'Extra kubeconfig files to merge contexts from',
             default: []
         }
+    },
+    metrics: {
+        _meta: { label: 'Metrics', description: 'Defaults for contexts without a live source selection.' },
+        preferredSource: {
+            type: 'enum',
+            label: 'Preferred metrics source',
+            description: 'Auto tries the Kubernetes Metrics API first. Select a source for an individual cluster in Metrics → Settings.',
+            options: [
+                { value: 'auto', label: 'Auto' },
+                { value: 'k8s', label: 'Kubernetes Metrics API' },
+                { value: 'prometheus', label: 'Prometheus' },
+                { value: 'victoriametrics', label: 'VictoriaMetrics' },
+            ],
+            default: 'auto',
+        },
     },
     performance: {
         _meta: { label: 'Performance', description: 'Performance panel settings' },
@@ -176,6 +227,7 @@ export const configSchema: Record<string, any> = {
             default: true
         },
         forceHttp1: {
+            effect: 'Next context switch',
             type: 'boolean',
             label: 'Force HTTP/1.1',
             description: 'Use HTTP/1.1 instead of HTTP/2',
@@ -200,6 +252,7 @@ export const configSchema: Record<string, any> = {
             default: true
         },
         viewWorker: {
+            effect: 'New lists',
             type: 'enum',
             label: 'List Worker',
             description: 'Run windowed-list fetching and decoding in a Web Worker',
@@ -218,6 +271,7 @@ export const configSchema: Record<string, any> = {
             default: false
         },
         clientPoolSize: {
+            effect: 'Next context switch',
             type: 'number',
             label: 'Additional Connections',
             description: 'Extra K8s client connections for better parallelism (0 = just main connection). Requires context switch.',
@@ -228,7 +282,24 @@ export const configSchema: Record<string, any> = {
         }
     },
     ui: {
-        _meta: { label: 'UI', description: 'User interface settings' },
+        _meta: { label: 'Appearance', description: 'Workspace colors, scale and text' },
+        compactRows: {
+            type: 'boolean',
+            label: 'Compact rows',
+            description: 'Fit more objects in resource lists. Cells with multiple lines can still grow.',
+            default: true
+        },
+        resourceMeterMode: {
+            type: 'enum',
+            label: 'CPU and memory display',
+            description: 'Choose how resource lists and node topology show live usage. Values use millicores (m), cores (c) and decimal memory units.',
+            options: [
+                { value: 'bar', label: 'Bar and percentage' },
+                { value: 'value', label: 'Current value' },
+                { value: 'bar-value', label: 'Bar with value below' },
+            ],
+            default: defaultResourceMeterMode
+        },
         theme: {
             type: 'enum',
             label: 'Theme',
@@ -338,7 +409,8 @@ export const configSchema: Record<string, any> = {
 
 // Check if a value differs from default
 export const isModified = (schema: any, value: any) => {
-    if (!schema || schema.default === undefined) return false;
+    if (!schema || value === undefined) return false;
+    if (schema.default === undefined) return schema.type === 'sidebarLayout';
     if (Array.isArray(schema.default)) {
         return JSON.stringify([...(value || [])].sort()) !== JSON.stringify([...schema.default].sort());
     }
@@ -411,9 +483,9 @@ export const searchFields = (query: string, schema = configSchema) => {
             if (value.label || value.description) {
                 const label = (value.label || '').toLowerCase();
                 const description = (value.description || '').toLowerCase();
-                const fieldKey = key.toLowerCase();
+                const fieldKey = `${sectionKey}.${prefix}${key}`.toLowerCase();
 
-                if (label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery)) {
+                if ((sectionKey + '.' + prefix + key).toLowerCase().includes(lowerQuery) || label.includes(lowerQuery) || description.includes(lowerQuery) || fieldKey.includes(lowerQuery) || (value.subtext || '').toLowerCase().includes(lowerQuery)) {
                     if (!results[sectionKey]) results[sectionKey] = [];
                     results[sectionKey].push(`${prefix}${key}`);
                 }

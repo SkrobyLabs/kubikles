@@ -64,6 +64,7 @@ export interface CronjobsCells {
     name: string;
     namespace: string | null;
     schedule: string;
+    timeZone: string;
     suspend: string;
     lastRun: string;
     nextRun: string;
@@ -165,6 +166,7 @@ export interface HpasCells {
     reference: string;
     minmax: string;
     replicas: number | string;
+    desired: number;
     age: string | null;
 }
 
@@ -172,6 +174,7 @@ export interface IngressclassesCells {
     name: string;
     controller: string;
     default: string;
+    parameters: string;
     age: string | null;
 }
 
@@ -196,6 +199,9 @@ export interface JobsCells {
     namespace: null;
     completions: null;
     condition: null;
+    succeeded: number;
+    active: number;
+    failed: number;
     age: string | null;
     controlledBy: string;
     parallelism: number;
@@ -277,9 +283,10 @@ export interface NodesCells {
 export interface PdbsCells {
     name: string;
     namespace: string | null;
+    allowed: number;
+    observed: string;
     minAvailable: number | string;
     maxUnavailable: number | string;
-    allowed: number;
     age: string | null;
 }
 
@@ -545,12 +552,13 @@ export const rowSchemas = {
     cronjobs: {
         type: 'cronjobs',
         namespaced: true,
-        schemaVersion: '3821339d',
+        schemaVersion: '2ddf36cd',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'schedule', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'timeZone', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'suspend', kind: 'string', filterType: 'select', predefined: ['true', 'false'], volatile: false },
             { key: 'lastRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'nextRun', kind: 'string', filterType: 'select', predefined: [], volatile: false },
@@ -805,7 +813,7 @@ export const rowSchemas = {
     hpas: {
         type: 'hpas',
         namespaced: true,
-        schemaVersion: 'cd469ca6',
+        schemaVersion: '852879b2',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
@@ -813,6 +821,7 @@ export const rowSchemas = {
             { key: 'reference', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'minmax', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'replicas', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'desired', kind: 'number', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [
@@ -835,12 +844,13 @@ export const rowSchemas = {
     ingressclasses: {
         type: 'ingressclasses',
         namespaced: false,
-        schemaVersion: '806d8709',
+        schemaVersion: 'fb5e6290',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'controller', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'default', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'parameters', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [
@@ -884,13 +894,16 @@ export const rowSchemas = {
     jobs: {
         type: 'jobs',
         namespaced: true,
-        schemaVersion: '95e4439c',
+        schemaVersion: '3ad97337',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'completions', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'condition', kind: 'string', filterType: 'select', predefined: [], volatile: false },
+            { key: 'succeeded', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'active', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'failed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'controlledBy', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'parallelism', kind: 'number', filterType: 'select', predefined: [], volatile: false },
@@ -1107,14 +1120,15 @@ export const rowSchemas = {
     pdbs: {
         type: 'pdbs',
         namespaced: true,
-        schemaVersion: '92611da2',
+        schemaVersion: '752c7a03',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
+            { key: 'allowed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
+            { key: 'observed', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'minAvailable', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'maxUnavailable', kind: 'string', filterType: 'select', predefined: [], volatile: false },
-            { key: 'allowed', kind: 'number', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
         ],
         search: [
@@ -1376,14 +1390,14 @@ export const rowSchemas = {
     secrets: {
         type: 'secrets',
         namespaced: true,
-        schemaVersion: 'ac96758a',
+        schemaVersion: '1acbac9d',
         migrated: true,
         columns: [
             { key: 'name', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'namespace', kind: 'string', filterType: 'regex', predefined: [], volatile: false },
             { key: 'type', kind: 'string', filterType: 'select', predefined: [], volatile: false },
             { key: 'age', kind: 'time', filterType: 'numeric', predefined: [], volatile: false },
-            { key: 'keys', kind: 'number', filterType: 'none', predefined: [], volatile: false },
+            { key: 'keys', kind: 'number', filterType: 'numeric', predefined: [], volatile: false },
             { key: 'size', kind: 'number', filterType: 'select', predefined: [], volatile: false },
         ],
         search: [

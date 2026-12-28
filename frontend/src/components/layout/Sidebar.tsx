@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ClipboardSetText, Environment } from 'wailsjs/runtime/runtime';
+import { ClipboardSetText } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { isMacPlatform } from '~/utils/platform';
+import { NavigationToggle, WorkspaceJump } from './WorkspaceNavigation';
+import { formatBuildVersion, type BuildVersion } from '~/utils/formatting';
 import appIcon from '~/assets/images/appicon.svg';
 import {
     ChevronDownIcon,
     ChevronRightIcon,
     PuzzlePieceIcon,
     WrenchScrewdriverIcon,
-    MagnifyingGlassIcon,
-    XMarkIcon,
 } from '@heroicons/react/24/outline';
-import ContextManager from './ContextManager';
 import { useConfig, useK8s, useNotification } from '~/context';
 import { useMenuLayout } from '~/hooks/useMenuLayout';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
@@ -19,21 +17,21 @@ import { useDebugLogs } from '~/hooks/useDebugLogs';
 import SearchSelect from '../shared/SearchSelect';
 import Logger from '~/utils/Logger';
 import { GetVersionInfo, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
-import DebugClusterPanel from './DebugClusterPanel';
 import OpenLinkButton from '../links/OpenLinkButton';
 import LinkBoundary from '../links/LinkBoundary';
 import { contextLinkAttrs, menuLinkAttrs } from '~/lib/links/capture';
+import { preferredServedVersion } from '~/utils/servedVersion';
 import { filterCRDGroups, filterSidebarGroups, matchesSidebarSearch } from './sidebarSearch';
 import SidebarFooter from './SidebarFooter';
 
-interface VersionInfo {
-    version?: string;
-    commit?: string;
-    isDirty?: boolean;
-}
+const ContextManager = React.lazy(() => import('./ContextManager'));
+const DebugClusterPanel = React.lazy(() => import('./DebugClusterPanel'));
 
 interface SidebarProps {
     activeView: string;
+    onNavigation: () => void;
+    onCommands: () => void;
+    jumpShortcut: string;
     onViewChange: (viewId: string) => void;
     contexts: string[];
     currentContext: string;
@@ -57,6 +55,9 @@ export default function Sidebar({
     onContextAdd,
     onContextSelectorOpen,
     contextColor = null,
+    onNavigation,
+    onCommands,
+    jumpShortcut,
 }: SidebarProps) {
     const { openConfigEditor, config, setConfig } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
@@ -64,9 +65,8 @@ export default function Sidebar({
     const isServerMode = isInServerMode();
     const { addNotification } = useNotification();
     // Version info
-    const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
-    const [isMac, setIsMac] = useState(() => isMacPlatform());
-    const fullVersion = `${versionInfo?.commit || versionInfo?.version || 'dev'}${versionInfo?.isDirty ? ' (modified)' : ''}`;
+    const [versionInfo, setVersionInfo] = useState<BuildVersion | null>(null);
+    const fullVersion = formatBuildVersion(versionInfo);
     const copyVersion = async () => {
         try {
             const copied = await ClipboardSetText(fullVersion);
@@ -82,7 +82,6 @@ export default function Sidebar({
 
     useEffect(() => {
         GetVersionInfo().then(setVersionInfo).catch(() => {});
-        Environment().then((env: any) => setIsMac(env.platform === 'darwin')).catch(() => {});
         IsDebugClusterEnabled().then((v: boolean) => setDebugClusterEnabled(v)).catch(() => {});
     }, []);
     const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -126,17 +125,14 @@ export default function Sidebar({
         const groups: Record<string, any[]> = {};
         for (const crd of crds) {
             const group = crd.spec?.group || 'unknown';
-            if (!groups[group]) {
-                groups[group] = [];
-            }
-            // Get storage version
-            const versions = crd.spec?.versions || [];
-            const storageVersion = versions.find((v: any) => v.storage)?.name || versions[0]?.name || 'v1';
+            const version = preferredServedVersion(crd.spec?.versions);
+            if (!version) continue;
+            if (!groups[group]) groups[group] = [];
 
             groups[group].push({
                 kind: crd.spec?.names?.kind,
                 plural: crd.spec?.names?.plural,
-                version: storageVersion,
+                version,
                 namespaced: crd.spec?.scope === 'Namespaced',
                 group: group
             });
@@ -256,20 +252,19 @@ export default function Sidebar({
 
     return (
         <div
-            className="w-64 bg-surface border-r border-border flex flex-col h-full relative"
+            id="workspace-navigation" className="workspace-sidebar bg-surface border-r border-border flex flex-col h-full relative"
             style={contextColor ? { borderLeft: `4px solid ${contextColor}` } : undefined}
             data-context-color={contextColor ?? undefined}
         >
-            {/* Header - pl-20 on macOS for traffic light buttons, pl-4 for server mode or non-macOS */}
-            <div className={`h-14 shrink-0 flex items-center border-b border-border ${isServerMode ? 'pl-4' : `${isMac ? 'pl-20' : 'pl-4'} titlebar-drag`}`}>
-                <div className="flex items-center gap-2 text-primary font-bold text-lg select-none">
-                    <img src={appIcon} alt="" className="h-6 w-6 rounded-full" />
-                    <span>Kubikles</span>
-                </div>
+            <div className={`workspace-brand ${isServerMode ? '' : 'titlebar-drag'}`}>
+                <NavigationToggle expanded toggle={onNavigation} />
+                <img src={appIcon} alt="" />
+                <span>Kubikles</span>
             </div>
+            <WorkspaceJump openPalette={onCommands} shortcut={jumpShortcut} filter={menuSearch} onFilter={setMenuSearch} />
 
             {/* Context Selector */}
-            <div className="p-4 border-b border-border shrink-0">
+            <div className="px-3 py-2 border-b border-border shrink-0">
                 <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                         Context
@@ -302,45 +297,13 @@ export default function Sidebar({
 
             {/* Debug Cluster Config (dev builds only, debug-cluster context only) */}
             {debugClusterEnabled && currentContext === 'debug-cluster' && (
-                <DebugClusterPanel />
+                <React.Suspense fallback={null}>
+                    <DebugClusterPanel />
+                </React.Suspense>
             )}
 
             {/* Navigation */}
-            <nav className="flex-1 overflow-y-auto">
-                <div className="sticky top-0 z-10 bg-surface px-3 py-3">
-                    <div className="relative">
-                        <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                        <input
-                            autoComplete="off"
-                            autoCorrect="off"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                            type="search"
-                            value={menuSearch}
-                            onChange={(event) => setMenuSearch(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (event.key === 'Escape') {
-                                    setMenuSearch('');
-                                    event.currentTarget.blur();
-                                }
-                            }}
-                            placeholder="Search menu..."
-                            aria-label="Search menu"
-                            className="w-full rounded-md border border-border bg-surface-light py-1.5 pl-8 pr-8 text-sm text-white placeholder-gray-500 transition-colors focus:border-primary focus:outline-none"
-                        />
-                        {menuSearch && (
-                            <button
-                                type="button"
-                                onClick={() => setMenuSearch('')}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 transition-colors hover:bg-white/10 hover:text-white"
-                                aria-label="Clear menu search"
-                            >
-                                <XMarkIcon className="h-3.5 w-3.5" />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
+            <nav aria-label="Resources and tools" className="flex-1 overflow-y-auto">
                 <div className="pb-4">
                     {filteredMenuGroups.map((group) => {
                     if (group.id === 'custom-resources') {
@@ -364,7 +327,7 @@ export default function Sidebar({
                                     <div className="px-2 mt-1">
                                         {showCRDDefinitions && (
                                             <button
-                                                ref={activeView === 'crds' ? activeItemRef : undefined}
+                                                aria-current={activeView === 'crds' ? 'page' : undefined} ref={activeView === 'crds' ? activeItemRef : undefined}
                                                 onClick={() => handleViewChange('crds')}
                                                 {...menuLinkAttrs('crds')}
                                                 className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === 'crds'
@@ -405,7 +368,7 @@ export default function Sidebar({
                                                                 return (
                                                                     <li key={res.kind}>
                                                                         <button
-                                                                            ref={activeView === viewId ? activeItemRef : undefined}
+                                                                            aria-current={activeView === viewId ? 'page' : undefined} ref={activeView === viewId ? activeItemRef : undefined}
                                                                             onClick={() => handleViewChange(viewId)}
                                                                             {...menuLinkAttrs(viewId)}
                                                                             className={`w-full flex items-center pl-7 pr-2 py-1.5 text-sm rounded-md transition-colors ${activeView === viewId
@@ -429,11 +392,14 @@ export default function Sidebar({
                         );
                     }
 
-                    const isCollapsed = !isMenuSearching && collapsedGroups[group.title];
+                    // Persist under stable IDs. Older clients used titles, which can be edited or duplicated.
+                    const key = 'section:' + group.id;
+                    const isCollapsed = !isMenuSearching && (collapsedGroups[key] ?? collapsedGroups[group.title] === true);
                     return (
-                        <div key={group.title} className="mb-2">
+                        <div key={group.id} className="mb-2">
                             <button
-                                onClick={() => toggleGroup(group.title)}
+                                aria-expanded={!isCollapsed}
+                                onClick={() => setCollapsedGroups(prev => ({ ...prev, [key]: !isCollapsed }))}
                                 className="w-full px-4 py-1.5 flex items-center justify-between hover:bg-white/5 transition-colors"
                             >
                                 <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
@@ -452,7 +418,7 @@ export default function Sidebar({
                                         return (
                                             <li key={item.id}>
                                                 <button
-                                                    ref={activeView === item.id ? activeItemRef : undefined}
+                                                    aria-current={activeView === item.id ? 'page' : undefined} ref={activeView === item.id ? activeItemRef : undefined}
                                                     onClick={() => handleViewChange(item.id)}
                                                     {...menuLinkAttrs(item.id)}
                                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${activeView === item.id
@@ -488,10 +454,12 @@ export default function Sidebar({
             />
 
             {showContextManager && (
-                <ContextManager
-                    onClose={() => setShowContextManager(false)}
-                    onContextsChanged={() => onContextSelectorOpen?.()}
-                />
+                <React.Suspense fallback={<span role="status" className="sr-only">Opening contexts…</span>}>
+                    <ContextManager
+                        onClose={() => setShowContextManager(false)}
+                        onContextsChanged={() => onContextSelectorOpen?.()}
+                    />
+                </React.Suspense>
             )}
         </div>
     );

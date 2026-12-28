@@ -141,6 +141,8 @@ func (c *Client) RefreshAllACRTokens() error {
 	return nil
 }
 
+func (c *Client) repositoryCache() string { return c.settings.RepositoryCache }
+
 // ListRepositories returns all configured Helm repositories with priorities
 func (c *Client) ListRepositories() ([]Repository, error) {
 	// Load Helm's repository file
@@ -166,10 +168,16 @@ func (c *Client) ListRepositories() ([]Repository, error) {
 		if p, ok := priorities.Priorities[r.Name]; ok {
 			priority = p
 		}
+		auth := "No account"
+		if r.Username != "" || r.Password != "" || r.CertFile != "" {
+			auth = "Configured"
+		}
 		repos = append(repos, Repository{
-			Name:     r.Name,
-			URL:      r.URL,
-			Priority: priority,
+			Authentication: auth,
+			IndexAt:        cachedAt(c.repositoryCache(), r.Name),
+			Name:           r.Name,
+			URL:            r.URL,
+			Priority:       priority,
 		})
 	}
 

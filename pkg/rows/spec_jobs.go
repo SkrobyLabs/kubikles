@@ -90,6 +90,21 @@ func jobLastConditionType(r *Row) string {
 	return ""
 }
 
+// Failed Jobs may have no completionTime. Freeze duration at their
+// terminal condition. A failed attempt followed by a retry is not terminal.
+func jobEndTime(o *batchv1.Job) *metav1.Time {
+	if o.Status.CompletionTime != nil {
+		return o.Status.CompletionTime
+	}
+	for i := range o.Status.Conditions {
+		c := &o.Status.Conditions[i]
+		if c.Status == corev1.ConditionTrue && (c.Type == batchv1.JobFailed || c.Type == batchv1.JobComplete) && !c.LastTransitionTime.IsZero() {
+			return &c.LastTransitionTime
+		}
+	}
+	return nil
+}
+
 // jobDurationMs is the run time in milliseconds: start to completion, or to the row's evaluation
 // time while the job has not completed; 0 before it started.
 func jobDurationMs(r *Row) int64 {
@@ -98,8 +113,8 @@ func jobDurationMs(r *Row) int64 {
 		return 0
 	}
 	end := r.Now
-	if o.Status.CompletionTime != nil {
-		end = o.Status.CompletionTime.Time
+	if at := jobEndTime(o); at != nil {
+		end = at.Time
 	}
 	return end.UnixMilli() - o.Status.StartTime.UnixMilli()
 }
@@ -127,6 +142,9 @@ func jobsSpec() *Spec {
 		namespace,
 		undefinedColumn("completions", FilterSelect),
 		undefinedColumn("condition", FilterSelect),
+		workloadIntColumn("succeeded", func(r *Row) int { return jobStatusInt(r, func(s *batchv1.JobStatus) int32 { return s.Succeeded }) }),
+		workloadIntColumn("active", func(r *Row) int { return jobStatusInt(r, func(s *batchv1.JobStatus) int32 { return s.Active }) }),
+		workloadIntColumn("failed", func(r *Row) int { return jobStatusInt(r, func(s *batchv1.JobStatus) int32 { return s.Failed }) }),
 		ageColumn(creationAge),
 	}
 	cols = append(cols, controlledByColumns()[0])
@@ -156,7 +174,7 @@ func jobsSpec() *Spec {
 		text("conditionText", jobConditionText),
 		text("completionTime", func(r *Row) string {
 			if o := jobObj(r); o != nil {
-				return jobTimeString(o.Status.CompletionTime)
+				return jobTimeString(jobEndTime(o))
 			}
 			return ""
 		}),

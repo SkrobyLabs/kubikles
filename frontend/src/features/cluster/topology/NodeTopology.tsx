@@ -3,6 +3,8 @@ import {
     ReactFlow,
     ReactFlowProvider,
     Controls,
+    ControlButton,
+    useStore,
     Background,
     MiniMap,
     useOnViewportChange,
@@ -11,6 +13,7 @@ import {
 } from '@xyflow/react';
 import type { NodeChange } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './topology.css';
 import { usePodMetrics } from '~/hooks/usePodMetrics';
 import { useK8s } from '~/context';
 import { useCompletionPolling } from '~/hooks/useCompletionPolling';
@@ -20,29 +23,31 @@ import {
     getZoomLevel,
     computeGridPositions,
     computeResourceMaxes,
-    computePodGridHeight,
+    cardHeight,
     getPodSquareColor,
-    getPodCommitted,
+    getPodResourceRequests,
     getNamespaceColor,
     formatCpuMillis,
     formatMemBytes,
     ZoomLevel,
     ColorMode,
-    EvictionCategory,
     PodMetricsMap,
 } from './topologyUtils';
 import PodDetails from '~/components/shared/PodDetails';
 import { useUI } from '~/context';
-import { useNotification } from '~/context/NotificationContext';
-import { GetPodEvictionInfo, EvictPod, EvictPodWithUID, ListPodsForNode } from 'wailsjs/go/app/App';
-import { isReplacedError, selectedUid } from '~/utils/checkedDelete';
+import { useMenuActions, useMenuOpen, useMenuPlacement } from '~/context/MenuContext';
+import RowActions from '~/components/shared/RowActions';
+import { usePodEviction } from '~/components/shared/inspection/usePodEviction';
+import { isEvictablePod } from '../../workloads/pods/evictable';
+import { ListPodsForNode } from 'wailsjs/go/app/App';
 import { useResourceWatcher } from '~/hooks/useResourceWatcher';
-import { CubeIcon, SwatchIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { CubeIcon } from '@heroicons/react/24/outline';
 
 interface NodeTopologyProps {
     isVisible: boolean;
     nodes: any[];
     nodesLoading: boolean;
+    filtered: boolean;
     metrics: Record<string, any>;
     metricsAvailable: boolean | null;
     nodeActions: any;
@@ -69,17 +74,6 @@ const RESOURCE_LEGEND = [
     ['No requests', '#6b7280'],
 ] as const;
 
-/** Walk up from target to find the closest element with data-pod-uid */
-function findPodUid(target: EventTarget | null): string | null {
-    let el = target as HTMLElement | null;
-    while (el) {
-        if (el.dataset?.podUid) return el.dataset.podUid;
-        if (el.dataset?.nodeName !== undefined) return null; // hit node root, stop
-        el = el.parentElement;
-    }
-    return null;
-}
-
 /** Check if click target is an interactive element inside a node (namespace toggle, expand button) */
 function isNodeInteractive(target: EventTarget | null): boolean {
     let el = target as HTMLElement | null;
@@ -100,13 +94,23 @@ const VIEWPORT_MARGIN = 200;
 /** Minimum interval (ms) between React Flow display node syncs. */
 const TOPOLOGY_REDRAW_INTERVAL_MS = 1000;
 
+function ZoomReset() {
+    const zoom = useStore(state => state.transform[2]);
+    const flow = useReactFlow();
+    return <ControlButton title="Actual size" aria-label="Actual size" className="topology-reset" onClick={() => flow.zoomTo(1)}>
+        {Math.round(100 * zoom)}%
+    </ControlButton>;
+}
+
 function TopologyCanvas({
     rfNodes,
+    filtered,
     onNodeClick,
     onPaneClick,
     onVisibleNodesChange,
 }: {
     rfNodes: any[];
+    filtered: boolean;
     onNodeClick: (event: React.MouseEvent, rfNode: any) => void;
     onPaneClick: () => void;
     onVisibleNodesChange: (updater: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
@@ -114,6 +118,8 @@ function TopologyCanvas({
     const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('medium');
     const zoomRef = useRef<ZoomLevel>('medium');
     const reactFlowInstance = useReactFlow();
+    const containerW = useStore(state => state.width);
+    const containerH = useStore(state => state.height);
 
     // Track user-dragged positions so they survive data/zoom updates
     const draggedPositions = useRef<Map<string, { x: number; y: number }>>(new Map());
@@ -137,20 +143,33 @@ function TopologyCanvas({
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastSyncTimeRef = useRef(0);
 
-    const buildDisplayNodes = useCallback(() => {
-        const nodes = latestRfNodesRef.current;
-        const zl = latestZoomLevelRef.current;
-        return nodes.map((n: any) => {
-            const podGridH = computePodGridHeight(n.data?.pods?.length || 0, zl);
-            const dragged = draggedPositions.current.get(n.id);
-            return {
-                ...n,
-                position: dragged || n.position,
-                data: { ...n.data, zoomLevel: zl },
-                style: { ...n.style, height: 120 + podGridH },
-            };
+    const positionCards = useCallback((cards: any[]) => {
+        const grid = computeGridPositions(
+            cards.map(n => n.data.podsLoaded ? n.data.pods.length : n.data.metrics?.podCount ?? 36),
+            cards.map(n => n.measured?.height ?? 0),
+        );
+        return cards.map((n, i) => {
+            const position = draggedPositions.current.get(n.id) ?? grid[i];
+            if (n.dragging || (n.position?.x === position.x && n.position.y === position.y)) return n;
+            return { ...n, position };
         });
     }, []);
+
+    const buildDisplayNodes = useCallback((previous: any[]) => {
+        const nodes = latestRfNodesRef.current;
+        const zl = latestZoomLevelRef.current;
+        // Keep measured sizes across refreshes. React Flow only reports changes.
+        const sizes = new Map(previous.map(n => [n.id, n.measured]));
+        return positionCards(nodes.map((n: any) => {
+            const count = n.data.podsLoaded ? n.data.pods.length : n.data.metrics?.podCount ?? 0;
+            return {
+                ...n,
+                measured: sizes.get(n.id),
+                data: { ...n.data, zoomLevel: zl },
+                style: { ...n.style, minHeight: cardHeight(count, zl) },
+            };
+        }));
+    }, [positionCards]);
 
     const flushSync = useCallback(() => {
         syncTimerRef.current = null;
@@ -159,7 +178,7 @@ function TopologyCanvas({
             pendingSync.current = true;
             return;
         }
-        setDisplayNodes(buildDisplayNodes());
+        setDisplayNodes(buildDisplayNodes);
     }, [buildDisplayNodes]);
 
     // Schedule or execute sync whenever rfNodes or zoomLevel change
@@ -192,8 +211,8 @@ function TopologyCanvas({
     // Stable ref for the callback so we don't re-create the viewport handler
     const onVisibleNodesChangeRef = useRef(onVisibleNodesChange);
     onVisibleNodesChangeRef.current = onVisibleNodesChange;
-    const rfNodesForVisRef = useRef(rfNodes);
-    rfNodesForVisRef.current = rfNodes;
+    const rfNodesForVisRef = useRef(displayNodes);
+    rfNodesForVisRef.current = displayNodes;
 
     // Compute visible nodes from viewport bounds.
     // Uses functional state updater to avoid unnecessary re-renders when the set content is unchanged.
@@ -207,10 +226,8 @@ function TopologyCanvas({
         }
         const viewport = reactFlowInstance.getViewport();
         const { x, y, zoom } = viewport;
-        // Get container dimensions from the ReactFlow wrapper
-        const container = document.querySelector('.react-flow');
-        const containerW = container?.clientWidth ?? window.innerWidth;
-        const containerH = container?.clientHeight ?? window.innerHeight;
+        // Topology can be open in several cluster tabs with different dock widths.
+        if (!containerW || !containerH) return;
         // Convert screen bounds to flow coordinates
         const left = -x / zoom - VIEWPORT_MARGIN;
         const top_ = -y / zoom - VIEWPORT_MARGIN;
@@ -221,7 +238,7 @@ function TopologyCanvas({
         for (const node of currentRfNodes) {
             const pos = draggedPositions.current.get(node.id) || node.position;
             const w = node.style?.width || 280;
-            const h = node.style?.height || 220;
+            const h = node.measured?.height || node.style.minHeight;
             // Check if node rect overlaps viewport rect
             if (pos.x + w >= left && pos.x <= right && pos.y + h >= top_ && pos.y <= bottom) {
                 if (node.data?.nodeName) visible.add(node.data.nodeName);
@@ -232,7 +249,7 @@ function TopologyCanvas({
             if (prev.size === visible.size && [...prev].every((n) => visible.has(n))) return prev;
             return visible;
         });
-    }, [reactFlowInstance]);
+    }, [reactFlowInstance, containerW, containerH]);
 
     useOnViewportChange({
         onEnd: useCallback((viewport: any) => {
@@ -246,17 +263,29 @@ function TopologyCanvas({
         }, [computeVisibleNodes]),
     });
 
-    // Recompute visible nodes when the node list changes (initial load, nodes added/removed).
-    // NOT on every rfNodes change (which fires on pod data updates and would cause a cascade).
-    const nodeListKey = rfNodes.map((n: any) => n.id).join(',');
+    // Recompute when members or row positions change, not on every metrics tick.
+    const nodeListKey = displayNodes.map(n => `${n.id}:${n.position.y}:${n.measured?.height}`).join(',');
     useEffect(() => {
         computeVisibleNodes();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [nodeListKey, computeVisibleNodes]);
+
+    // Keep a filtered result in view even if the previous map was panned
+    // away. Data refreshes and sorting must leave manual pan and zoom intact.
+    const filteredKey = filtered ? displayNodes.map(n => n.id).sort().join(',') : '';
+    const lastFilter = useRef(filteredKey);
+    useEffect(() => {
+        if (lastFilter.current === filteredKey || displayNodes.length !== rfNodes.length) return;
+        lastFilter.current = filteredKey;
+        void reactFlowInstance.fitView({ padding: 0.12, maxZoom: 1.3 });
+    }, [filteredKey, reactFlowInstance, displayNodes.length, rfNodes.length]);
 
     // Handle all node changes (position during drag, selection, etc.)
     const handleNodesChange = useCallback((changes: NodeChange[]) => {
-        setDisplayNodes((prev) => applyNodeChanges(changes, prev));
+        const resized = changes.some(change => change.type === 'dimensions');
+        setDisplayNodes(prev => {
+            const next = applyNodeChanges(changes, prev);
+            return resized ? positionCards(next) : next;
+        });
 
         for (const change of changes) {
             if (change.type === 'position') {
@@ -271,12 +300,12 @@ function TopologyCanvas({
                     if (pendingSync.current) {
                         pendingSync.current = false;
                         lastSyncTimeRef.current = Date.now();
-                        setDisplayNodes(buildDisplayNodes());
+                        setDisplayNodes(buildDisplayNodes);
                     }
                 }
             }
         }
-    }, [buildDisplayNodes]);
+    }, [buildDisplayNodes, positionCards]);
 
     return (
         <ReactFlow
@@ -285,7 +314,7 @@ function TopologyCanvas({
             nodeTypes={nodeTypes}
             onNodesChange={handleNodesChange}
             fitView
-            fitViewOptions={{ padding: 0.3 }}
+            fitViewOptions={{ padding: 0.12, maxZoom: 1.3 }}
             minZoom={0.1}
             maxZoom={2}
             panOnScroll
@@ -294,19 +323,22 @@ function TopologyCanvas({
             elementsSelectable={false}
             onNodeClick={onNodeClick}
             onPaneClick={onPaneClick}
+            onMoveStart={onPaneClick}
             proOptions={{ hideAttribution: true }}
         >
-            <Controls className="!bg-surface-light !border-border" />
-            <Background color="#3d3d3d" gap={16} />
-            <MiniMap
+            <Controls orientation="horizontal" fitViewOptions={{ padding: 0.12, maxZoom: 1.3 }}>
+                <ZoomReset />
+            </Controls>
+            <Background color="var(--color-border)" gap={16} />
+            <MiniMap pannable zoomable ariaLabel="Node overview"
+                style={containerW < 480 ? { width: 86, height: 56 } : { width: 126, height: 86 }}
                 nodeColor={(n) => {
                     const data = n.data as any;
                     if (!data?.isReady) return '#ef4444';
                     if (data?.isUnschedulable) return '#f59e0b';
-                    return '#334155';
+                    return 'var(--workspace-muted)';
                 }}
-                maskColor="rgba(0,0,0,0.7)"
-                className="!bg-gray-900 !border-border"
+                maskColor="color-mix(in srgb, var(--color-background) 76%, transparent)"
             />
         </ReactFlow>
     );
@@ -319,13 +351,14 @@ export default function NodeTopology({
     isVisible,
     nodes,
     nodesLoading,
+    filtered,
     metrics,
     metricsAvailable,
     nodeActions,
 }: NodeTopologyProps) {
     const { currentContext, lastRefresh } = useK8s();
-    const { openTab, openModal, closeModal } = useUI();
-    const { addNotification } = useNotification();
+    const { openTab } = useUI();
+    const reviewEviction = usePodEviction();
 
     const [colorMode, setColorMode] = useState<ColorMode>('status');
     const [dimmedNamespaces, setDimmedNamespaces] = useState<Set<string>>(new Set());
@@ -344,76 +377,61 @@ export default function NodeTopology({
     // -----------------------------------------------------------------------
     const [podsByNode, setPodsByNode] = useState<Map<string, any[]>>(new Map());
     const [visibleNodeNames, setVisibleNodeNames] = useState<Set<string>>(new Set());
-    const fetchingRef = useRef<Set<string>>(new Set());
-    const [fetchingCount, setFetchingCount] = useState(0);
-    // Bumped when the cache is cleared so the fetch effect re-runs and reloads visible nodes
-    const [fetchGeneration, setFetchGeneration] = useState(0);
-
-    // Clear pod cache on context switch
-    const prevContextRef = useRef(currentContext);
-    useEffect(() => {
-        if (currentContext !== prevContextRef.current) {
-            prevContextRef.current = currentContext;
-            setPodsByNode(new Map());
-            fetchingRef.current.clear();
-            setFetchingCount(0);
-            setFetchGeneration((g) => g + 1);
-        }
-    }, [currentContext]);
-
-    // Clear pod cache on manual refresh so visible nodes re-fetch
-    const prevRefreshRef = useRef(lastRefresh);
-    useEffect(() => {
-        if (lastRefresh !== prevRefreshRef.current) {
-            prevRefreshRef.current = lastRefresh;
-            setPodsByNode(new Map());
-            fetchingRef.current.clear();
-            setFetchingCount(0);
-            setFetchGeneration((g) => g + 1);
-        }
-    }, [lastRefresh]);
-
-    // Ref for checking pod cache without triggering effect re-runs
+    const fetchingRef = useRef(new Set<string>());
+    const [podErrors, setPodErrors] = useState(new Map<string, string>());
     const podsByNodeRef = useRef(podsByNode);
     podsByNodeRef.current = podsByNode;
 
-    // Fetch pods for visible nodes that are not yet cached.
-    // Depends on fetchGeneration so cache-clearing (refresh/context switch) triggers re-fetch.
+    // A refresh replaces the set itself. A late response from the previous
+    // generation must never fill a new cache or clear a new request.
+    useEffect(() => {
+        const pending = new Set<string>();
+        fetchingRef.current = pending;
+        podsByNodeRef.current = new Map();
+        setPodsByNode(podsByNodeRef.current);
+        setPodErrors(new Map());
+        return () => { fetchingRef.current = new Set(); };
+    }, [currentContext, lastRefresh]);
+
+    const loadPods = useCallback(async (name: string) => {
+        const pending = fetchingRef.current;
+        if (pending.has(name)) return;
+        pending.add(name);
+        setPodErrors(prev => {
+            if (!prev.has(name)) return prev;
+            const next = new Map(prev);
+            next.delete(name);
+            return next;
+        });
+        try {
+            const pods = await ListPodsForNode(name);
+            if (pending !== fetchingRef.current) return;
+            const filtered = (pods || []).filter((pod: any) => pod.status?.phase !== 'Succeeded');
+            setPodsByNode(prev => new Map(prev).set(name, filtered));
+        } catch (error) {
+            if (pending !== fetchingRef.current) return;
+            setPodsByNode(prev => {
+                if (!prev.has(name)) return prev;
+                const next = new Map(prev);
+                next.delete(name);
+                return next;
+            });
+            setPodErrors(prev => new Map(prev).set(name, String(error)));
+        } finally {
+            pending.delete(name);
+        }
+    }, []);
+
     useEffect(() => {
         if (!currentContext || !isVisible) return;
         for (const name of visibleNodeNames) {
-            if (podsByNodeRef.current.has(name) || fetchingRef.current.has(name)) continue;
-            fetchingRef.current.add(name);
-            setFetchingCount((c) => c + 1);
-            ListPodsForNode(name)
-                .then((pods: any) => {
-                    fetchingRef.current.delete(name);
-                    setFetchingCount((c) => Math.max(0, c - 1));
-                    const filtered = (pods || []).filter((p: any) => p.status?.phase !== 'Succeeded');
-                    setPodsByNode((prev) => new Map(prev).set(name, filtered));
-                })
-                .catch(() => {
-                    fetchingRef.current.delete(name);
-                    setFetchingCount((c) => Math.max(0, c - 1));
-                });
+            if (!podsByNodeRef.current.has(name)) void loadPods(name);
         }
-    }, [visibleNodeNames, currentContext, isVisible, fetchGeneration]);
+    }, [visibleNodeNames, currentContext, isVisible, lastRefresh, loadPods]);
 
-    useCompletionPolling(isVisible, async (isCurrent) => {
-        const names = Array.from(visibleNodeNames);
-        const results = await Promise.all(names.map(async (name) => ({
-            name,
-            pods: await ListPodsForNode(name),
-        })));
-        if (!isCurrent()) return;
-        setPodsByNode(prev => {
-            const next = new Map(prev);
-            for (const { name, pods } of results) {
-                next.set(name, (pods || []).filter((p: any) => p.status?.phase !== 'Succeeded'));
-            }
-            return next;
-        });
-    }, [currentContext, visibleNodeNames]);
+    useCompletionPolling(isVisible && !!currentContext, async () => {
+        await Promise.all(Array.from(visibleNodeNames, loadPods));
+    }, [currentContext, visibleNodeNames, loadPods]);
 
     // -----------------------------------------------------------------------
     // Live pod watcher — keeps podsByNode in sync with evictions, restarts, etc.
@@ -496,12 +514,12 @@ export default function NodeTopology({
     const resourceMaxesByNode = useMemo(() => {
         const map = new Map<string, { maxCpu: number; maxMem: number }>();
         for (const [nodeName, pods] of podsByNode) {
-            map.set(nodeName, computeResourceMaxes(pods, podMetrics));
+            map.set(nodeName, computeResourceMaxes(pods, colorMode === 'resource' ? podMetrics : undefined));
         }
         return map;
-    }, [podsByNode, podMetrics]);
+    }, [podsByNode, podMetrics, colorMode]);
 
-    // Pod lookup by uid — for resolving clicks from data-pod-uid
+    // Re-resolve the exact pod when the watcher refreshes an open action menu.
     const podByUid = useMemo(() => {
         const map = new Map<string, any>();
         for (const [, pods] of podsByNode) {
@@ -517,19 +535,17 @@ export default function NodeTopology({
     // Imperative tooltip — zero re-renders
     // -----------------------------------------------------------------------
     const tooltipRef = useRef<HTMLDivElement>(null);
-    const ttNameRef = useRef<HTMLDivElement>(null);
+    const ttNameRef = useRef<HTMLElement>(null);
     const ttNsDotRef = useRef<HTMLSpanElement>(null);
     const ttNsRef = useRef<HTMLSpanElement>(null);
-    const ttStatusRef = useRef<HTMLDivElement>(null);
-    const ttResourcesRef = useRef<HTMLDivElement>(null);
+    const ttStatusRef = useRef<HTMLSpanElement>(null);
+    const ttResourcesRef = useRef<HTMLTableSectionElement>(null);
 
-    const showPodTooltip = useCallback((e: React.MouseEvent, pod: any) => {
+    const showPodTooltip = useCallback((e: React.MouseEvent | React.FocusEvent, pod: any) => {
         const tip = tooltipRef.current;
         if (!tip) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         tip.style.display = 'block';
-        tip.style.left = `${rect.left + rect.width / 2}px`;
-        tip.style.top = `${rect.top}px`;
 
         const name = pod.metadata?.name || '';
         const ns = pod.metadata?.namespace || '';
@@ -540,17 +556,23 @@ export default function NodeTopology({
         if (ttNsDotRef.current) ttNsDotRef.current.style.backgroundColor = getNamespaceColor(ns);
         if (ttStatusRef.current) {
             ttStatusRef.current.textContent = status;
-            ttStatusRef.current.style.color = getPodSquareColor(pod, 'status');
+            ttStatusRef.current.style.setProperty('--pod-status', getPodSquareColor(pod, 'status'));
         }
         if (ttResourcesRef.current) {
-            const { cpuMillis, memBytes } = getPodCommitted(pod, podMetricsRef.current);
-            if (cpuMillis || memBytes) {
-                ttResourcesRef.current.textContent = `${formatCpuMillis(cpuMillis)} CPU · ${formatMemBytes(memBytes)} Mem`;
-                ttResourcesRef.current.style.display = '';
-            } else {
-                ttResourcesRef.current.style.display = 'none';
-            }
+            const { cpuMillis, memBytes } = getPodResourceRequests(pod);
+            const metric = podMetricsRef.current?.[`${ns}/${name}`];
+            const [requests, usage, commitment] = ttResourcesRef.current.rows;
+            setReading(requests, cpuMillis, memBytes);
+            setReading(usage, metric?.cpuUsage, metric?.memoryUsage, 'Not reported');
+            setReading(commitment, metric?.cpuCommitted, metric?.memCommitted, 'Using requests only');
         }
+        const box = tip.getBoundingClientRect();
+        const scale = box.width / (tip.offsetWidth || 1) || 1;
+        const above = rect.top >= box.height + 12;
+        const x = Math.max(8, Math.min(window.innerWidth - box.width - 8, rect.left + rect.width / 2 - box.width / 2));
+        const y = above ? rect.top - box.height - 6 : Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - box.height - 8));
+        tip.style.left = `${x / scale}px`;
+        tip.style.top = `${y / scale}px`;
     }, []);
 
     const hidePodTooltip = useCallback(() => {
@@ -559,30 +581,28 @@ export default function NodeTopology({
     }, []);
 
     // -----------------------------------------------------------------------
-    // Imperative pod action popover — zero re-renders
+    // Use the same keyboard and placement behavior as table actions. Only
+    // one menu subscribes to the store, even with thousands of pod squares.
     // -----------------------------------------------------------------------
-    const popoverRef = useRef<HTMLDivElement>(null);
-    const popoverNameRef = useRef<HTMLDivElement>(null);
-    const popoverPodRef = useRef<any>(null);
-
+    const menuId = React.useId();
+    const menu = useMenuActions();
+    const menuOpen = useMenuOpen(menuId);
+    const menuPosition = useMenuPlacement(menuOpen);
+    const [target, setTarget] = useState<{ uid: string; anchor: HTMLElement }>();
+    const menuPod = menuOpen && target ? podByUid.get(target.uid) : null;
     const hidePopover = useCallback(() => {
-        const el = popoverRef.current;
-        if (el) el.style.display = 'none';
-        popoverPodRef.current = null;
-    }, []);
-
-    // Close popover when clicking anywhere outside (direct DOM, no deps)
-    React.useEffect(() => {
-        const handler = (e: MouseEvent) => {
-            const el = popoverRef.current;
-            if (el && el.style.display !== 'none' && !el.contains(e.target as Node)) {
-                el.style.display = 'none';
-                popoverPodRef.current = null;
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, []);
+        menu.setActiveMenuId(active => active === menuId ? null : active);
+        setTarget(undefined);
+    }, [menuId, menu]);
+    const showPodMenu = useCallback((pod: any, anchor: HTMLElement) => {
+        hidePodTooltip();
+        setTarget({ uid: pod.metadata.uid, anchor });
+        menu.changeMenu(true, menuId, anchor, 192, 126);
+    }, [hidePodTooltip, menu, menuId]);
+    useEffect(() => {
+        if (target && (!menuPod || !isVisible || !target.anchor.isConnected)) hidePopover();
+    }, [target, menuPod, hidePopover, isVisible]);
+    useEffect(() => () => menu.setActiveMenuId(active => active === menuId ? null : active), [menu, menuId]);
 
     const openPodDetails = useCallback((pod: any) => {
         const name = pod.metadata?.name;
@@ -592,167 +612,29 @@ export default function NodeTopology({
             title: name,
             icon: CubeIcon,
             content: <PodDetails pod={pod} tabContext={currentContext} />,
-            resourceMeta: { kind: 'Pod', name, namespace: pod.metadata?.namespace },
+            resourceMeta: { kind: 'Pod', name, namespace: pod.metadata?.namespace, uid: pod.metadata?.uid },
         });
     }, [currentContext, openTab]);
 
-    const showEvictionDialog = useCallback(async (pod: any) => {
-        const ns = pod.metadata?.namespace || '';
-        const name = pod.metadata?.name || '';
-        let info: { category: EvictionCategory; ownerKind: string; ownerName: string };
-        try {
-            info = await GetPodEvictionInfo(ns, name);
-        } catch (err: any) {
-            addNotification({ type: 'error', message: `Failed to get eviction info: ${err?.message || err}` });
-            return;
-        }
-
-        const doEvict = async () => {
-            closeModal();
-            try {
-                const uid = selectedUid(pod);
-                await (uid ? EvictPodWithUID(ns, name, uid) : EvictPod(ns, name));
-                addNotification({ type: 'success', message: `Pod "${name}" evicted` });
-            } catch (err: any) {
-                if (isReplacedError(err)) {
-                    addNotification({ type: 'warning', message: `Pod not evicted: ${err?.message || err}` });
-                    return;
-                }
-                addNotification({ type: 'error', message: `Eviction failed: ${err?.message || err}` });
-            }
-        };
-
-        const ownerLabel = info.ownerKind ? `${info.ownerKind}/${info.ownerName}` : '';
-
-        if (info.category === 'daemon') {
-            openModal({
-                title: `Cannot Evict "${name}"`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>Managed by <span className="font-medium text-white">{ownerLabel}</span>. Evicting will just respawn it on this node.</p>
-                    </div>
-                ),
-            });
-        } else if (info.category === 'killable') {
-            const desc = info.ownerKind === 'Job' ? 'a Job pod' : 'a standalone pod';
-            openModal({
-                title: `Kill Pod "${name}"?`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>This is {desc}. It will <span className="font-medium text-red-400">NOT</span> be rescheduled.</p>
-                    </div>
-                ),
-                confirmText: 'Kill',
-                confirmStyle: 'danger',
-                onConfirm: doEvict,
-            });
-        } else {
-            openModal({
-                title: `Evict Pod "${name}"?`,
-                content: (
-                    <div className="text-sm text-gray-300 space-y-2">
-                        <p>Managed by <span className="font-medium text-white">{ownerLabel}</span>. A new pod will be scheduled on another node.</p>
-                    </div>
-                ),
-                confirmText: 'Evict',
-                onConfirm: doEvict,
-            });
-        }
-    }, [addNotification, openModal, closeModal]);
-
-    // -----------------------------------------------------------------------
-    // Stable callbacks
-    // -----------------------------------------------------------------------
     const showNodeDetailsRef = useRef(nodeActions.handleShowDetails);
     showNodeDetailsRef.current = nodeActions.handleShowDetails;
-
-    const openPodDetailsRef = useRef(openPodDetails);
-    openPodDetailsRef.current = openPodDetails;
-    const showEvictionDialogRef = useRef(showEvictionDialog);
-    showEvictionDialogRef.current = showEvictionDialog;
-    const podByUidRef = useRef(podByUid);
-    podByUidRef.current = podByUid;
     const podMetricsRef = useRef(podMetrics);
     podMetricsRef.current = podMetrics;
 
-    const handlePopoverDetails = useCallback(() => {
-        const pod = popoverPodRef.current;
-        hidePopover();
-        if (pod) openPodDetailsRef.current(pod);
-    }, [hidePopover]);
-
-    const handlePopoverEvict = useCallback(() => {
-        const pod = popoverPodRef.current;
-        hidePopover();
-        if (pod) showEvictionDialogRef.current(pod);
-    }, [hidePopover]);
-
-    // React Flow onNodeClick — routes to pod popover or node details
-    const handleRFNodeClick = useCallback((event: React.MouseEvent, _rfNode: any) => {
-        // Interactive elements (namespace toggles, expand buttons) handle their own clicks
+    const handleRFNodeClick = useCallback((event: React.MouseEvent, rfNode: any) => {
         if (isNodeInteractive(event.target)) return;
-
         hidePodTooltip();
         hidePopover();
-
-        // Check if a pod square was clicked
-        const podUid = findPodUid(event.target);
-        if (podUid) {
-            const pod = podByUidRef.current.get(podUid);
-            if (pod) {
-                const el = popoverRef.current;
-                if (!el) return;
-                // Position popover near the clicked element, with boundary detection
-                const target = event.target as HTMLElement;
-                const rect = target.getBoundingClientRect();
-                el.style.display = 'block';
-                // Measure popover dimensions for boundary check
-                const popW = el.offsetWidth;
-                const popH = el.offsetHeight;
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-                // Horizontal: center on target, clamp to viewport
-                let left = rect.left + rect.width / 2;
-                if (left - popW / 2 < 8) left = popW / 2 + 8;
-                else if (left + popW / 2 > vw - 8) left = vw - popW / 2 - 8;
-                // Vertical: prefer below, flip above if not enough space
-                let top: number;
-                let flipAbove = false;
-                if (rect.bottom + 4 + popH > vh - 8) {
-                    top = rect.top - 4;
-                    flipAbove = true;
-                } else {
-                    top = rect.bottom + 4;
-                }
-                el.style.left = `${left}px`;
-                el.style.top = `${top}px`;
-                el.style.transform = flipAbove ? 'translate(-50%, -100%)' : 'translateX(-50%)';
-                popoverPodRef.current = pod;
-                if (popoverNameRef.current) popoverNameRef.current.textContent = pod.metadata?.name || '';
-                return;
-            }
-        }
-
-        // Otherwise, find the node object from data-node-name
-        let el = event.target as HTMLElement | null;
-        while (el) {
-            if (el.dataset?.nodeName) {
-                const nodeName = el.dataset.nodeName;
-                const node = nodes.find((n: any) => n.metadata?.name === nodeName);
-                if (node) showNodeDetailsRef.current(node);
-                return;
-            }
-            el = el.parentElement;
-        }
-    }, [nodes, hidePodTooltip, hidePopover]);
+        if (rfNode.data?.node) showNodeDetailsRef.current(rfNode.data.node);
+    }, [hidePodTooltip, hidePopover]);
 
     // -----------------------------------------------------------------------
     // Build React Flow nodes
     // -----------------------------------------------------------------------
+    const inspectNode = useCallback((node: any) => showNodeDetailsRef.current(node), []);
     const rfNodes = useMemo(() => {
         if (!nodes || nodes.length === 0) return [];
-        const positions = computeGridPositions(nodes.length);
-        return nodes.map((node: any, i: number) => {
+        return nodes.map((node: any) => {
             const name = node.metadata?.name || '';
             const conditions = node.status?.conditions || [];
             const readyCondition = conditions.find((c: any) => c.type === 'Ready');
@@ -762,15 +644,15 @@ export default function NodeTopology({
             const nodePods = podsByNode.get(name) || [];
             const nodeMetrics = metrics[name] || null;
 
-            const podGridH = computePodGridHeight(nodePods.length, 'medium');
-            const h = 120 + podGridH;
-
             return {
                 id: `node-${name}`,
                 type: 'topologyNode' as const,
-                position: positions[i],
                 data: {
                     nodeName: name,
+                    podError: podErrors.get(name),
+                    podsLoaded: podsByNode.has(name),
+                    onRetry: loadPods,
+                    onInspectNode: inspectNode,
                     node,
                     pods: nodePods,
                     metrics: nodeMetrics,
@@ -783,14 +665,16 @@ export default function NodeTopology({
                     isUnschedulable,
                     taintCount,
                     dimmedNamespaces,
+                    onInspect: openPodDetails,
+                    onActions: showPodMenu,
                     onPodHover: showPodTooltip,
                     onPodHoverEnd: hidePodTooltip,
                     onNamespaceToggle: handleNamespaceToggle,
                 },
-                style: { width: 280, height: h },
+                style: { width: 280 },
             };
         });
-    }, [nodes, podsByNode, metrics, metricsAvailable, colorMode, resourceMaxesByNode, podMetrics, dimmedNamespaces, showPodTooltip, hidePodTooltip, handleNamespaceToggle]);
+    }, [nodes, podsByNode, podErrors, loadPods, inspectNode, metrics, metricsAvailable, colorMode, resourceMaxesByNode, podMetrics, dimmedNamespaces, openPodDetails, showPodMenu, showPodTooltip, hidePodTooltip, handleNamespaceToggle]);
 
     // -----------------------------------------------------------------------
     // Render
@@ -806,7 +690,7 @@ export default function NodeTopology({
     if (nodes.length === 0) {
         return (
             <div className="flex items-center justify-center h-full bg-background">
-                <div className="text-gray-400">No nodes found</div>
+                <div className="text-gray-400">{filtered ? 'No nodes match the current filters' : 'No nodes found'}</div>
             </div>
         );
     }
@@ -814,102 +698,78 @@ export default function NodeTopology({
     const legendItems = colorMode === 'status' ? STATUS_LEGEND : RESOURCE_LEGEND;
 
     return (
-        <div className="h-full w-full bg-background relative">
-            <ReactFlowProvider>
-                <TopologyCanvas rfNodes={rfNodes} onNodeClick={handleRFNodeClick} onPaneClick={hidePopover} onVisibleNodesChange={setVisibleNodeNames} />
-            </ReactFlowProvider>
-
-            {/* Color mode toggle */}
-            <div className="absolute top-4 left-4 bg-surface-light border border-border rounded-lg p-0.5 flex gap-0.5 z-10">
-                <button
-                    onClick={() => setColorMode('status')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors ${
-                        colorMode === 'status' ? 'bg-surface text-white' : 'text-gray-500 hover:text-gray-300'
-                    }`}
-                    title="Color by pod status"
-                >
-                    <SignalIcon className="w-3.5 h-3.5" />
-                    Status
-                </button>
-                <button
-                    onClick={() => setColorMode('resource')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] transition-colors ${
-                        colorMode === 'resource' ? 'bg-surface text-white' : 'text-gray-500 hover:text-gray-300'
-                    }`}
-                    title="Color by resource profile (CPU vs memory requests)"
-                >
-                    <SwatchIcon className="w-3.5 h-3.5" />
-                    Resources
-                </button>
-            </div>
-
-            {/* Legend */}
-            <div className="absolute bottom-4 left-4 bg-surface-light border border-border rounded-lg p-3 text-xs z-10">
-                <div className="text-gray-400 font-medium mb-2">
-                    {colorMode === 'status' ? 'Pod Status' : 'Resource Profile'}
-                </div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                    {legendItems.map(([label, color]) => (
-                        <div key={label} className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: color }} />
-                            <span className="text-gray-300">{label}</span>
-                        </div>
+        <div className="node-topology">
+            <div className="topology-tools">
+                <div className="workspace-segment" role="group" aria-label="Color pods by">
+                    {([
+                        ['status', 'Status', 'Pod readiness and status'],
+                        ['cpu', 'CPU requests', 'Compare requested CPU relative to the largest request on each node'],
+                        ['memory', 'Memory requests', 'Compare requested memory relative to the largest request on each node'],
+                        ['resource', 'Commitment', 'Larger of request and observed usage, relative to other pods on the node'],
+                    ] as const).map(([mode, label, hint]) => (
+                        <button type="button" key={mode} aria-pressed={colorMode === mode} onClick={() => setColorMode(mode)} title={hint}>
+                            {label}
+                        </button>
                     ))}
                 </div>
-            </div>
-
-            {/* Pod loading indicator */}
-            {fetchingCount > 0 && (
-                <div className="absolute top-4 right-4 bg-surface-light border border-border rounded-lg px-3 py-1.5 text-xs text-gray-400 z-10">
-                    Loading pods for {fetchingCount} node{fetchingCount !== 1 ? 's' : ''}...
+                <div className="topology-legend">
+                    {colorMode !== 'status' && <strong>Relative to each node’s largest pod</strong>}
+                    {legendItems.map(([label, color]) => (
+                        <span key={label}><i style={{ backgroundColor: color }} />{label}</span>
+                    ))}
                 </div>
-            )}
+                {dimmedNamespaces.size > 0 && (
+                    <button type="button" className="text-xs text-primary" onClick={() => setDimmedNamespaces(new Set())}>
+                        Restore {dimmedNamespaces.size} dimmed
+                    </button>
+                )}
+            </div>
+            <div className="topology-canvas">
+                <ReactFlowProvider>
+                    <TopologyCanvas filtered={filtered} rfNodes={rfNodes} onNodeClick={handleRFNodeClick} onPaneClick={hidePopover} onVisibleNodesChange={setVisibleNodeNames} />
+                </ReactFlowProvider>
+            </div>
 
             {/* Imperative tooltip — positioned fixed, outside React Flow */}
             <div
-                ref={tooltipRef}
-                className="fixed z-[100] pointer-events-none"
-                style={{ display: 'none', transform: 'translate(-50%, -100%) translateY(-6px)' }}
+                ref={tooltipRef} role="tooltip" id="topology-pod-tip"
+                className="topology-pod-tip" style={{ display: 'none' }}
             >
-                <div
-                    className="rounded shadow-lg whitespace-nowrap"
-                    style={{ fontSize: 10, padding: '6px 8px', background: '#111827', border: '1px solid #374151' }}
-                >
-                    <div ref={ttNameRef} className="font-medium" style={{ color: 'white' }} />
-                    <div className="flex items-center gap-1" style={{ color: '#9ca3af' }}>
-                        <span ref={ttNsDotRef} className="inline-block rounded-full" style={{ width: 6, height: 6 }} />
-                        <span ref={ttNsRef} />
-                    </div>
-                    <div ref={ttStatusRef} />
-                    <div ref={ttResourcesRef} style={{ color: '#9ca3af' }} />
+                <strong ref={ttNameRef} />
+                <div className="topology-pod-meta">
+                    <span ref={ttNsDotRef} className="topology-dot" />
+                    <span ref={ttNsRef} />
+                    <span ref={ttStatusRef} className="topology-pod-status" />
                 </div>
+                <table>
+                    <thead><tr><th /><th>CPU</th><th>Memory</th></tr></thead>
+                    <tbody ref={ttResourcesRef}>
+                        {['Requested', 'Usage', 'Committed'].map(label =>
+                            <tr key={label}><th scope="row">{label}</th><td /><td /></tr>)}
+                    </tbody>
+                </table>
             </div>
 
-            {/* Pod action popover — positioned fixed, below clicked pod */}
-            <div
-                ref={popoverRef}
-                className="fixed z-[110]"
-                style={{ display: 'none', transform: 'translateX(-50%)' }}
-            >
-                <div
-                    className="rounded-lg shadow-xl overflow-hidden"
-                    style={{ background: '#111827', border: '1px solid #374151', minWidth: 120 }}
-                >
-                    <div ref={popoverNameRef} className="px-3 py-1.5 text-[11px] font-medium text-white truncate max-w-[200px] border-b border-gray-700/50" />
-                    <button
-                        className="w-full px-3 py-1.5 text-left text-xs text-gray-200 hover:bg-gray-700/60 transition-colors"
-                        onClick={handlePopoverDetails}
-                    >
-                        View Details
-                    </button>
-                    <button
-                        className="w-full px-3 py-1.5 text-left text-xs text-orange-400 hover:bg-gray-700/60 transition-colors"
-                        onClick={handlePopoverEvict}
-                    >
-                        Evict Pod...
-                    </button>
+            {menuPod && target && <RowActions
+                anchor={target.anchor} name={menuPod.metadata.name} namespace={menuPod.metadata.namespace}
+                isOpen={menuOpen} menuPosition={menuPosition} onOpenChange={hidePopover}>
+                <div className="px-3 py-2 text-xs text-gray-400 border-b border-border break-all">
+                    {menuPod.metadata.namespace}/{menuPod.metadata.name}
                 </div>
-            </div>
+                <button className="w-full px-3 py-2 text-left text-sm hover:bg-surface-hover"
+                    onClick={() => { hidePopover(); openPodDetails(menuPod); }}>View details</button>
+                {isEvictablePod(menuPod) && <button className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-surface-hover"
+                    onClick={() => { hidePopover(); void reviewEviction(menuPod); }}>Evict pod…</button>}
+            </RowActions>}
         </div>
     );
+}
+
+function setReading(row: HTMLTableRowElement, cpu?: number, memory?: number, missing = '—') {
+    const [, cpuCell, memoryCell] = row.cells;
+    const empty = cpu == null && memory == null;
+    cpuCell.colSpan = empty ? 2 : 1;
+    cpuCell.textContent = empty ? missing : cpu == null ? '—' : formatCpuMillis(cpu);
+    memoryCell.hidden = empty;
+    memoryCell.textContent = memory == null ? '—' : formatMemBytes(memory);
 }

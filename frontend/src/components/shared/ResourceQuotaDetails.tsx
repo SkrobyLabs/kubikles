@@ -1,9 +1,10 @@
+import { QuotaInspector } from './inspection/PolicyPanels';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }: any) {
@@ -61,63 +62,17 @@ export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }:
         });
     };
 
-    const hard = spec.hard || {};
-    const used = status.used || {};
-
-    const getQuotaItems = () => {
-        const items = [];
-        for (const [key, value] of Object.entries(hard)) {
-            const usedValue = used[key] || '0';
-            items.push({
-                resource: key,
-                hard: value,
-                used: usedValue,
-            });
-        }
-        return items;
-    };
-
-    const quotaItems = getQuotaItems();
-
-    const parseQuantity = (value: any) => {
-        if (typeof value === 'number') return value;
-        if (typeof value !== 'string') return 0;
-        const num = parseFloat(value);
-        if (isNaN(num)) return 0;
-        if (value.endsWith('Ki')) return num * 1024;
-        if (value.endsWith('Mi')) return num * 1024 * 1024;
-        if (value.endsWith('Gi')) return num * 1024 * 1024 * 1024;
-        if (value.endsWith('Ti')) return num * 1024 * 1024 * 1024 * 1024;
-        if (value.endsWith('m')) return num / 1000;
-        return num;
-    };
-
-    const getUsagePercent = (usedVal: any, hardVal: any) => {
-        const usedNum = parseQuantity(usedVal);
-        const hardNum = parseQuantity(hardVal);
-        if (hardNum === 0) return 0;
-        return Math.min(100, Math.round((usedNum / hardNum) * 100));
-    };
-
-    const getUsageColor = (percent: any) => {
-        if (percent >= 90) return 'bg-red-500';
-        if (percent >= 70) return 'bg-yellow-500';
-        return 'bg-green-500';
-    };
-
     const scopes = spec.scopes || [];
     const scopeSelector = spec.scopeSelector;
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="ResourceQuota" name={name} namespace={namespace} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -138,35 +93,8 @@ export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }:
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
-                {/* Resource Usage */}
-                <DetailSection title="Resource Usage">
-                    {quotaItems.length === 0 ? (
-                        <span className="text-gray-500">No resources defined</span>
-                    ) : (
-                        <div className="space-y-3">
-                            {quotaItems.map(({ resource, hard, used }) => {
-                                const percent = getUsagePercent(used, hard);
-                                return (
-                                    <div key={resource} className="bg-background-dark rounded border border-border p-3">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <span className="text-sm text-gray-300">{resource}</span>
-                                            <span className="text-sm text-gray-400">{used} / {hard}</span>
-                                        </div>
-                                        <div className="w-full bg-gray-700 rounded-full h-2">
-                                            <div
-                                                className={`h-2 rounded-full ${getUsageColor(percent)}`}
-                                                style={{ width: `${percent}%` }}
-                                            />
-                                        </div>
-                                        <div className="text-right text-xs text-gray-500 mt-1">{percent}%</div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </DetailSection>
-
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                <QuotaInspector quota={resourceQuota} stale={!!isStale} />
                 {/* Scopes */}
                 {scopes.length > 0 && (
                     <DetailSection title="Scopes">
@@ -198,7 +126,7 @@ export default function ResourceQuotaDetails({ resourceQuota, tabContext = '' }:
                 <DetailSection title="Details">
                     <DetailRow label="Name" value={name} />
                     <DetailRow label="Namespace" value={namespace} />
-                    <DetailRow label="Resources" value={quotaItems.length} />
+                    <DetailRow label="Resources" value={Object.keys({ ...spec.hard, ...status.hard }).length} />
                     <DetailRow label="Created">
                         <span title={metadata.creationTimestamp}>
                             {formatAge(metadata.creationTimestamp)} ago

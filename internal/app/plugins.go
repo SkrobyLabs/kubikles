@@ -53,6 +53,7 @@ func bundledPlugins() []bundledPlugin {
 	return []bundledPlugin{
 		companionPlugin, aiPlugin, certificatePlugin, helmPlugin,
 		podFilesPlugin, ingressForwardingPlugin,
+		prometheusPlugin, victoriaMetricsPlugin,
 		timelinePlugin, multiLogPlugin, resourceDiffPlugin, rbacPlugin, issueDetectorPlugin, scratchPadPlugin, embeddedBrowserPlugin,
 	}
 }
@@ -213,7 +214,11 @@ func (h *pluginHost) readPreferences() error {
 }
 
 func writePluginPreferences(path string, prefs pluginPreferences) error {
-	data, err := json.MarshalIndent(prefs, "", "  ")
+	return writePrivateJSON(path, prefs)
+}
+
+func writePrivateJSON(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -221,7 +226,7 @@ func writePluginPreferences(path string, prefs pluginPreferences) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".plugins-*")
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
@@ -263,6 +268,7 @@ func (h *pluginHost) isActive(id string) bool {
 // GetPlugins returns the plugins available in this process. Only desktop
 // instances discover local files.
 func (a *App) GetPlugins() []PluginStatus {
+	a.pluginStartup.Wait()
 	h := a.plugins
 	if h == nil {
 		return nil
@@ -274,7 +280,11 @@ func (a *App) GetPlugins() []PluginStatus {
 
 // Called with h.mu held. Never hand out a mutable permission map.
 func (h *pluginHost) snapshot() []PluginStatus {
-	result := slices.Clone(h.statuses)
+	return clonePluginStatuses(h.statuses)
+}
+
+func clonePluginStatuses(statuses []PluginStatus) []PluginStatus {
+	result := slices.Clone(statuses)
 	for i := range result {
 		result[i].Permissions = maps.Clone(result[i].Permissions)
 		if result[i].Local != nil {
@@ -314,7 +324,13 @@ func (a *App) changePlugin(id, permission string, value bool) ([]PluginStatus, e
 		return nil, errors.New("plugin preferences are available only in the desktop application")
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	notifyMetrics := false
+	defer func() {
+		h.mu.Unlock()
+		if notifyMetrics {
+			a.notifyMetricsChanged()
+		}
+	}()
 	for i, status := range h.statuses {
 		if status.ID != id {
 			continue
@@ -377,6 +393,10 @@ func (a *App) changePlugin(id, permission string, value bool) ([]PluginStatus, e
 		}
 		h.statuses[i] = status
 		h.syncLocalPlugins(a)
+		if id == prometheusPlugin.id || id == victoriaMetricsPlugin.id {
+			a.metrics.invalidate()
+			notifyMetrics = true
+		}
 		return h.snapshot(), nil
 	}
 	return nil, fmt.Errorf("unknown plugin %q", id)

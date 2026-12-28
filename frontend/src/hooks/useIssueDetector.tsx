@@ -28,6 +28,9 @@ export interface Finding {
 export interface ScanResult {
     findings: Finding[];
     rulesRun: number;
+    skippedRules?: Record<string, string>;
+    completedAt?: number;
+    scope?: { namespaces: string[]; categories: string[]; clusterWide: boolean; disabled: string[] };
     resourcesFetched: Record<string, number>;
     durationMs: number;
     errors?: string[];

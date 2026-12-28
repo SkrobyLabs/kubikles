@@ -1,7 +1,5 @@
 import React from 'react';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
-import ResourceBar from '~/components/shared/ResourceBar';
-import { formatBytes, formatCpu } from '~/utils/formatting';
 import { useStoreValue, type ValueStore } from '~/utils/valueStore';
 import { NODE_RECORD_FIELDS, fromRecord, parseMetricsRecord } from '~/utils/metricsTransform';
 
@@ -19,7 +17,8 @@ export const NodeMetricBars = React.memo(function NodeMetricBars({ m, available,
     if (available === false) return <span className="text-gray-500 italic text-xs">N/A</span>;
     if (!m) return <span className="text-gray-500 text-xs">--</span>;
     if (kind === 'pods') {
-        return <ResourceBar percent={m.podPercent} label="" tooltipLabel={`${m.podCount}/${m.podCapacity}`} color="bg-green-500" />;
+        return <span className="node-pod-count" title={`${m.podPercent}% of pod capacity`}
+            data-high={m.podPercent >= 90}>{m.podCount} / {m.podCapacity}</span>;
     }
     if (kind === 'cpu') {
         return (
@@ -30,11 +29,11 @@ export const NodeMetricBars = React.memo(function NodeMetricBars({ m, available,
                 displayPercent={m.cpuPercent}
                 type="cpu"
                 label="CPU"
+                capacityLabel="Node allocatable"
                 usageValue={m.cpuUsage}
                 reservedValue={m.cpuRequested}
                 committedValue={m.cpuCommitted}
                 capacityValue={m.cpuCapacity}
-                formatValue={formatCpu}
             />
         );
     }
@@ -46,11 +45,11 @@ export const NodeMetricBars = React.memo(function NodeMetricBars({ m, available,
             displayPercent={m.memPercent}
             type="memory"
             label="Memory"
+            capacityLabel="Node allocatable"
             usageValue={m.memoryUsage}
             reservedValue={m.memRequested}
             committedValue={m.memCommitted}
             capacityValue={m.memCapacity}
-            formatValue={formatBytes}
         />
     );
 });

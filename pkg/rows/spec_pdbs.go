@@ -68,12 +68,6 @@ func pdbsSpec() *Spec {
 		Columns: []Column{
 			nameColumn(),
 			namespaceColumn(),
-			// Numbers, percentage strings or the dash. Select filters see the strings only (the
-			// legacy filter value of a number is empty).
-			{Key: "minAvailable", Kind: KindString, CellType: "number | string", FilterType: FilterSelect,
-				Cell: func(r *Row) interface{} { return intOrStringCell(pdbMin(r)) }},
-			{Key: "maxUnavailable", Kind: KindString, CellType: "number | string", FilterType: FilterSelect,
-				Cell: func(r *Row) interface{} { return intOrStringCell(pdbMax(r)) }},
 			{Key: "allowed", Kind: KindNumber, CellType: "number", FilterType: FilterSelect,
 				Cell: func(r *Row) interface{} {
 					if p := pdbObj(r); p != nil {
@@ -81,6 +75,23 @@ func pdbsSpec() *Spec {
 					}
 					return nil
 				}},
+			{Key: "observed", Kind: KindString, CellType: "string", FilterType: FilterSelect,
+				Cell: func(r *Row) interface{} {
+					p := pdbObj(r)
+					if p == nil || p.Generation == 0 || p.Status.ObservedGeneration == 0 {
+						return "Unreported"
+					}
+					if p.Status.ObservedGeneration == p.Generation {
+						return "Current"
+					}
+					return "Stale"
+				}},
+			// Numbers, percentage strings or the dash. Select filters see the strings only (the
+			// legacy filter value of a number is empty).
+			{Key: "minAvailable", Kind: KindString, CellType: "number | string", FilterType: FilterSelect,
+				Cell: func(r *Row) interface{} { return intOrStringCell(pdbMin(r)) }},
+			{Key: "maxUnavailable", Kind: KindString, CellType: "number | string", FilterType: FilterSelect,
+				Cell: func(r *Row) interface{} { return intOrStringCell(pdbMax(r)) }},
 			ageColumn(creationAge),
 		},
 		Search: append(commonSearchFields(),

@@ -19,6 +19,8 @@ func (t *nativeOnlyReflectTarget) RunLocalPlugin()            { t.called = true 
 func (t *nativeOnlyReflectTarget) PreviewLocalPluginRelease() { t.called = true }
 func (t *nativeOnlyReflectTarget) ApplyLocalPluginRelease()   { t.called = true }
 func (t *nativeOnlyReflectTarget) SetLocalPluginPinned()      { t.called = true }
+func (t *nativeOnlyReflectTarget) PreviewLocalPluginRescan()  { t.called = true }
+func (t *nativeOnlyReflectTarget) ApplyLocalPluginRescan()    { t.called = true }
 func (t *nativeOnlyReflectTarget) RescanLocalPlugins()        { t.called = true }
 func (t *nativeOnlyReflectTarget) OpenLocalPluginFolder()     { t.called = true }
 func (t *nativeOnlyReflectTarget) RemoveLocalPlugin()         { t.called = true }
@@ -236,7 +238,7 @@ func TestReflectMethodCaller_DeniesNativeOnlyMethods(t *testing.T) {
 	target := &nativeOnlyReflectTarget{}
 	caller := NewReflectMethodCaller(target)
 	for _, method := range []string{
-		"GetLocalPluginManager", "InstallLocalPlugin", "PreviewLocalPlugin", "RescanLocalPlugins", "OpenLocalPluginFolder", "RemoveLocalPlugin",
+		"GetLocalPluginManager", "InstallLocalPlugin", "PreviewLocalPlugin", "RescanLocalPlugins", "PreviewLocalPluginRescan", "ApplyLocalPluginRescan", "OpenLocalPluginFolder", "RemoveLocalPlugin",
 		"PreviewLocalPluginFromGit", "InstallLocalPluginFromGit", "RunLocalPlugin",
 		"PreviewLocalPluginFromURL", "PreviewLocalPluginURLAsset", "CheckLocalPluginURLUpdate", "InstallLocalPluginFromURL",
 		"PreviewLocalPluginRelease", "ApplyLocalPluginRelease", "SetLocalPluginPinned",

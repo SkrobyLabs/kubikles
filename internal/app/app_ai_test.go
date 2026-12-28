@@ -159,7 +159,7 @@ func TestDisabledAIPlugin(t *testing.T) {
 		t.Fatal("disabled assistant exposed discovery")
 	}
 	if a.StartAISession("") != "" || a.RestoreAISession("id", nil) != "" || a.ClearAISession("id") != "" ||
-		a.SendAIMessage("id", "message", "", "", nil, nil, 0, "") {
+		a.SendAIMessage("id", "message", "", "", nil, nil, 0, "", "") {
 		t.Fatal("disabled assistant accepted a session or message")
 	}
 	a.CancelAIRequest("id")
@@ -259,7 +259,11 @@ users:
 	manager := ai.NewManager(provider)
 	manager.SetEmitter(nil, context.Background())
 	app := &App{k8sClient: client, aiManager: manager}
-	if !app.SendAIMessage(manager.StartSession(""), "logs", "", "codex-cli/model", nil, nil, 0, "high") {
+	session := manager.StartSession("")
+	if app.SendAIMessage(session, "logs", "", "codex-cli/model", nil, nil, 0, "high", "another") {
+		t.Fatal("reviewed context no longer matches")
+	}
+	if !app.SendAIMessage(session, "logs", "", "codex-cli/model", nil, nil, 0, "high", "secondary") {
 		t.Fatal("send failed")
 	}
 	select {
@@ -269,5 +273,22 @@ users:
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no request")
+	}
+}
+
+func TestAIProviderCheckIsScopedAndFresh(t *testing.T) {
+	a, calls := newModelTestApp(t, "openai-api", "gemini-api")
+	current := a.aiManager.ProviderName()
+	for i := 0; i < 2; i++ {
+		result := a.TestAIProvider("gemini-api", "sonnet")
+		if result.Provider != "gemini-api" || !result.Available {
+			t.Fatalf("unexpected result %+v", result)
+		}
+	}
+	if calls["openai-api"].Load() != 0 || calls["gemini-api"].Load() != 2 || a.aiManager.ProviderName() != current {
+		t.Fatal("test queried other providers, used the cache or changed the active provider")
+	}
+	if a.TestAIProvider("unknown", "auto").Available || (&App{}).TestAIProvider("gemini-api", "auto").Available {
+		t.Fatal("unavailable provider passed")
 	}
 }

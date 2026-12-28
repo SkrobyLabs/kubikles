@@ -1,4 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { ClassDefaults, CompareClasses } from '~/components/shared/inspection/StoragePanels';
+import { ListStorageClasses } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -112,9 +116,14 @@ export default function StorageClassList({ isVisible }: { isVisible: boolean }) 
         }),
         [handleEditYaml, openBulkDelete]);
 
+    const grouped = useListed(view, storageClasses, ['*'], () => ListStorageClasses(''));
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<><ClassDefaults visible={isVisible} items={storageClasses} view={!!view} /><InspectionAction title="Compare storage classes" label="Compare" scope="Cluster">
+                    <CompareClasses read={grouped.read} />
+                </InspectionAction></>}
                 title="Storage Classes"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

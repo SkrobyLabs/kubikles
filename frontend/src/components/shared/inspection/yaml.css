@@ -1,0 +1,26 @@
+.manifest-editor {
+    display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto;
+    container: manifest / inline-size; font-size: 12px; color: var(--color-text); background: var(--color-background);
+}
+.manifest-toolbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+    padding: 10px 14px; border-bottom: 1px solid var(--workspace-rule); background: var(--color-surface);
+}
+.manifest-identity { flex: 1 0 165px; overflow-wrap: anywhere; }
+.manifest-identity strong { font-weight: 600; display: block; font-size: 13px; }
+.manifest-identity span, .manifest-values span { color: var(--workspace-muted); }
+.manifest-notices { max-height: 27%; overflow: auto; padding: 0 14px; flex-shrink: 0; }
+.manifest-errors { display: grid; gap: 4px; padding: 7px 0; color: var(--color-danger); overflow-wrap: anywhere; }
+.manifest-errors button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.manifest-review { padding: 12px; flex: 1; overflow: auto; }
+.manifest-review h3 { font-size: 13px; font-weight: 600; margin-right: auto; }
+.manifest-change { background: var(--color-surface); margin-bottom: 8px; padding: 10px; border: 1px solid var(--color-border); border-radius: 7px; }
+.manifest-change .inspection-line > button { margin-right: auto; overflow-wrap: anywhere; }
+.manifest-values { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.manifest-values pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px; max-height: 26vh; overflow: auto; }
+.manifest-values span { display: block; font-size: 11px; margin-bottom: 3px; }
+@container manifest (max-width: 520px) {
+    .manifest-values { grid-template-columns: minmax(0,1fr); }
+    .manifest-values > div { display: grid; grid-template-columns: 58px minmax(0,1fr); }
+    .manifest-identity { flex-basis: 100%; }
+}

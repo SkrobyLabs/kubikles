@@ -49,7 +49,7 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
     const handleShowDetails = (resource: K8sResource): void => {
         const name = resource.metadata?.name;
         const namespace = resource.metadata?.namespace || '';
-        const tabId = `details-cr-${currentContext}-${crdInfo.group}-${crdInfo.resource}-${namespace ? `${namespace}/${name}` : name}`;
+        const tabId = `details-cr-${currentContext}-${crdInfo.group}-${crdInfo.version}-${crdInfo.resource}-${namespace ? `${namespace}/${name}` : name}`;
 
         openTab({
             id: tabId,
@@ -70,7 +70,7 @@ export const useCustomResourceActions = (crdInfo: CRDInfo): any => {
     const handleEditYaml = (resource: K8sResource): void => {
         const name = resource.metadata?.name;
         const namespace = resource.metadata?.namespace || '';
-        const tabId = `${currentContext}-cr-yaml-${crdInfo.group}-${crdInfo.resource}-${namespace}-${name}`;
+        const tabId = `${currentContext}-cr-yaml-${crdInfo.group}-${crdInfo.version}-${crdInfo.resource}-${namespace}-${name}`;
 
         openTab({
             id: tabId,

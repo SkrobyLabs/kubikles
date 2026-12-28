@@ -1,0 +1,46 @@
+.debug-view {
+    height: 100%; min-width: 0; overflow: auto; display: flex; flex-direction: column; container-type: inline-size;
+    background: var(--color-background); color: var(--workspace-ink); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.debug-view .workspace-page-head { padding: 8px 12px; min-height: 46px; gap: 6px; }
+.debug-view .workspace-page-head h1 { font-size: 16px; }
+.debug-view svg { width: 15px; height: 15px; flex: none; }
+.debug-controls, .debug-status { display: flex; gap: 6px; flex-wrap: wrap; padding: 9px 12px; align-items: center; flex-shrink: 0; }
+.debug-controls > input { flex: 1 1 175px; min-width: 145px; }
+.debug-controls :is(input,select,button), .debug-view .workspace-page-head button { min-height: 28px; max-width: 100%; padding: 4px 7px; }
+.debug-controls label { display: flex; flex-direction: column; gap: 2px; color: var(--workspace-muted); }
+.debug-status { color: var(--workspace-muted); gap: 4px 10px; padding-block: 0 8px; }
+.debug-status > span:last-child { margin-left: auto; font-size: 11px; }
+.debug-buffer { flex: 1; min-height: 110px; overflow: auto; background: var(--color-surface); border-top: 1px solid var(--color-border); }
+.debug-buffer > p { padding: 12px; color: var(--workspace-muted); }
+.debug-boundary {
+    padding: 5px 12px; background: var(--color-surface-light); border-bottom: 1px solid var(--workspace-rule); font-weight: 500;
+}
+.debug-entry { border-bottom: 1px solid var(--workspace-rule); }
+.debug-entry > button {
+    width: 100%; display: grid; grid-template-columns: 14px 86px 26px 100px 72px minmax(0,1fr);
+    align-items: start; gap: 4px 7px; padding: 7px 10px; text-align: left; line-height: 17px; overflow-wrap: anywhere;
+}
+.debug-entry > button:hover { background: var(--workspace-hover); }
+.debug-entry > button[aria-expanded=true] { background: var(--workspace-tint); }
+.debug-entry > button[aria-expanded=true] svg { transform: rotate(90deg); }
+.debug-entry time { color: var(--workspace-muted); }
+.debug-origin { border: 1px solid var(--color-border); border-radius: 4px; color: var(--workspace-muted); font-size: 10px; line-height: 15px; text-align: center; }
+.debug-category { color: var(--color-primary); }
+.debug-level { color: var(--workspace-muted); font-size: 11px; }
+.debug-level[data-level=Error] { color: var(--color-error); }
+.debug-level[data-level=Warning] { color: var(--color-warning); }
+.debug-message, .debug-details pre, .debug-preview textarea {
+    font: 12px/1.55 ui-monospace, monospace; color: var(--color-text); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.debug-details { background: var(--color-surface-light); padding: 10px 12px; }
+.debug-details pre { margin-top: 8px; max-height: 270px; overflow: auto; }
+.debug-preview { display: grid; padding: 14px 16px; gap: 10px; overflow-y: auto; grid-template-columns: minmax(0,1fr); }
+.debug-preview p { overflow-wrap: anywhere; }
+.debug-preview textarea { width: 100%; min-height: 110px; height: min(38dvh,340px); resize: vertical; background: var(--color-surface-light); padding: 8px; border: 1px solid var(--color-border); border-radius: 6px; }
+.debug-export footer { flex-wrap: wrap; }
+@container (max-width: 670px) {
+    .debug-entry > button { grid-template-columns: 14px 86px 26px minmax(60px, 1fr) 66px; }
+    .debug-message { grid-column: 2 / -1; }
+    .debug-view .workspace-page-head h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+}

@@ -3,9 +3,12 @@ package k8s
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/sergi/go-diff/diffmatchpatch"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
@@ -72,7 +75,7 @@ func (c *Client) DiffResources(req DiffRequest) (*DiffResult, error) {
 	// Fetch source resource
 	sourceYAML, err := c.fetchResourceYAMLForDiff(req.SourceContext, req.SourceKind, req.SourceNamespace, req.SourceName)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			result.SourceExists = false
 			sourceYAML = ""
 		} else {
@@ -83,7 +86,7 @@ func (c *Client) DiffResources(req DiffRequest) (*DiffResult, error) {
 	// Fetch target resource
 	targetYAML, err := c.fetchResourceYAMLForDiff(req.TargetContext, req.TargetKind, req.TargetNamespace, req.TargetName)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			result.TargetExists = false
 			targetYAML = ""
 		} else {
@@ -94,6 +97,13 @@ func (c *Client) DiffResources(req DiffRequest) (*DiffResult, error) {
 	// Normalize YAML (remove ignored fields)
 	sourceNorm := normalizeYAMLForDiff(sourceYAML, ignoreFields)
 	targetNorm := normalizeYAMLForDiff(targetYAML, ignoreFields)
+
+	if strings.EqualFold(req.SourceKind, "secret") || strings.EqualFold(req.TargetKind, "secret") {
+		sourceNorm, targetNorm, err = maskDiffValues(sourceNorm, targetNorm, req)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	result.SourceYAML = sourceNorm
 	result.TargetYAML = targetNorm
@@ -109,6 +119,7 @@ func (c *Client) DiffResources(req DiffRequest) (*DiffResult, error) {
 	result.HasChanges = sourceNorm != targetNorm
 	if result.HasChanges {
 		result.Changes = computeStructuredChanges(sourceNorm, targetNorm)
+		sort.SliceStable(result.Changes, func(i, j int) bool { return result.Changes[i].Path < result.Changes[j].Path })
 		result.ChangeCount = len(result.Changes)
 	}
 
@@ -182,12 +193,58 @@ func kindToGVRForDiff(kind string) (schema.GroupVersionResource, bool) {
 	}
 
 	kindLower := strings.ToLower(kind)
+	if kindLower == "pvc" {
+		kindLower = "persistentvolumeclaim"
+	}
 	if m, ok := mapping[kindLower]; ok {
 		return m.gvr, m.namespaced
 	}
 
 	// Default: assume core v1 namespaced resource
 	return schema.GroupVersionResource{Group: "", Version: "v1", Resource: strings.ToLower(kind) + "s"}, true
+}
+
+// Preserve the direction and path of changes without sending Secret payloads
+// or annotation values through the UI or the assistant's comparison tool.
+func maskDiffValues(left, right string, req DiffRequest) (string, string, error) {
+	docs := []string{left, right}
+	sides := []map[string]any{nil, nil}
+	placeholders := map[string]any{}
+	for i, kind := range []string{req.SourceKind, req.TargetKind} {
+		if !strings.EqualFold(kind, "secret") || docs[i] == "" {
+			continue
+		}
+		if yaml.Unmarshal([]byte(docs[i]), &sides[i]) != nil || sides[i] == nil {
+			return "", "", fmt.Errorf("cannot mask secret for comparison")
+		}
+		meta, _ := sides[i]["metadata"].(map[string]any)
+		for section, value := range map[string]any{"data": sides[i]["data"], "stringData": sides[i]["stringData"], "annotations": meta["annotations"]} {
+			if value == nil {
+				continue
+			}
+			fields, ok := value.(map[string]any)
+			if !ok {
+				return "", "", fmt.Errorf("cannot mask secret %s for comparison", section)
+			}
+			for key, v := range fields {
+				path := section + "." + key
+				if i == 0 {
+					placeholders[path] = v
+				}
+				if before, exists := placeholders[path]; i == 1 && exists && !reflect.DeepEqual(before, v) {
+					fields[key] = "[masked · changed]"
+				} else {
+					fields[key] = "[masked]"
+				}
+			}
+		}
+		bytes, err := yaml.Marshal(sides[i])
+		if err != nil {
+			return "", "", fmt.Errorf("cannot format masked comparison")
+		}
+		docs[i] = string(bytes)
+	}
+	return docs[0], docs[1], nil
 }
 
 // normalizeYAMLForDiff removes ignored fields from YAML
@@ -204,7 +261,11 @@ func normalizeYAMLForDiff(yamlStr string, ignoreFields []string) string {
 
 	// Remove ignored fields
 	for _, field := range ignoreFields {
-		removeNestedField(obj, strings.Split(field, "."))
+		if key, ok := strings.CutPrefix(field, "metadata.annotations."); ok {
+			removeNestedField(obj, []string{"metadata", "annotations", key})
+		} else {
+			removeNestedField(obj, strings.Split(field, "."))
+		}
 	}
 
 	// Re-serialize
@@ -258,7 +319,7 @@ func generateUnifiedDiffOutput(source, target, sourceLabel, targetLabel string) 
 	a, b, lineArray := dmp.DiffLinesToChars(source, target)
 	diffs := dmp.DiffMain(a, b, false)
 	diffs = dmp.DiffCharsToLines(diffs, lineArray)
-	diffs = dmp.DiffCleanupSemantic(diffs)
+	// Keep whole lines intact. Character-level cleanup can split a YAML line across hunks.
 
 	// Build unified diff output
 	var result strings.Builder

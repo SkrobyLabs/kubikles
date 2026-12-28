@@ -9,8 +9,8 @@ import {
     ListCompanionSessions, RevokeCompanionSession, GetCompanionSetupInfo,
     PrepareCompanionTrust, ExportCompanionTrust, ResetCompanionTrust, SelectCompanionTLSFile,
 } from 'wailsjs/go/app/App';
-import { LinkPhoneController, type CompanionConfig, type CompanionSession, type LinkPhoneState, type TLSFileField } from './linkPhoneController';
-import { CertificateFields, InvitationPanel, StartInfo, TrustIdentity, TrustInstallationInstructions, VerifyAddress } from './PhoneSetup';
+import { LinkPhoneController, connectionIdentity, type CompanionConfig, type CompanionSession, type LinkPhoneState, type TLSFileField } from './linkPhoneController';
+import { CertificateFields, ConnectionIdentity, PhoneAccess, InvitationPanel, StartInfo, TrustIdentity, TrustInstallationInstructions, VerifyAddress } from './PhoneSetup';
 import './LinkPhoneDialog.css';
 
 export { TrustInstallationInstructions } from './PhoneSetup';
@@ -75,7 +75,7 @@ function Overview({ state, onManage, onPreview, onRevoke }: {
     onPreview: () => void;
     onRevoke: (session: CompanionSession) => void;
 }) {
-    const advanced = state.configuredConfig?.certificateMode === 'advanced';
+    const advanced = state.status.enabled && state.status.managedCertificate !== undefined ? !state.status.managedCertificate : state.configuredConfig?.certificateMode === 'advanced';
     const address = state.status.advertisedOrigin || state.configuredConfig?.advertisedOrigin || state.trust?.leafHost;
     const busy = !!state.pending;
     return <div className="space-y-4">
@@ -95,6 +95,14 @@ function Overview({ state, onManage, onPreview, onRevoke }: {
             </div>
             <button type="button" onClick={onManage} disabled={busy}>Manage certificate</button>
         </div>
+        {state.status.enabled && <>
+            <div className="phone-listening"><strong>{state.status.connected ? 'Browser connected' : 'Idle · No browser connected'}</strong>
+                <span>Listening on {state.status.bindAddress}</span></div>
+            <div className="phone-overview-identity">
+                <ConnectionIdentity status={state.status}/>
+                <PhoneAccess status={state.status}/>
+            </div>
+        </>}
         {(state.status.enabled || state.sessions.length > 0) &&
             <section aria-label="Paired phones" className="space-y-2">
                 <h3>Paired phones</h3>
@@ -103,6 +111,7 @@ function Overview({ state, onManage, onPreview, onRevoke }: {
                         <div className="min-w-0"><strong>{sessionName(session)}</strong>
                             <p className="phone-muted text-xs">Paired {new Date(session.pairedAt).toLocaleString()}</p>
                             <p className="phone-muted text-xs">Last seen {new Date(session.lastSeen).toLocaleString()}</p>
+                            {session.cookieExpiresAt && <p className="phone-muted text-xs">Browser sign-in expires {new Date(session.cookieExpiresAt).toLocaleString()}</p>}
                             <PairingReminder session={session} />
                         </div>
                         <button type="button" className="phone-danger" disabled={busy} aria-label={`Revoke ${sessionName(session)}`}
@@ -189,7 +198,13 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
     const busy = !!state.pending;
     const host = editedHost ?? state.trust?.leafHost ?? '';
     const managed = config.certificateMode !== 'advanced';
-    const configuredManaged = state.configuredConfig?.certificateMode !== 'advanced';
+    const configuredManaged = state.status.enabled && state.status.managedCertificate !== undefined
+        ? state.status.managedCertificate : state.configuredConfig?.certificateMode !== 'advanced';
+    const [verified,setVerified] = useState('');
+    const identity = connectionIdentity(state.status);
+    const checked = !!identity && identity === verified;
+    const expired = !!state.status.serverExpiresAt && Date.parse(state.status.serverExpiresAt) <= Date.now();
+    useEffect(() => { setVerified(''); }, [open, state.wizard, identity]);
     const running = state.status.enabled;
     const pairing = state.wizard === 'pairing';
     const editing = state.wizard === 'certificate';
@@ -261,7 +276,7 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         else if (state.setup?.managedAvailable && host.trim()) void controller.prepareTrust(host.trim());
     };
     const backToCheck = async () => {
-        if (!activeInvitation || await controller.cancelInvitation()) controller.setStage('https');
+        if (!activeInvitation || await controller.cancelInvitation()) { setVerified(''); controller.setStage('https'); }
     };
 
     let heading = editing && !state.continuePairing ? 'Manage certificate' : state.wizard ? 'Pair phone' : 'Link phone';
@@ -278,7 +293,8 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         content = <div className="space-y-2">
             {stop ? <p>All connected phones will be signed out and invitations will stop working. Your certificate stays saved.</p>
                 : remove ? <p>This removes the saved root and its private key from this computer. Remove the old root on each phone before installing a new one. You can change the address without removing the root.</p>
-                    : <p><strong>{sessionName(confirmation)}</strong> will lose access immediately. Other sessions stay connected.</p>}
+                    : <><p><strong>{sessionName(confirmation)}</strong> will lose access immediately. Other sessions stay connected.</p>
+                        <p className="phone-muted">Paired {new Date(confirmation.pairedAt).toLocaleString()} · Last seen {new Date(confirmation.lastSeen).toLocaleString()}</p></>}
         </div>;
         actions = <>
             <button type="button" onClick={() => setConfirmation(undefined)}>Cancel</button>
@@ -357,17 +373,19 @@ export default function LinkPhoneDialog({ open, onClose }: { open: boolean; onCl
         step = 'Step 2 of 3';
         content = <TrustInstallationInstructions trust={state.trust} busy={busy} onSave={format => void controller.exportTrust(format)} />;
         actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('https')}>Check HTTPS</button>;
-    } else if (state.stage !== 'pair') {
+    } else if (state.stage !== 'pair' || !checked || expired) {
         step = 'Step 2 of 3';
-        content = <VerifyAddress origin={state.status.advertisedOrigin}
-            setup={setup} onInstall={() => controller.setStage('trust')} />;
-        actions = <button type="button" className="phone-primary" onClick={() => controller.setStage('pair')}>It opened without a warning</button>;
+        content = <><VerifyAddress origin={state.status.advertisedOrigin} status={state.status}
+            checked={checked} onCheck={value => setVerified(value ? identity : '')}
+            setup={setup} onInstall={() => {setVerified(''); controller.setStage('trust');}} />
+            {(!identity || expired) && <p role="alert" className="phone-warning">The server certificate is unavailable or expired. Check the certificate before pairing.</p>}</>;
+        actions = <button type="button" disabled={!checked || expired || !!state.statusError} className="phone-primary" onClick={() => controller.setStage('pair')}>It opened without a warning</button>;
     } else {
         step = 'Step 3 of 3';
         content = <InvitationPanel state={state} onCopy={() => void controller.copyInvitation()} />;
         actions = <>
             <button type="button" className="phone-link mr-auto" onClick={() => void backToCheck()}>Back to HTTPS check</button>
-            <button type="button" className={activeInvitation ? undefined : 'phone-primary'} onClick={() => void controller.createInvitation()}>
+            <button type="button" disabled={!checked || !!state.statusError} className={activeInvitation ? undefined : 'phone-primary'} onClick={() => void controller.createInvitation()}>
                 {activeInvitation || state.invitationExpired ? 'New invitation' : 'Create invitation'}
             </button>
         </>;

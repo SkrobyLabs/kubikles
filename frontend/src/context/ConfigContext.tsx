@@ -3,7 +3,9 @@ import React, { useRef, createContext, useContext, useState, useCallback, useEff
 import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
 import { runBulkProbe } from '../lib/bulk/probe';
+import { ResourceMeterModeContext, defaultResourceMeterMode, type ResourceMeterMode } from '~/config/resourceMeter';
 import { validateConfig } from '~/lib/validation';
+import type { ConnectionDefaults, ContextOverrides } from '~/utils/contextPreferences';
 import type { SidebarLayoutSection } from '~/constants/menuStructure';
 
 interface LogSearchConfig {
@@ -16,13 +18,16 @@ interface LogSearchConfig {
 }
 
 interface LogsConfig {
+    liveLines: number;
     lineWrap: boolean;
     showTimestamps: boolean;
-    position: 'start' | 'end';
+    position: 'start' | 'end' | 'all';
     search: LogSearchConfig;
 }
 
 interface UIConfig {
+    compactRows: boolean;
+    resourceMeterMode: ResourceMeterMode;
     searchDebounceMs: number;
     copyFeedbackMs: number;
     scrollZoomEnabled: boolean;
@@ -34,16 +39,13 @@ interface UIConfig {
     };
 }
 
-interface KubernetesConfig {
-    apiTimeoutMs: number;
-    metricsPollIntervalMs: number;
-    connectionTestTimeoutSeconds: number;
-    nodeDebugImage: string;
+interface KubernetesConfig extends ConnectionDefaults {
+    contextOverrides?: ContextOverrides;
     extraKubeconfigPaths?: string[];
 }
 
 interface MetricsConfig {
-    preferredSource: 'auto' | 'k8s' | 'prometheus';
+    preferredSource: 'auto' | 'k8s' | 'prometheus' | 'victoriametrics';
 }
 
 interface PerformanceConfig {
@@ -64,6 +66,7 @@ interface DebugConfig {
 }
 
 interface AppConfig {
+    app: { startup: 'last' | 'tabs' | 'pick'; restorePins: boolean };
     logs: LogsConfig;
     ui: UIConfig;
     kubernetes: KubernetesConfig;
@@ -109,7 +112,9 @@ const ConfigContext = createContext<ConfigContextValue | undefined>(undefined);
 
 // Default configuration
 const coreDefaults: AppConfig = {
+    app: { startup: 'last', restorePins: false },
     logs: {
+        liveLines: 50000,
         lineWrap: true,
         showTimestamps: false,
         position: 'end',
@@ -123,6 +128,8 @@ const coreDefaults: AppConfig = {
         }
     },
     ui: {
+        compactRows: true,
+        resourceMeterMode: defaultResourceMeterMode,
         // Debounce delay for resource list search (ms)
         searchDebounceMs: 150,
         // How long "Copied!" feedback shows (ms)
@@ -147,8 +154,7 @@ const coreDefaults: AppConfig = {
         nodeDebugImage: 'alpine:latest'
     },
     metrics: {
-        // Preferred metrics source: "auto" (try K8s first, fallback to Prometheus),
-        // "k8s" (K8s Metrics API only), or "prometheus" (Prometheus only)
+        // Default for contexts without a live selection. Auto tries the Metrics API first.
         preferredSource: "auto"
     },
     performance: {
@@ -191,20 +197,53 @@ const coreDefaults: AppConfig = {
 };
 
 // Migrate old config structure to new
-const migrateConfig = (config: any): AppConfig => {
+export const migrateConfig = (config: any): AppConfig => {
     const migrated: any = { ...config };
+    if (config.app && typeof config.app === 'object') {
+        migrated.app = { ...config.app };
+        if (!['last', 'tabs', 'pick'].includes(migrated.app.startup)) delete migrated.app.startup;
+        if (typeof migrated.app.restorePins !== 'boolean') delete migrated.app.restorePins;
+    } else {
+        delete migrated.app;
+    }
 
     // Migrate metrics.pollIntervalMs -> kubernetes.metricsPollIntervalMs
     if (config.metrics?.pollIntervalMs !== undefined) {
-        if (!migrated.kubernetes) migrated.kubernetes = {};
+        migrated.kubernetes = { ...config.kubernetes };
         if (migrated.kubernetes.metricsPollIntervalMs === undefined) {
             migrated.kubernetes.metricsPollIntervalMs = config.metrics.pollIntervalMs;
         }
-        delete migrated.metrics;
+        migrated.metrics = { ...config.metrics };
+        delete migrated.metrics.pollIntervalMs;
+        if (!Object.keys(migrated.metrics).length) delete migrated.metrics;
     }
 
     return migrated as AppConfig;
 };
+
+// Ignore just the invalid fields in older settings. Never turn a malformed
+// tool grant into the default grant set. Inactive plugins are stored separately.
+export function recoverConfig(input: Record<string, unknown>) {
+    const settings = migrateConfig(input);
+    const { issues } = validateConfig(settings);
+    if (!issues.length) return settings;
+    const next = JSON.parse(JSON.stringify(settings));
+    for (const { path } of issues) {
+        const [section, field] = path;
+        if (typeof section !== 'string') continue;
+        if (!field) {
+            if (section === 'ai') next.ai = { allowedTools: [], commandAllowlist: [] };
+            else delete next[section];
+        } else if (next[section]) {
+            if (section === 'ai' && field === 'providerBlockedTools') {
+                delete next.ai.providerBlockedTools;
+                next.ai.allowedTools = [];
+            } else if (section === 'ai' && (field === 'allowedTools' || field === 'commandAllowlist')) next.ai[field] = [];
+            else delete next[section][field];
+        }
+    }
+    return next as AppConfig;
+}
 
 // Storage key for localStorage
 const CONFIG_STORAGE_KEY = 'kubikles_settings';
@@ -212,7 +251,8 @@ const CONFIG_STORAGE_KEY = 'kubikles_settings';
 // Deep merge helper
 const deepMerge = (target: any, source: any): any => {
     const result = { ...target };
-    for (const key in source) {
+    for (const key of Object.keys(source)) {
+        if (['__proto__', 'prototype', 'constructor'].includes(key)) continue;
         if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
             result[key] = deepMerge(result[key] || {}, source[key]);
         } else {
@@ -239,7 +279,7 @@ const getDiff = (current: any, defaults: any): any => {
             // For arrays of primitives (strings), sorted comparison is fine.
             // For arrays of objects, compare by JSON serialization (order matters).
             const hasObjects = currentVal.length > 0 && typeof currentVal[0] === 'object';
-            if (hasObjects) {
+            if (hasObjects || key === 'extraKubeconfigPaths') {
                 if (JSON.stringify(currentVal) !== JSON.stringify(defaultVal || [])) {
                     diff[key] = currentVal;
                 }
@@ -263,6 +303,7 @@ const getByPath = (obj: any, path: string): any => {
 // Set nested value by path
 const setByPath = (obj: any, path: string, value: any): any => {
     const parts = path.split('.');
+    if (parts.some(field => ['__proto__', 'prototype', 'constructor'].includes(field))) return obj;
     const result = JSON.parse(JSON.stringify(obj)); // Deep clone
     let current = result;
     for (let i = 0; i < parts.length - 1; i++) {
@@ -300,16 +341,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 const { visible: parsed, hidden } = splitPluginConfig(JSON.parse(saved), active);
                 dormant.current = hidden;
 
-                // Validate parsed config with Zod
-                const validation = validateConfig(parsed);
-                if (!validation.valid) {
-                    console.warn('Config validation failed, using defaults for invalid fields:', validation.issues);
-                }
-
-                // Migrate old config structure if needed
-                const migrated = migrateConfig(parsed);
-                // Merge with defaults to handle new config keys
-                return deepMerge(defaultConfig, migrated);
+                return deepMerge(defaultConfig, recoverConfig(parsed));
             }
         } catch (e: any) {
             console.error('Failed to load config from localStorage:', e);
@@ -438,7 +470,9 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return (
         <ConfigContext.Provider value={value}>
-            {children}
+            <ResourceMeterModeContext.Provider value={config.ui.resourceMeterMode}>
+                {children}
+            </ResourceMeterModeContext.Provider>
         </ConfigContext.Provider>
     );
 };

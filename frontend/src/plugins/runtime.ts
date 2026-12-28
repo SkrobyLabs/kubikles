@@ -11,6 +11,8 @@ export type PluginStatus = Omit<app.PluginStatus, 'convertValues' | 'local'> & {
 };
 
 export interface PodFilesProps {
+    podUID: string;
+    storage: Record<string, import('~/lib/podFiles').ContainerStorage>;
     namespace: string;
     pod: string;
     containers: { name: string }[];
@@ -24,6 +26,7 @@ export interface SettingsProps {
     onFieldChange: (path: string, value: unknown) => void;
     searchResults: Record<string, string[]> | null;
     editorTarget?: ConfigEditorTarget | null;
+    focusPath?: string;
 }
 
 // Only trusted, bundled code supplies UI components. The desktop owns the
@@ -49,6 +52,7 @@ export interface PluginUI {
     FindingAction?: ComponentType<{ finding: Finding }>;
     PodFiles?: ComponentType<PodFilesProps>;
     IngressForwardControls?: ComponentType;
+    metricBackends?: readonly ('prometheus' | 'vmsingle' | 'vmcluster')[];
 }
 
 export interface PluginDefinition {

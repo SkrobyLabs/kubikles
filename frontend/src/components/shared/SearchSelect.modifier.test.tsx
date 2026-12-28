@@ -19,6 +19,7 @@ vi.mock('react', async importOriginal => ({
     useCallback: (callback: any) => callback,
     useMemo: (factory: any) => factory(),
     useEffect: (effect: () => any) => harness.effects.push(effect),
+    useLayoutEffect: (effect: () => any) => harness.effects.push(effect),
 }));
 import SearchSelect from './SearchSelect';
 

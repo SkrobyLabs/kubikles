@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 
@@ -89,9 +90,21 @@ func (c *Client) snapshotTTL() time.Duration {
 	return metricsSnapshotTTL
 }
 
+// Include client replacement even when a kubeconfig alias is reused. The
+// key, auth client and cluster identity are read under the same lock.
+func (c *Client) snapshotKeyLocked() string {
+	return c.currentContext + "\x00" + c.metricsClusterID + "\x00" + strconv.FormatUint(c.metricsClientGeneration, 10)
+}
+
+func (c *Client) snapshotKey() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.snapshotKeyLocked()
+}
+
 func (c *Client) snapshotPods() (*v1.PodList, error) {
 	src := c.podNodeSource()
-	return c.metricsSnap.pods.get(c.GetCurrentContext(), c.snapshotTTL(), func() (*v1.PodList, error) {
+	return c.metricsSnap.pods.get(c.snapshotKey(), c.snapshotTTL(), func() (*v1.PodList, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), metricsFetchTimeout)
 		defer cancel()
 		return src.ListPods(ctx)
@@ -100,23 +113,23 @@ func (c *Client) snapshotPods() (*v1.PodList, error) {
 
 func (c *Client) snapshotNodes() (*v1.NodeList, error) {
 	src := c.podNodeSource()
-	return c.metricsSnap.nodes.get(c.GetCurrentContext(), c.snapshotTTL(), func() (*v1.NodeList, error) {
+	return c.metricsSnap.nodes.get(c.snapshotKey(), c.snapshotTTL(), func() (*v1.NodeList, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), metricsFetchTimeout)
 		defer cancel()
 		return src.ListNodes(ctx)
 	})
 }
 
-func (c *Client) snapshotPodMetrics(mc metricsclientset.Interface) (*metricsv1beta1.PodMetricsList, error) {
-	return c.metricsSnap.podMetrics.get(c.GetCurrentContext(), c.snapshotTTL(), func() (*metricsv1beta1.PodMetricsList, error) {
+func (c *Client) snapshotPodMetrics(mc metricsclientset.Interface, key string) (*metricsv1beta1.PodMetricsList, error) {
+	return c.metricsSnap.podMetrics.get(key, c.snapshotTTL(), func() (*metricsv1beta1.PodMetricsList, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), metricsFetchTimeout)
 		defer cancel()
 		return mc.MetricsV1beta1().PodMetricses("").List(ctx, metav1.ListOptions{})
 	})
 }
 
-func (c *Client) snapshotNodeMetrics(mc metricsclientset.Interface) (*metricsv1beta1.NodeMetricsList, error) {
-	return c.metricsSnap.nodeMetrics.get(c.GetCurrentContext(), c.snapshotTTL(), func() (*metricsv1beta1.NodeMetricsList, error) {
+func (c *Client) snapshotNodeMetrics(mc metricsclientset.Interface, key string) (*metricsv1beta1.NodeMetricsList, error) {
+	return c.metricsSnap.nodeMetrics.get(key, c.snapshotTTL(), func() (*metricsv1beta1.NodeMetricsList, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), metricsFetchTimeout)
 		defer cancel()
 		return mc.MetricsV1beta1().NodeMetricses().List(ctx, metav1.ListOptions{})
@@ -124,21 +137,21 @@ func (c *Client) snapshotNodeMetrics(mc metricsclientset.Interface) (*metricsv1b
 }
 
 // ensureMetricsClient lazily builds the metrics-server client for the current context.
-func (c *Client) ensureMetricsClient() (metricsclientset.Interface, error) {
+func (c *Client) ensureMetricsClient() (metricsclientset.Interface, string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.metricsClient == nil {
 		config, err := c.configLoading.ClientConfig()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		mc, err := newAuthenticatedClient(config, metricsclientset.NewForConfigAndClient)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		c.metricsClient = mc
 	}
-	return c.metricsClient, nil
+	return c.metricsClient, c.snapshotKeyLocked(), nil
 }
 
 // flightCache is a single-slot TTL cache with request coalescing: callers that

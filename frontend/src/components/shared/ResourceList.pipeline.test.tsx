@@ -218,7 +218,7 @@ function mount(data: any[], props: Record<string, any> = {}): View {
         // Clicking a sortable header runs the same handler as the UI.
         clickHeader: (key: string) => {
             const header = findAll(renderHeader(table()!.props.fixedHeaderContent()), el => el.props?.id === key && el.props?.className?.includes('cursor-pointer'))[0];
-            const label = findAll(header, el => el.type === 'div' && typeof el.props.onClick === 'function')[0];
+            const label = findAll(header, el => el.type === 'button' && el.props['aria-label']?.startsWith('Sort by '))[0];
             label.props.onClick();
             render();
             return api;
@@ -229,7 +229,7 @@ function mount(data: any[], props: Record<string, any> = {}): View {
         },
         openFilter: (key: string) => {
             const header = findAll(renderHeader(table()!.props.fixedHeaderContent()), el => el.props?.id === key && el.props?.className?.includes('cursor-pointer'))[0];
-            const button = findAll(header, el => el.type === 'button')[0];
+            const button = findAll(header, el => el.type === 'button' && el.props['aria-label']?.startsWith('Filter by '))[0];
             button.props.onClick({
                 stopPropagation() {},
                 currentTarget: { getBoundingClientRect: () => ({ left: 10, top: 10, bottom: 30 }) },
@@ -246,7 +246,7 @@ function mount(data: any[], props: Record<string, any> = {}): View {
         },
         hasFilterButton: (key: string) => {
             const header = findAll(renderHeader(table()!.props.fixedHeaderContent()), el => el.props?.id === key && el.props?.className?.includes('cursor-pointer'))[0];
-            return Boolean(header) && findAll(header, el => el.type === 'button').length > 0;
+            return Boolean(header) && findAll(header, el => el.type === 'button' && el.props['aria-label']?.startsWith('Filter by ')).length > 0;
         },
     };
     return api;

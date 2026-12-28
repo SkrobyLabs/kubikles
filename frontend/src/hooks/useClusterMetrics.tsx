@@ -14,7 +14,7 @@ import { useNodeMetrics } from './useNodeMetrics';
 export const useClusterMetrics = (isVisible: boolean) => {
     // Disable auto-polling - user will manually refresh
     // Only use node metrics - they include pod count per node, which is all we need for Overview
-    const { metrics: nodeMetricsMap, available: nodeAvailable, loading: nodeLoading, source: metricsSource, refresh: refreshNodes } = useNodeMetrics(isVisible, true, false);
+    const { metrics: nodeMetricsMap, available: nodeAvailable, loading: nodeLoading, source: metricsSource, sourceLabel, error, receivedAt, oldestSampleAt, listed, refresh: refreshNodes } = useNodeMetrics(isVisible, true, false);
 
     // Refresh is just node metrics refresh
     const refresh = refreshNodes;
@@ -109,7 +109,7 @@ export const useClusterMetrics = (isVisible: boolean) => {
         };
     }, [nodeMetricsMap]);
 
-    // Available when node metrics are available (either from K8s or Prometheus)
+    // Available when node metrics are available
     const available = nodeAvailable;
     const loading = nodeLoading;
 
@@ -118,7 +118,7 @@ export const useClusterMetrics = (isVisible: boolean) => {
         clusterTotals,
         available,
         loading,
-        source: metricsSource, // 'k8s' or 'prometheus'
+        source: metricsSource, sourceLabel, error, receivedAt, oldestSampleAt, listed,
         refresh
     };
 };

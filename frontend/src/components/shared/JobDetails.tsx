@@ -1,9 +1,10 @@
+import { JobAttempts } from './inspection/RunPanels';
 import React, { useMemo } from 'react';
 import { PencilSquareIcon, DocumentTextIcon, ShareIcon, CubeIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, StatusBadge, CopyableLabel, WorkloadImagesRow, getUniqueContainerImages } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, StatusBadge, CopyableLabel, WorkloadImagesRow, getUniqueContainerImages } from './DetailComponents';
 import { entriesFromObject, matchesSearch, normalizeSearchTerm, NoSectionMatches, useSectionSearch } from './detailSearch';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 import ResourceEventsTab from './ResourceEventsTab';
@@ -156,7 +157,7 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
     const jobStatus = getJobStatus();
 
     const tabs = useMemo(() => [
-        { id: TAB_BASIC, label: 'Basic' },
+        { id: TAB_BASIC, label: 'Overview' },
         { id: TAB_EVENTS, label: 'Events' },
     ], []);
 
@@ -167,13 +168,11 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="Job" name={name} namespace={namespace} />
                     <StatusBadge
                         status={jobStatus.status}
                         variant={jobStatus.variant}
@@ -183,11 +182,11 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
                         variant={succeeded >= completions ? 'success' : active > 0 ? 'warning' : 'default'}
                     />
                     {/* Tab Toggle */}
-                    <div className="flex items-center bg-surface-light rounded-md p-0.5">
+                    <div className="object-tabs">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
                                 className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
                                     activeTab === tab.id
                                         ? 'bg-primary text-white'
@@ -199,7 +198,7 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
                         ))}
                     </div>
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleViewPods}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -236,7 +235,7 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
                     isStale={!!isStale}
                 />
             ) : (
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
                 {/* Status */}
                 <DetailSection title="Status">
                     <div className="grid grid-cols-4 gap-4 mb-2">
@@ -271,6 +270,7 @@ export default function JobDetails({ job, tabContext = '' }: { job: any; tabCont
                     </button>
                 </DetailSection>
 
+                {!isStale && <JobAttempts job={job} />}
                 {/* Conditions */}
                 {conditions.length > 0 && (
                     <DetailSection title="Conditions" headerAction={renderSearch('conditions', 'Search conditions...')}>

@@ -23,9 +23,10 @@ const (
 
 // Logger provides debug logging that emits events to the frontend
 type Logger struct {
-	emitter events.Emitter
-	enabled bool
-	mu      sync.RWMutex
+	emitter   events.Emitter
+	enabled   bool
+	expiresAt time.Time
+	mu        sync.RWMutex
 }
 
 // Global logger instance
@@ -55,7 +56,24 @@ func SetEnabled(enabled bool) {
 	}
 	globalLogger.mu.Lock()
 	globalLogger.enabled = enabled
+	globalLogger.expiresAt = time.Time{}
 	globalLogger.mu.Unlock()
+}
+
+// SetEnabledUntil bounds capture even if the desktop window stops processing timers.
+func SetEnabledUntil(deadline time.Time) {
+	if globalLogger == nil {
+		return
+	}
+	globalLogger.mu.Lock()
+	globalLogger.enabled = deadline.After(time.Now())
+	globalLogger.expiresAt = deadline
+	globalLogger.mu.Unlock()
+}
+
+// Caller holds the read lock.
+func (l *Logger) capturing() bool {
+	return l.enabled && (l.expiresAt.IsZero() || time.Now().Before(l.expiresAt))
 }
 
 // IsEnabled returns whether debug logging is enabled
@@ -65,7 +83,7 @@ func IsEnabled() bool {
 	}
 	globalLogger.mu.RLock()
 	defer globalLogger.mu.RUnlock()
-	return globalLogger.enabled
+	return globalLogger.capturing()
 }
 
 // Log emits a debug log event to the frontend
@@ -75,7 +93,7 @@ func Log(category, message string, details map[string]interface{}) {
 	}
 
 	globalLogger.mu.RLock()
-	enabled := globalLogger.enabled
+	enabled := globalLogger.capturing()
 	emitter := globalLogger.emitter
 	globalLogger.mu.RUnlock()
 

@@ -25,7 +25,7 @@ import {
 import { getResourceByKind } from '../../utils/resourceRegistry';
 
 /** Built-in link kinds without a YAML registry entry (utils/resourceRegistry.ts). */
-const UNREGISTERED_KINDS: string[] = ['EndpointSlice'];
+const UNREGISTERED_KINDS: string[] = [];
 
 describe('built-in kinds and views', () => {
     it('name views that the menu has and that a link can carry', () => {
@@ -154,7 +154,7 @@ describe('actions and details sub-tabs', () => {
         // A Secret link never opens an editor (the values); kinds without a details panel have no details.
         expect(actionsForKind('Secret')).toEqual(['deps']);
         expect(actionsForKind('ConfigMap')).toEqual(['edit', 'deps']);
-        expect(actionsForKind('IngressClass')).toEqual(['edit']);
+        expect(actionsForKind('IngressClass')).toEqual(['details', 'edit']);
         expect(actionsForKind('CustomResourceDefinition')).toEqual(['edit']);
         expect(actionsForKind('Job', 'cr:batch.volcano.sh:v1alpha1:jobs:Job:true')).toEqual(['details', 'edit']);
         expect(actionsForKind('__proto__')).toEqual([]);

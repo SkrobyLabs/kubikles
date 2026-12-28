@@ -1,7 +1,12 @@
 import ResourceLoadingStatus from './ResourceLoadingStatus';
+import { defaultListOrder, isShortcutFilter, listShortcut } from './resourceAttention';
+import ColumnConfigurator, { renderedSample } from './ColumnConfigurator';
+import { ViewColumnsIcon } from '@heroicons/react/24/outline';
+import './resourceTable.css';
 import type { ResourceLoadState } from '~/hooks/useResource';
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
+import { useAnchoredPopup } from './useAnchoredPopup';
 import { TableVirtuoso, type TableVirtuosoHandle } from 'react-virtuoso';
 import { MagnifyingGlassIcon, InformationCircleIcon, FunnelIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { EventsOn } from 'wailsjs/runtime/runtime';
@@ -41,6 +46,8 @@ import {
     selectColumnHasFilterValues,
     sortItems,
 } from './resourceListPipeline';
+
+const SavedViewComparison = React.lazy(() => import('./SavedViewComparison'));
 
 // Heartbeat for time-dependent cells (age) now that rows are memoised.
 const ROW_CLOCK_MS = 5000;
@@ -86,14 +93,6 @@ export const bulkResourceLabel = (resourceType: string | null | undefined, title
 
 const computeRowKey = (index: number, item: any): string | number =>
     item?.metadata?.uid ?? (item?.name ? `${item.namespace ?? ''}/${item.name}` : index);
-
-// Position state for the column filter dropdown
-interface ColumnFilterPosition {
-    top: number;
-    left: number;
-    anchorTop?: number;
-    anchorBottom?: number;
-}
 
 // Selection object passed from parent
 interface SelectionState {
@@ -149,7 +148,8 @@ interface ResourceListProps {
     onRowClick?: ((item: any) => void) | null;
     onRefresh?: (() => void) | null;
     customHeaderActions?: React.ReactNode | null;
-    customBody?: React.ReactNode | null;
+    /** Alternate rendering of the same filtered and sorted local rows. */
+    customBody?: ((rows: any[]) => React.ReactNode) | null;
     selection?: SelectionState | null;
     selectable?: boolean;
     onBulkDelete?: ((items: any[]) => void) | null;
@@ -281,7 +281,7 @@ export default function ResourceList({
         const carriers = new Set<string>(hidden);
         return columnsProp.filter((col: any) => !carriers.has(col.key));
     }, [columnsProp, viewPinnedColumns, viewCarrierColumns, source]);
-    const { pendingSearch, consumePendingSearch } = useUI();
+    const { pendingSearch, consumePendingSearch, openTab } = useUI();
     // Kubikles links: only the list of the main view takes link requests.
     const mainList = useContext(MainListContext);
     const linkView = mainList?.view;
@@ -371,11 +371,15 @@ export default function ResourceList({
     const [columnFilterSearch, setColumnFilterSearch] = useState(''); // search within filter dropdown
     const [regexDraft, setRegexDraft] = useState(''); // draft regex pattern (applied on Enter)
     const [numericDraft, setNumericDraft] = useState<{ operator: string; value: string; unit: string }>({ operator: '>', value: '', unit: 'h' }); // draft numeric filter
-    const [columnFilterPos, setColumnFilterPos] = useState<ColumnFilterPosition | null>(null); // { top, left } for fixed-position dropdown
-    const columnFilterRef = useRef<HTMLDivElement>(null); // ref for the filter button wrapper
+    // Virtuoso commits its header separately. Keep the clicked button available
+    // when the portal performs its first layout.
+    const columnFilterRef = useRef<HTMLButtonElement | null>(null);
     const columnFilterDropdownRef = useRef<HTMLDivElement>(null); // ref for the fixed-position dropdown
     const [showSearchHelp, setShowSearchHelp] = useState(false);
     const searchHelpRef = useRef<HTMLDivElement>(null);
+    const helpPopup = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(openColumnFilter, columnFilterRef, columnFilterDropdownRef, { onAnchorHidden: () => setOpenColumnFilter(null) });
+    useAnchoredPopup(showSearchHelp, searchHelpRef, helpPopup, { align: 'right', maxHeight: 380, onAnchorHidden: () => setShowSearchHelp(false) });
 
     // Column reordering state (user-saved order)
     const [columnOrder, setColumnOrder] = useState<string[]>(() => {
@@ -398,6 +402,15 @@ export default function ResourceList({
         }
     }, [columnOrder, resourceType]);
 
+    const [savedColumnWidths, setSavedColumnWidths] = useState(() => {
+        if (!resourceType) return {};
+        try {
+            const saved = localStorage.getItem(`kubikles_colwidths_${resourceType}`);
+            return saved ? JSON.parse(saved) : {};
+        } catch {
+            return {};
+        }
+    });
     // Get current view config for saving (defined after columnFilters state)
     const getCurrentViewConfig = useCallback(() => {
         // Serialize columnFilters — convert Sets to arrays for JSON storage
@@ -413,12 +426,13 @@ export default function ResourceList({
             query: searchInput,
             namespace: currentNamespace,
             hiddenColumns: Array.from(hiddenColumns),
-            sortConfig,
+            sortConfig: sortConfig.key ? { key: sortConfig.key, direction: sortConfig.direction === 'desc' ? 'desc' as const : 'asc' as const } : null,
             columnFilters: serializedFilters,
             columnOrder: columnOrder.length > 0 ? columnOrder : undefined,
-            resourceType,
+            columnWidths: savedColumnWidths,
+            resourceType: resourceType || undefined,
         };
-    }, [searchInput, currentNamespace, hiddenColumns, sortConfig, columnFilters, columnOrder, resourceType]);
+    }, [searchInput, currentNamespace, hiddenColumns, sortConfig, columnFilters, columnOrder, resourceType, savedColumnWidths]);
 
     // Load a saved view (or reset to defaults if viewId is null)
     const handleLoadView = useCallback((viewId: string | null) => {
@@ -461,6 +475,7 @@ export default function ResourceList({
             setColumnFilters({});
         }
         setColumnOrder(view.columnOrder || []);
+        if (view.columnWidths) setSavedColumnWidths(view.columnWidths);
         if (view.namespace && onNamespaceChange) {
             onNamespaceChange(view.namespace);
         }
@@ -485,6 +500,7 @@ export default function ResourceList({
             sortConfig: config.sortConfig,
             columnFilters: serializedFilters,
             columnOrder: config.columnOrder,
+            columnWidths: config.columnWidths,
         });
     }, [updateView]);
 
@@ -513,15 +529,6 @@ export default function ResourceList({
     }, [resourceType, getDefaultView, handleLoadView]);
 
     // Column resizing state (user-saved widths)
-    const [savedColumnWidths, setSavedColumnWidths] = useState(() => {
-        if (!resourceType) return {};
-        try {
-            const saved = localStorage.getItem(`kubikles_colwidths_${resourceType}`);
-            return saved ? JSON.parse(saved) : {};
-        } catch {
-            return {};
-        }
-    });
     const resizingRef = useRef<ResizeState | null>(null);
 
     // Track data length to know when to recalculate widths
@@ -569,7 +576,7 @@ export default function ResourceList({
     useEffect(() => {
         if (resourceType && Object.keys(savedColumnWidths).length > 0) {
             localStorage.setItem(`kubikles_colwidths_${resourceType}`, JSON.stringify(savedColumnWidths));
-        }
+        } else if (resourceType) localStorage.removeItem(`kubikles_colwidths_${resourceType}`);
     }, [savedColumnWidths, resourceType]);
 
     // Column resize handlers
@@ -655,29 +662,6 @@ export default function ResourceList({
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
-
-    // Reposition the column filter dropdown after render to prevent viewport overflow
-    useLayoutEffect(() => {
-        if (!openColumnFilter || !columnFilterDropdownRef.current || !columnFilterPos) return;
-        const dropdown = columnFilterDropdownRef.current;
-        const dropdownRect = dropdown.getBoundingClientRect();
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        let { top, left, anchorTop } = columnFilterPos;
-        // Clamp right edge
-        if (left + dropdownRect.width > vw - 8) {
-            left = vw - dropdownRect.width - 8;
-        }
-        if (left < 8) left = 8;
-        // If dropdown overflows bottom, flip above the anchor button
-        if (top + dropdownRect.height > vh - 8 && anchorTop !== undefined) {
-            const flippedTop = anchorTop - dropdownRect.height - 4;
-            top = flippedTop < 8 ? 8 : flippedTop;
-        }
-        if (top !== columnFilterPos.top || left !== columnFilterPos.left) {
-            setColumnFilterPos(prev => prev ? { ...prev, top, left } : prev);
-        }
-    }, [openColumnFilter, columnFilterPos]);
 
     // Determine filter type per column: 'regex' | 'select' | 'numeric' | false
     const columnFilterTypes = useMemo(() => {
@@ -787,30 +771,8 @@ export default function ResourceList({
     // Check if any column has active filters
     const hasActiveColumnFilters = Object.keys(columnFilters).length > 0;
 
-    const toggleColumn = useCallback((key: string) => {
-        setHiddenColumns((prev: Set<string>) => {
-            const next = new Set(prev);
-            if (next.has(key)) {
-                next.delete(key);
-            } else {
-                next.add(key);
-            }
-            return next;
-        });
-    }, []);
-
-    // Show all columns
-    const showAllColumns = useCallback(() => {
-        setHiddenColumns(new Set<any>());
-    }, []);
-
-    // Reset columns to default visibility (determined by column.defaultHidden property)
-    const resetColumnDefaults = useCallback(() => {
-        const defaultHidden = new Set(
-            columns.filter((col: any) => col.defaultHidden).map((col: any) => col.key)
-        );
-        setHiddenColumns(defaultHidden);
-    }, [columns]);
+    const [columnSample, setColumnSample] = useState<Record<string, string> | null>(null);
+    const chooseColumns = useCallback(() => setColumnSample(renderedSample(rootRef.current)), []);
 
     // Compute default hidden columns set for ColumnConfigurator
     const defaultHiddenColumns = useMemo(() => {
@@ -821,7 +783,7 @@ export default function ResourceList({
 
     // Apply column order — reorder data columns while keeping column-selector at end
     const orderedVisibleColumns = useMemo(() => {
-        if (columnOrder.length === 0) return baseVisibleColumns;
+        if (columnOrder.length === 0) return defaultListOrder(baseVisibleColumns);
 
         // Separate column-selector (always last) from data columns
         const colSelectorIdx = baseVisibleColumns.findIndex((c: any) => c.isColumnSelector);
@@ -926,6 +888,22 @@ export default function ResourceList({
     const shownCount = viewMode ? viewFiltered : sortedData.length;
     const knownCount = viewMode ? viewTotal : data.length;
 
+    // The disconnected screen gets identities and lifecycle labels only.
+    // Never retain a second copy of the raw objects, config data or cells.
+    useEffect(() => {
+        if (!mainList?.remember || isLoading || viewPending || (viewSnap && viewSnap.status !== 'open')) return;
+        const items = (source ? source.loadedRows() : sortedData).slice(0, 60);
+        if (!items.length && shownCount) return;
+        const rows = items.flatMap((item: any) => {
+            const meta = item?.metadata;
+            if (!meta?.name) return [];
+            const phase = item.status?.phase ?? item.cells?.phase ?? item.cells?.status;
+            return [{ name: meta.name, namespace: meta.namespace || '', uid: meta.uid || '',
+                status: meta.deletionTimestamp ? 'Terminating' : typeof phase === 'string' && phase.length < 60 ? phase : '—' }];
+        });
+        if (rows.length || !shownCount) mainList.remember({ at: Date.now(), rows, count: shownCount });
+    }, [mainList, isLoading, viewPending, source, viewSnap, sortedData, shownCount]);
+
     // Auto-open details for the first matching row after search + filter settles
     useEffect(() => {
         if (viewMode) {
@@ -956,6 +934,14 @@ export default function ResourceList({
 
         return [checkboxColumn, ...orderedVisibleColumns];
     }, [selectable, selection, orderedVisibleColumns]);
+
+    // Keep the leading identity in sight on horizontal scroll when the two
+    // pinned edges together occupy at most half of this list's own pane.
+    const nameWidth = columnWidths.name || MIN_COLUMN_WIDTHS.name;
+    const actions = orderedVisibleColumns.find((col: ColumnDef) => col.isColumnSelector);
+    const edgeWidth = nameWidth + (actions ? columnWidths[actions.key] || MIN_COLUMN_WIDTHS[actions.key] || 100 : 0);
+    const holdName = orderedVisibleColumns[0]?.key === 'name' && !customBody && edgeWidth <= 440
+        ? (edgeWidth <= 290 ? 'regular' : 'wide') : undefined;
 
     // Prune stale selections when data changes (e.g. after bulk delete/restart)
     useEffect(() => {
@@ -1091,6 +1077,7 @@ export default function ResourceList({
 
             const savedOrder = view.columnOrder || [];
             if (JSON.stringify(savedOrder) !== JSON.stringify(columnOrder)) return true;
+            if (view.columnWidths && JSON.stringify(view.columnWidths) !== JSON.stringify(savedColumnWidths)) return true;
 
             const currentFilters: Record<string, any> = {};
             for (const [key, filter] of Object.entries(columnFilters)) {
@@ -1115,7 +1102,7 @@ export default function ResourceList({
         if (hiddenColumns.size !== defaultHiddenColumns.size || [...defaultHiddenColumns].some(k => !hiddenColumns.has(k))) return true;
 
         return false;
-    }, [activeViewId, loadView, searchInput, currentNamespace, sortConfig, defaultSortConfig, hiddenColumns, defaultHiddenColumns, columnOrder, columnFilters]);
+    }, [activeViewId, loadView, searchInput, currentNamespace, sortConfig, defaultSortConfig, hiddenColumns, defaultHiddenColumns, columnOrder, columnFilters, savedColumnWidths]);
 
     // Select-type columns whose funnel icon is worth showing. Only visible columns are
     // considered, and columns with predefined values (status, type, ...) are always usable,
@@ -1239,14 +1226,10 @@ export default function ResourceList({
     const handleFilterButtonClick = useCallback((e: React.MouseEvent<HTMLButtonElement>, colKey: string) => {
         e.stopPropagation();
         const opening = openColumnFilter !== colKey;
+        columnFilterRef.current = opening ? e.currentTarget : null;
         setOpenColumnFilter(opening ? colKey : null);
         setColumnFilterSearch('');
         if (opening) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const dropdownWidth = 224; // w-56 = 14rem = 224px
-            const left = Math.max(8, Math.min(rect.left, window.innerWidth - dropdownWidth - 8));
-            // Place below the button initially; useLayoutEffect will correct if it overflows
-            setColumnFilterPos({ top: rect.bottom + 4, left, anchorTop: rect.top, anchorBottom: rect.bottom });
             if (columnFilterTypes[colKey] === 'regex') {
                 setRegexDraft('');
             } else if (columnFilterTypes[colKey] === 'numeric') {
@@ -1257,19 +1240,18 @@ export default function ResourceList({
 
     const headerProps = useMemo(() => ({
         columns, visibleColumns, columnWidths, sortConfig, onSort: handleSort,
-        columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter, columnFilterRef,
+        columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter,
         onFilterButtonClick: handleFilterButtonClick,
         selectionState: selectionState as 'none' | 'some' | 'all',
         onHeaderCheckboxClick: handleHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns,
-        onToggleColumn: toggleColumn, onShowAllColumns: showAllColumns, onResetColumnDefaults: resetColumnDefaults,
+        onChooseColumns: chooseColumns,
         onColumnOrderChange: setColumnOrder,
         onResizeStart: handleResizeStart, onResizeDoubleClick: handleResizeDoubleClick,
     }), [
         columns, visibleColumns, columnWidths, sortConfig, handleSort,
         columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter,
         handleFilterButtonClick, selectionState, handleHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns, toggleColumn, showAllColumns, resetColumnDefaults,
+        chooseColumns,
         handleResizeStart, handleResizeDoubleClick,
     ]);
 
@@ -1277,11 +1259,15 @@ export default function ResourceList({
 
     // Rows read the live click handler through a ref so a parent that recreates its callback
     // each render does not invalidate the table context (and with it every visible row).
+    const [openedUid, setOpenedUid] = useState<string | null>(null);
     const onRowClickRef = useRef(onRowClick);
     onRowClickRef.current = onRowClick;
     const hasRowClick = !!onRowClick;
     const rowClick = useMemo(
-        () => (hasRowClick ? (item: any) => onRowClickRef.current?.(item) : null),
+        () => (hasRowClick ? (item: any) => {
+            setOpenedUid(item?.metadata?.uid ?? null);
+            onRowClickRef.current?.(item);
+        } : null),
         [hasRowClick],
     );
     const rowAt = useMemo(() => (source ? (index: number) => source.rowAt(index) : null), [source]);
@@ -1299,12 +1285,28 @@ export default function ResourceList({
     }, []);
     const shimmerNonce = shimmer?.nonce ?? 0;
     const tableContext = useMemo(() => ({
-        highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
-    }), [highlightedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
+        highlightedUid: highlightedUid || openedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, onRowClick: rowClick, rowAt, epoch: viewEpoch,
+    }), [highlightedUid, openedUid, shimmerUid, shimmerNonce, shimmerFocus, linkedUid, selectable, selection, rowClick, rowAt, viewEpoch]);
 
     // Age cells format "now - creationTimestamp", so memoised rows need a heartbeat to keep
     // them current. It only runs while this list is actually on screen.
     const rootRef = useRef<HTMLDivElement>(null);
+    const searchField = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!mainList) return;
+        const shortcut = (e: KeyboardEvent) => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+            const field = searchField.current;
+            if (!field || getComputedStyle(field).visibility === 'hidden') return;
+            if ((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable="true"],.xterm,.monaco-editor,.inspection-detail')) return;
+            if (document.querySelector('[aria-modal="true"],[role="dialog"],[role="listbox"]')) return;
+            e.preventDefault();
+            field.focus();
+            field.select();
+        };
+        document.addEventListener('keydown', shortcut);
+        return () => document.removeEventListener('keydown', shortcut);
+    }, [mainList]);
     const [clock, setClock] = useState(0);
     useEffect(() => {
         const id = setInterval(() => {
@@ -1491,40 +1493,75 @@ export default function ResourceList({
         sourceRef.current?.setRange(range.startIndex, range.endIndex + 1);
     }, []);
 
+    const quick = listShortcut(resourceType, columns);
+    const quickActive = quick && isShortcutFilter(quick, quick.key, columnFilters[quick.key]);
+    const quickConflict = quick && !!columnFilters[quick.key] && !quickActive;
+
     return (
         // Lists inside this one (custom bodies) are not the main list.
         <MainListContext.Provider value={null}>
             <div
                 ref={rootRef}
-                className="flex flex-col h-full bg-background relative"
+                className="resource-list flex flex-col h-full bg-background relative"
                 {...listLinkAttrs(sortConfig)}
                 onPointerDownCapture={linkedUid ? clearLinked : undefined}
                 onKeyDownCapture={linkedUid ? clearLinked : undefined}
             >
-                {/* Header - split into draggable and non-draggable regions as siblings */}
-                <div className="h-14 border-b border-border flex items-center bg-surface shrink-0">
-                    {/* Left side - draggable titlebar region */}
-                    <div className="flex items-center gap-4 flex-1 px-4 titlebar-drag h-full">
-                        <h1 className="text-lg font-semibold text-text shrink-0">{title}</h1>
+                <div className="resource-heading">
+                    <div className="resource-title">
+                        <h1>{title}</h1>
+                        {!customBody && <span className="resource-count" title={`${formatCount(shownCount)} displayed of ${formatCount(knownCount)}`}>
+                            {(isLoading || viewPending) && !knownCount ? '…' : shownCount === knownCount ? formatCount(shownCount)
+                                : `${formatCount(shownCount)} / ${formatCount(knownCount)}`}
+                        </span>}
+                    </div>
+                    <div className="resource-scope">
+                        {customHeaderActions}
+                        {showNamespaceSelector && <div className="resource-namespace">
+                            <SearchSelect options={namespaces} value={currentNamespace} onChange={onNamespaceChange}
+                                placeholder="Select Namespace..." multiSelect={multiSelectNamespaces} onOpen={refreshNamespaces} />
+                        </div>}
+                        <RefreshControls listedAtMs={loadState?.phase === 'complete' && !viewPending ? loadState.listedAtMs : undefined} />
+                    </div>
+                    <div className="resource-filters">
 
                         {/* Search Bar */}
-                        <div className="relative max-w-md w-full flex items-center gap-1 no-drag">
-                            <div className="relative flex-1 rounded-md bg-background">
-                                <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
+                        <div className="resource-query relative flex items-center gap-1 no-drag">
+                            <div className="relative min-w-0 flex-1 rounded-md bg-background">
+                                <MagnifyingGlassIcon className="pointer-events-none h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
                                 <SearchHighlightOverlay query={searchInput} />
                                 <input
                                     autoCapitalize="off"
                                     type="text"
-                                    placeholder={resourceType ? `Search... (name:"x" status:Running)` : `Search ${title}...`}
+                                    ref={searchField}
+                                    aria-label={`Filter ${title}`}
+                                    placeholder={`Filter ${title.toLowerCase()}…`}
+                                    onKeyDown={event => {
+                                        if (event.key === 'Escape' && searchInput) {
+                                            event.preventDefault();
+                                            setSearchInput('');
+                                        } else if (event.key === 'ArrowDown') {
+                                            const first = rootRef.current?.querySelector<HTMLElement>('tbody tr[tabindex="0"]');
+                                            if (first) { event.preventDefault(); first.focus(); }
+                                        }
+                                    }}
+                                    onScroll={event => {
+                                        const highlight = event.currentTarget.previousElementSibling;
+                                        if (highlight instanceof HTMLElement) highlight.scrollLeft = event.currentTarget.scrollLeft;
+                                    }}
                                     className={`relative z-10 w-full bg-transparent border border-border rounded-md pl-9 pr-4 py-1.5 text-sm caret-text focus:outline-none focus:border-primary transition-colors ${
                                         searchInput ? 'text-transparent' : 'text-text'
                                     }`}
                                     value={searchInput}
-                                    onChange={(e: any) => setSearchInput(e.target.value)}
+                                    onChange={e => setSearchInput(e.target.value)}
                                     autoComplete="off"
                                     autoCorrect="off"
                                     spellCheck="false"
                                 />
+                                {searchInput ? <button type="button" className="resource-clear" aria-label="Clear filter"
+                                    onClick={() => { setSearchInput(''); searchField.current?.focus(); }}>
+                                    <XMarkIcon className="w-4 h-4" />
+                                </button> : mainList && <kbd aria-hidden="true" className="resource-slash">/</kbd>}
                             </div>
                             {resourceType && (
                                 <div className="relative" ref={searchHelpRef}>
@@ -1536,7 +1573,7 @@ export default function ResourceList({
                                         <InformationCircleIcon className="h-5 w-5" />
                                     </button>
                                     {showSearchHelp && (
-                                        <div className="absolute left-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
+                                        <div ref={helpPopup} className="resource-search-help fixed w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
                                             <div className="font-medium text-text mb-2">Search Syntax</div>
                                             <div className="space-y-2 text-gray-400">
                                                 <div>
@@ -1571,12 +1608,14 @@ export default function ResourceList({
                                 </div>
                             )}
                         </div>
+                        {quick && !customBody && <button type="button" className="resource-quick" aria-pressed={!!quickActive}
+                            disabled={!!quickConflict} title={quickConflict ? `Clear the ${quick.key} filter first` : quick.description}
+                            onClick={() => quickActive ? clearColumnFilter(quick.key)
+                                : setColumnFilters(prev => ({ ...prev, [quick.key]: { type: 'regex', pattern: quick.pattern } }))}>
+                            <ExclamationTriangleIcon className="h-4 w-4" /> {quick.label}
+                        </button>}
                     </div>
-
-                    {/* Right side controls - NOT a child of titlebar-drag, so right-click works */}
-                    <div className="flex items-center gap-3 shrink-0 px-4">
-                        {/* Custom Header Actions */}
-                        {customHeaderActions}
+                    <div className="resource-views">
 
                         {/* Saved Views */}
                         {resourceType && (
@@ -1592,25 +1631,40 @@ export default function ResourceList({
                                 onDuplicate={duplicateView}
                                 onSetDefault={setDefaultView}
                                 getCurrentConfig={getCurrentViewConfig}
+                                columns={columns}
+                                namespaces={showNamespaceSelector ? namespaces : undefined}
+                                namespaced={showNamespaceSelector}
+                                onCompare={mainList && !customBody ? (view: SavedView) => {
+                                    const spec = source?.spec() ?? null;
+                                    openTab({
+                                        id: `saved-view-${linkContext}-${view.id}`,
+                                        title: view.name,
+                                        context: linkContext,
+                                        actionLabel: 'Compare',
+                                        content: <React.Suspense fallback={<p className="p-4">Opening view…</p>}>
+                                            <SavedViewComparison view={view} columns={columns} data={data} spec={spec}
+                                                context={linkContext || ''} namespaced={showNamespaceSelector}
+                                                currentScope={currentNamespace} openedAt={Date.now()} />
+                                        </React.Suspense>,
+                                    });
+                                } : undefined}
                             />
                         )}
 
-                        {/* Namespace Selector */}
-                        {showNamespaceSelector && (
-                            <div className="w-64 no-drag">
-                                <SearchSelect
-                                    options={namespaces}
-                                    value={currentNamespace}
-                                    onChange={onNamespaceChange}
-                                    placeholder="Select Namespace..."
-                                    multiSelect={multiSelectNamespaces}
-                                    onOpen={refreshNamespaces}
-                                />
-                            </div>
-                        )}
-                        <RefreshControls />
+                        {!customBody && columns.length > 0 && <button type="button" className="resource-quick"
+                            aria-label="Choose columns" title="Choose columns" onClick={chooseColumns}>
+                            <ViewColumnsIcon className="h-4 w-4" />
+                        </button>}
                     </div>
                 </div>
+                {columnSample && <ColumnConfigurator columns={columns} hidden={hiddenColumns} widths={columnWidths}
+                    overrides={savedColumnWidths} order={columnOrder} sample={columnSample}
+                    onDismiss={() => setColumnSample(null)}
+                    onApply={(hidden, order, widths) => {
+                        setHiddenColumns(hidden);
+                        setColumnOrder(order);
+                        setSavedColumnWidths(widths);
+                    }} />}
 
                 {/* Active Filter Chips */}
                 {resourceType && hasActiveColumnFilters && (
@@ -1622,7 +1676,7 @@ export default function ResourceList({
                                 <span key={colKey} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-primary/10 text-primary border border-primary/15 rounded">
                                     <span className="text-gray-400">{col?.label || colKey}:</span>
                                     <span>
-                                        {filter.type === 'regex'
+                                        {isShortcutFilter(quick, colKey, filter) ? quick?.label : filter.type === 'regex'
                                             ? <span className="font-mono">{(filter.conditions || [filter.pattern]).map((p: any, i: number) => (
                                                 <span key={i}>{i > 0 && <span className="text-gray-500 mx-0.5">{filter.logic === 'or' ? '|' : '&'}</span>}/{p}/</span>
                                             ))}</span>
@@ -1660,8 +1714,12 @@ export default function ResourceList({
                 />
 
                 {/* Table Content — loading feedback floats above rows and the bulk action bar. */}
-                <div className="relative min-h-0 flex-1 overflow-hidden">
-                    {customBody ? customBody : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
+                <div className="resource-body relative min-h-0 flex-1 overflow-hidden"
+                    data-hold-name={holdName}
+                    style={holdName ? { '--name-width': `${nameWidth}px` } as React.CSSProperties : undefined}
+                    data-fit-node-metrics={resourceType === 'nodes' && !savedColumnWidths.cpu && !savedColumnWidths.memory && !savedColumnWidths.pods || undefined}
+                    data-compact={getConfig('ui.compactRows') === true || undefined}>
+                    {customBody ? customBody(sortedData) : (isLoading || viewPending || loadState?.phase === 'incomplete') && knownCount === 0 ? (
                         <div className="flex items-center justify-center h-full text-gray-500">
                             {loadState?.phase === 'incomplete' ? 'Resource list unavailable' : 'Loading…'}
                         </div>
@@ -1751,14 +1809,14 @@ export default function ResourceList({
                 )}
 
                 {/* Column filter dropdown — rendered via portal to escape overflow:hidden ancestors */}
-                {openColumnFilter && columnFilterPos && (() => {
+                {openColumnFilter && (() => {
                     const col = visibleColumns.find((c: any) => c.key === openColumnFilter);
                     if (!col) return null;
                     return createPortal(
                         <div
                             ref={columnFilterDropdownRef}
-                            className="fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56"
-                            style={{ top: columnFilterPos.top, left: columnFilterPos.left }}
+                            className="resource-column-filter fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56 overflow-auto overscroll-contain"
+                            role="group" aria-label={`Filter by ${col.label}`}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {columnFilterTypes[col.key] === 'regex' ? (
@@ -1837,7 +1895,7 @@ export default function ResourceList({
                                     )}
                                     <div className="flex gap-1.5">
                                         <select
-                                            value={numericDraft.operator}
+                                            aria-label="Comparison" value={numericDraft.operator}
                                             onChange={(e: any) => setNumericDraft(d => ({ ...d, operator: e.target.value }))}
                                             className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
                                         >
@@ -1872,7 +1930,7 @@ export default function ResourceList({
                                         />
                                         {col.key === 'age' && (
                                             <select
-                                                value={numericDraft.unit}
+                                                aria-label="Time unit" value={numericDraft.unit}
                                                 onChange={(e: any) => setNumericDraft(d => ({ ...d, unit: e.target.value }))}
                                                 className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
                                             >

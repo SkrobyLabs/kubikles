@@ -34,13 +34,16 @@ export class LogController {
   subscribe(listener: (state: LogState) => void) { this.listeners.add(listener); listener(this.state); return () => { this.listeners.delete(listener) } }
   snapshot() { return this.state }
 
-  open(detail: ResourceDetail, scope: ViewScope, initialContainer?: string) {
+  open(detail: ResourceDetail, scope: ViewScope, initialContainer?: string, previous = false) {
     this.cancel()
     this.detail = detail; this.scope = scope
-    const container = initialContainer && this.available(initialContainer) ? initialContainer : defaultContainer(detail.pod?.containers || [])
-    this.replace({ container, previous: false, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
-    if (container) void this.history(container, false)
-    else this.replace({ phase: 'error', message: 'No container logs are available for this pod.', error: { code: 'container_unavailable', message: 'No container logs are available for this pod.', retryable: false } })
+    const container = initialContainer ? (this.available(initialContainer) ? initialContainer : undefined) : defaultContainer(detail.pod?.containers || [])
+    this.replace({ container, previous, lines: [], trimmed: 0, phase: 'loading', following: false, gap: false, message: undefined, error: undefined })
+    if (container) void this.history(container, previous)
+    else {
+      const message = initialContainer ? 'The selected container is no longer available. Choose another container.' : 'No container logs are available for this pod.'
+      this.replace({ phase: 'error', message, error: { code: 'container_unavailable', message, retryable: false } })
+    }
   }
   select(container: string) {
     if (!this.detail || !this.scope?.isCurrent() || !this.available(container)) return

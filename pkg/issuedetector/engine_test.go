@@ -2625,3 +2625,16 @@ func TestParseCronInterval(t *testing.T) {
 		})
 	}
 }
+
+func TestUnavailableInputs(t *testing.T) {
+	read := map[string]int{"pods": 0}
+	if got := unavailableInputs([]string{"pods"}, read, true); got != "" {
+		t.Fatal(got)
+	}
+	if got := unavailableInputs([]string{"pods", "secrets", "nodes"}, read, false); got != "secrets unavailable, nodes outside scan scope" {
+		t.Fatal(got)
+	}
+	if got := unavailableInputs([]string{"nodes"}, read, true); got != "nodes unavailable" {
+		t.Fatal(got)
+	}
+}

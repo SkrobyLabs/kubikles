@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { CertificateMatches } from '../CertificateMatches';
+import { chainInfo } from './chain';
 import { createPortal } from 'react-dom';
 import {
     XMarkIcon,
@@ -119,6 +121,18 @@ export default function CertificateModal({ certificates, pemData, onClose }: { c
         setCurrentInput(activeTotal === 0 ? '0' : String(currentIndex + 1));
     }, [activeTotal, currentIndex]);
 
+    useEffect(() => {
+        const handle = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && !(event.target instanceof HTMLInputElement)) {
+                event.stopPropagation();
+                event.preventDefault();
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handle, true);
+        return () => window.removeEventListener('keydown', handle, true);
+    }, [onClose]);
+
     if (certArray.length === 0 || !certArray[0]?.isCertificate) return null;
 
     const visibleItem = visibleCerts[currentIndex];
@@ -169,12 +183,7 @@ export default function CertificateModal({ certificates, pemData, onClose }: { c
         }
     };
 
-    // Get cert type label for navigation
-    const getCertTypeLabel = (cert: any, index: number) => {
-        if (index === 0) return 'Leaf';
-        if (index === totalCerts - 1 && totalCerts > 1) return 'Root';
-        return 'Intermediate';
-    };
+    const info = certInfo && chainInfo(certArray, originalIndex);
 
     // Determine status
     const getStatus = () => {
@@ -270,9 +279,9 @@ export default function CertificateModal({ certificates, pemData, onClose }: { c
     ];
 
     return createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-label="Certificate details" aria-modal="true">
             <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-            <div className="relative bg-surface border border-border rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div className="relative bg-surface border border-border rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-border shrink-0">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
@@ -328,7 +337,7 @@ export default function CertificateModal({ certificates, pemData, onClose }: { c
                                 </button>
                                 {certInfo && (
                                     <span className="text-xs px-2 py-0.5 rounded bg-surface-light text-gray-400 ml-1">
-                                        {getCertTypeLabel(certInfo, originalIndex)}
+                                        {info.label}
                                     </span>
                                 )}
                                 <label className="ml-2 flex items-center gap-1.5 text-xs text-gray-400 whitespace-nowrap">
@@ -366,6 +375,30 @@ export default function CertificateModal({ certificates, pemData, onClose }: { c
                         </div>
                     ) : (
                         <>
+                            <section className="inspection-card">
+                                <h3>Bundle · {totalCerts}</h3>
+                                <div className="inspection-table">
+                                    <table aria-label="Certificates by issuer and lifetime"><thead><tr>
+                                        <th>Subject</th><th>Issuer</th><th>Lifetime</th>
+                                    </tr></thead>
+                                    <tbody>{visibleCerts.map(({ cert, originalIndex: position }, i) =>
+                                        <tr key={position} className={i === currentIndex ? 'bg-surface-light' : ''}>
+                                            <td className="wrap"><button aria-pressed={i === currentIndex} className="inspection-link"
+                                                onClick={() => goToIndex(i)}>{position + 1} · {cert.subject?.commonName || cert.subjectRaw || 'Unnamed'}</button></td>
+                                            <td className="wrap">{cert.issuer?.commonName || cert.issuerRaw || 'Unknown'}</td>
+                                            <td title={formatDate(cert.notBefore) + ' – ' + formatDate(cert.notAfter)}>
+                                                {cert.isExpired ? 'Expired' : cert.isNotYetValid ? 'Not yet valid' : cert.daysUntilExpiry + 'd left'}
+                                            </td>
+                                        </tr>)}</tbody></table>
+                                </div>
+                                {info.missing && <p role="status" className="inspection-message warning">
+                                    Issuer absent from the bundle. A missing intermediate is possible. Roots are often omitted.
+                                </p>}
+                                {info.parents.map((index: number) => <button key={index} className="inspection-link mr-2 mt-2"
+                                    onClick={() => { setExpiredOnly(false); setCurrentIndex(index); }}>Inspect possible issuer · {index + 1}</button>)}
+                                <p className="inspection-message">Links use issuer and subject names. Trust and signatures have not been checked.</p>
+                            </section>
+                            <CertificateMatches names={certInfo.dnsNames} />
                             {/* Status Banner */}
                             <div className={`rounded-lg border p-4 ${status?.color}`}>
                                 <div className="flex items-center justify-between mb-2">

@@ -7,7 +7,12 @@ import { useCRDs } from '~/hooks/useCRDs';
 import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { crdSemantics, crdVersionBadges } from './semantics';
 import { buildCRDViewColumns, renderVersionBadges, CRD_HIDDEN_BY_DEFAULT, CRD_PINNED_COLUMNS } from './viewColumns';
-import { useK8s } from '~/context';
+import { DefinitionBrowser } from '~/components/shared/inspection/DefinitionBrowser';
+import { InspectionAction, InspectionPanel } from '~/components/shared/inspection/ObjectLink';
+import { useListed } from '~/components/shared/inspection/related';
+import { useWithFullObject } from '~/hooks/useViewObject';
+import { ListCRDs } from 'wailsjs/go/app/App';
+import { useUI, useK8s } from '~/context';
 import { useSelection } from '~/hooks/useSelection';
 import { useBulkActions } from '~/hooks/useBulkActions';
 import { DeleteCRD, DeleteCRDWithUID, GetCRDYaml } from 'wailsjs/go/app/App';
@@ -22,6 +27,7 @@ const NO_DATA: any[] = [];
 
 export default function CRDList({ isVisible }: { isVisible: boolean }) {
     const { currentContext } = useK8s();
+    const { openTab } = useUI();
     const { crds, loading, loadState, view } = useCRDs(currentContext, isVisible, CRD_VIEW_OPTIONS) as any;
     const { handleEditYaml } = useStableCallbacks(useCRDActions());
     const selection = useSelection();
@@ -99,9 +105,22 @@ export default function CRDList({ isVisible }: { isVisible: boolean }) {
         () => buildCRDViewColumns({ onEditYaml: handleEditYaml, onDelete: (crd: any) => openBulkDelete([crd]) }),
         [handleEditYaml, openBulkDelete]);
 
+    const group = useListed(view, crds, ['*'], () => ListCRDs());
+    const withObject = useWithFullObject(view ?? null);
+    const inspect = useMemo(() => withObject((item: any) => openTab({
+        id: ['definition', currentContext, item.metadata.uid].join('/'), title: item.metadata.name, context: currentContext,
+        content: <InspectionPanel title={item.spec.names.kind} scope={item.spec.group} context={currentContext}>
+            <DefinitionBrowser read={async () => [item]} single onEdit={handleEditYaml} />
+        </InspectionPanel>,
+    })), [withObject, currentContext, openTab, handleEditYaml]);
+
     return (
         <>
             <ResourceList
+                onFilteredUidsChange={group.track}
+                customHeaderActions={<InspectionAction title="API groups" scope="Cluster">
+                    <DefinitionBrowser read={group.read} onEdit={handleEditYaml} />
+                </InspectionAction>}
                 title="Custom Resource Definitions"
                 loadState={loadState}
                 columns={view ? viewColumns : columns}
@@ -112,7 +131,7 @@ export default function CRDList({ isVisible }: { isVisible: boolean }) {
                 showNamespaceSelector={false}
                 initialSort={CRD_INITIAL_SORT}
                 resourceType="crds"
-                onRowClick={handleEditYaml}
+                onRowClick={inspect}
                 selectable={true}
                 selection={selection}
                 onBulkDelete={openBulkDelete}

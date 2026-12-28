@@ -127,6 +127,18 @@ function useFrames() {
 }
 
 describe('useLogStream bounded buffer', () => {
+    it('applies the chosen live limit on open and leaves an already running buffer intact', async () => {
+        const view = await streaming({ liveLines: 1200 });
+        view.props.liveLines = 4000;
+        view.render();
+        const lines = Array.from({ length: 2000 }, (_, i) => line(i + 100, `entry-${i}`));
+        emit('log-stream-batch', { streamId: 'stream-1', lines });
+        const result = await view.flush();
+        expect(result.logCount).toBe(1200);
+        expect(result.logs[0].content).toBe('entry-800');
+        expect(result.logs.at(-1).content).toBe('entry-1999');
+    });
+
     it('trims the head past the live cap, keeps ids stable and reports the trim', async () => {
         const view = await streaming();
         const before = view.get().firstItemIndex;

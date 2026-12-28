@@ -113,3 +113,29 @@ func (a *App) ApplyYAML(yamlContent string) error {
 	}
 	return a.k8sClient.ApplyYAML(currentContext, yamlContent)
 }
+
+// The modal captures the destination when opened. Both calls reject a stale
+// destination and pass that exact name through to the dynamic client.
+func (a *App) checkCreateTarget(target string) error {
+	if a.k8sClient == nil {
+		return fmt.Errorf("k8s client not initialized")
+	}
+	if target == "" || target != a.GetCurrentContext() {
+		return fmt.Errorf("active context changed, reopen the draft from the intended context")
+	}
+	return nil
+}
+
+func (a *App) CheckManifest(target, content string) ([]map[string]string, error) {
+	if err := a.checkCreateTarget(target); err != nil {
+		return nil, err
+	}
+	return a.k8sClient.ReviewYAML(target, content)
+}
+
+func (a *App) CreateResourceYAML(target, content string) error {
+	if err := a.checkCreateTarget(target); err != nil {
+		return err
+	}
+	return a.k8sClient.ApplyYAML(target, content)
+}

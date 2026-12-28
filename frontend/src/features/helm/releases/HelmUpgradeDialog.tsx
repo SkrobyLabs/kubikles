@@ -1,18 +1,15 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon, ChevronDownIcon, ChevronRightIcon, DocumentTextIcon, Cog6ToothIcon, EyeIcon } from '@heroicons/react/24/outline';
-import { SearchHelmChart, UpgradeHelmRelease, GetHelmChartVersions, GetHelmReleaseValues, GetHelmReleaseAllValues, ListChartSources, SearchChartInSource, HelmValidateValues } from 'wailsjs/go/app/App';
-import { useNotification } from '~/context';
+import { UpgradeHelmRelease, GetHelmReleaseValues, GetHelmReleaseAllValues, HelmValidateValues } from 'wailsjs/go/app/App';
+import { useChartSources } from './useChartSources';
+import ValueComparison from './ValueComparison';
+import './helm.css';
+import { useK8s, useNotification, useTheme } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
-import Editor from '@monaco-editor/react';
+import DraftEditor from '~/components/shared/DraftEditor';
 import HelmPreviewDialog from './HelmPreviewDialog';
 // @ts-ignore
 import yaml from 'js-yaml';
-
-interface SearchLogEntry {
-    time: Date;
-    message: string;
-    type: string;
-}
 
 interface HelmUpgradeDialogProps {
     release: any;
@@ -21,33 +18,22 @@ interface HelmUpgradeDialogProps {
 }
 
 export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmUpgradeDialogProps) {
+    const { currentContext } = useK8s();
+    const { currentTheme } = useTheme();
     const { addNotification } = useNotification();
-    const [loading, setLoading] = useState(true);
-    const [upgrading, setUpgrading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    // Search mode: 'auto' or 'manual'
-    const [searchMode, setSearchMode] = useState('auto');
-    const [searchCancelled, setSearchCancelled] = useState(false);
-    const searchCancelledRef = useRef(false);
-    const searchStartedRef = useRef(false);
-
-    // All available sources (for manual mode)
-    const [allSources, setAllSources] = useState<any[]>([]);
-
-    // Search progress
-    const [searchProgress, setSearchProgress] = useState({ current: 0, total: 0, currentSource: '' });
-    const [searchLogs, setSearchLogs] = useState<SearchLogEntry[]>([]);
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    const {
+        loading, loadingVersions, error, searchMode, searchProgress, searchLogs, allSources, chartSources,
+        selectedSourceName, selectedSource, versions, selectedVersion, setSelectedVersion, performSearch,
+        handleStopSearch, handleSwitchToManual, handleManualSourceSelect, handleSourceChange,
+    } = useChartSources(release.chart, release.chartVersion);
     const [showLogs, setShowLogs] = useState(false);
-
-    // Chart sources from search
-    const [chartSources, setChartSources] = useState<any[]>([]);
-    const [selectedSourceName, setSelectedSourceName] = useState('');
-
-    // Versions for selected source
-    const [versions, setVersions] = useState<any[]>([]);
-    const [selectedVersion, setSelectedVersion] = useState('');
-    const [loadingVersions, setLoadingVersions] = useState(false);
+    const [copyStatus, setCopyStatus] = useState('');
 
     // Upgrade options
     const [reuseValues, setReuseValues] = useState(true);
@@ -55,376 +41,109 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
     const [force, setForce] = useState(false);
     const [wait, setWait] = useState(false);
 
-    // Values editor
-    const [showValuesEditor, setShowValuesEditor] = useState(false);
-    const [valuesContent, setValuesContent] = useState('');
-    const [valuesFormat, setValuesFormat] = useState('yaml');
+    // Folding the editor must never switch the request back to saved values.
+    const [editorOpen, setEditorOpen] = useState(false);
+    const [applyDraft, setApplyDraft] = useState(false);
     const [showUserValuesOnly, setShowUserValuesOnly] = useState(true);
-    const [loadingValues, setLoadingValues] = useState(false);
-    const [valuesError, setValuesError] = useState<string | null>(null);
-    const editorRef = useRef<any>(null);
-
-    // Preview dialog
     const [showPreview, setShowPreview] = useState(false);
+    const [drafts, setDrafts] = useState<Record<string, { content: string; format: string }>>({});
+    const [failedLoad, setFailedLoad] = useState<{ key: string; message: string }>();
+    const key = JSON.stringify([currentContext, release.namespace, release.name, showUserValuesOnly]);
+    const draft = drafts[key];
+    const valuesFormat = draft?.format ?? 'yaml';
+    const valuesContent = draft?.content ?? '';
+    const valuesError = failedLoad?.key === key ? failedLoad.message : null;
+    const loadingValues = (applyDraft || editorOpen) && !draft && !valuesError;
 
-    // Values validation
-    const [validationErrors, setValidationErrors] = useState<any[]>([]);
-    const [validating, setValidating] = useState(false);
-    const validationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // Get selected source object
-    const selectedSource = chartSources.find((s: any) => s.repoName === selectedSourceName) || null;
-
-    // Load values when editor is opened
+    // Keep the user-supplied and computed drafts isolated, including undo.
     useEffect(() => {
-        if (!showValuesEditor) return;
+        if (!loadingValues) return;
+        let active = true;
+        const read = showUserValuesOnly ? GetHelmReleaseValues : GetHelmReleaseAllValues;
+        void read(release.namespace, release.name).then((values: unknown) => {
+            if (!active) return;
+            const content = yaml.dump(values || {}, { indent: 2, lineWidth: -1, noRefs: true, sortKeys: true });
+            setDrafts(previous => ({ ...previous, [key]: { content, format: 'yaml' } }));
+        }).catch((cause: unknown) => {
+            if (active) setFailedLoad({ key, message: String(cause) });
+        });
+        return () => { active = false; };
+    }, [loadingValues, key, showUserValuesOnly, release.namespace, release.name]);
 
-        const fetchValues = async () => {
-            setLoadingValues(true);
-            setValuesError(null);
-            try {
-                const values = showUserValuesOnly
-                    ? await GetHelmReleaseValues(release.namespace, release.name)
-                    : await GetHelmReleaseAllValues(release.namespace, release.name);
-
-                const formatted = valuesFormat === 'yaml'
-                    ? yaml.dump(values || {}, { indent: 2, lineWidth: -1, noRefs: true, sortKeys: true })
-                    : JSON.stringify(values || {}, null, 2);
-                setValuesContent(formatted);
-            } catch (err: any) {
-                console.error('Failed to fetch values:', err);
-                setValuesError((err as any)?.message || String(err));
-            } finally {
-                setLoadingValues(false);
-            }
-        };
-
-        fetchValues();
-    }, [showValuesEditor, showUserValuesOnly, release.namespace, release.name]);
-
-    // Convert values format
-    const handleFormatChange = useCallback((newFormat: string) => {
-        if (newFormat === valuesFormat) return;
-
+    const parsedValues = React.useMemo(() => {
+        if (!valuesContent.trim()) return {};
         try {
-            // Parse current content
             const parsed = valuesFormat === 'yaml'
-                ? yaml.load(valuesContent)
+                ? yaml.load(valuesContent, { schema: yaml.JSON_SCHEMA })
                 : JSON.parse(valuesContent);
-
-            // Convert to new format
-            const converted = newFormat === 'yaml'
-                ? yaml.dump(parsed || {}, { indent: 2, lineWidth: -1, noRefs: true, sortKeys: true })
-                : JSON.stringify(parsed || {}, null, 2);
-
-            setValuesContent(converted);
-            setValuesFormat(newFormat);
-        } catch (err: any) {
-            setValuesError(`Failed to convert: ${(err as any).message}`);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+            JSON.stringify(parsed); // Reject circular YAML references before sending to the bridge.
+            return parsed;
+        } catch {
+            return null;
         }
     }, [valuesFormat, valuesContent]);
 
-    // Parse values from editor content
-    const parseValues = useCallback(() => {
-        if (!showValuesEditor || !valuesContent.trim()) {
-            return {};
-        }
+    const handleFormatChange = (format: string) => {
+        if (!draft || !parsedValues || format === valuesFormat) return;
+        const content = format === 'yaml'
+            ? yaml.dump(parsedValues, { indent: 2, lineWidth: -1, noRefs: true, sortKeys: true })
+            : JSON.stringify(parsedValues, null, 2);
+        setDrafts(previous => ({ ...previous, [key]: { content, format } }));
+    };
 
-        try {
-            return valuesFormat === 'yaml'
-                ? yaml.load(valuesContent) || {}
-                : JSON.parse(valuesContent);
-        } catch (err: any) {
-            throw new Error(`Invalid ${valuesFormat.toUpperCase()}: ${(err as any).message}`);
-        }
-    }, [showValuesEditor, valuesContent, valuesFormat]);
-
-    // Build upgrade options object from current state
-    const buildUpgradeOpts = useCallback(() => {
-        if (!selectedSource || !selectedVersion) return null;
-        let customValues: any = {};
-        try {
-            if (showValuesEditor && valuesContent.trim()) {
-                customValues = parseValues();
-            }
-        } catch {
-            // Ignore parse errors here; they'll be caught at upgrade time
-        }
+    // Review, preview and apply the same request. A pending or invalid draft
+    // must never fall back to an upgrade with empty overrides.
+    const opts = React.useMemo(() => {
+        if (!selectedSource || !selectedVersion || (applyDraft && (!draft || !parsedValues))) return null;
         return {
             repoName: selectedSource.repoName,
             repoUrl: selectedSource.repoUrl,
             chartName: selectedSource.chartName,
             version: selectedVersion,
-            values: customValues,
-            reuseValues: reuseValues && !showValuesEditor,
-            resetValues: resetValues,
-            force: force,
-            wait: wait,
+            values: applyDraft ? parsedValues : {},
+            reuseValues: reuseValues && !applyDraft,
+            resetValues,
+            force,
+            wait,
             timeout: 300,
             isOci: selectedSource.isOci || false,
             ociRepository: selectedSource.ociRepository || ''
         };
-    }, [selectedSource, selectedVersion, reuseValues, resetValues, force, wait, showValuesEditor, valuesContent, parseValues]);
+    }, [selectedSource, selectedVersion, reuseValues, resetValues, force, wait, applyDraft, draft, parsedValues]);
 
-    // Values validation (debounced, triggered when values change)
-    const validateValues = useCallback(async () => {
-        if (!selectedSource || !selectedVersion) return;
-        const opts = buildUpgradeOpts();
-        if (!opts) return;
+    type Validation = {
+        request: NonNullable<typeof opts>;
+        errors: Array<{ path: string; message: string }>;
+        unavailable?: boolean;
+        bypass?: boolean;
+    };
+    const [checked, setChecked] = useState<Validation>();
+    const validation = applyDraft && opts && checked?.request === opts ? checked : undefined;
+    const validating = applyDraft && !!opts && !validation;
+    const needsReview = !!validation?.unavailable || !!validation?.errors.length;
+    const blocked = !opts || validating || (needsReview && !validation?.bypass);
 
-        setValidating(true);
-        try {
-            const errors = await HelmValidateValues(opts);
-            setValidationErrors(errors || []);
-        } catch {
-            // Schema validation not available or chart has no schema - ignore
-            setValidationErrors([]);
-        } finally {
-            setValidating(false);
-        }
-    }, [buildUpgradeOpts, selectedSource, selectedVersion]);
-
-    // Debounce validation when values editor content changes
     useEffect(() => {
-        if (!showValuesEditor || !selectedSource || !selectedVersion) return;
-
-        if (validationTimerRef.current) {
-            clearTimeout(validationTimerRef.current);
+        if (!applyDraft || !opts) {
+            setChecked(undefined);
+            return;
         }
-        validationTimerRef.current = setTimeout(() => {
-            validateValues();
-        }, 800);
-
-        return () => {
-            if (validationTimerRef.current) {
-                clearTimeout(validationTimerRef.current);
-            }
-        };
-    }, [valuesContent, showValuesEditor, selectedSource, selectedVersion, validateValues]);
-
-    // Progressive search for chart sources
-    const performSearch = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        setSearchLogs([]);
-        setChartSources([]);
-        setSearchCancelled(false);
-        searchCancelledRef.current = false;
-
-        try {
-            // First, get all available sources
-            const sources = await ListChartSources();
-            setAllSources(sources || []);
-
-            if (!sources || sources.length === 0) {
-                setSearchLogs(prev => [...prev, { time: new Date(), message: 'No chart sources configured', type: 'warn' }]);
-                setLoading(false);
-                return;
-            }
-
-            setSearchProgress({ current: 0, total: sources.length, currentSource: '' });
-            setSearchLogs(prev => [...prev, { time: new Date(), message: `Starting search for "${release.chart}" across ${sources.length} sources...`, type: 'info' }]);
-
-            const foundSources = [];
-            const chartName = release.chart;
-
-            // Search each source progressively
-            for (let i = 0; i < sources.length; i++) {
-                if (searchCancelledRef.current) {
-                    setSearchLogs(prev => [...prev, { time: new Date(), message: 'Search cancelled by user', type: 'warn' }]);
-                    break;
-                }
-
-                const source = sources[i];
-                setSearchProgress({ current: i + 1, total: sources.length, currentSource: source.name });
-
-                try {
-                    const result = await SearchChartInSource(source.name, chartName);
-
-                    if (result.log) {
-                        setSearchLogs(prev => [...prev, {
-                            time: new Date(),
-                            message: `${result.log} (${result.duration}ms)`,
-                            type: result.found ? 'success' : 'info'
-                        }]);
-                    }
-
-                    if (result.found && result.source) {
-                        foundSources.push(result.source);
-                        // Update chart sources progressively
-                        setChartSources([...foundSources]);
-                    }
-                } catch (err: any) {
-                    setSearchLogs(prev => [...prev, {
-                        time: new Date(),
-                        message: `[${source.name}] Error: ${(err as any)?.message || err}`,
-                        type: 'error'
-                    }]);
-                }
-            }
-
-            // Sort found sources by priority
-            foundSources.sort((a, b) => a.priority - b.priority);
-            setChartSources(foundSources);
-
-            // Auto-select the first (highest priority) source if available
-            if (foundSources.length > 0) {
-                setSelectedSourceName(foundSources[0].repoName);
-                setVersions(foundSources[0].versions || []);
-                const currentVersion = release.chartVersion;
-                if (currentVersion && foundSources[0].versions?.some((v: any) => v.version === currentVersion)) {
-                    setSelectedVersion(currentVersion);
-                } else if (foundSources[0].versions?.length > 0) {
-                    setSelectedVersion(foundSources[0].versions[0].version);
-                }
-            }
-
-            const msg = foundSources.length > 0
-                ? `Search complete. Found ${foundSources.length} source(s) with chart "${chartName}".`
-                : `Search complete. Chart "${chartName}" not found in any source.`;
-            setSearchLogs(prev => [...prev, { time: new Date(), message: msg, type: foundSources.length > 0 ? 'success' : 'warn' }]);
-        } catch (err: any) {
-            console.error('Failed to search charts:', err);
-            setError(`Failed to search: ${(err as any)?.message || err}`);
-            setSearchLogs(prev => [...prev, { time: new Date(), message: `Error: ${(err as any)?.message || err}`, type: 'error' }]);
-        } finally {
-            setLoading(false);
-            setSearchProgress({ current: 0, total: 0, currentSource: '' });
-        }
-    }, [release.chart, release.chartVersion]);
-
-    // Cancel search (switches to manual mode)
-    const handleCancelSearch = useCallback(() => {
-        searchCancelledRef.current = true;
-        setSearchCancelled(true);
-        setSearchMode('manual');
-    }, []);
-
-    // Stop search (keeps current results, stays in auto mode)
-    const handleStopSearch = useCallback(() => {
-        searchCancelledRef.current = true;
-        setSearchCancelled(true);
-    }, []);
-
-    // Switch to manual mode
-    const handleSwitchToManual = useCallback(async () => {
-        searchCancelledRef.current = true;
-        setSearchCancelled(true);
-        setSearchMode('manual');
-        setLoading(false);
-
-        // Load all sources if not already loaded
-        if (allSources.length === 0) {
+        let active = true;
+        const timer = setTimeout(async () => {
             try {
-                const sources = await ListChartSources();
-                setAllSources(sources || []);
-            } catch (err: any) {
-                console.error('Failed to load sources:', err);
+                const errors = await HelmValidateValues(opts);
+                if (active) setChecked({ request: opts, errors: errors || [] });
+            } catch {
+                if (active) setChecked({ request: opts, errors: [], unavailable: true });
             }
-        }
-    }, [allSources.length]);
-
-    // Manual source selection and validation
-    const handleManualSourceSelect = useCallback(async (sourceName: string) => {
-        setSelectedSourceName(sourceName);
-        setLoadingVersions(true);
-        setError(null);
-        setVersions([]);
-        setSelectedVersion('');
-
-        try {
-            const result = await SearchChartInSource(sourceName, release.chart);
-            setSearchLogs(prev => [...prev, {
-                time: new Date(),
-                message: result.log || `Checked ${sourceName}`,
-                type: result.found ? 'success' : 'warn'
-            }]);
-
-            if (result.found && result.source) {
-                setChartSources([result.source]);
-                setVersions(result.source.versions || []);
-                if (result.source.versions?.length > 0) {
-                    const currentVersion = release.chartVersion;
-                    if (currentVersion && result.source.versions.some((v: any) => v.version === currentVersion)) {
-                        setSelectedVersion(currentVersion);
-                    } else {
-                        setSelectedVersion(result.source.versions[0].version);
-                    }
-                }
-            } else {
-                setChartSources([]);
-                setError(`Chart "${release.chart}" not found in ${sourceName}`);
-            }
-        } catch (err: any) {
-            console.error('Failed to validate source:', err);
-            setError(`Failed to validate: ${(err as any)?.message || err}`);
-        } finally {
-            setLoadingVersions(false);
-        }
-    }, [release.chart, release.chartVersion]);
-
-    // Start search on mount (auto mode) - use ref to prevent double execution in StrictMode
-    useEffect(() => {
-        if (searchMode === 'auto' && !searchStartedRef.current) {
-            searchStartedRef.current = true;
-            performSearch();
-        }
-    }, []);
-
-    // Load versions when source changes
-    const handleSourceChange = useCallback(async (repoName: string) => {
-        setSelectedSourceName(repoName);
-        const source = chartSources.find((s: any) => s.repoName === repoName);
-        if (!source) return;
-
-        setLoadingVersions(true);
-        setError(null);
-
-        try {
-            // Use cached versions from the source if available
-            if (source.versions && source.versions.length > 0) {
-                setVersions(source.versions);
-                // Default to current version if available
-                const currentVersion = release.chartVersion;
-                if (currentVersion && source.versions.some((v: any) => v.version === currentVersion)) {
-                    setSelectedVersion(currentVersion);
-                } else {
-                    setSelectedVersion(source.versions[0].version);
-                }
-            } else {
-                // Otherwise fetch versions
-                const fetchedVersions = await GetHelmChartVersions(source.repoName, source.chartName);
-                setVersions(fetchedVersions || []);
-                if (fetchedVersions && fetchedVersions.length > 0) {
-                    setSelectedVersion(fetchedVersions[0].version);
-                }
-            }
-        } catch (err: any) {
-            console.error('Failed to load versions:', err);
-            setError(`Failed to load versions: ${(err as any)?.message || err}`);
-        } finally {
-            setLoadingVersions(false);
-        }
-    }, [chartSources, release.chartVersion]);
+        }, 800);
+        return () => { active = false; clearTimeout(timer); };
+    }, [applyDraft, opts]);
 
     const handleUpgrade = useCallback(() => {
-        if (!selectedSource || !selectedVersion) {
-            setError('Please select a chart source and version');
-            return;
-        }
-
-        // Parse custom values before closing (validation step)
-        let customValues = {};
-        try {
-            if (showValuesEditor && valuesContent.trim()) {
-                customValues = parseValues();
-            }
-        } catch (err: any) {
-            setError((err as any)?.message || String(err));
-            return;
-        }
-
-        // Close dialog immediately - operation runs in background
+        if (blocked || !opts) return;
+        // Keep progress in notifications once the dialog closes.
         onClose();
 
         // Show in-progress notification
@@ -436,20 +155,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
         });
 
         // Run upgrade asynchronously without blocking
-        UpgradeHelmRelease(release.namespace, release.name, {
-            repoName: selectedSource.repoName,
-            repoUrl: selectedSource.repoUrl,
-            chartName: selectedSource.chartName,
-            version: selectedVersion,
-            values: customValues,
-            reuseValues: reuseValues && !showValuesEditor, // Don't reuse if custom values provided
-            resetValues: resetValues,
-            force: force,
-            wait: wait,
-            timeout: 300, // 5 minutes
-            isOci: selectedSource.isOci || false,
-            ociRepository: selectedSource.ociRepository || ''
-        })
+        UpgradeHelmRelease(release.namespace, release.name, opts)
             .then(() => {
                 addNotification({
                     type: 'success',
@@ -466,24 +172,24 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                     message: (err as any)?.message || String(err)
                 });
             });
-    }, [release, selectedSource, selectedVersion, reuseValues, resetValues, force, wait, onClose, onSuccess, showValuesEditor, valuesContent, parseValues, addNotification]);
+    }, [opts, blocked, release, selectedVersion, onClose, onSuccess, addNotification]);
 
-    const isCurrentVersion = selectedVersion === release.chartVersion &&
-                            selectedSource?.repoName &&
-                            selectedSource?.chartName;
+    const isCurrentVersion = selectedVersion === release.chartVersion && !!selectedSource;
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+        <>
+            <dialog ref={dialog} aria-label={'Upgrade ' + release.name} onCancel={onClose}
+                className="workspace-dialog helm-upgrade">
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-                    <div>
-                        <h2 className="text-lg font-semibold">Upgrade Release</h2>
+                    <div className="min-w-0 break-words">
+                        <h2 className="text-lg font-semibold">Upgrade {release.name}</h2>
                         <p className="text-sm text-gray-400 mt-1">
-                            {release.name} in {release.namespace}
+                            {currentContext} / {release.namespace} / #{release.revision} · {release.chartVersion} → {selectedVersion || 'Select version'}
                         </p>
                     </div>
                     <button
+                        aria-label="Close upgrade"
                         onClick={onClose}
                         className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                     >
@@ -556,7 +262,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                             <div className="flex items-center justify-between">
                                 <span className="text-sm font-medium text-gray-300">Manual Source Selection</span>
                                 <button
-                                    onClick={() => { setSearchMode('auto'); searchStartedRef.current = false; performSearch(); }}
+                                    onClick={performSearch}
                                     className="flex items-center gap-1.5 px-3 py-1 text-xs bg-primary/20 hover:bg-primary/30 text-primary rounded transition-colors"
                                 >
                                     <ArrowPathIcon className="h-3.5 w-3.5" />
@@ -644,7 +350,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                         value={selectedSourceName}
                                         onChange={handleSourceChange}
                                         placeholder="Select chart source..."
-                                        disabled={upgrading}
+
                                         getOptionValue={(source: any) => source.repoName}
                                         getOptionLabel={(source: any) => `${source.repoName} (priority: ${source.priority})`}
                                         renderOption={(source, isSelected) => (
@@ -683,7 +389,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                     value={selectedVersion}
                                     onChange={setSelectedVersion}
                                     placeholder="Select version..."
-                                    disabled={upgrading || loadingVersions || versions.length === 0}
+                                    disabled={loadingVersions || versions.length === 0}
                                     getOptionValue={(v: any) => v.version}
                                     getOptionLabel={(v: any) => {
                                         let label = v.version;
@@ -713,26 +419,28 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                 />
                             </div>
 
+                            {opts && <ValueComparison release={release} opts={opts} editing={applyDraft} />}
+
                             {/* Upgrade Options */}
                             <div>
                                 <div className="text-sm font-medium text-gray-300 mb-3">Options</div>
                                 <div className="space-y-3">
-                                    <label className={`flex items-start gap-3 ${showValuesEditor ? 'opacity-50' : ''}`}>
+                                    <label className={`flex items-start gap-3 ${applyDraft ? 'opacity-50' : ''}`}>
                                         <input
                                             type="checkbox"
-                                            checked={reuseValues && !showValuesEditor}
+                                            checked={reuseValues && !applyDraft}
                                             onChange={(e: any) => {
                                                 setReuseValues(e.target.checked);
                                                 if (e.target.checked) setResetValues(false);
                                             }}
-                                            disabled={upgrading || showValuesEditor}
+                                            disabled={applyDraft}
                                             className="mt-1"
                                         />
                                         <div>
                                             <div className="text-sm">Reuse Values</div>
                                             <div className="text-xs text-gray-500">
                                                 Keep the current release's values and merge with any new defaults
-                                                {showValuesEditor && <span className="text-yellow-500 ml-1">(disabled when editing values)</span>}
+                                                {applyDraft && <span className="text-yellow-500 ml-1">(draft included)</span>}
                                             </div>
                                         </div>
                                     </label>
@@ -745,12 +453,12 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                                 setResetValues(e.target.checked);
                                                 if (e.target.checked) setReuseValues(false);
                                             }}
-                                            disabled={upgrading}
+
                                             className="mt-1"
                                         />
                                         <div>
                                             <div className="text-sm">Reset Values</div>
-                                            <div className="text-xs text-gray-500">Reset values to the chart's defaults</div>
+                                            <div className="text-xs text-gray-500">Start with chart defaults{applyDraft ? ' and apply this draft' : ''}</div>
                                         </div>
                                     </label>
 
@@ -759,7 +467,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                             type="checkbox"
                                             checked={force}
                                             onChange={(e: any) => setForce(e.target.checked)}
-                                            disabled={upgrading}
+
                                             className="mt-1"
                                         />
                                         <div>
@@ -773,7 +481,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                             type="checkbox"
                                             checked={wait}
                                             onChange={(e: any) => setWait(e.target.checked)}
-                                            disabled={upgrading}
+
                                             className="mt-1"
                                         />
                                         <div>
@@ -788,25 +496,36 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                             <div className="border border-border rounded-md overflow-hidden">
                                 <button
                                     type="button"
-                                    onClick={() => setShowValuesEditor(!showValuesEditor)}
+                                    aria-expanded={editorOpen}
+                                    onClick={() => {
+                                        if (!editorOpen && !draft) setApplyDraft(true);
+                                        setEditorOpen(!editorOpen);
+                                    }}
                                     className="w-full flex items-center justify-between px-4 py-3 bg-background hover:bg-white/5 transition-colors"
-                                    disabled={upgrading}
+
                                 >
                                     <div className="flex items-center gap-2">
-                                        {showValuesEditor ? (
+                                        {editorOpen ? (
                                             <ChevronDownIcon className="h-4 w-4 text-gray-400" />
                                         ) : (
                                             <ChevronRightIcon className="h-4 w-4 text-gray-400" />
                                         )}
                                         <span className="text-sm font-medium text-gray-300">Adjust Values</span>
                                     </div>
-                                    {showValuesEditor && (
-                                        <span className="text-xs text-primary">Editing</span>
+                                    {(draft || editorOpen || applyDraft) && (
+                                        <span className="text-xs text-primary">{applyDraft
+                                            ? (showUserValuesOnly ? 'User draft included' : 'Computed draft included')
+                                            : 'Using saved options'}</span>
                                     )}
                                 </button>
 
-                                {showValuesEditor && (
+                                {editorOpen && (
                                     <div className="border-t border-border">
+                                        <label className="flex items-center gap-2 px-3 py-2 text-sm">
+                                            <input type="checkbox" checked={applyDraft}
+                                                onChange={event => setApplyDraft(event.target.checked)} />
+                                            Use adjusted values in preview and upgrade
+                                        </label>
                                         {/* Values Editor Toolbar */}
                                         <div className="flex items-center justify-between px-3 py-2 bg-surface border-b border-border">
                                             <label className="flex items-center gap-2 text-xs text-gray-400">
@@ -814,7 +533,6 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                                     type="checkbox"
                                                     checked={showUserValuesOnly}
                                                     onChange={(e: any) => setShowUserValuesOnly(e.target.checked)}
-                                                    disabled={loadingValues}
                                                 />
                                                 User values only
                                             </label>
@@ -824,6 +542,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                                 <div className="flex items-center bg-surface-light rounded p-0.5">
                                                     <button
                                                         type="button"
+                                                        disabled={!draft || !parsedValues || !applyDraft} aria-pressed={valuesFormat === 'yaml'}
                                                         onClick={() => handleFormatChange('yaml')}
                                                         className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
                                                             valuesFormat === 'yaml'
@@ -835,6 +554,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        disabled={!draft || !parsedValues || !applyDraft} aria-pressed={valuesFormat === 'json'}
                                                         onClick={() => handleFormatChange('json')}
                                                         className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
                                                             valuesFormat === 'json'
@@ -858,17 +578,21 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                                             ) : valuesError ? (
                                                 <div className="flex items-center justify-center h-full text-red-400 text-sm px-4">
                                                     {valuesError}
+                                                    <button className="workspace-control ml-2" type="button" onClick={() => setFailedLoad(undefined)}>Retry</button>
                                                 </div>
                                             ) : (
-                                                <Editor
+                                                <DraftEditor
+                                                    key={key}
                                                     height="100%"
                                                     language={valuesFormat}
                                                     value={valuesContent}
-                                                    onChange={(value: any) => setValuesContent(value || '')}
-                                                    theme="vs-dark"
-                                                    onMount={(editor) => { editorRef.current = editor; }}
+                                                    onChange={content => setDrafts(previous => ({
+                                                        ...previous, [key]: { content, format: valuesFormat },
+                                                    }))}
+                                                    theme={currentTheme?.type === 'light' ? 'vs' : 'vs-dark'}
                                                     options={{
-                                                        readOnly: upgrading,
+                                                        ariaLabel: 'Helm values draft',
+                                                        readOnly: !applyDraft,
                                                         minimap: { enabled: false },
                                                         scrollBeyondLastLine: false,
                                                         fontSize: 12,
@@ -908,36 +632,29 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                     {/* Search Logs */}
                     {searchLogs.length > 0 && (
                         <div className="border border-border rounded-md overflow-hidden">
-                            <button
-                                type="button"
-                                onClick={() => setShowLogs(!showLogs)}
-                                className="w-full flex items-center justify-between px-4 py-2 bg-background hover:bg-white/5 transition-colors"
-                            >
-                                <div className="flex items-center gap-2">
-                                    {showLogs ? (
-                                        <ChevronDownIcon className="h-4 w-4 text-gray-400" />
-                                    ) : (
-                                        <ChevronRightIcon className="h-4 w-4 text-gray-400" />
-                                    )}
-                                    <DocumentTextIcon className="h-4 w-4 text-gray-400" />
-                                    <span className="text-sm text-gray-300">Search Log</span>
+                            <div className="flex items-center bg-background">
+                                <button type="button" aria-expanded={showLogs} onClick={() => setShowLogs(!showLogs)}
+                                    className="flex-1 flex items-center gap-2 px-4 py-2 hover:bg-white/5 transition-colors">
+                                    {showLogs ? <ChevronDownIcon className="h-4 w-4" /> : <ChevronRightIcon className="h-4 w-4" />}
+                                    <DocumentTextIcon className="h-4 w-4" />
+                                    <span className="text-sm">Search Log</span>
                                     <span className="text-xs text-gray-500">({searchLogs.length} entries)</span>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        const logText = searchLogs.map((l: any) => `[${l.time.toLocaleTimeString()}] ${l.message}`).join('\n');
-                                        navigator.clipboard.writeText(logText);
-                                    }}
-                                    className="text-xs text-gray-500 hover:text-gray-300 px-2 py-0.5 bg-surface rounded"
-                                >
-                                    Copy
                                 </button>
-                            </button>
+                                <span role="status" className="text-xs">{copyStatus}</span>
+                                <button type="button" aria-label="Copy search log" className="workspace-control mr-2"
+                                    onClick={async () => {
+                                        const text = searchLogs.map(l => `[${l.time.toLocaleTimeString()}] ${l.message}`).join('\n');
+                                        try {
+                                            await navigator.clipboard.writeText(text);
+                                            setCopyStatus('Copied');
+                                        } catch {
+                                            setCopyStatus('Copy unavailable');
+                                        }
+                                    }}>Copy</button>
+                            </div>
                             {showLogs && (
                                 <div className="border-t border-border bg-background-dark max-h-40 overflow-y-auto font-mono text-xs">
-                                    {searchLogs.map((log: any, i: number) => (
+                                    {searchLogs.map((log, i) => (
                                         <div
                                             key={i}
                                             className={`px-4 py-1 border-b border-border/50 ${
@@ -957,41 +674,39 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                     )}
                 </div>
 
-                {/* Validation Errors */}
-                {validationErrors.length > 0 && (
-                    <div className="px-6 pb-2">
-                        <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-md">
-                            <div className="flex items-center justify-between mb-1.5">
-                                <span className="text-xs font-medium text-red-400">Values Validation Errors</span>
-                                <button
-                                    type="button"
-                                    onClick={() => setValidationErrors([])}
-                                    className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
-                                    title="Dismiss validation errors and allow upgrade"
-                                >
-                                    Dismiss
-                                </button>
-                            </div>
-                            <ul className="space-y-1">
-                                {validationErrors.map((err: any, i: number) => (
-                                    <li key={i} className="text-xs text-red-300">
-                                        <span className="font-mono text-red-400">{err.path}</span>
-                                        {err.path !== '.' && ': '}
-                                        {err.message}
-                                    </li>
-                                ))}
-                            </ul>
+                {needsReview && validation && (
+                    <div role="status" className="mx-6 mb-2 p-3 overflow-auto max-h-[22vh] shrink-0 border border-border rounded-md">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                            <strong className={validation.unavailable ? 'inspection-warning' : 'inspection-danger'}>
+                                {validation.unavailable ? 'Schema validation unavailable' : 'Values validation errors'}
+                            </strong>
+                            <button type="button" className="workspace-control"
+                                onClick={() => setChecked({ ...validation, bypass: !validation.bypass })}>
+                                {validation.bypass ? 'Require preflight' : 'Use Helm checks only'}
+                            </button>
                         </div>
+                        <p className="text-xs">Helm still checks these values during the upgrade.</p>
+                        {validation.errors.length > 0 && <ul className="space-y-1 mt-2">
+                            {validation.errors.map((err, i) => (
+                                <li key={i} className="text-xs break-words">
+                                    {err.path && err.path !== '.' && <code className="mr-2">{err.path}</code>}
+                                    {err.message}
+                                </li>
+                            ))}
+                        </ul>}
                     </div>
                 )}
 
                 {/* Footer */}
                 <div className="flex items-center justify-between px-6 py-4 border-t border-border shrink-0">
                     <div>
+                        {applyDraft && draft && !parsedValues && <span className="inspection-danger text-xs">Enter a valid values mapping.</span>}
+                        {applyDraft && valuesError && <span className="inspection-danger text-xs">Couldn’t load values. Retry in Adjust Values.</span>}
+                        {validation?.bypass && <span className="inspection-warning text-xs">Preflight waived for this draft</span>}
                         {validating && (
                             <span className="text-xs text-gray-500 flex items-center gap-1.5">
                                 <ArrowPathIcon className="h-3 w-3 animate-spin" />
-                                Validating...
+                                Checking values…
                             </span>
                         )}
                     </div>
@@ -999,7 +714,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                         <button
                             type="button"
                             onClick={onClose}
-                            disabled={upgrading}
+
                             className="px-4 py-2 text-sm text-gray-400 hover:text-white hover:bg-white/10 rounded-md transition-colors disabled:opacity-50"
                         >
                             Cancel
@@ -1007,7 +722,7 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                         <button
                             type="button"
                             onClick={() => setShowPreview(true)}
-                            disabled={upgrading || loading || chartSources.length === 0 || !selectedVersion}
+                            disabled={!opts || loading || chartSources.length === 0 || !selectedVersion}
                             className="px-4 py-2 text-sm bg-surface hover:bg-white/10 text-gray-300 border border-border rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                         >
                             <EyeIcon className="h-4 w-4" />
@@ -1015,27 +730,24 @@ export default function HelmUpgradeDialog({ release, onClose, onSuccess }: HelmU
                         </button>
                         <button
                             onClick={handleUpgrade}
-                            disabled={upgrading || loading || chartSources.length === 0 || !selectedVersion || validationErrors.length > 0}
-                            title={validationErrors.length > 0 ? 'Fix validation errors before upgrading' : undefined}
+                            disabled={blocked || loading || chartSources.length === 0 || !selectedVersion}
+                            title={validating ? 'Checking values' : blocked && needsReview ? 'Review the validation results first' : undefined}
                             className="px-4 py-2 text-sm bg-primary hover:bg-primary/80 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                         >
-                            {upgrading && (
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                            )}
                             {isCurrentVersion ? 'Reinstall' : 'Upgrade'}
                         </button>
                     </div>
                 </div>
-            </div>
+            </dialog>
 
             {/* Preview Dialog */}
-            {showPreview && buildUpgradeOpts() && (
+            {showPreview && opts && (
                 <HelmPreviewDialog
                     release={release}
-                    upgradeOpts={buildUpgradeOpts()!}
+                    upgradeOpts={opts}
                     onClose={() => setShowPreview(false)}
                 />
             )}
-        </div>
+        </>
     );
 }

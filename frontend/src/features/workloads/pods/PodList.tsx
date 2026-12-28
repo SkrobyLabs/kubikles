@@ -1,3 +1,4 @@
+import { MetricSourceContext } from '~/components/shared/metrics/MetricSourceContext';
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { EllipsisVerticalIcon, BellAlertIcon, BellSlashIcon, ArrowRightStartOnRectangleIcon } from '@heroicons/react/24/outline';
 import ResourceList from '~/components/shared/ResourceList';
@@ -30,7 +31,7 @@ import { formatAge } from '~/utils/formatting';
 import { getPodStatus, getPodController } from '~/utils/k8s-helpers';
 import { usePodNotifications, usePodViewNotifications, warmUpAudio, playNotificationSound } from '~/hooks/usePodNotifications';
 import { ALL_PODS } from '~/components/shared/log-viewer';
-import { getLogContainerNames } from '~/components/shared/log-viewer/logTarget';
+import { getLogContainerNames, getLogWorkload } from '~/components/shared/log-viewer/logTarget';
 import { useLinkOpener } from '~/lib/links/openers';
 import { viewForKind } from '~/lib/links/kinds';
 
@@ -49,7 +50,7 @@ const NO_DATA: any[] = [];
 export default function PodList({ isVisible }: { isVisible: boolean }) {
     const { currentContext, selectedNamespaces, setSelectedNamespaces, namespaces, crds, ensureCRDsLoaded } = useK8s();
     const { navigateWithSearch } = useUI();
-    const { addNotification } = useNotification();
+    const { addNotification, recordAlerts } = useNotification();
 
     // Load CRDs for owner reference resolution (lazy load)
     useEffect(() => {
@@ -96,7 +97,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     const pods: any[] = rawPods || [];
     // Delay metrics fetch until pods are loaded to prioritize showing pod list first. In view
     // mode the backend polls the metrics source while the view is open.
-    const { metrics, available: metricsAvailable } = usePodMetrics(isVisible && !view, !loading && pods.length > 0);
+    const { metrics, available: metricsAvailable, sourceLabel } = usePodMetrics(isVisible && !view, !loading && pods.length > 0);
     useMetricsOverlayConfig(isVisible && !!view);
     const metricsAvailability = useOverlayAvailability(viewSnapshot, OVERLAY_POD_METRICS);
     const { openLogs, handleShell, handleFiles, handleEditYaml, handleShowDependencies, handleShowDetails, handleEvict } = useStableCallbacks(usePodActions());
@@ -139,10 +140,12 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     // not hold it: the Go view finds the restarts, deletions and new pods itself (notifyOn "pods",
     // restarts and deletions of pods the search and filters show) and reports them as transitions.
     usePodNotifications(pods as any, notificationsEnabled && !view, filteredUids, {
+        context: currentContext, recordAlerts,
         soundKey: notificationSound,
         throttleSeconds: notificationThrottle,
     });
     usePodViewNotifications(view ?? null, notificationsEnabled, {
+        context: currentContext, recordAlerts,
         soundKey: notificationSound,
         throttleSeconds: notificationThrottle,
     });
@@ -255,7 +258,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
         }
         podContainerMap[pod.metadata.name] = containers;
 
-        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp);
+        openLogs(pod.metadata.namespace, pod.metadata.name, containers, siblingPods, podContainerMap, '', pod.metadata.creationTimestamp, pod.metadata.uid, getLogWorkload(pod));
     }, [openLogs]);
 
     // The Logs action of a windowed row and of a Kubikles link: siblings are listed at open time.
@@ -431,7 +434,7 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
     }, [metricsAvailability, crdsStore, stableNavigate, withObject, openPodLogsListingSiblings, handleShell, handleFiles, openBulkDelete, handleEvict, handleEditYaml, handleShowDependencies, showDetails, handlePortForward]);
 
     return (
-        <>
+        <MetricSourceContext.Provider value={view ? viewSnapshot?.state?.overlays?.[OVERLAY_POD_METRICS]?.sourceLabel : sourceLabel}>
             <ResourceList loadState={loadState}
                 title="Pods"
                 columns={view ? viewColumns : columns}
@@ -525,6 +528,6 @@ export default function PodList({ isVisible }: { isVisible: boolean }) {
                     </div>
                 </div>
             )}
-        </>
+        </MetricSourceContext.Provider>
     );
 }

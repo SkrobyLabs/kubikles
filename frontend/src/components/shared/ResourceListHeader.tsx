@@ -2,8 +2,8 @@ import React, { useCallback, useMemo } from 'react';
 import { FunnelIcon } from '@heroicons/react/24/outline';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable';
-import ColumnConfigurator from './ColumnConfigurator';
-import { MIN_COLUMN_WIDTHS, type ColumnWidths } from './resourceListColumns';
+import { ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { MIN_COLUMN_WIDTHS, fixedField, type ColumnWidths } from './resourceListColumns';
 import { TriStateCheckbox, SortableHeader } from './ResourceListControls';
 import type { ColumnFilter, ColumnFiltersMap, ColumnFilterType, SortConfig } from './resourceListPipeline';
 
@@ -19,15 +19,10 @@ export interface ResourceListHeaderProps {
     /** Select-type columns that currently have a usable value list (decides the funnel icon). */
     selectFilterColumns: ReadonlySet<string>;
     openColumnFilter: string | null;
-    columnFilterRef: React.RefObject<HTMLDivElement>;
     onFilterButtonClick: (e: React.MouseEvent<HTMLButtonElement>, columnKey: string) => void;
     selectionState: 'none' | 'some' | 'all';
     onHeaderCheckboxClick: () => void;
-    hiddenColumns: Set<string>;
-    defaultHiddenColumns: Set<string>;
-    onToggleColumn: (key: string) => void;
-    onShowAllColumns: () => void;
-    onResetColumnDefaults: () => void;
+    onChooseColumns: () => void;
     onColumnOrderChange: (order: string[]) => void;
     onResizeStart: (e: React.MouseEvent, columnKey: string) => void;
     onResizeDoubleClick: (e: React.MouseEvent, columnKey: string) => void;
@@ -36,7 +31,7 @@ export interface ResourceListHeaderProps {
 function filterTitle(filter: ColumnFilter | undefined, label: string): string {
     if (!filter) return `Filter by ${label}`;
     if (filter.type === 'regex') {
-        return `Filtering: ${(filter.conditions || []).map((p: any) => `/${p}/`).join(` ${filter.logic || 'and'} `)}`;
+        return `Filtering: ${(filter.conditions || [filter.pattern]).map((p: any) => `/${p}/`).join(` ${filter.logic || 'and'} `)}`;
     }
     if (filter.type === 'numeric') {
         return `Filtering: ${(filter.conditions || []).map((c: any) => `${c.operator} ${c.value}`).join(` ${filter.logic || 'and'} `)}`;
@@ -49,8 +44,8 @@ function filterTitle(filter: ColumnFilter | undefined, label: string): string {
 const ResourceListHeader = React.memo(function ResourceListHeader(props: ResourceListHeaderProps) {
     const {
         columns, visibleColumns, columnWidths, sortConfig, onSort, columnFilters, columnFilterTypes, selectFilterColumns,
-        openColumnFilter, columnFilterRef, onFilterButtonClick, selectionState, onHeaderCheckboxClick,
-        hiddenColumns, defaultHiddenColumns, onToggleColumn, onShowAllColumns, onResetColumnDefaults,
+        openColumnFilter, onFilterButtonClick, selectionState, onHeaderCheckboxClick,
+        onChooseColumns,
         onColumnOrderChange, onResizeStart, onResizeDoubleClick,
     } = props;
 
@@ -70,20 +65,25 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
         const { active, over } = event;
         if (!over || active.id === over.id) return;
 
-        const oldIndex = sortableColumnIds.indexOf(active.id as string);
-        const newIndex = sortableColumnIds.indexOf(over.id as string);
+        const pinned = new Set(visibleColumns.filter(fixedField).map(c => c.key));
+        const movable = sortableColumnIds.filter(key => !pinned.has(key));
+        const oldIndex = movable.indexOf(active.id as string);
+        const newIndex = movable.indexOf(over.id as string);
         if (oldIndex === -1 || newIndex === -1) return;
 
-        onColumnOrderChange(arrayMove(sortableColumnIds, oldIndex, newIndex));
-    }, [sortableColumnIds, onColumnOrderChange]);
+        const reordered = arrayMove(movable, oldIndex, newIndex);
+        let index = 0;
+        onColumnOrderChange(sortableColumnIds.map(key => pinned.has(key) ? key : reordered[index++]));
+    }, [sortableColumnIds, visibleColumns, onColumnOrderChange]);
 
     return (
-        <DndContext sensors={dndSensors} onDragEnd={handleColumnDragEnd}>
+        <DndContext sensors={dndSensors} onDragEnd={handleColumnDragEnd}
+            accessibility={{ container: typeof document !== 'undefined' ? document.body : undefined }}>
             <SortableContext items={sortableColumnIds} strategy={horizontalListSortingStrategy}>
                 <tr>
                     {visibleColumns.map((col: any) => {
                         const isResizable = !col.isColumnSelector && !col.isSelectionColumn;
-                        const isDraggable = isResizable;
+                        const isDraggable = isResizable && !fixedField(col);
                         // All columns get a width for table-layout: fixed
                         const width = col.isSelectionColumn
                             ? col.width
@@ -117,14 +117,10 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                     style={{ width: `${width}px`, minWidth: `${width}px` }}
                                 >
                                     <div className="flex justify-center">
-                                        <ColumnConfigurator
-                                            columns={columns}
-                                            hiddenColumns={hiddenColumns}
-                                            onToggleColumn={onToggleColumn}
-                                            onShowAll={onShowAllColumns}
-                                            onResetDefaults={onResetColumnDefaults}
-                                            defaultHiddenColumns={defaultHiddenColumns}
-                                        />
+                                        <button onClick={onChooseColumns} className="p-1 rounded hover:bg-background"
+                                            aria-label="Configure visible columns" title="Configure visible columns">
+                                            <ViewColumnsIcon className="w-4 h-4" />
+                                        </button>
                                     </div>
                                 </th>
                             );
@@ -140,31 +136,32 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                 key={col.key}
                                 id={col.key}
                                 disabled={!isDraggable}
+                                sort={sortConfig.key === col.key ? sortConfig.direction === 'asc' ? 'ascending' : 'descending' : undefined}
                                 className="p-3 text-xs font-medium text-gray-400 uppercase tracking-wider border-b border-border select-none relative whitespace-nowrap group cursor-pointer hover:text-text"
                                 style={{ width: `${width}px`, minWidth: `${width}px` }}
                             >
                                 <div
                                     className={`flex items-center gap-1 ${col.align === 'center' ? 'justify-center' : ''}`}
-                                    onClick={() => onSort(col.key)}
                                 >
-                                    {col.label}
-                                    {sortConfig.key === col.key && (
-                                        <span className="text-primary">
+                                    <button type="button" className="resource-sort" onClick={() => onSort(col.key)}
+                                        aria-label={`Sort by ${col.label}`} title={`Sort by ${col.label}`}>
+                                        {col.label}
+                                        {sortConfig.key === col.key && <span className="text-primary" aria-hidden="true">
                                             {sortConfig.direction === 'asc' ? '↑' : '↓'}
-                                        </span>
-                                    )}
+                                        </span>}
+                                    </button>
                                     {/* Column filter button */}
                                     {showFilterButton && (
-                                        <div className="relative" ref={openColumnFilter === col.key ? columnFilterRef : undefined}>
+                                        <div className="relative">
                                             <button
                                                 onPointerDown={(e) => e.stopPropagation()}
                                                 onClick={(e) => onFilterButtonClick(e, col.key)}
                                                 className={`p-0.5 rounded transition-colors ${
-                                                    activeFilter
+                                                    activeFilter || openColumnFilter === col.key
                                                         ? 'text-primary'
-                                                        : 'text-gray-600 opacity-0 group-hover:opacity-100 hover:text-gray-400'
+                                                        : 'text-gray-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-gray-400'
                                                 }`}
-                                                title={filterTitle(activeFilter, col.label)}
+                                                aria-expanded={openColumnFilter === col.key} aria-label={`Filter by ${col.label}`} title={filterTitle(activeFilter, col.label)}
                                             >
                                                 <FunnelIcon className="w-3 h-3" />
                                             </button>

@@ -60,6 +60,7 @@ type ResourceMetadata struct {
 }
 
 type OwnerReference struct {
+	APIVersion string `json:"apiVersion,omitempty"`
 	Kind       string `json:"kind"`
 	Name       string `json:"name"`
 	UID        string `json:"uid"`
@@ -225,12 +226,13 @@ type ResourceEvent struct {
 // SessionInfo is authenticated session metadata. ID is a management identifier,
 // not a bearer credential. No bearer session token is represented in UI data.
 type SessionInfo struct {
-	ID              string    `json:"id"`
-	Label           string    `json:"label"`
-	Browser         string    `json:"browser"`
-	PairedAt        time.Time `json:"pairedAt"`
-	LastSeen        time.Time `json:"lastSeen"`
-	CookieExpiresAt time.Time `json:"cookieExpiresAt"`
-	InitialContext  string    `json:"initialContext"`
-	CSRFToken       string    `json:"csrfToken"`
+	ID                string    `json:"id"`
+	Label             string    `json:"label"`
+	Browser           string    `json:"browser"`
+	PairedAt          time.Time `json:"pairedAt"`
+	LastSeen          time.Time `json:"lastSeen"`
+	CookieExpiresAt   time.Time `json:"cookieExpiresAt"`
+	InitialContext    string    `json:"initialContext"`
+	ServerFingerprint string    `json:"serverFingerprint,omitempty"`
+	CSRFToken         string    `json:"csrfToken"`
 }

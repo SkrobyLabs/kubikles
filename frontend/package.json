@@ -9,8 +9,10 @@
     "analyze": "ANALYZE=1 vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:desktop": "node e2e/desktop/render.mjs",
     "test:companion:e2e": "playwright test --config playwright.companion.config.ts",
     "test:plugins:e2e": "playwright test --config playwright.plugins.config.ts",
+    "test:logs:e2e": "playwright test --config playwright.logs.config.ts",
     "test:watch": "vitest",
     "lint": "biome check src",
     "typecheck": "bash -c 'E=$(tsc --noEmit 2>&1 | grep -v \"wailsjs/go/models.ts\" | grep \"error TS\"); if [ -n \"$E\" ]; then echo \"$E\"; exit 1; fi'"
@@ -32,6 +34,7 @@
     "cron-parser": "^5.4.0",
     "dagre": "^0.8.5",
     "js-yaml": "^4.1.1",
+    "jsonc-parser": "^3.3.1",
     "jsqr": "1.4.0",
     "monaco-editor": "^0.52.0",
     "qrcode": "1.5.4",
@@ -40,6 +43,7 @@
     "react-virtuoso": "^4.17.0",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0",
+    "yaml": "^2.9.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -52,6 +56,7 @@
     "acorn": "^8.15.0",
     "acorn-walk": "^8.3.4",
     "autoprefixer": "^10.4.22",
+    "pngjs": "^5.0.0",
     "postcss": "^8.5.6",
     "rollup-plugin-visualizer": "^6.0.5",
     "tailwindcss": "^3.4.1",

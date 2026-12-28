@@ -80,6 +80,7 @@ export type ViewPhase = 'loading' | 'refreshing' | 'complete' | 'incomplete';
 
 /** State of one overlay source (pod, node or namespace metrics) of a view. */
 export interface OverlayInfo {
+    sourceLabel?: string;
     /** Whether the source could answer: null until its first answer, false when it cannot (metrics unavailable). */
     available: boolean | null;
 }
@@ -98,6 +99,8 @@ export interface ViewState {
     phase: ViewPhase;
     loaded: number;
     expected: number;
+    /** Oldest completed list in the scope. Absent until every source is known. */
+    listedAtMs?: number;
     error?: string;
     forbidden?: boolean;
     degraded?: boolean;
@@ -156,7 +159,7 @@ export interface SelectionAck {
 
 /** A pod event reported by a view opened with notifyOn "pods" (the Go Transition). */
 export interface PodTransition {
-    kind: 'restart' | 'deleted' | 'added';
+    kind: 'restart' | 'deleted' | 'added' | 'ready';
     uid: string;
     namespace: string;
     name: string;
@@ -175,6 +178,8 @@ export interface ViewNotice {
     phase: ViewPhase;
     loaded: number;
     expected: number;
+    /** Oldest completed list in the scope. Absent until every source is known. */
+    listedAtMs?: number;
     closed?: string;
     selectionStale?: string[];
     windowChanged?: boolean;

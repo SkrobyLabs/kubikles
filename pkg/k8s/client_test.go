@@ -18,9 +18,11 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 // Helper to create a fake client with objects
@@ -246,6 +248,20 @@ func TestListNamespaces(t *testing.T) {
 	}
 	if len(result) != 3 {
 		t.Errorf("ListNamespaces() returned %d namespaces, want 3", len(result))
+	}
+}
+
+func TestInspectNamespaceCountsRetainsPartialInventory(t *testing.T) {
+	client := newTestClient(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "busy", Namespace: "test-ns"}})
+	client.clientset.(*fake.Clientset).PrependReactor("list", "secrets", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(corev1.Resource("secrets"), "", nil)
+	})
+	counts, err := client.InspectNamespaceCounts("test-ns")
+	if err != nil || counts.Pods != 1 || counts.Services != 0 || counts.Unavailable["secrets"] != "Access denied" || len(counts.Unavailable) != 1 {
+		t.Fatalf("partial count %+v error %v", counts, err)
+	}
+	if _, err = client.GetNamespaceResourceCounts("test-ns"); !apierrors.IsForbidden(err) {
+		t.Fatalf("strict counts lost error %v", err)
 	}
 }
 
@@ -699,6 +715,24 @@ func TestListIngresses(t *testing.T) {
 	}
 	if len(result) != 2 {
 		t.Errorf("ListIngresses() returned %d ingresses, want 2", len(result))
+	}
+}
+
+func TestIngressCertificatePEM(t *testing.T) {
+	ing := &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "one", UID: "original"},
+		Spec:       networkingv1.IngressSpec{TLS: []networkingv1.IngressTLS{{SecretName: "site"}}},
+	}
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "site", Namespace: "one"},
+		Data: map[string][]byte{"tls.crt": []byte("public"), "tls.key": []byte("synthetic")}}
+	client := newTestClient(ing, secret)
+	if pem, err := client.IngressCertificatePEM("one", "web", "original", "site"); err != nil || pem != "public" {
+		t.Fatalf("expected the linked certificate, got error %v", err)
+	}
+	for _, args := range [][3]string{{"one", "replacement", "site"}, {"one", "original", "other"}, {"two", "original", "site"}} {
+		if pem, err := client.IngressCertificatePEM(args[0], "web", args[1], args[2]); err == nil || pem != "" {
+			t.Errorf("returned material for an unrelated reference %v", args)
+		}
 	}
 }
 
@@ -1287,5 +1321,90 @@ func TestSetNodeSchedulable(t *testing.T) {
 	updated, _ = client.clientset.CoreV1().Nodes().Get(context.TODO(), "test-node", metav1.GetOptions{})
 	if updated.Spec.Unschedulable {
 		t.Error("SetNodeSchedulable(true) should set Unschedulable to false")
+	}
+}
+
+func TestSessionTargetIdentity(t *testing.T) {
+	client := newTestClient(
+		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker", UID: "node2"}},
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "api", Namespace: "shop", UID: "pod2"}, Status: corev1.PodStatus{
+			InitContainerStatuses: []corev1.ContainerStatus{{Name: "setup", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "Completed"}}}},
+			ContainerStatuses:     []corev1.ContainerStatus{{Name: "server", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}},
+		}})
+	if _, err := client.CreateNodeDebugPod("test-context", "worker", "node1", ""); err == nil || !strings.Contains(err.Error(), "replaced") {
+		t.Fatalf("wrong node accepted: %v", err)
+	}
+	if _, err := client.PodContainerState("test-context", "shop", "api", "pod1", "server"); err == nil || !strings.Contains(err.Error(), "replaced") {
+		t.Fatalf("wrong pod accepted: %v", err)
+	}
+	for name, want := range map[string]string{"server": "Running", "setup": "Terminated Completed", "missing": "Pending"} {
+		got, err := client.PodContainerState("test-context", "shop", "api", "pod2", name)
+		if got != want || err != nil {
+			t.Errorf("%s: %s %v", name, got, err)
+		}
+	}
+}
+
+func TestFileIdentityAndNestedMounts(t *testing.T) {
+	ro := true
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "shop", UID: "current"}, Spec: corev1.PodSpec{
+		Volumes: []corev1.Volume{{Name: "vault", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{}}}},
+		Containers: []corev1.Container{{Name: "main", SecurityContext: &corev1.SecurityContext{ReadOnlyRootFilesystem: &ro},
+			VolumeMounts: []corev1.VolumeMount{{Name: "scratch", MountPath: "/cache"}, {Name: "vault", MountPath: "/cache/config"}}}},
+	}}
+	target := newTestClient(pod).PodFileTarget("shop", "app", "main")
+	if err := target.VerifyIdentity(t.Context(), "old", "/cache/file", true, false); err == nil {
+		t.Fatal("replaced uid accepted")
+	}
+	for _, p := range []string{"/cache", "/cache/config/entry", "/cache2/file", "/cache/../other", "/"} {
+		if err := target.VerifyIdentity(t.Context(), "current", p, true, false); err == nil {
+			t.Errorf("allowed write to %s", p)
+		}
+	}
+	if err := target.VerifyIdentity(t.Context(), "current", "/cache/file", true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.VerifyIdentity(t.Context(), "current", "/cache/config/entry", false, true); err == nil {
+		t.Fatal("previewed a secret volume")
+	}
+}
+
+func TestPodFilesTransferGuards(t *testing.T) {
+	for _, compressed := range []bool{true, false} {
+		for _, approved := range []bool{true, false} {
+			flags := extractUpload("/destination", compressed, approved)[1]
+			if strings.Contains(flags, "k") == approved || strings.Contains(flags, "z") != compressed {
+				t.Fatalf("unexpected tar flags %s", flags)
+			}
+		}
+	}
+	var prefix previewPrefix
+	for i := 0; i < 4; i++ {
+		b := []byte(strings.Repeat("x", 4096))
+		if n, err := prefix.Write(b); err != nil || n != len(b) {
+			t.Fatalf("did not drain preview: %d %v", n, err)
+		}
+	}
+	if len(prefix.data) != 8193 {
+		t.Fatal(len(prefix.data))
+	}
+}
+
+func TestConnectionTestTimeouts(t *testing.T) {
+	c := newTestClient()
+	if got := c.checkTimeoutLocked("prod"); got != 5*time.Second {
+		t.Fatal(got)
+	}
+	overrides := map[string]int{"prod": 22, "bad": 90}
+	c.SetConnectionTestTimeouts(10, overrides)
+	overrides["prod"] = 1
+	for name, seconds := range map[string]int{"prod": 22, "dev": 10, "bad": 10} {
+		if got := c.checkTimeoutLocked(name); got != time.Duration(seconds)*time.Second {
+			t.Errorf("%s received %v", name, got)
+		}
+	}
+	c.SetConnectionTestTimeouts(-1, nil)
+	if got := c.checkTimeoutLocked("prod"); got != 5*time.Second {
+		t.Fatal(got)
 	}
 }

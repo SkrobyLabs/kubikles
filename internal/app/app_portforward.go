@@ -117,6 +117,29 @@ func (a *App) checkUserPortForward(id string) error {
 	return nil
 }
 
+// CheckPortForwardBinding returns the requested port when available, otherwise
+// a suggested alternative. Zero requests an ephemeral suggestion.
+func (a *App) CheckPortForwardBinding(id, address string, port int) (int, error) {
+	if a.portForwardManager == nil {
+		return 0, fmt.Errorf("port forward manager not initialized")
+	}
+	return a.portForwardManager.checkBinding(id, address, port)
+}
+
+func (a *App) GetForwardTargetPorts(contextName, namespace, resourceType, name string) ([]int32, error) {
+	if a.k8sClient == nil || contextName == "" || name == "" || namespace == "" {
+		return nil, fmt.Errorf("select a context and a named target")
+	}
+	switch resourceType {
+	case "pod":
+		return a.k8sClient.GetPodContainerPorts(contextName, namespace, name)
+	case "service":
+		return a.k8sClient.GetServicePorts(contextName, namespace, name)
+	default:
+		return nil, fmt.Errorf("select a Pod or Service")
+	}
+}
+
 // GetAvailablePort finds an available local port
 func (a *App) GetAvailablePort(preferred int) int {
 	debug.LogPortforward("GetAvailablePort called", map[string]interface{}{"preferred": preferred})

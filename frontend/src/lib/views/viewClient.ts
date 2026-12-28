@@ -630,8 +630,9 @@ export function createViewClient(deps: ViewClientDeps): ViewHandle {
             const prev = state;
             if (prev) {
                 if (prev.total !== n.total || prev.filtered !== n.filtered || prev.phase !== n.phase ||
-                    prev.loaded !== n.loaded || prev.expected !== n.expected) {
-                    state = { ...prev, total: n.total, filtered: n.filtered, phase: n.phase, loaded: n.loaded, expected: n.expected };
+                    prev.loaded !== n.loaded || prev.expected !== n.expected || prev.listedAtMs !== n.listedAtMs) {
+                    state = { ...prev, total: n.total, filtered: n.filtered, phase: n.phase,
+                        loaded: n.loaded, expected: n.expected, listedAtMs: n.listedAtMs };
                     changed = true;
                 }
             }

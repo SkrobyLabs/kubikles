@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useK8s, useK8sActions } from './K8sContext';
+import { readStartup, startupTabs, startupTabsKey, storeStartup } from '~/utils/startup';
 import { useUI } from './UIContext';
 import { contextColor, neighbourAfterClose, type ContextTab } from '../utils/contextTabs';
 
@@ -34,8 +35,9 @@ export const useContextTabs = (): ContextTabsValue => {
     return value;
 };
 
-export const ContextTabsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { currentContext } = useK8s();
+export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?: boolean }> = ({ children, restore = false }) => {
+    const { currentContext, contexts } = useK8s();
+    const [saved] = useState(() => restore ? readStartup(startupTabsKey) : []);
     const { switchContext } = useK8sActions();
     const { activeView, setActiveView } = useUI();
 
@@ -59,8 +61,9 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (!currentContext) return;
         setState(prev => {
             if (prev.tabs.length === 0) {
-                const tab = { id: newId(), context: currentContext, view: activeViewRef.current };
-                return { tabs: [tab], activeId: tab.id };
+                const tabs = startupTabs(saved, contexts, currentContext, activeViewRef.current)
+                    .map(tab => ({ ...tab, id: newId() }));
+                return { tabs, activeId: tabs.find(tab => tab.context === currentContext)!.id };
             }
             const owner = prev.tabs.find(tab => tab.context === currentContext);
             if (owner) return owner.id === prev.activeId ? prev : { ...prev, activeId: owner.id };
@@ -69,7 +72,18 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 tabs: prev.tabs.map(tab => tab.id === prev.activeId ? { ...tab, context: currentContext } : tab),
             };
         });
-    }, [currentContext, setState]);
+    }, [currentContext, contexts, saved, setState]);
+
+    useEffect(() => {
+        if (!restore) {
+            storeStartup(startupTabsKey, []);
+            return;
+        }
+        // A pending or rejected switch must never become the next launch target.
+        if (!currentContext || !state.tabs.some(t => t.id === state.activeId && t.context === currentContext)) return;
+        storeStartup(startupTabsKey, state.tabs.map(({ context, view }) => ({ context, view })));
+        try { localStorage.setItem('kubikles_last_context', currentContext); } catch { /* Local storage unavailable. */ }
+    }, [currentContext, restore, state]);
 
     // The active tab follows the active view.
     useEffect(() => {

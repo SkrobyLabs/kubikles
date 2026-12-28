@@ -7,6 +7,7 @@ interface AIConfig {
     model: string;
     // Default model per provider: provider registry key -> model name (without the provider prefix)
     providerModels?: Record<string, string>;
+    providerBlockedTools?: Record<string, string[]>;
     codexEffort?: string;
     claudeEffort?: string;
     geminiApprovalMode?: string;
@@ -42,7 +43,19 @@ export const aiSchema: Record<string, any> = {
         type: 'modelSelect',
         label: 'Default model for new chats',
         description: 'AI model and provider used for new chat sessions',
-        default: 'anthropic-api/sonnet'
+        default: aiDefaults.model
+    },
+    providerBlockedTools: {
+        type: 'hidden',
+        label: 'Provider tool restrictions',
+        description: 'Exclude specific tools and data types for an individual provider.',
+        default: {},
+    },
+    providerModels: {
+        type: 'hidden',
+        label: 'Provider models',
+        description: 'Saved model selections by AI provider.',
+        default: {},
     },
     provider: {
         type: 'aiProviderPanel',
@@ -169,7 +182,7 @@ export const aiSchema: Record<string, any> = {
     allowedTools: {
         type: 'checkboxGroup',
         label: 'Allowed Tools',
-        description: 'Tools the AI can use. Cluster read tools are enabled by default. Dangerous tools (Bash, WebSearch) are disabled by default. Add external MCP tool names in the input below.',
+        description: 'Set desktop grants. Individual providers can use a smaller selection. External MCP tools also require provider support.',
         options: [
             { value: 'get_pod_logs', label: 'Get Pod Logs' },
             { value: 'get_resource_yaml', label: 'Get Resource YAML' },
@@ -185,18 +198,12 @@ export const aiSchema: Record<string, any> = {
             { value: 'get_resource_dependencies', label: 'Get Resource Dependencies' },
             { value: 'run_command', label: 'Run Command (controlled shell)', warn: true },
         ],
-        default: [
-            'get_pod_logs', 'get_resource_yaml', 'list_resources',
-            'get_events', 'describe_resource', 'list_crds',
-            'list_custom_resources', 'get_custom_resource_yaml',
-            'get_cluster_metrics', 'get_pod_metrics',
-            'get_namespace_summary', 'get_resource_dependencies'
-        ]
+        default: aiDefaults.allowedTools
     },
     commandAllowlist: {
         type: 'checkboxGroup',
         label: 'Command Allowlist',
-        description: 'Command prefixes the run_command tool is allowed to execute. Only commands starting with these prefixes will run. Add custom prefixes in the input below.',
+        description: 'These prefixes apply only when Run Command is enabled. Review custom entries before adding them.',
         options: [
             { value: 'kubectl get', label: 'kubectl get' },
             { value: 'kubectl describe', label: 'kubectl describe' },
@@ -215,14 +222,8 @@ export const aiSchema: Record<string, any> = {
             { value: 'helm search', label: 'helm search' },
             { value: 'helm show', label: 'helm show' },
         ],
-        default: [
-            'kubectl get', 'kubectl describe', 'kubectl logs',
-            'kubectl top', 'kubectl explain', 'kubectl api-resources',
-            'kubectl api-versions', 'kubectl version',
-            'kubectl config get-contexts', 'kubectl config current-context',
-            'helm list', 'helm status', 'helm get',
-            'helm history', 'helm search', 'helm show'
-        ]
+        // The chat request submits an empty set unless prefixes were explicitly chosen.
+        default: []
     }
 };
 

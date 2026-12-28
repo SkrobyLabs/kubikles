@@ -1,9 +1,10 @@
+import { SliceGroups } from './inspection/Backends';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, QueueListIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }: { endpointSlice: any; tabContext?: string }) {
@@ -11,7 +12,6 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
     const { openTab, closeTab } = useUI();
 
     const metadata = endpointSlice?.metadata || {};
-    const endpoints = endpointSlice?.endpoints || [];
     const ports = endpointSlice?.ports || [];
 
     const isStale = tabContext && tabContext !== currentContext;
@@ -65,24 +65,14 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
         return metadata.labels?.['kubernetes.io/service-name'] || '-';
     };
 
-    const getEndpointStatus = (endpoint: any) => {
-        const conditions = endpoint.conditions || {};
-        if (conditions.ready === true) return { text: 'Ready', color: 'text-green-400' };
-        if (conditions.ready === false) return { text: 'Not Ready', color: 'text-yellow-400' };
-        if (conditions.terminating === true) return { text: 'Terminating', color: 'text-red-400' };
-        return { text: 'Unknown', color: 'text-gray-400' };
-    };
-
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="EndpointSlice" name={name} namespace={namespace} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -103,7 +93,7 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
                 {/* Ports */}
                 {ports.length > 0 && (
                     <DetailSection title="Ports">
@@ -125,55 +115,7 @@ export default function EndpointSliceDetails({ endpointSlice, tabContext = '' }:
                 )}
 
                 {/* Endpoints */}
-                <DetailSection title={`Endpoints (${endpoints.length})`}>
-                    {endpoints.length === 0 ? (
-                        <span className="text-gray-500">No endpoints</span>
-                    ) : (
-                        <div className="space-y-2">
-                            {endpoints.map((endpoint: any, idx: number) => {
-                                const epStatus = getEndpointStatus(endpoint);
-                                return (
-                                    <div key={idx} className="bg-background-dark rounded border border-border p-3">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <div className="flex items-center gap-2">
-                                                <span className={`text-xs font-medium ${epStatus.color}`}>
-                                                    {epStatus.text}
-                                                </span>
-                                                {endpoint.nodeName && (
-                                                    <span className="text-xs text-gray-500">
-                                                        Node: {endpoint.nodeName}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {endpoint.zone && (
-                                                <span className="text-xs text-gray-500">
-                                                    Zone: {endpoint.zone}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="space-y-1">
-                                            {(endpoint.addresses || []).map((addr: any, addrIdx: number) => (
-                                                <div key={addrIdx} className="text-sm text-gray-200 font-mono">
-                                                    {addr}
-                                                </div>
-                                            ))}
-                                        </div>
-                                        {endpoint.targetRef && (
-                                            <div className="text-xs text-gray-500 mt-2">
-                                                {endpoint.targetRef.kind}: {endpoint.targetRef.name}
-                                            </div>
-                                        )}
-                                        {endpoint.hints?.forZones && endpoint.hints.forZones.length > 0 && (
-                                            <div className="text-xs text-gray-500 mt-1">
-                                                Hint Zones: {endpoint.hints.forZones.map((z: any) => z.name).join(', ')}
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </DetailSection>
+                <SliceGroups slices={[endpointSlice]} stale={!!isStale} single />
 
                 {/* Details */}
                 <DetailSection title="Details">

@@ -37,139 +37,118 @@ func (a *App) loadPrometheusConfigs() {
 	debug.LogPerformance("Prometheus: Loaded saved configurations", map[string]interface{}{"count": len(configs)})
 }
 
-// savePrometheusConfigs saves Prometheus configurations to disk
-func (a *App) savePrometheusConfigs() error {
-	a.prometheusConfigMutex.RLock()
-	defer a.prometheusConfigMutex.RUnlock()
-
-	data, err := json.MarshalIndent(a.prometheusConfigs, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal prometheus configs: %w", err)
-	}
-
-	if err := os.WriteFile(a.prometheusConfigPath, data, 0600); err != nil {
-		return fmt.Errorf("failed to write prometheus config file: %w", err)
-	}
-
-	return nil
-}
-
-// GetCachedPrometheusConfig returns the cached Prometheus config for the current context
+// Compatibility bindings for clients that only understand Prometheus.
+// New clients receive generation-scoped IDs from GetMetricsSources.
 func (a *App) GetCachedPrometheusConfig() *k8s.PrometheusInfo {
-	currentContext := a.GetCurrentContext()
-	a.prometheusConfigMutex.RLock()
-	defer a.prometheusConfigMutex.RUnlock()
-
-	if config, ok := a.prometheusConfigs[currentContext]; ok {
-		return config
+	s, err := a.metricSession(a.GetCurrentContext())
+	if err != nil || !s.query[k8s.Prometheus] || s.clusterChanged() {
+		return nil
 	}
-	return nil
+	e, method := s.prefs.History, "manual"
+	if e == nil && s.discover[k8s.Prometheus] {
+		a.metrics.mu.Lock()
+		e, method = a.metrics.prefs[s.name].Cached, "service"
+		a.metrics.mu.Unlock()
+	}
+	if e == nil || e.Backend != k8s.Prometheus {
+		return nil
+	}
+	return &k8s.PrometheusInfo{Available: true, Namespace: e.Namespace, Service: e.Service, Port: e.Port, DetectionMethod: method}
 }
 
-// SavePrometheusConfig saves a Prometheus configuration for the current context
 func (a *App) SavePrometheusConfig(namespace, service string, port int) error {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("SavePrometheusConfig called", map[string]interface{}{"context": currentContext, "namespace": namespace, "service": service, "port": port})
-
-	config := &k8s.PrometheusInfo{
-		Available:       true,
-		Namespace:       namespace,
-		Service:         service,
-		Port:            port,
-		DetectionMethod: "manual",
-	}
-
-	a.prometheusConfigMutex.Lock()
-	a.prometheusConfigs[currentContext] = config
-	a.prometheusConfigMutex.Unlock()
-
-	if err := a.savePrometheusConfigs(); err != nil {
-		debug.LogPerformance("Prometheus: Failed to save config", map[string]interface{}{"error": err.Error()})
+	s, err := a.metricSession(a.GetCurrentContext())
+	if err != nil {
 		return err
 	}
-
-	debug.LogPerformance("Prometheus: Saved config", map[string]interface{}{"context": currentContext})
-	return nil
-}
-
-// ClearPrometheusConfig clears the cached Prometheus config for the current context
-func (a *App) ClearPrometheusConfig() error {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("ClearPrometheusConfig called", map[string]interface{}{"context": currentContext})
-
-	a.prometheusConfigMutex.Lock()
-	delete(a.prometheusConfigs, currentContext)
-	a.prometheusConfigMutex.Unlock()
-
-	return a.savePrometheusConfigs()
-}
-
-// DetectPrometheus auto-detects Prometheus installation in the cluster
-// First checks for cached config, then falls back to auto-detection
-func (a *App) DetectPrometheus() (*k8s.PrometheusInfo, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("DetectPrometheus called", map[string]interface{}{"context": currentContext})
-
-	// Check cached config first
-	if cached := a.GetCachedPrometheusConfig(); cached != nil {
-		debug.LogPerformance("DetectPrometheus: Using cached config", map[string]interface{}{"context": currentContext})
-		// Verify it's still reachable
-		if a.k8sClient != nil {
-			err := a.k8sClient.TestPrometheusEndpoint(currentContext, k8s.PrometheusEndpoint{
-				Namespace: cached.Namespace,
-				Service:   cached.Service,
-				Port:      cached.Port,
-			})
-			if err == nil {
-				return cached, nil
-			}
-			debug.LogPerformance("DetectPrometheus: Cached config no longer reachable, will re-detect", nil)
-		}
+	if s.managed {
+		return fmt.Errorf("metrics choices are managed on the server")
 	}
-
-	if a.k8sClient == nil {
-		return &k8s.PrometheusInfo{Available: false}, fmt.Errorf("k8s client not initialized")
-	}
-
-	// Auto-detect
-	info, err := a.k8sClient.DetectPrometheus(currentContext)
+	src, err := a.TestMetricsService(s.name, s.generation, k8s.MetricEndpoint{Backend: k8s.Prometheus, Namespace: namespace, Service: service, Port: port})
 	if err != nil {
-		return info, err
+		return err
 	}
-
-	// Cache the detected config if successful
-	if info != nil && info.Available {
-		a.prometheusConfigMutex.Lock()
-		a.prometheusConfigs[currentContext] = info
-		a.prometheusConfigMutex.Unlock()
-		_ = a.savePrometheusConfigs() // Best-effort persist
+	if src.Check.Problem != "" {
+		return fmt.Errorf("test Prometheus: %s", src.Check.Problem)
 	}
-
-	return info, nil
+	return a.SelectMetricsSource(s.name, s.generation, "history", src.ID)
 }
 
-// ListPrometheusInstalls returns all Prometheus installations found in the cluster
+func (a *App) ClearPrometheusConfig() error {
+	if err := a.plugins.require(k8s.Prometheus, ""); err != nil {
+		return err
+	}
+	s, err := a.metricSession(a.GetCurrentContext())
+	if err != nil {
+		return err
+	}
+	if e := s.prefs.History; e != nil && e.Backend != k8s.Prometheus {
+		return fmt.Errorf("the current source is not Prometheus")
+	}
+	return a.SelectMetricsSource(s.name, s.generation, "history", "")
+}
+
+func (a *App) DetectPrometheus() (*k8s.PrometheusInfo, error) {
+	if err := a.plugins.require(k8s.Prometheus, queryMetrics); err != nil {
+		return nil, err
+	}
+	s, err := a.metricSession(a.GetCurrentContext())
+	if err != nil {
+		return nil, err
+	}
+	data, err := s.resolve()
+	if err != nil {
+		return nil, err
+	}
+	manual := s.prefs.History
+	if manual != nil && manual.Backend != k8s.Prometheus {
+		manual = nil
+	}
+	choice := chooseMetrics(data.Sources, manual, true, k8s.Prometheus, s.prefs.Cached)
+	v, err := s.selected(choice)
+	if err != nil {
+		return &k8s.PrometheusInfo{}, nil
+	}
+	info := *v.target
+	info.DetectionMethod = "service"
+	if choice.Manual {
+		info.DetectionMethod = "manual"
+	}
+	return &info, nil
+}
+
 func (a *App) ListPrometheusInstalls() ([]k8s.PrometheusInstall, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("ListPrometheusInstalls called", map[string]interface{}{"context": currentContext})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	if err := a.plugins.require(k8s.Prometheus, discoverMetrics); err != nil {
+		return nil, err
 	}
-	return a.k8sClient.ListPrometheusInstalls(currentContext)
+	data, err := a.GetMetricsSources(a.GetCurrentContext())
+	if err != nil {
+		return nil, err
+	}
+	out := []k8s.PrometheusInstall{}
+	for _, src := range data.Sources {
+		e := src.Endpoint
+		if e.Backend != k8s.Prometheus {
+			continue
+		}
+		out = append(out, k8s.PrometheusInstall{Namespace: e.Namespace, Name: e.Service, Service: e.Service, Port: e.Port, Type: src.Evidence, Reachable: src.Check.Instant})
+	}
+	return out, nil
 }
 
-// TestPrometheusEndpoint tests a custom Prometheus endpoint
 func (a *App) TestPrometheusEndpoint(namespace, service string, port int) error {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("TestPrometheusEndpoint called", map[string]interface{}{"context": currentContext, "namespace": namespace, "service": service, "port": port})
-	if a.k8sClient == nil {
-		return fmt.Errorf("k8s client not initialized")
+	s, info, err := a.legacyMetricTarget(namespace, service, port)
+	if err != nil {
+		return err
 	}
-	return a.k8sClient.TestPrometheusEndpoint(currentContext, k8s.PrometheusEndpoint{
-		Namespace: namespace,
-		Service:   service,
-		Port:      port,
-	})
+	check := s.client.VerifyMetrics(s.ctx, s.name, info)
+	if err := s.valid(); err != nil {
+		return err
+	}
+	if !check.Instant {
+		return fmt.Errorf("test Prometheus: %s", check.Problem)
+	}
+	return nil
 }
 
 // parseMetricsDuration converts a duration string to time.Duration for metrics queries
@@ -192,245 +171,84 @@ func parseMetricsDuration(duration string) time.Duration {
 	}
 }
 
-// GetPodMetricsHistory retrieves historical metrics for a pod from Prometheus
 func (a *App) GetPodMetricsHistory(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace, pod, container, duration string) (*k8s.PodMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetPodMetricsHistory called", map[string]interface{}{"context": currentContext, "namespace": namespace, "pod": pod, "duration": duration, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "pod", Namespace: namespace, Name: pod, Container: container, Duration: duration}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	dur := parseMetricsDuration(duration)
-	end := time.Now()
-	start := end.Add(-dur)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	// Start cancellable request with timeout
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	// Target ~150 data points for readable charts (chart width ~320px, line width 2px)
-	return a.k8sClient.GetPodMetricsHistoryWithContext(ctx, currentContext, info, namespace, pod, container, start, end, 150)
+	return out.Pod, nil
 }
 
-// GetControllerMetricsHistory retrieves historical metrics for a controller (deployment, statefulset, etc.)
 func (a *App) GetControllerMetricsHistory(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace, name, controllerType, duration string) (*k8s.ControllerMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetControllerMetricsHistory called", map[string]interface{}{"context": currentContext, "namespace": namespace, "name": name, "controllerType": controllerType, "duration": duration, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "controller", Namespace: namespace, Name: name, ControllerType: controllerType, Duration: duration}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	dur := parseMetricsDuration(duration)
-	end := time.Now()
-	start := end.Add(-dur)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	// Start cancellable request with timeout
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetControllerMetricsHistoryWithContext(ctx, currentContext, info, namespace, name, controllerType, start, end, 150)
+	return out.Controller, nil
 }
 
-// GetNodeMetricsHistory retrieves historical metrics for a node
 func (a *App) GetNodeMetricsHistory(requestId, prometheusNamespace, prometheusService string, prometheusPort int, nodeName, duration string) (*k8s.NodeMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNodeMetricsHistory called", map[string]interface{}{"context": currentContext, "node": nodeName, "duration": duration, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "node", Name: nodeName, Duration: duration}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	dur := parseMetricsDuration(duration)
-	end := time.Now()
-	start := end.Add(-dur)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	// Start cancellable request with timeout
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNodeMetricsHistoryWithContext(ctx, currentContext, info, nodeName, start, end, 150)
+	return out.Node, nil
 }
 
-// GetNodeMemoryDiagnosticsHistory retrieves optional memory diagnostics for a node.
-// It deliberately has its own request surface so the Metrics overview does not
-// execute diagnostic Prometheus queries.
 func (a *App) GetNodeMemoryDiagnosticsHistory(requestId, prometheusNamespace, prometheusService string, prometheusPort int, nodeName, duration string) (*k8s.NodeMemoryDiagnosticsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNodeMemoryDiagnosticsHistory called", map[string]interface{}{"context": currentContext, "node": nodeName, "duration": duration, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "nodeMemory", Name: nodeName, Duration: duration}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	dur := parseMetricsDuration(duration)
-	end := time.Now()
-	start := end.Add(-dur)
-	info := &k8s.PrometheusInfo{Available: true, Namespace: prometheusNamespace, Service: prometheusService, Port: prometheusPort}
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNodeMemoryDiagnosticsHistoryWithContext(ctx, currentContext, info, nodeName, start, end, 150)
+	return out.NodeMemory, nil
 }
 
-// GetNamespaceMetricsHistory retrieves historical metrics for a namespace
 func (a *App) GetNamespaceMetricsHistory(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace, duration string) (*k8s.NamespaceMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNamespaceMetricsHistory called", map[string]interface{}{"context": currentContext, "namespace": namespace, "duration": duration, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "namespace", Namespace: namespace, Duration: duration}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	dur := parseMetricsDuration(duration)
-	if duration == "all" {
-		dur = 365 * 24 * time.Hour // Namespace uses 365d for "all"
-	}
-	end := time.Now()
-	start := end.Add(-dur)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	// Start cancellable request with timeout
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNamespaceMetricsHistoryWithContext(ctx, currentContext, info, namespace, start, end, 150)
+	return out.Namespace, nil
 }
 
-// GetPodMetricsHistoryRange retrieves historical pod metrics for an explicit time range (zoom)
 func (a *App) GetPodMetricsHistoryRange(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace, pod, container string, startMs, endMs int64) (*k8s.PodMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetPodMetricsHistoryRange called", map[string]interface{}{"context": currentContext, "namespace": namespace, "pod": pod, "startMs": startMs, "endMs": endMs, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "pod", Namespace: namespace, Name: pod, Container: container, StartMs: startMs, EndMs: endMs}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	start := time.UnixMilli(startMs)
-	end := time.UnixMilli(endMs)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetPodMetricsHistoryWithContext(ctx, currentContext, info, namespace, pod, container, start, end, 150)
+	return out.Pod, nil
 }
 
-// GetControllerMetricsHistoryRange retrieves historical controller metrics for an explicit time range (zoom)
 func (a *App) GetControllerMetricsHistoryRange(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace, name, controllerType string, startMs, endMs int64) (*k8s.ControllerMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetControllerMetricsHistoryRange called", map[string]interface{}{"context": currentContext, "namespace": namespace, "name": name, "startMs": startMs, "endMs": endMs, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "controller", Namespace: namespace, Name: name, ControllerType: controllerType, StartMs: startMs, EndMs: endMs}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	start := time.UnixMilli(startMs)
-	end := time.UnixMilli(endMs)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetControllerMetricsHistoryWithContext(ctx, currentContext, info, namespace, name, controllerType, start, end, 150)
+	return out.Controller, nil
 }
 
-// GetNodeMetricsHistoryRange retrieves historical node metrics for an explicit time range (zoom)
 func (a *App) GetNodeMetricsHistoryRange(requestId, prometheusNamespace, prometheusService string, prometheusPort int, nodeName string, startMs, endMs int64) (*k8s.NodeMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNodeMetricsHistoryRange called", map[string]interface{}{"context": currentContext, "node": nodeName, "startMs": startMs, "endMs": endMs, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "node", Name: nodeName, StartMs: startMs, EndMs: endMs}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	start := time.UnixMilli(startMs)
-	end := time.UnixMilli(endMs)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNodeMetricsHistoryWithContext(ctx, currentContext, info, nodeName, start, end, 150)
+	return out.Node, nil
 }
 
-// GetNodeMemoryDiagnosticsHistoryRange retrieves memory diagnostics for a selected range.
 func (a *App) GetNodeMemoryDiagnosticsHistoryRange(requestId, prometheusNamespace, prometheusService string, prometheusPort int, nodeName string, startMs, endMs int64) (*k8s.NodeMemoryDiagnosticsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNodeMemoryDiagnosticsHistoryRange called", map[string]interface{}{"context": currentContext, "node": nodeName, "startMs": startMs, "endMs": endMs, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "nodeMemory", Name: nodeName, StartMs: startMs, EndMs: endMs}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	start := time.UnixMilli(startMs)
-	end := time.UnixMilli(endMs)
-	info := &k8s.PrometheusInfo{Available: true, Namespace: prometheusNamespace, Service: prometheusService, Port: prometheusPort}
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNodeMemoryDiagnosticsHistoryWithContext(ctx, currentContext, info, nodeName, start, end, 150)
+	return out.NodeMemory, nil
 }
 
-// GetNamespaceMetricsHistoryRange retrieves historical namespace metrics for an explicit time range (zoom)
 func (a *App) GetNamespaceMetricsHistoryRange(requestId, prometheusNamespace, prometheusService string, prometheusPort int, namespace string, startMs, endMs int64) (*k8s.NamespaceMetricsHistory, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogPerformance("GetNamespaceMetricsHistoryRange called", map[string]interface{}{"context": currentContext, "namespace": namespace, "startMs": startMs, "endMs": endMs, "requestId": requestId})
-	if a.k8sClient == nil {
-		return nil, fmt.Errorf("k8s client not initialized")
+	out, err := a.legacyHistory(MetricHistoryRequest{RequestID: requestId, Operation: "namespace", Namespace: namespace, StartMs: startMs, EndMs: endMs}, prometheusNamespace, prometheusService, prometheusPort)
+	if err != nil {
+		return nil, err
 	}
-
-	start := time.UnixMilli(startMs)
-	end := time.UnixMilli(endMs)
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	ctx, seq := a.metricsRequestManager.StartRequest(requestId)
-	defer a.metricsRequestManager.CompleteRequest(requestId, seq)
-
-	return a.k8sClient.GetNamespaceMetricsHistoryWithContext(ctx, currentContext, info, namespace, start, end, 150)
+	return out.Namespace, nil
 }
 
 // CancelMetricsRequest cancels an in-flight metrics request

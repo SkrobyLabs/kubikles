@@ -34,6 +34,7 @@ func TestCompanionPairingAndRevocation(t *testing.T) {
 	epochCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	e := &serviceEpoch{service: svc, origin: origin, registry: newSessionRegistry(svc.now, svc.entropy, nil, epochCtx)}
+	e.serverIdentity.Fingerprint = strings.Repeat("64", 32)
 	mux := http.NewServeMux()
 	e.registerRoutes(mux)
 
@@ -67,6 +68,9 @@ func TestCompanionPairingAndRevocation(t *testing.T) {
 	if response.Data.CSRFToken == "" {
 		t.Fatal("missing CSRF token")
 	}
+	if response.Data.ServerFingerprint != e.serverIdentity.Fingerprint {
+		t.Fatal("pairing did not expose the current server certificate fingerprint")
+	}
 
 	get := httptest.NewRequest(http.MethodGet, "https://phone.example:8443/companion/api/v1/session", nil)
 	get.Host = origin.Host
@@ -75,6 +79,10 @@ func TestCompanionPairingAndRevocation(t *testing.T) {
 	mux.ServeHTTP(getResult, get)
 	if getResult.Code != http.StatusOK {
 		t.Fatalf("session = %d", getResult.Code)
+	}
+	var refreshed struct{ Data SessionInfo }
+	if err := json.NewDecoder(getResult.Body).Decode(&refreshed); err != nil || refreshed.Data.ServerFingerprint != e.serverIdentity.Fingerprint {
+		t.Fatal("session fingerprint unavailable", err)
 	}
 
 	logout := httptest.NewRequest(http.MethodPost, "https://phone.example:8443/companion/api/v1/logout", strings.NewReader(`{}`))

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
@@ -139,17 +138,7 @@ func (c *Client) GetPodMetricsHistoryWithContext(ctx context.Context, contextNam
 			containers[containerName] = container
 		}
 
-		for _, point := range series.Values {
-			if len(point) >= 2 {
-				ts, _ := point[0].(float64)
-				valStr, _ := point[1].(string)
-				val, _ := strconv.ParseFloat(valStr, 64)
-				container.CPU = append(container.CPU, MetricsDataPoint{
-					Timestamp: int64(ts) * 1000, // Convert to milliseconds
-					Value:     val,
-				})
-			}
-		}
+		container.CPU = appendMetricPoints(container.CPU, series.Values)
 	}
 
 	// Process Memory results
@@ -169,17 +158,7 @@ func (c *Client) GetPodMetricsHistoryWithContext(ctx context.Context, contextNam
 			containers[containerName] = container
 		}
 
-		for _, point := range series.Values {
-			if len(point) >= 2 {
-				ts, _ := point[0].(float64)
-				valStr, _ := point[1].(string)
-				val, _ := strconv.ParseFloat(valStr, 64)
-				container.Memory = append(container.Memory, MetricsDataPoint{
-					Timestamp: int64(ts) * 1000, // Convert to milliseconds
-					Value:     val,
-				})
-			}
-		}
+		container.Memory = appendMetricPoints(container.Memory, series.Values)
 	}
 
 	// Convert map to slice
@@ -201,18 +180,13 @@ type PrometheusEndpoint struct {
 
 // TestPrometheusEndpoint tests if a custom Prometheus endpoint works
 func (c *Client) TestPrometheusEndpoint(contextName string, endpoint PrometheusEndpoint) error {
-	info := &PrometheusInfo{
-		Available: true,
-		Namespace: endpoint.Namespace,
-		Service:   endpoint.Service,
-		Port:      endpoint.Port,
+	info, err := c.BindMetrics(contextName, MetricEndpoint{Backend: Prometheus, Namespace: endpoint.Namespace, Service: endpoint.Service, Port: endpoint.Port})
+	if err != nil {
+		return err
 	}
-
-	if !c.testPrometheusConnection(contextName, info) {
-		return fmt.Errorf("could not connect to Prometheus at %s/%s:%d", endpoint.Namespace, endpoint.Service, endpoint.Port)
-	}
-
-	return nil
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	return c.testMetricInstant(ctx, contextName, info)
 }
 
 // NamespaceMetricsHistory holds historical metrics for a namespace
@@ -554,19 +528,23 @@ func (c *Client) queryRangeToDataPointsWithContext(ctx context.Context, contextN
 		return []MetricsDataPoint{}
 	}
 	values := result.Data.Result[0].Values
-	points := make([]MetricsDataPoint, 0, len(values))
-	for _, point := range values {
-		if len(point) >= 2 {
-			ts, _ := point[0].(float64)
-			valStr, _ := point[1].(string)
-			val, _ := strconv.ParseFloat(valStr, 64)
-			points = append(points, MetricsDataPoint{
-				Timestamp: int64(ts) * 1000, // Convert to milliseconds
-				Value:     val,
-			})
+	return appendMetricPoints(make([]MetricsDataPoint, 0, len(values)), values)
+}
+
+// An absent or non-finite sample is a gap. Turning it into zero can make
+// an unhealthy target look idle, and NaN cannot cross the JSON bridge.
+func appendMetricPoints(dst []MetricsDataPoint, samples [][]any) []MetricsDataPoint {
+	for _, pair := range samples {
+		value, ok := metricNumber(pair)
+		if !ok {
+			continue
+		}
+		ts, ok := pair[0].(float64)
+		if ok && ts >= 0 && ts < 1e13 {
+			dst = append(dst, MetricsDataPoint{Timestamp: int64(ts * 1000), Value: value})
 		}
 	}
-	return points
+	return dst
 }
 
 func nodeMemoryBucketQuery(aggregation, expression string, step time.Duration) string {
@@ -597,25 +575,7 @@ func parseNodeMemoryContributors(series []struct {
 		if namespace == "" || pod == "" {
 			continue
 		}
-		points := make([]MetricsDataPoint, 0, len(result.Values))
-		for _, value := range result.Values {
-			if len(value) < 2 {
-				continue
-			}
-			ts, ok := value[0].(float64)
-			if !ok {
-				continue
-			}
-			valueString, ok := value[1].(string)
-			if !ok {
-				continue
-			}
-			metricValue, err := strconv.ParseFloat(valueString, 64)
-			if err != nil {
-				continue
-			}
-			points = append(points, MetricsDataPoint{Timestamp: int64(ts * 1000), Value: metricValue})
-		}
+		points := appendMetricPoints(make([]MetricsDataPoint, 0, len(result.Values)), result.Values)
 		if len(points) > 0 {
 			contributors = append(contributors, NodeMemoryContributor{Namespace: namespace, Pod: pod, WorkingSet: points})
 		}

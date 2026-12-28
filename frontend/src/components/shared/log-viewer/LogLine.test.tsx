@@ -106,17 +106,17 @@ describe('LogLine multi-source prefixes', () => {
     it('splits a pod/container prefix into coloured parts and strips it from content', () => {
         const html = render(entry, { parsePrefixes: true });
         expect(contentOf(html)).toBe('started ok');
-        expect(html).toMatch(/\[<span style="color:#[0-9a-f]{6}">web-1<\/span><span class="text-gray-500">\/<\/span><span style="color:#[0-9a-f]{6}">main<\/span>\]/);
+        expect(html).toMatch(/\[<span class="log-prefix" style="--log-hue:#[0-9a-f]{6}">web-1<\/span><span class="text-gray-500">\/<\/span><span class="log-prefix" style="--log-hue:#[0-9a-f]{6}">main<\/span>\]/);
     });
 
     it('renders a single-name prefix with one colour', () => {
         const html = render({ content: '[sidecar] hi' }, { parsePrefixes: true });
         expect(contentOf(html)).toBe('hi');
-        expect(html).toMatch(/style="color:#[0-9a-f]{6}">\[sidecar\]</);
+        expect(html).toMatch(/style="--log-hue:#[0-9a-f]{6}">\[sidecar\]</);
     });
 
     it('assigns a stable colour per name', () => {
-        const colour = (html: string) => /color:(#[0-9a-f]{6})">web-1/.exec(html)![1];
+        const colour = (html: string) => /--log-hue:(#[0-9a-f]{6})">web-1/.exec(html)![1];
         expect(colour(render(entry, { parsePrefixes: true }))).toBe(colour(render({ content: '[web-1/other] x' }, { parsePrefixes: true })));
     });
 

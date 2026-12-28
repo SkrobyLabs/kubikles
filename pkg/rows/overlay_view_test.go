@@ -365,3 +365,30 @@ func TestOverlayConcurrentTicksAndReads(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestMetricsOverlayLabelAndInvalidation(t *testing.T) {
+	oe := newOverlayEnv(t)
+	oe.sh.upsert(podEntry("ns", "a", t0, "node", corev1.PodRunning))
+	id := oe.openPods(t)
+	gen := oe.hub.Generation()
+	records := map[string]OverlayRecord{"ns/a": podRecord(21, 14)}
+	var previous string
+	for _, label := range []string{"Kubernetes Metrics API", "VictoriaMetrics · ops/vmselect:8481 · tenant 0"} {
+		if !oe.hub.publish("ctx", OverlayPodMetrics, BoolPtr(true), records, &gen, label) {
+			t.Fatal("provider change with identical samples was suppressed")
+		}
+		state := windowIDs(t, oe.testEnv, id, 0, 10, 0).State
+		if state.Overlays[OverlayPodMetrics].SourceLabel != label || overlaySig(state.Overlays) == previous {
+			t.Fatalf("missing label from windowed list: %+v", state)
+		}
+		previous = overlaySig(state.Overlays)
+	}
+	oe.hub.InvalidateMetrics("ctx")
+	if oe.hub.PublishAt(gen, "ctx", OverlayPodMetrics, BoolPtr(true), records) {
+		t.Fatal("late response published after revocation")
+	}
+	got := oe.hub.Current("ctx", OverlayPodMetrics)
+	if got.Available != nil || len(got.Records) != 0 || got.SourceLabel != "" {
+		t.Fatal("invalidated metrics still visible")
+	}
+}

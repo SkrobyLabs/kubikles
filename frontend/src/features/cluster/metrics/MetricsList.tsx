@@ -1,584 +1,190 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ChartBarIcon, CheckCircleIcon, XCircleIcon, ArrowPathIcon, ServerStackIcon, ArrowTopRightOnSquareIcon, CpuChipIcon } from '@heroicons/react/24/outline';
-import { GetNodeMetrics, DetectPrometheus, ListPrometheusInstalls, TestPrometheusEndpoint, SavePrometheusConfig, ClearPrometheusConfig, AddPortForwardConfig, StartPortForward, GetRandomAvailablePort, GetPortForwardConfigs, GetActivePortForwards } from 'wailsjs/go/app/App';
+import { useRef, useState } from 'react';
+import { ArrowPathIcon, ChartBarIcon } from '@heroicons/react/24/outline';
+import type { app, k8s } from 'wailsjs/go/models';
+import {
+    SelectMetricsSource, AddPortForwardConfig, StartPortForward,
+    GetRandomAvailablePort, GetPortForwardConfigs, GetActivePortForwards,
+} from 'wailsjs/go/app/App';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
-import { useK8s } from '~/context';
-import { useConfig } from '~/context';
+import { useConfig, useK8s } from '~/context';
+import { usePluginPreferences, usePlugins } from '~/plugins/PluginHost';
+import { useNodeMetrics } from '~/hooks/useNodeMetrics';
+import { useMetricSources, metricSourceLabel } from '~/hooks/useMetricSources';
 import SourceSelect, { sourceOptions } from '~/components/shared/SourceSelect';
+import { checkedAt, ManualService, newService, ServiceResult } from './MetricService';
+import './MetricsList.css';
+
+type Endpoint = k8s.MetricEndpoint;
+
+// Only the explicit browser action can create this saved port-forward.
+async function openPrometheus(context: string, { namespace, service, port }: Endpoint) {
+    const configs: app.PortForwardConfig[] = await GetPortForwardConfigs(context);
+    let config = configs?.find(item => item.namespace === namespace && item.resourceName === service &&
+        item.resourceType === 'service' && item.remotePort === port);
+    if (!config) {
+        config = await AddPortForwardConfig({
+            context, namespace, resourceType: 'service', resourceName: service,
+            localPort: await GetRandomAvailablePort(), remotePort: port,
+            label: 'Prometheus UI (' + service + ')', favorite: false, https: false,
+        });
+    }
+    if (!config?.id) throw new Error('Could not create a port-forward.');
+    const active = await GetActivePortForwards();
+    if (!active?.some((item: { config?: { id: string } }) => item.config?.id === config?.id)) {
+        await StartPortForward(config.id);
+    }
+    BrowserOpenURL('http://localhost:' + config.localPort);
+}
 
 export default function MetricsList({ isVisible }: { isVisible: boolean }) {
     const { currentContext } = useK8s();
-    const { getConfig, setConfig } = useConfig();
+    return <MetricsSettings key={currentContext} isVisible={isVisible} context={currentContext} />;
+}
 
-    // Direct K8s Metrics API check (bypasses dual-source logic so we test metrics-server specifically)
-    const [k8sMetricsAvailable, setK8sMetricsAvailable] = useState<boolean | null>(null);
-    const [k8sMetricsLoading, setK8sMetricsLoading] = useState(false);
+function MetricsSettings({ context, isVisible }: { context: string; isVisible: boolean }) {
+    const { openConfigEditor, getConfig, setConfig } = useConfig();
+    const { active } = usePlugins();
+    const prefs = usePluginPreferences();
+    const providers = prefs.plugins.filter(plugin => ['prometheus', 'victoriametrics'].includes(plugin.id));
+    const backends = active.filter(plugin => providers.some(p => p.id === plugin.id && p.permissions?.['metrics.query']))
+        .flatMap(plugin => plugin.metricBackends ?? []);
+    const { data, loading, error, history, historyError, refresh } = useMetricSources(isVisible);
+    const live = useNodeMetrics(isVisible, !data?.clusterChanged, false);
+    const [editing, setEditing] = useState<Endpoint>();
+    const [working, setWorking] = useState(false);
+    const [problem, setProblem] = useState('');
+    const form = useRef<HTMLDivElement>(null);
+    const preferred = getConfig('metrics.preferredSource') ?? 'auto';
+    const busy = working || !!prefs.saving || loading;
 
-    const checkK8sMetrics = useCallback(async () => {
-        if (!currentContext || !isVisible) return;
-        setK8sMetricsLoading(true);
+    async function run(action: () => Promise<void>) {
+        setWorking(true);
+        setProblem('');
         try {
-            const result = await GetNodeMetrics();
-            setK8sMetricsAvailable(result?.available ?? false);
-        } catch {
-            setK8sMetricsAvailable(false);
+            await action();
+        } catch (err) {
+            setProblem(err instanceof Error ? err.message : String(err));
         } finally {
-            setK8sMetricsLoading(false);
+            setWorking(false);
         }
-    }, [currentContext, isVisible]);
-
-    useEffect(() => {
-        if (isVisible) {
-            checkK8sMetrics();
-        }
-    }, [checkK8sMetrics, isVisible]);
-
-    // Reset on context change
-    useEffect(() => {
-        setK8sMetricsAvailable(null);
-    }, [currentContext]);
-
-    // Metrics source preference
-    const preferredSource = getConfig('metrics.preferredSource') ?? 'auto';
-    const handleSourceChange = (newValue: any) => {
-        setConfig('metrics.preferredSource', newValue);
-    };
-
-    const [prometheusInfo, setPrometheusInfo] = useState<any>(null);
-    const [allInstalls, setAllInstalls] = useState<any[]>([]);
-    const [detecting, setDetecting] = useState(true);
-    const [testing, setTesting] = useState(false);
-    const [testResult, setTestResult] = useState<any>(null);
-    const [openingUI, setOpeningUI] = useState<string | null>(null); // Track which install is being opened
-
-    // Custom endpoint form
-    const [customEndpoint, setCustomEndpoint] = useState({
-        namespace: '',
-        service: '',
-        port: 9090,
-    });
-
-    // Detect Prometheus on mount
-    useEffect(() => {
-        if (!isVisible) return;
-        detectPrometheus();
-    }, [isVisible]);
-
-    const detectPrometheus = async () => {
-        setDetecting(true);
-        setTestResult(null);
-        checkK8sMetrics(); // Also re-check K8s metrics API
-        try {
-            // Fetch both detected info and all installations
-            const [info, installs] = await Promise.all([
-                DetectPrometheus(),
-                ListPrometheusInstalls().catch(() => [])
-            ]);
-
-            setPrometheusInfo(info);
-            setAllInstalls(installs || []);
-
-            if (info?.available) {
-                setCustomEndpoint({
-                    namespace: info.namespace,
-                    service: info.service,
-                    port: info.port,
-                });
-            }
-        } catch (err: any) {
-            console.error('Failed to detect Prometheus:', err);
-            setPrometheusInfo({ available: false });
-            setAllInstalls([]);
-        } finally {
-            setDetecting(false);
-        }
-    };
-
-    const testEndpoint = async (autoSave = false) => {
-        setTesting(true);
-        setTestResult(null);
-        try {
-            await TestPrometheusEndpoint(
-                customEndpoint.namespace,
-                customEndpoint.service,
-                customEndpoint.port
-            );
-
-            // Auto-save on successful test
-            if (autoSave) {
-                await SavePrometheusConfig(
-                    customEndpoint.namespace,
-                    customEndpoint.service,
-                    customEndpoint.port
-                );
-                setTestResult({ success: true, message: 'Connection successful! Saved as default.' });
-                // Update the displayed info
-                setPrometheusInfo({
-                    available: true,
-                    namespace: customEndpoint.namespace,
-                    service: customEndpoint.service,
-                    port: customEndpoint.port,
-                    detectionMethod: 'manual'
-                });
-            } else {
-                setTestResult({ success: true, message: 'Connection successful!' });
-            }
-        } catch (err: any) {
-            setTestResult({ success: false, message: err.toString() });
-        } finally {
-            setTesting(false);
-        }
-    };
-
-    const saveCurrentConfig = async () => {
-        if (!customEndpoint.namespace || !customEndpoint.service) return;
-        try {
-            await SavePrometheusConfig(
-                customEndpoint.namespace,
-                customEndpoint.service,
-                customEndpoint.port
-            );
-            setTestResult({ success: true, message: 'Configuration saved!' });
-            setPrometheusInfo({
-                available: true,
-                namespace: customEndpoint.namespace,
-                service: customEndpoint.service,
-                port: customEndpoint.port,
-                detectionMethod: 'manual'
-            });
-        } catch (err: any) {
-            setTestResult({ success: false, message: 'Failed to save: ' + err.toString() });
-        }
-    };
-
-    const clearSavedConfig = async () => {
-        try {
-            await ClearPrometheusConfig();
-            setPrometheusInfo({ available: false });
-            setTestResult({ success: true, message: 'Configuration cleared.' });
-        } catch (err: any) {
-            setTestResult({ success: false, message: 'Failed to clear: ' + err.toString() });
-        }
-    };
-
-    // Open Prometheus UI by port-forwarding and opening browser
-    // Reuses existing port forward if available
-    const openPrometheusUI = async (namespace: any, service: any, port: any, installKey = 'active') => {
-        setOpeningUI(installKey);
-        try {
-            // Check for existing port forward config for this service
-            const configs = await GetPortForwardConfigs(currentContext);
-            const existingConfig = configs?.find((c: any) =>
-                c.namespace === namespace &&
-                c.resourceName === service &&
-                c.resourceType === 'service' &&
-                c.remotePort === port
-            );
-
-            let localPort;
-            let configId;
-
-            if (existingConfig) {
-                // Found existing config - check if it's active
-                const activeForwards = await GetActivePortForwards();
-                const isActive = activeForwards?.some((a: any) => a.config?.id === existingConfig.id);
-
-                localPort = existingConfig.localPort;
-                configId = existingConfig.id;
-
-                if (!isActive) {
-                    // Start the existing port forward
-                    await StartPortForward(configId);
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                }
-            } else {
-                // No existing config - create new one
-                localPort = await GetRandomAvailablePort();
-
-                const config = {
-                    context: currentContext,
-                    namespace: namespace,
-                    resourceType: 'service',
-                    resourceName: service,
-                    localPort: localPort,
-                    remotePort: port,
-                    label: `Prometheus UI (${service})`,
-                    favorite: false,
-                    https: false
-                };
-
-                const result = await AddPortForwardConfig(config);
-                configId = result?.id;
-
-                if (configId) {
-                    await StartPortForward(configId);
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                }
-            }
-
-            // Open in browser
-            BrowserOpenURL(`http://localhost:${localPort}`);
-            setTestResult({ success: true, message: `Opened Prometheus UI on localhost:${localPort}` });
-        } catch (err: any) {
-            console.error('Failed to open Prometheus UI:', err);
-            setTestResult({ success: false, message: `Failed to open UI: ${(err as any).toString()}` });
-        } finally {
-            setOpeningUI(null);
-        }
-    };
-
-    const selectInstall = async (install: any) => {
-        setCustomEndpoint({
-            namespace: install.namespace,
-            service: install.service,
-            port: install.port,
+    }
+    function select(purpose: string, sourceID: string) {
+        if (!data || busy) return;
+        void run(async () => {
+            await SelectMetricsSource(context, data.generation, purpose, sourceID);
+            setEditing(undefined);
+            await refresh();
         });
-        setTestResult(null);
-
-        // Auto-test and save on successful connection
-        setTesting(true);
-        try {
-            await TestPrometheusEndpoint(
-                install.namespace,
-                install.service,
-                install.port
-            );
-            // Auto-save on success
-            await SavePrometheusConfig(
-                install.namespace,
-                install.service,
-                install.port
-            );
-            setTestResult({ success: true, message: 'Connected and saved as default!' });
-            setPrometheusInfo({
-                available: true,
-                namespace: install.namespace,
-                service: install.service,
-                port: install.port,
-                detectionMethod: install.type === 'operator' ? 'crd' : 'service'
-            });
-        } catch (err: any) {
-            setTestResult({ success: false, message: err.toString() });
-        } finally {
-            setTesting(false);
-        }
-    };
-
-    return (
-        <div className="flex flex-col h-full bg-background">
-            {/* Header */}
-            <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-surface shrink-0 titlebar-drag">
-                <div className="flex items-center gap-3">
-                    <ChartBarIcon className="h-6 w-6 text-primary" />
-                    <h1 className="text-lg font-semibold text-text">Metrics</h1>
+    }
+    function edit(endpoint: Endpoint) {
+        setEditing(endpoint);
+        setProblem('');
+        requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'nearest' }));
+    }
+    const manualLive = data?.sources.find(s => s.id === data.live.sourceID && data.live.manual);
+    const selectedHistory = history ?? data?.sources.find(s => s.id === data.history.sourceID);
+    const source = (endpoint?: Endpoint) => endpoint ? metricSourceLabel(endpoint) : undefined;
+    const summary = (title: string, purpose: 'live' | 'history', value?: string, warning?: string, at?: number) => {
+        const manual = data?.[purpose].manual;
+        const mode = manual ? 'Selected' : purpose === 'live' && preferred !== 'auto' ? 'Default' : 'Auto';
+        return <div className="metric-row">
+            <div className="min-w-0 flex-1">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <strong>{title}</strong>
+                    <span className="metric-badge">{mode}</span>
+                    {!!at && <span className="text-xs text-gray-400">Checked at {checkedAt(at)}</span>}
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs text-gray-500">Source:</span>
-                        <SourceSelect
-                            value={preferredSource}
-                            onChange={handleSourceChange}
-                            options={sourceOptions}
-                        />
-                    </div>
-                    <button
-                        onClick={detectPrometheus}
-                        disabled={detecting}
-                        className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-300 hover:text-white hover:bg-white/10 rounded transition-colors disabled:opacity-50"
-                    >
-                        <ArrowPathIcon className={`h-4 w-4 ${detecting ? 'animate-spin' : ''}`} />
-                        Re-detect
-                    </button>
-                </div>
+                <p className="break-words">{value || (!warning && (loading || live.loading) ? 'Checking…' : 'Unavailable')}</p>
+                {warning && <p className="mt-1 text-xs text-amber-400">{warning}</p>}
             </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-6">
-                <div className="max-w-2xl mx-auto space-y-6">
-                    {/* Kubernetes Metrics API (metrics-server) Status */}
-                    <div className="bg-surface border border-border rounded-lg p-6">
-                        <h2 className="text-lg font-medium text-text mb-4 flex items-center gap-2">
-                            <CpuChipIcon className="h-5 w-5" />
-                            Kubernetes Metrics API
-                        </h2>
-                        {k8sMetricsLoading || k8sMetricsAvailable === null ? (
-                            <div className="flex items-center gap-3 text-gray-400">
-                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                                Checking metrics-server availability...
-                            </div>
-                        ) : k8sMetricsAvailable ? (
-                            <div className="space-y-3">
-                                <div className="flex items-center gap-2 text-green-400">
-                                    <CheckCircleIcon className="h-5 w-5" />
-                                    <span className="font-medium">Available</span>
-                                    <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded">
-                                        metrics-server
-                                    </span>
-                                </div>
-                                <p className="text-sm text-gray-400">
-                                    The Kubernetes Metrics API is available. Real-time CPU and memory usage data
-                                    is displayed in the Nodes and Pods lists.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="space-y-3">
-                                <div className="flex items-center gap-2 text-yellow-400">
-                                    <XCircleIcon className="h-5 w-5" />
-                                    <span className="font-medium">Not Available</span>
-                                </div>
-                                <p className="text-sm text-gray-400 mb-3">
-                                    The Kubernetes Metrics Server is not installed or not responding.
-                                    Install it to see real-time CPU and memory metrics.
-                                </p>
-                                <div className="bg-background rounded p-3 text-sm font-mono text-gray-300 overflow-x-auto">
-                                    kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
-                                </div>
-                                <p className="text-xs text-gray-500">
-                                    Note: For local clusters (minikube, kind, Docker Desktop), the metrics server may need
-                                    additional configuration like <code className="bg-background px-1 rounded">--kubelet-insecure-tls</code>.
-                                </p>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Prometheus - Active Connection */}
-                    <div className="bg-surface border border-border rounded-lg p-6">
-                        <h2 className="text-lg font-medium text-text mb-4">Prometheus Connection</h2>
-
-                        {detecting ? (
-                            <div className="flex items-center gap-3 text-gray-400">
-                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
-                                Detecting Prometheus installations...
-                            </div>
-                        ) : prometheusInfo?.available ? (
-                            <div className="space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2 text-green-400">
-                                        <CheckCircleIcon className="h-5 w-5" />
-                                        <span className="font-medium">Connected</span>
-                                        {prometheusInfo.detectionMethod && (
-                                            <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded">
-                                                {prometheusInfo.detectionMethod === 'crd' ? 'Operator' : 'Service'}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <button
-                                        onClick={() => openPrometheusUI(prometheusInfo.namespace, prometheusInfo.service, prometheusInfo.port, 'active')}
-                                        disabled={openingUI === 'active'}
-                                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-primary hover:bg-primary/90 text-white rounded transition-colors disabled:opacity-50"
-                                    >
-                                        <ArrowTopRightOnSquareIcon className="h-4 w-4" />
-                                        {openingUI === 'active' ? 'Opening...' : 'Open UI'}
-                                    </button>
-                                </div>
-                                <div className="grid grid-cols-3 gap-4 text-sm">
-                                    <div>
-                                        <span className="text-gray-400">Namespace:</span>
-                                        <span className="ml-2 text-text">{prometheusInfo.namespace}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-400">Service:</span>
-                                        <span className="ml-2 text-text">{prometheusInfo.service}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-400">Port:</span>
-                                        <span className="ml-2 text-text">{prometheusInfo.port}</span>
-                                    </div>
-                                </div>
-                                {prometheusInfo.crdName && (
-                                    <div className="text-sm text-gray-400">
-                                        CR Name: <span className="text-text">{prometheusInfo.crdName}</span>
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-2 text-yellow-400">
-                                <XCircleIcon className="h-5 w-5" />
-                                <span>No Prometheus installation detected</span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Discovered Installations */}
-                    {!detecting && allInstalls.length > 0 && (
-                        <div className="bg-surface border border-border rounded-lg p-6">
-                            <h2 className="text-lg font-medium text-text mb-4">
-                                <div className="flex items-center gap-2">
-                                    <ServerStackIcon className="h-5 w-5" />
-                                    Discovered Installations ({allInstalls.length})
-                                </div>
-                            </h2>
-                            <p className="text-sm text-gray-400 mb-4">
-                                Found {allInstalls.length} Prometheus installation{allInstalls.length > 1 ? 's' : ''} in your cluster.
-                                Click to select one for manual testing.
-                            </p>
-                            <div className="space-y-2">
-                                {allInstalls.map((install: any, idx: number) => {
-                                    const installKey = `${install.namespace}-${install.service}-${idx}`;
-                                    const isSelected = customEndpoint.namespace === install.namespace &&
-                                        customEndpoint.service === install.service;
-
-                                    return (
-                                        <div
-                                            key={installKey}
-                                            className={`flex items-center justify-between p-3 rounded border transition-colors ${
-                                                isSelected
-                                                    ? 'border-primary bg-primary/10'
-                                                    : 'border-border hover:border-gray-500 hover:bg-white/5'
-                                            }`}
-                                        >
-                                            <button
-                                                onClick={() => selectInstall(install)}
-                                                className="flex items-center gap-3 flex-1 text-left"
-                                            >
-                                                <div className="h-2 w-2 rounded-full bg-blue-400" />
-                                                <div>
-                                                    <div className="text-sm text-text">
-                                                        {install.namespace}/{install.service}:{install.port}
-                                                    </div>
-                                                    <div className="text-xs text-gray-500">
-                                                        {install.name !== install.service && `CR: ${install.name} • `}
-                                                        {install.type === 'operator' ? 'Prometheus Operator' : 'Standalone'}
-                                                    </div>
-                                                </div>
-                                            </button>
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        openPrometheusUI(install.namespace, install.service, install.port, installKey);
-                                                    }}
-                                                    disabled={openingUI === installKey}
-                                                    className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/20 hover:bg-primary/30 text-primary rounded transition-colors disabled:opacity-50"
-                                                    title="Open Prometheus UI in browser"
-                                                >
-                                                    <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
-                                                    {openingUI === installKey ? 'Opening...' : 'Open UI'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+            {manual && !data?.managed && <button type="button" aria-label={'Use Auto for ' + title} disabled={busy}
+                onClick={() => select(purpose, '')}>Use Auto</button>}
+        </div>;
+    };
+    return <div className="metric-settings flex h-full flex-col bg-background text-sm text-text">
+        <header className="workspace-page-head metric-row titlebar-drag">
+            <div className="flex min-w-0 items-center gap-3">
+                <ChartBarIcon className="h-6 w-6 shrink-0 text-primary" />
+                <h1 className="shrink-0 text-lg font-semibold">Metrics settings</h1>
+                <span className="truncate text-gray-400">{context}</span>
+            </div>
+            <button type="button" disabled={!context || busy} onClick={() => void run(async () => {
+                setEditing(undefined);
+                await refresh(true);
+            })}><ArrowPathIcon className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} />Rescan</button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-5xl space-y-5 p-5">
+                {!context && <p>Select a Kubernetes context to inspect its metrics sources.</p>}
+                {(error || problem || prefs.error?.message) && <div role="alert" className="break-words text-amber-400">{error || problem || prefs.error?.message}</div>}
+                {data?.managed && <p className="text-gray-400">Metrics sources and plugin permissions are managed on the server.</p>}
+                {data?.discoveryError && <div className="space-y-2 rounded border border-amber-500/40 bg-amber-500/5 p-3">
+                    <p role="alert" className="break-words text-amber-400">{data.discoveryError}</p>
+                    {data.clusterChanged && !data.managed && <button disabled={busy} onClick={() => select('confirm-cluster', '')}>
+                        Confirm new cluster and clear previous selections
+                    </button>}
+                </div>}
+                {context && !data?.clusterChanged && <>
+                    <section aria-label="Current selections" className="metric-summary overflow-hidden rounded-lg border border-border">
+                        {summary('Live CPU and memory', 'live', live.sourceLabel || source(manualLive?.endpoint),
+                            live.error || (data?.live.manual ? data.live.problem : undefined), manualLive?.check.verifiedAt)}
+                        {summary('History', 'history', source(selectedHistory?.endpoint), historyError, selectedHistory?.check.verifiedAt)}
+                    </section>
+                    <section aria-label="Metrics sources">
+                        <div className="metric-row mb-3">
+                            <h2 className="text-base font-medium">Metrics sources</h2>
+                            {data && !editing && !data.managed && backends.length > 0 &&
+                                <button disabled={busy} onClick={() => edit(newService(backends[0]))}>Enter Service manually</button>}
                         </div>
-                    )}
-
-                    {/* Custom Endpoint Section */}
-                    <div className="bg-surface border border-border rounded-lg p-6">
-                        <h2 className="text-lg font-medium text-text mb-4">Custom Endpoint</h2>
-                        <p className="text-sm text-gray-400 mb-4">
-                            Configure a custom Prometheus endpoint or test a discovered installation:
-                        </p>
-
-                        <div className="grid grid-cols-3 gap-4 mb-4">
-                            <div>
-                                <label className="block text-gray-400 mb-1">Namespace</label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    value={customEndpoint.namespace}
-                                    onChange={(e: any) => setCustomEndpoint(prev => ({ ...prev, namespace: e.target.value }))}
-                                    placeholder="monitoring"
-                                    className="w-full"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-gray-400 mb-1">Service</label>
-                                <input
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    autoCapitalize="off"
-                                    spellCheck={false}
-                                    type="text"
-                                    value={customEndpoint.service}
-                                    onChange={(e: any) => setCustomEndpoint(prev => ({ ...prev, service: e.target.value }))}
-                                    placeholder="prometheus"
-                                    className="w-full"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-gray-400 mb-1">Port</label>
-                                <input
-                                    type="number"
-                                    value={customEndpoint.port}
-                                    onChange={(e: any) => setCustomEndpoint(prev => ({ ...prev, port: parseInt(e.target.value) || 9090 }))}
-                                    placeholder="9090"
-                                    className="w-full"
-                                />
-                            </div>
+                        {data && editing && !data.managed && backends.some(b => b === editing.backend) && <div ref={form}>
+                            <ManualService key={JSON.stringify([data.generation, editing])} initial={editing} data={data} busy={busy}
+                                select={select} backends={backends} close={() => setEditing(undefined)} />
+                        </div>}
+                        <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+                            {loading && <p role="status" className="p-4 text-gray-400">Checking Service access and sample freshness…</p>}
+                            {data && data.sources.length === 0 && <p className="p-4 text-gray-400">No matching Services found. Review discovery permissions or enter a Service manually.</p>}
+                            {data?.sources.map(item => <ServiceResult key={JSON.stringify([data.context, data.generation, item.id, item.check.verifiedAt])} source={item} data={data}
+                                busy={busy} select={select} edit={backends.some(b => b === item.endpoint.backend) ? edit : undefined}
+                                openUI={endpoint => void run(() => openPrometheus(context, endpoint))} />)}
                         </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                                onClick={() => testEndpoint(false)}
-                                disabled={testing || !customEndpoint.namespace || !customEndpoint.service}
-                                className="px-4 py-2 text-sm bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors disabled:opacity-50"
-                            >
-                                {testing ? 'Testing...' : 'Test'}
-                            </button>
-                            <button
-                                onClick={() => testEndpoint(true)}
-                                disabled={testing || !customEndpoint.namespace || !customEndpoint.service}
-                                className="px-4 py-2 text-sm bg-primary hover:bg-primary/90 text-white rounded transition-colors disabled:opacity-50"
-                            >
-                                Test & Save
-                            </button>
-                            {prometheusInfo?.available && (
-                                <button
-                                    onClick={clearSavedConfig}
-                                    className="px-4 py-2 text-sm bg-red-600/20 hover:bg-red-600/30 text-red-400 rounded transition-colors"
-                                >
-                                    Clear Saved
-                                </button>
-                            )}
+                    </section>
+                    <section aria-label="Provider permissions" className="space-y-3">
+                        <div className="metric-row">
+                            <h2 className="text-base font-medium">Provider permissions</h2>
+                            <button onClick={() => openConfigEditor({ section: 'plugins' })}>Manage plugins</button>
                         </div>
-
-                        {testResult && (
-                            <div className={`flex items-center gap-2 text-sm mt-3 ${testResult.success ? 'text-green-400' : 'text-red-400'}`}>
-                                {testResult.success ? (
-                                    <CheckCircleIcon className="h-4 w-4" />
-                                ) : (
-                                    <XCircleIcon className="h-4 w-4" />
-                                )}
-                                {testResult.message}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Info Section */}
-                    <div className="bg-surface border border-border rounded-lg p-6">
-                        <h2 className="text-lg font-medium text-text mb-4">About Metrics</h2>
-                        <div className="text-sm text-gray-400 space-y-3">
-                            <p>
-                                Kubikles integrates with Prometheus to display historical CPU and memory metrics
-                                for your pods. This feature requires a Prometheus installation in your cluster.
+                        {providers.map(plugin => {
+                            const discover = plugin.permissions?.['metrics.discover'];
+                            const query = plugin.permissions?.['metrics.query'];
+                            const canEnable = !discover && plugin.active && query && !plugin.readOnlyReason && !data?.managed;
+                            return <div className="metric-row" key={plugin.id}>
+                                <div className="min-w-0 flex-1">
+                                    <strong>{plugin.name}</strong>
+                                    <p className="text-xs text-gray-400">{!plugin.active ? 'Plugin disabled' :
+                                        'Discover Services ' + (discover ? 'on' : 'off') + ' · Query metrics ' + (query ? 'on' : 'off')}</p>
+                                    {canEnable && <p className="mt-1 max-w-lg text-xs text-gray-400">
+                                        Allow this plugin to look for matching Services and operator resources across namespaces in your contexts.
+                                    </p>}
+                                </div>
+                                {canEnable && <button disabled={busy} onClick={() => void run(async () => {
+                                    await prefs.change(plugin, 'metrics.discover');
+                                    await refresh();
+                                })}>Enable {plugin.name} discovery</button>}
+                            </div>;
+                        })}
+                    </section>
+                    {!data?.managed && <details className="pb-4">
+                        <summary>Default live source</summary>
+                        <div className="metric-row mt-3">
+                            <p className="min-w-0 flex-1 text-xs text-gray-400">
+                                Applies across contexts without a live selection. Auto tries the Kubernetes Metrics API first,
+                                then a verified source with fresh CPU and memory samples.
                             </p>
-                            <p>
-                                <strong className="text-gray-300">Detection methods:</strong>
-                            </p>
-                            <ul className="list-disc list-inside ml-2 space-y-1">
-                                <li><strong className="text-gray-300">CRD-based:</strong> Detects Prometheus Operator installations by querying <code className="text-xs bg-background px-1 py-0.5 rounded">prometheuses.monitoring.coreos.com</code> CRs</li>
-                                <li><strong className="text-gray-300">Service-based:</strong> Falls back to searching for services with known patterns/labels</li>
-                            </ul>
-                            <p>
-                                <strong className="text-gray-300">Supported installations:</strong>
-                            </p>
-                            <ul className="list-disc list-inside ml-2 space-y-1">
-                                <li>kube-prometheus-stack</li>
-                                <li>prometheus-operator</li>
-                                <li>Standalone Prometheus</li>
-                            </ul>
-                            <p>
-                                Once connected, you can view historical metrics in the <strong className="text-gray-300">Metrics</strong> tab
-                                of any pod's details view.
-                            </p>
+                            <SourceSelect value={preferred} options={sourceOptions} onChange={(value: string) => setConfig('metrics.preferredSource', value)} />
                         </div>
-                    </div>
-                </div>
+                    </details>}
+                </>}
             </div>
         </div>
-    );
+    </div>;
 }

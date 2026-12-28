@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"strings"
 
 	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
@@ -48,50 +50,26 @@ func (a *App) GetPodMetrics() (*k8s.PodMetricsResult, error) {
 
 // GetNodeMetricsFromPrometheus fetches node metrics from Prometheus (fallback when metrics-server unavailable)
 func (a *App) GetNodeMetricsFromPrometheus(prometheusNamespace, prometheusService string, prometheusPort int) (*k8s.NodeMetricsResult, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogK8s("GetNodeMetricsFromPrometheus called", map[string]interface{}{"context": currentContext, "prometheusNs": prometheusNamespace, "prometheusService": prometheusService, "prometheusPort": prometheusPort})
-	if a.k8sClient == nil {
-		debug.LogK8s("GetNodeMetricsFromPrometheus: k8s client not initialized", nil)
-		return &k8s.NodeMetricsResult{Available: false}, nil
-	}
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	result, err := a.k8sClient.GetNodeMetricsFromPrometheus(currentContext, info)
+	s, info, err := a.legacyMetricTarget(prometheusNamespace, prometheusService, prometheusPort)
 	if err != nil {
-		debug.LogK8s("GetNodeMetricsFromPrometheus error", map[string]interface{}{"error": err.Error()})
-	} else {
-		debug.LogK8s("GetNodeMetricsFromPrometheus result", map[string]interface{}{"available": result.Available, "metrics_count": len(result.Metrics), "error": result.Error})
+		return nil, err
+	}
+	result, err := s.client.GetNodeMetricsFromPrometheusWithContext(s.ctx, s.name, info)
+	if stale := s.valid(); stale != nil {
+		return nil, stale
 	}
 	return result, err
 }
 
 // GetPodMetricsFromPrometheus fetches pod metrics from Prometheus (fallback when metrics-server unavailable)
 func (a *App) GetPodMetricsFromPrometheus(prometheusNamespace, prometheusService string, prometheusPort int) (*k8s.PodMetricsResult, error) {
-	currentContext := a.GetCurrentContext()
-	debug.LogK8s("GetPodMetricsFromPrometheus called", map[string]interface{}{"context": currentContext, "prometheusNs": prometheusNamespace, "prometheusService": prometheusService, "prometheusPort": prometheusPort})
-	if a.k8sClient == nil {
-		debug.LogK8s("GetPodMetricsFromPrometheus: k8s client not initialized", nil)
-		return &k8s.PodMetricsResult{Available: false}, nil
-	}
-
-	info := &k8s.PrometheusInfo{
-		Available: true,
-		Namespace: prometheusNamespace,
-		Service:   prometheusService,
-		Port:      prometheusPort,
-	}
-
-	result, err := a.k8sClient.GetPodMetricsFromPrometheus(currentContext, info)
+	s, info, err := a.legacyMetricTarget(prometheusNamespace, prometheusService, prometheusPort)
 	if err != nil {
-		debug.LogK8s("GetPodMetricsFromPrometheus error", map[string]interface{}{"error": err.Error()})
-	} else {
-		debug.LogK8s("GetPodMetricsFromPrometheus result", map[string]interface{}{"available": result.Available, "metrics_count": len(result.Metrics), "error": result.Error})
+		return nil, err
+	}
+	result, err := s.client.GetPodMetricsFromPrometheusWithContext(s.ctx, s.name, info)
+	if stale := s.valid(); stale != nil {
+		return nil, stale
 	}
 	return result, err
 }
@@ -132,22 +110,38 @@ func (a *App) SetNodeSchedulable(name string, schedulable bool) error {
 
 // NodeDebugPodResult contains the result of creating a debug pod for node shell access
 type NodeDebugPodResult struct {
+	UID       string `json:"uid"`
 	PodName   string `json:"podName"`
 	Namespace string `json:"namespace"`
 }
 
-func (a *App) CreateNodeDebugPod(nodeName, image string) (*NodeDebugPodResult, error) {
-	currentContext := a.GetCurrentContext()
+func (a *App) CreateNodeDebugPod(currentContext, nodeName, uid, image string) (*NodeDebugPodResult, error) {
+	if currentContext == "" || currentContext != a.GetCurrentContext() {
+		return nil, fmt.Errorf("active context changed")
+	}
 	debug.LogK8s("CreateNodeDebugPod called", map[string]interface{}{"context": currentContext, "nodeName": nodeName, "image": image})
 	if a.k8sClient == nil {
 		return nil, fmt.Errorf("k8s client not initialized")
 	}
-	pod, err := a.k8sClient.CreateNodeDebugPod(currentContext, nodeName, image)
+	pod, err := a.k8sClient.CreateNodeDebugPod(currentContext, nodeName, uid, image)
 	if err != nil {
 		return nil, err
 	}
 	return &NodeDebugPodResult{
 		PodName:   pod.Name,
+		UID:       string(pod.UID),
 		Namespace: pod.Namespace,
 	}, nil
+}
+
+// CleanupNodeDebugPod is bound to the original helper even after switching contexts.
+func (a *App) CleanupNodeDebugPod(contextName, name, uid string) error {
+	if a.k8sClient == nil || contextName == "" || !strings.HasPrefix(name, "node-shell-") || uid == "" || strings.Contains(uid, "/") {
+		return fmt.Errorf("missing helper identity")
+	}
+	err := a.k8sClient.DeleteObjectChecked(contextName, "Pod", "default", name, uid)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }

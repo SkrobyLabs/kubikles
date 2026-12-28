@@ -27,6 +27,12 @@ func TestCompanionAcceptanceJourney(t *testing.T) {
 		t.Fatalf("unauthenticated resource status = %d", unauthenticated.StatusCode)
 	}
 	_ = unauthenticated.Body.Close()
+	presented := publicIdentity(unauthenticated.TLS.PeerCertificates[0])
+	status := service.Status()
+	if status.ServerFingerprint == "" || status.ServerFingerprint != presented.Fingerprint ||
+		status.ServerExpiresAt != presented.ExpiresAt.UTC().Format(time.RFC3339) || status.DesktopContext != "ctx-a" {
+		t.Fatalf("advertised identity differs from the running listener: %+v", status)
+	}
 	apiA.mu.Lock()
 	callsBeforePair := apiA.calls
 	apiA.mu.Unlock()

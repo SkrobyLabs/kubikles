@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 
+	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
@@ -62,6 +63,41 @@ func (c *Client) ListIngressesForContext(contextName, namespace string) ([]netwo
 		return nil, err
 	}
 	return result, nil
+}
+
+// IngressCertificatePEM reads only the named public chain from a current TLS
+// reference. Resolve both objects with the same client and in the same namespace.
+func (c *Client) IngressCertificatePEM(namespace, name, uid, secretName string) (string, error) {
+	if namespace == "" || name == "" || uid == "" || secretName == "" {
+		return "", fmt.Errorf("select an ingress and a TLS reference")
+	}
+	cs, err := c.getClientset()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := c.contextWithTimeout()
+	defer cancel()
+	ing, err := cs.NetworkingV1().Ingresses(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return "", err
+	}
+	if string(ing.UID) != uid {
+		return "", fmt.Errorf("the ingress was replaced")
+	}
+	for _, ref := range ing.Spec.TLS {
+		if ref.SecretName != secretName {
+			continue
+		}
+		s, err := cs.CoreV1().Secrets(namespace).Get(ctx, secretName, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		if len(s.Data[corev1.TLSCertKey]) == 0 {
+			return "", fmt.Errorf("the referenced Secret has no tls.crt")
+		}
+		return string(s.Data[corev1.TLSCertKey]), nil
+	}
+	return "", fmt.Errorf("the ingress no longer references this TLS secret")
 }
 
 func (c *Client) GetIngressYaml(namespace, name string) (string, error) {

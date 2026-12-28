@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"time"
 
 	"kubikles/pkg/ai"
 	"kubikles/pkg/k8s"
@@ -125,9 +126,33 @@ func (a *App) CheckAIProvider() AIProviderStatus {
 	return AIProviderStatus{Available: available, Status: status, Provider: a.aiManager.ProviderName()}
 }
 
+// TestAIProvider checks one registered provider without changing the active
+// session, choosing a default, or sending a user message.
+func (a *App) TestAIProvider(id, model string) AIProviderStatus {
+	result := AIProviderStatus{Provider: id}
+	if a.aiManager == nil || a.aiManager.Registry() == nil {
+		result.Status = errAIDisabled.Error()
+		return result
+	}
+	factory := a.aiManager.Registry().Get(id)
+	if factory == nil {
+		result.Status = "Unknown AI provider."
+		return result
+	}
+	parent := a.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
+	defer cancel()
+	result.Available, result.Status = ai.CheckProviderConnection(ctx, factory(), model)
+	return result
+}
+
 // AIProviderInfo describes a registered AI provider and its availability.
 type AIProviderInfo struct {
 	CLIArgs    []string `json:"cliArgs,omitempty"`
+	Endpoint   string   `json:"endpoint"`
 	Name       string   `json:"name"`
 	ID         string   `json:"id"`
 	Vendor     string   `json:"vendor"`     // model vendor: claude, openai, gemini or deepseek
@@ -169,6 +194,7 @@ func (a *App) GetAIProviders() []AIProviderInfo {
 		providers = append(providers, AIProviderInfo{
 			Name:       p.Name(),
 			CLIArgs:    ai.ManagedCLIArgs(id),
+			Endpoint:   ai.ProviderEndpoint(id),
 			ID:         id,
 			Vendor:     kind.Vendor,
 			AccessMode: kind.AccessMode,
@@ -261,7 +287,7 @@ func (a *App) StartAISession(clientID string) string {
 
 // SendAIMessage sends a message in an AI session. Streams response via ai:response events.
 // Returns true if the request was successfully initiated, false if it failed immediately.
-func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption string) bool {
+func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allowedTools []string, allowedCommands []string, timeoutSeconds int, cliOption, reviewedContext string) bool {
 	if a.aiManager == nil {
 		return false
 	}
@@ -269,6 +295,10 @@ func (a *App) SendAIMessage(sessionID, message, systemPrompt, model string, allo
 		AllowedTools: allowedTools, AllowedCommands: allowedCommands, CLIOption: cliOption}
 	if a.k8sClient != nil {
 		req.K8sContext, req.ExtraKubeconfigPaths = a.k8sClient.ContextWithExtraPaths()
+	}
+	// A context switch can finish after the visible review and before this call.
+	if req.K8sContext != reviewedContext {
+		return false
 	}
 	return a.aiManager.SendRequest(req, timeoutSeconds)
 }

@@ -1,3 +1,5 @@
+import { useAnchoredPopup } from './useAnchoredPopup';
+import { RouteMap } from './inspection/RouteMap';
 import { usePluginPages } from '~/plugins/pages';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -407,21 +409,31 @@ const getEdgeStyle = (relation: any) => {
     }
 };
 
-const getClampedContextMenuPosition = (clientX: number, clientY: number) => {
-    const margin = 8;
-    const estimatedWidth = 180;
-    const estimatedHeight = 180;
-    const x = Math.max(margin, Math.min(clientX, window.innerWidth - estimatedWidth - margin));
-    const y = Math.max(margin, Math.min(clientY, window.innerHeight - estimatedHeight - margin));
+export default function DependencyGraph(props: any) {
+    const { currentContext } = useK8s();
+    const { resourceType, namespace, resourceName, tabContext } = props;
+    const kind = String(resourceType).toLowerCase().replace(/^(services|pods|endpointslices)$/, k => k.slice(0, -1))
+        .replace(/^ingresses$/, 'ingress');
+    const supported = !!namespace && ['ingress', 'service', 'endpoints', 'endpointslice', 'pod'].includes(kind);
+    const [routes, setRoutes] = useState(supported && kind !== 'pod');
+    const [version, refresh] = React.useReducer(n => n + 1, 0);
+    const [seen, setSeen] = useState(!routes);
+    if (tabContext && tabContext !== currentContext) return <p className="inspection-message p-4">Return to {tabContext} to inspect dependencies.</p>;
+    return <div className="object-details flex h-full flex-col bg-background">
+        <header className="object-heading"><div className="object-heading-content">
+            <h2 className="object-title">{resourceName}<span className="object-subtitle">{currentContext} · {namespace || 'Cluster'} · {resourceType}</span></h2>
+            {supported && <div className="workspace-segment">
+                <button aria-pressed={routes} onClick={() => setRoutes(true)}>Route table</button>
+                <button aria-pressed={!routes} onClick={() => { setRoutes(false); setSeen(true); }}>Graph</button>
+            </div>}
+            <button className="workspace-control" onClick={refresh}>Refresh</button>
+        </div></header>
+        {routes && <RouteMap key={version} kind={kind} name={resourceName} namespace={namespace} />}
+        {seen && <div className="flex-1 min-h-0" hidden={routes}><GraphCanvas {...props} key={version} /></div>}
+    </div>;
+}
 
-    return {
-        x,
-        y,
-        maxHeight: Math.max(48, window.innerHeight - y - margin),
-    };
-};
-
-export default function DependencyGraph({ resourceType, namespace, resourceName, onClose, tabContext = '' }: any) {
+function GraphCanvas({ resourceType, namespace, resourceName, onClose, tabContext = '' }: any) {
     const { openTab, closeTab, openDiagnostic, navigateWithSearch } = useUI();
     const { available } = usePluginPages();
     const { currentContext } = useK8s();
@@ -431,6 +443,8 @@ export default function DependencyGraph({ resourceType, namespace, resourceName,
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<any>(null);
     const [contextMenu, setContextMenu] = useState<any>(null);
+    const contextMenuRef = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(!!contextMenu, contextMenu, contextMenuRef, { gap: 0 });
     const [expansionOffsets, setExpansionOffsets] = useState<Record<string, any>>({}); // Track offset per summary node
 
     // Refs to track current state for reading without triggering setState callbacks
@@ -494,11 +508,9 @@ export default function DependencyGraph({ resourceType, namespace, resourceName,
 
     const handleNodeContextMenu = useCallback((event: any, nodeData: any) => {
         event.preventDefault();
-        const position = getClampedContextMenuPosition(event.clientX, event.clientY);
         setContextMenu({
-            x: position.x,
-            y: position.y,
-            maxHeight: position.maxHeight,
+            x: event.clientX,
+            y: event.clientY,
             node: nodeData,
         });
     }, []);
@@ -871,8 +883,9 @@ export default function DependencyGraph({ resourceType, namespace, resourceName,
             {/* Context Menu */}
             {contextMenu && (
                 <div
+                    ref={contextMenuRef}
                     className="fixed bg-surface-light border border-border rounded-md shadow-lg z-50 py-1"
-                    style={{ top: contextMenu.y, left: contextMenu.x, maxHeight: contextMenu.maxHeight, overflowY: 'auto' }}
+                    style={{ overflowY: 'auto' }}
                     onClick={(e) => e.stopPropagation()}
                 >
                     {contextMenu.node.isSummary ? (

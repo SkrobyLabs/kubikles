@@ -1,10 +1,12 @@
+import { Provisioning } from './inspection/StoragePanels';
 import React, { useState, useEffect } from 'react';
 import { PencilSquareIcon, ShareIcon, ArrowsPointingOutIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, StatusBadge, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
+import { useRelated } from './inspection/related';
 import { GetStorageClass, ResizePVC } from 'wailsjs/go/app/App';
 
 export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabContext?: string }) {
@@ -31,7 +33,8 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
     const conditions = status.conditions || [];
 
     // Resize functionality state
-    const [allowVolumeExpansion, setAllowVolumeExpansion] = useState<boolean | null>(null); // null = loading, true/false = result
+    const storage = useRelated<any>('storageClass/' + storageClassName, !!storageClassName && !isStale, () => GetStorageClass(storageClassName));
+    const allowVolumeExpansion = storage.value ? !!storage.value.allowVolumeExpansion : null;
     const [showResizeDialog, setShowResizeDialog] = useState(false);
     const [newSize, setNewSize] = useState('');
     const [resizeError, setResizeError] = useState<string | null>(null);
@@ -43,22 +46,6 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
     useEffect(() => {
         setDisplayedRequestedStorage(requestedStorageFromSpec);
     }, [requestedStorageFromSpec]);
-
-    // Fetch storage class to check if expansion is allowed
-    useEffect(() => {
-        if (storageClassName && !isStale) {
-            GetStorageClass(storageClassName)
-                .then((sc: any) => {
-                    setAllowVolumeExpansion(sc?.allowVolumeExpansion || false);
-                })
-                .catch((err: any) => {
-                    console.error('Failed to fetch storage class:', err);
-                    setAllowVolumeExpansion(false);
-                });
-        } else {
-            setAllowVolumeExpansion(false);
-        }
-    }, [storageClassName, isStale]);
 
     const canResize = allowVolumeExpansion && phase === 'Bound' && !isStale;
 
@@ -154,16 +141,14 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
     };
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="PVC" name={name} namespace={namespace} />
                     <StatusBadge status={phase} variant={getPhaseVariant()} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -250,7 +235,8 @@ export default function PVCDetails({ pvc, tabContext = '' }: { pvc: any; tabCont
             )}
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <Provisioning claim={pvc} storage={storage} />}
                 {/* Capacity */}
                 <DetailSection title="Capacity">
                     <div className="grid grid-cols-2 gap-4">

@@ -33,8 +33,10 @@ export const useSecretActions = (): any => {
             title: `${secret.metadata.name}`,
             icon: LockClosedIcon,
             actionLabel: 'Edit',
+            keepAlive: true,
             content: (
                 <SecretEditor
+                    expectedUID={secret.metadata.uid}
                     namespace={secret.metadata.namespace!}
                     resourceName={secret.metadata.name}
                     onClose={() => closeTab(tabId)}
@@ -53,8 +55,10 @@ export const useSecretActions = (): any => {
             title: `${secret.metadata.name}`,
             icon: LockClosedIcon,
             actionLabel: 'Edit',
+            keepAlive: true,
             content: (
                 <SecretEditor
+                    expectedUID={secret.metadata.uid}
                     namespace={secret.metadata.namespace!}
                     resourceName={secret.metadata.name}
                     onClose={() => closeTab(tabId)}

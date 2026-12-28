@@ -12,7 +12,13 @@ export function PairingNotice({ expiresAt, onRenew }: { expiresAt?: string; onRe
     return () => window.clearInterval(timer)
   }, [expiresAt])
   const days = pairingCookieDays(expiresAt, now)
-  const visible = days !== undefined
+  const renewed = !!attempted && !!expiresAt && Date.parse(expiresAt) > Date.parse(attempted)
+  const visible = days !== undefined || renewed
+  useEffect(() => {
+    if (!renewed) return
+    const timer = window.setTimeout(() => setAttempted(undefined), 4500)
+    return () => window.clearTimeout(timer)
+  }, [renewed])
   useEffect(() => {
     // The sticky search bar must clear the banner even when its text wraps.
     const node = notice.current
@@ -24,16 +30,24 @@ export function PairingNotice({ expiresAt, onRenew }: { expiresAt?: string; onRe
     observer.observe(node)
     return () => { observer.disconnect(); style.removeProperty('--notice-height') }
   }, [visible])
+  if (renewed && expiresAt) return <div ref={notice} className="companion-pair-notice" data-renewed role="status">
+    Sign-in renewed until {new Date(expiresAt).toLocaleDateString()}.
+  </div>
   if (days === undefined) return null
   const renew = async () => {
     setRenewing(true)
     try {
-      if (await onRenew()) setAttempted(expiresAt)
-    } finally { setRenewing(false) }
+      await onRenew()
+    } catch {
+      // Keep the retry control in place when a request fails before validation.
+    } finally {
+      setAttempted(expiresAt)
+      setRenewing(false)
+    }
   }
   return <div ref={notice} className="companion-warning companion-pair-notice" role="status">
     <span>{days === 0 ? 'Your browser sign-in may have expired.' : 'Your browser sign-in expires in ' + days + (days === 1 ? ' day.' : ' days.')}
-      {attempted === expiresAt && !renewing && ' Renewal failed. Check Kubikles and try again.'}</span>
+      {attempted && !renewing && ' Renewal failed. Check Kubikles and try again.'}</span>
     <button type="button" disabled={renewing} onClick={renew}>{renewing ? 'Renewing…' : 'Renew now'}</button>
   </div>
 }

@@ -137,6 +137,8 @@ shasum -a 256 examples/plugins/releases/resource-name-1.1.0.wasm
 |---|---|---|---|
 | Pod Files | `pod-files` | Live | The Files action and pod details shortcut disappear. All file tabs, including pinned tabs, and the delete confirmation close. Logs and shell access stay available. |
 | Ingress Forwarding | `ingress-forwarding` | Live | Stop all forwards and finish cleanup first. The management page and controls on Ingresses disappear. Profiles and ordinary port forwards stay in place. |
+| Prometheus | `prometheus` | Live | Prometheus discovery and queries stop. Explicit selections remain visible in [Metrics Settings](features/metrics.md). |
+| VictoriaMetrics | `victoriametrics` | Live | Queries to single-node and cluster Services stop. Saved Service and tenant selections stay available for reactivation. |
 | Flow Timeline | `flow-timeline` | Live | The timeline and its shortcut in pod details disappear. |
 | Multi-Pod Logs | `multi-log-viewer` | Live | The combined log page closes. Individual pod log tabs keep working. |
 | Resource Diff | `resource-diff` | Live | Resource and dependency menus lose comparison actions. The selected source clears. |
@@ -181,10 +183,12 @@ The lite build needs the `helm` executable on the host. After installing it, swi
 
 ## Permissions
 
-Bundled permissions start enabled to preserve existing behavior. Local permissions start off. The desktop saves changes immediately.
+Bundled permissions start enabled except **Discover services** for VictoriaMetrics. Installed plugins start with permissions off. The desktop saves changes immediately.
 
 | Permission | Scope |
 |---|---|
+| `metrics.discover` | Finds matching Services and operator resources in the active cluster. When off, you can still test a known Service manually. |
+| `metrics.query` | Tests and reads live and historical metrics through the Kubernetes Service proxy. Revoking it cancels the provider’s requests and clears affected views. The Kubernetes Metrics API remains independent. |
 | `storage.draft` | Each editor can read and save its own draft and language on this device. Turning this off opens a separate temporary draft. Switching back restores the saved one. Leaving the page discards temporary text. |
 | `clipboard.write` | The editor’s **Copy** button can write the current text to the clipboard. Ordinary editor shortcuts remain available. |
 | `workload.labels` | Issue Detector can check the declared label on the selected workload type during a scan. Revoking access removes the rule from the scanner. |
@@ -240,4 +244,4 @@ These bundled manifests contain no executable code. They cannot supply URLs, imp
 - Use a nonblocking `canDisable` check if hiding the controls could strand a running session. [Embedded Browser](../internal/app/app_embeddedbrowser.go) checks before a preference is written. Its session lock also covers the activation check at startup.
 - Keep page metadata in the menu registry while disabled. Mark dependent tabs and confirmations with `pluginId` so disabling closes them across contexts.
 - A trusted module can contribute a [pod file tab](../frontend/src/plugins/pod-files.ts) or [ingress controls and a cross-cluster page](../frontend/src/plugins/ingress-forwarding.ts). Only mark pages `offlinePages` if they can still work without the selected cluster. Keep feature hooks inside the contribution so disabling unmounts its listeners.
-- Enforce privileged operations at the bridge and reflect denials in the UI. Test direct calls, saved preferences, inactive pages and malformed manifests. Run `npm run test:plugins:e2e` in `frontend` with Playwright Chromium installed to exercise the UI against a simulated desktop bridge.
+- Enforce privileged operations at the bridge and reflect denials in the UI. Test direct calls, saved preferences, inactive pages and malformed manifests. Run `npm run test:plugins:e2e` in `frontend` with Playwright Chromium installed to exercise the UI against a simulated desktop bridge. To exercise the compressed production assets with the same bridge, first run `npm run build`, then `KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e`. This uses the local Go asset handler and does not connect to a cluster.

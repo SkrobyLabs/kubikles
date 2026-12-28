@@ -24,23 +24,26 @@
 /* The native dialog keeps background controls inert and returns focus to the
    sidebar. Only the body scrolls on a short, scaled desktop. */
 .link-phone {
-    /* Use the theme's strongest neutral for contrast on tinted surfaces. */
-    --phone-text: color-mix(in srgb, var(--color-text) 55%, rgb(var(--gray-100)));
-    --phone-soft: color-mix(in srgb, var(--phone-text) 80%, var(--color-surface));
-    --phone-highlight: color-mix(in srgb, var(--color-primary) 45%, rgb(var(--gray-100)));
-    --phone-red: color-mix(in srgb, var(--color-error) 55%, rgb(var(--gray-100)));
+    --phone-text: var(--color-text);
+    --phone-soft: var(--workspace-muted, var(--color-text));
+    --phone-highlight: var(--color-primary);
+    --phone-red: var(--color-error);
     --phone-gutter: clamp(14px, 3vw, 22px);
-    width: min(42rem, 100% - 24px);
+    width: min(46rem, 100% - 24px);
+    /* Avoid a fractional outer edge that gives WebKit an extra pixel of
+       horizontal overflow at 150% application zoom. */
+    width: min(46rem, round(down, 100% - 24px, 2px));
     max-width: none;
     max-height: calc(100% - 24px);
     overflow: hidden;
-    border: 1px solid var(--color-border);
+    border: 0;
+    outline: 1px solid var(--color-border);
     border-radius: 12px;
     margin: auto;
     padding: 0;
     background: var(--color-surface);
     color: var(--phone-text);
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.45;
     overflow-wrap: anywhere;
     box-shadow: 0 18px 80px rgb(0 0 0 / 35%);
@@ -124,7 +127,7 @@
 .phone-summary { flex-wrap: wrap; }
 .phone-note { align-items: flex-start; }
 .phone-note svg { color: var(--phone-highlight); }
-.phone-warning { color: color-mix(in srgb, var(--color-warning) 58%, rgb(var(--gray-100))); }
+.phone-warning { color: color-mix(in srgb,var(--color-warning) 55%,var(--color-text)); }
 .phone-error {
     margin-bottom: 14px;
     padding: 12px;
@@ -200,3 +203,21 @@
     .link-phone input[type="radio"] { appearance: auto; background-image: none; }
     .phone-addresses button[aria-pressed="true"] { outline: 2px solid Highlight; }
 }
+
+.phone-overview-identity, .phone-verify {
+    display: grid; align-items: stretch; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px;
+}
+.phone-listening { display: flex; flex-wrap: wrap; gap: 5px 12px; justify-content: space-between; font-size: 12px; }
+.phone-rights, .phone-certificate {
+    padding: 9px 12px; border: 1px solid var(--color-border); border-radius: 7px; font-size: 12px;
+    background: var(--color-background); color: var(--phone-soft);
+}
+.phone-certificate span:first-child,.phone-rights strong { color: var(--color-text); font-weight: 600; }
+.phone-certificate samp { display: block; font-size: 12px; word-break: break-all; user-select: all; margin: 3px 0; color: var(--color-text); }
+.phone-verify { margin-top: 12px; }
+.phone-verify label { display: flex; align-items: center; gap: 7px; padding: 8px; cursor: pointer; }
+.phone-verify label input { width: 16px; height: 16px; accent-color: var(--color-primary); }
+.phone-invitation .phone-certificate, .phone-invitation .phone-rights { text-align: left; }
+.link-phone[data-narrow] :is(.phone-overview-identity,.phone-verify) { grid-template-columns: minmax(0,1fr); }
+.link-phone[data-short] .phone-invitation h3 { font-size: 15px; }
+.link-phone[data-short] .phone-invitation { font-size: 12px; line-height: 1.25; }

@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { EventTrail } from '~/components/shared/inspection/EventTrail';
+import { ListEvents } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -50,6 +54,7 @@ export default function EventList({ isVisible }: { isVisible: boolean }) {
 
     });
     const { events, loading, loadState, view } = useEventsList(currentContext, selectedNamespaces, isVisible, EVENT_VIEW_OPTIONS) as any;
+    const { read, track } = useListed(view, events, selectedNamespaces, ListEvents);
     const { handleShowDetails, handleEditYaml } = useStableCallbacks(useEventActions());
     const withObject = useWithFullObject(view ?? null);
     // Details tabs read the whole event; rows of a windowed list fetch it at click time.
@@ -190,6 +195,10 @@ export default function EventList({ isVisible }: { isVisible: boolean }) {
         <>
             <ResourceList loadState={loadState}
                 title="Events"
+                onFilteredUidsChange={track}
+                customHeaderActions={<InspectionAction title="Events by object" label="Group by object" scope={selectedNamespaces.join(', ')}>
+                    <EventTrail namespaces={selectedNamespaces} read={read} />
+                </InspectionAction>}
                 columns={view ? viewColumns : columns}
                 source={view ?? null}
                 data={view ? NO_DATA : events}

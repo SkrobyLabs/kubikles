@@ -21,6 +21,7 @@ type Manager struct {
 
 // SessionOptions contains options for starting a terminal session
 type SessionOptions struct {
+	PodUID    string `json:"podUID,omitempty"`
 	Namespace string `json:"namespace"`
 	Pod       string `json:"pod"`
 	Container string `json:"container"`

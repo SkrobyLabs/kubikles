@@ -1,3 +1,4 @@
+import { SetWindowVisible } from 'wailsjs/go/app/App';
 import { getWindowVisibleSnapshot, subscribeWindowVisibility } from './windowVisibility';
 
 /**
@@ -77,7 +78,7 @@ export function isDesktopRuntime(): boolean {
 export function startDefaultBackendVisibilitySync(): () => void {
     if (!isDesktopRuntime()) return () => {};
     return startBackendVisibilitySync({
-        send: (v) => import('~/lib/wailsjs-adapter/go/app/App').then((m: any) => m.SetWindowVisible(v)),
+        send: SetWindowVisible,
         getSnapshot: getWindowVisibleSnapshot,
         subscribe: subscribeWindowVisibility as (cb: (visible: boolean) => void) => () => void,
     });

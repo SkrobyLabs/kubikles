@@ -9,8 +9,9 @@ export const pdbAllowedDisruptions = (pdb: any) => pdb.status?.disruptionsAllowe
 export const pdbSemantics = {
     name: { getValue: (item: any) => item.metadata?.name },
     namespace: { getValue: (item: any) => item.metadata?.namespace },
+    allowed: { getValue: pdbAllowedDisruptions },
+    observed: { getValue: (item: any) => !item.metadata?.generation || !item.status?.observedGeneration ? 'Unreported' : item.status.observedGeneration === item.metadata.generation ? 'Current' : 'Stale' },
     minAvailable: { getValue: pdbMinAvailable },
     maxUnavailable: { getValue: pdbMaxUnavailable },
-    allowed: { getValue: pdbAllowedDisruptions },
     age: { getValue: (item: any) => item.metadata?.creationTimestamp },
 } satisfies SemanticsMap;

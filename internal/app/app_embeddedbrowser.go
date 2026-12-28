@@ -48,11 +48,16 @@ var embeddedBrowserPlugin = bundledPlugin{
 
 // EmbeddedBrowserSession is the public state returned to the frontend.
 type EmbeddedBrowserSession struct {
-	PodName   string `json:"podName"`
-	Namespace string `json:"namespace"`
-	LocalPort int    `json:"localPort"`
-	Status    string `json:"status"` // "stopped", "starting", "running", "error"
-	Error     string `json:"error,omitempty"`
+	Context       string `json:"context,omitempty"`
+	PodUID        string `json:"podUID,omitempty"`
+	ForwardID     string `json:"forwardID,omitempty"`
+	Listener      string `json:"listener,omitempty"`
+	ListenerError string `json:"listenerError,omitempty"`
+	PodName       string `json:"podName"`
+	Namespace     string `json:"namespace"`
+	LocalPort     int    `json:"localPort"`
+	Status        string `json:"status"` // "stopped", "starting", "running", "error"
+	Error         string `json:"error,omitempty"`
 }
 
 // Retain a client bound to the starting context for the whole session.
@@ -85,7 +90,7 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 		return EmbeddedBrowserSession{}, err
 	}
 	if current := a.embeddedBrowser.session; current != nil {
-		return current.EmbeddedBrowserSession, nil
+		return a.browserStatusLocked(current), nil
 	}
 	if a.k8sClient == nil {
 		return EmbeddedBrowserSession{}, fmt.Errorf("k8s client not initialized")
@@ -107,7 +112,7 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 	}
 	sess := &browserSession{
 		EmbeddedBrowserSession: EmbeddedBrowserSession{
-			PodName: pod.Name, Namespace: namespace, Status: "starting",
+			Context: currentCtx, PodName: pod.Name, Namespace: namespace, Status: "starting",
 		},
 		client: client, podUID: string(pod.UID),
 	}
@@ -148,7 +153,7 @@ func (a *App) StartEmbeddedBrowser(namespace string) (EmbeddedBrowserSession, er
 	debug.LogPortforward("StartEmbeddedBrowser: ready", map[string]interface{}{
 		"namespace": namespace, "localPort": localPort,
 	})
-	return sess.EmbeddedBrowserSession, nil
+	return a.browserStatusLocked(sess), nil
 }
 
 // StopEmbeddedBrowser stops the port-forward and deletes the session's pod.
@@ -177,6 +182,7 @@ func (a *App) stopBrowserLocked() error {
 		// been removed from the Port Forwards page.
 		_ = a.portForwardManager.DeleteConfig(sess.portFwdID)
 		sess.portFwdID = ""
+		sess.LocalPort = 0
 	}
 	err := sess.client.ForceDeletePodChecked("", sess.Namespace, sess.PodName, sess.podUID)
 	var replaced *k8s.ObjectReplacedError
@@ -238,7 +244,31 @@ func (a *App) GetEmbeddedBrowserStatus() EmbeddedBrowserSession {
 	if !a.plugins.isActive(embeddedBrowserPlugin.id) || a.embeddedBrowser.session == nil {
 		return EmbeddedBrowserSession{Status: "stopped"}
 	}
-	return a.embeddedBrowser.session.EmbeddedBrowserSession
+	return a.browserStatusLocked(a.embeddedBrowser.session)
+}
+
+// A running pod does not imply that its listener is still running. The
+// forward can be stopped or removed from the Port Forwards page.
+func (a *App) browserStatusLocked(session *browserSession) EmbeddedBrowserSession {
+	state := session.EmbeddedBrowserSession
+	state.PodUID = session.podUID
+	state.ForwardID = session.portFwdID
+	state.Listener = "stopped"
+	manager := a.portForwardManager
+	if manager == nil || session.portFwdID == "" {
+		return state
+	}
+	manager.mutex.RLock()
+	defer manager.mutex.RUnlock()
+	if active := manager.active[session.portFwdID]; active != nil {
+		state.Listener = active.Status
+		state.ListenerError = active.Error
+		if active.Config.Context != state.Context || active.Config.Namespace != state.Namespace || active.Config.ResourceName != state.PodName || active.Config.LocalPort != state.LocalPort || active.Config.RemotePort != browserContainerPort {
+			state.Listener = "error"
+			state.ListenerError = "The listener no longer points at this browser pod"
+		}
+	}
+	return state
 }
 
 // =============================================================================

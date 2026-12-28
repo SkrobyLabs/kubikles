@@ -1,6 +1,5 @@
 import React from 'react';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
-import { formatBytes, formatCpu } from '~/utils/formatting';
 import { useStoreValue, type ValueStore } from '~/utils/valueStore';
 import { POD_RECORD_FIELDS, fromRecord, parseMetricsRecord, type PodMetricData } from '~/utils/metricsTransform';
 import { podMetricKey } from './semantics';
@@ -26,11 +25,11 @@ export const PodMetricBars = React.memo(function PodMetricBars({ m, available, k
                 committedPercent={m.cpuCommittedPercent}
                 type="cpu"
                 label="CPU"
+                capacityLabel="Node capacity"
                 usageValue={m.cpuUsage}
                 reservedValue={m.cpuRequested}
                 committedValue={m.cpuCommitted}
                 capacityValue={m.nodeCpuCapacity}
-                formatValue={formatCpu}
             />
         );
     }
@@ -41,11 +40,11 @@ export const PodMetricBars = React.memo(function PodMetricBars({ m, available, k
             committedPercent={m.memCommittedPercent}
             type="memory"
             label="Memory"
+            capacityLabel="Node capacity"
             usageValue={m.memoryUsage}
             reservedValue={m.memRequested}
             committedValue={m.memCommitted}
             capacityValue={m.nodeMemCapacity}
-            formatValue={formatBytes}
         />
     );
 });

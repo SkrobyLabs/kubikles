@@ -24,10 +24,19 @@ export interface CompanionSetupInfo {
 }
 
 export interface CompanionStatus {
+    serverFingerprint?: string;
+    serverExpiresAt?: string;
+    desktopContext?: string;
+    managedCertificate?: boolean;
     enabled: boolean;
     connected?: boolean;
     bindAddress: string;
     advertisedOrigin: string;
+}
+
+export function connectionIdentity(status: CompanionStatus) {
+    return status.enabled && status.serverFingerprint && status.advertisedOrigin
+        ? [status.advertisedOrigin,status.serverFingerprint].join(' ') : '';
 }
 
 export interface CompanionInvitation {
@@ -155,6 +164,14 @@ export class LinkPhoneController {
             const [status, sessions] = await Promise.all([this.api.getStatus(), this.api.listSessions()]);
             if (!this.state.open || generation !== this.generation || request !== this.pollSequence) return;
             this.state.statusError = undefined;
+            if (this.state.wizard === 'pairing' && this.state.status.enabled &&
+                connectionIdentity(this.state.status) !== connectionIdentity(status)) {
+                this.discard(this.state.invitation);
+                this.clearInvitation();
+                this.pairingBaseline = undefined;
+                this.state.stage = 'https';
+                this.state.error = 'The address or server certificate changed. Check the connection again.';
+            }
             this.state.status = status;
             this.state.sessions = sessions;
             if (!status.enabled) {
@@ -439,7 +456,21 @@ export class LinkPhoneController {
         this.state.error = undefined;
         this.notify();
         try {
+            const checked = connectionIdentity(this.state.status);
             const invitation = await this.api.createInvitation();
+            if (checked) {
+                try {
+                    const now = await this.api.getStatus();
+                    if (checked !== connectionIdentity(now) || checked !== connectionIdentity(this.state.status) ||
+                        new URL(invitation.url).origin !== new URL(now.advertisedOrigin).origin) {
+                        throw new Error('Connection changed');
+                    }
+                } catch {
+                    this.discard(invitation);
+                    if (this.state.open && generation === this.generation) this.state.stage = 'https';
+                    throw new Error('Unable to confirm the desktop identity. Check the connection again.');
+                }
+            }
             const expiresAt = new Date(invitation.expiresAt).getTime();
             if (!Number.isFinite(expiresAt)) {
                 this.discard(invitation);

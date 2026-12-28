@@ -53,6 +53,7 @@ test('the HTTPS check gives the next desktop step without granting access or rep
   expect((await simulation.stats()).resourceCalls).toBe(0)
   await page.unroute('**/companion/api/v1/session')
   await page.evaluate(() => { window.location.hash = 'pair=abcdefghijklmnop' })
+  await page.getByRole('button', { name: 'Confirm and continue' }).click()
   await expect(page.getByRole('button', { name: 'alpha-pod' })).toBeVisible()
   await expect(page).not.toHaveURL(/#pair=/)
   expect((await simulation.stats()).requests.filter(request => request.includes('/pair'))).toHaveLength(1)

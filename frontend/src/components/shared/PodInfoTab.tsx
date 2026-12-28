@@ -193,6 +193,25 @@ export default function PodInfoTab({ pod }: { pod: any }) {
     return (
         <div className="flex flex-col h-full overflow-auto p-4">
             <div className="bg-surface rounded-lg border border-border p-4">
+                {!!pod.status?.conditions?.length && <>
+                    <h3 className="font-semibold mb-1">Conditions</h3>
+                    {pod.status.conditions.map((condition: any) => <DetailRow label={condition.type} key={condition.type}>
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <span>
+                                <strong className={condition.status === 'True' ? 'text-green-400' : 'text-amber-400'}>{condition.status}</strong>
+                                {condition.reason && <> · {condition.reason}</>}
+                            </span>
+                            {condition.lastTransitionTime && <time className="text-xs text-gray-400 tabular-nums" dateTime={condition.lastTransitionTime}>
+                                {condition.lastTransitionTime}
+                            </time>}
+                        </div>
+                        {condition.message && <p className="mt-1">{condition.message}</p>}
+                    </DetailRow>)}
+                    <h3 className="font-semibold mt-4 mb-1">Placement and identity</h3>
+                </>}
+                {pod.metadata?.uid && <DetailRow label="UID"><CopyableLabel value={pod.metadata.uid} /></DetailRow>}
+                {pod.spec?.schedulerName && <DetailRow label="Scheduler" value={pod.spec.schedulerName} />}
+                {pod.spec?.priorityClassName && <DetailRow label="Priority class" value={pod.spec.priorityClassName} />}
                 {/* Name */}
                 <DetailRow label="Name" value={pod.metadata?.name} />
 
@@ -253,7 +272,7 @@ export default function PodInfoTab({ pod }: { pod: any }) {
                 {/* Created */}
                 <DetailRow label="Created">
                     <span title={pod.metadata?.creationTimestamp}>
-                        {formatAge(pod.metadata?.creationTimestamp)} ago
+                        {pod.metadata?.creationTimestamp ? `${formatAge(pod.metadata.creationTimestamp)} ago` : 'Unknown'}
                     </span>
                 </DetailRow>
 

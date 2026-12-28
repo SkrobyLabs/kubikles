@@ -1,13 +1,14 @@
 {
  "type": "pdbs",
  "now": 1748779200000,
- "columns": ["name","namespace","minAvailable","maxUnavailable","allowed","age"],
+ "columns": ["name","namespace","allowed","observed","minAvailable","maxUnavailable","age"],
  "filterTypes": {
   "name": "regex",
   "namespace": "regex",
+  "allowed": "select",
+  "observed": "select",
   "minAvailable": "select",
   "maxUnavailable": "select",
-  "allowed": "select",
   "age": "numeric"
  },
  "fixtures": [
@@ -1194,457 +1195,514 @@
   "uid-0008": {
    "name": "9-item",
    "namespace": "Prod",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-31T08:49:00Z"
   },
   "uid-0014": {
    "name": "x",
    "namespace": "Prod",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-30T16:30:00Z"
   },
   "uid-0024": {
    "name": "éclair",
    "namespace": "Prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-31T03:43:00Z"
   },
   "uid-0028": {
    "name": "日本語",
    "namespace": "Prod",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T00:48:00Z"
   },
   "uid-0000": {
    "name": "alpha",
    "namespace": "default",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 2,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-06-01T02:07:00Z"
   },
   "uid-0002": {
    "name": "ALPHA",
    "namespace": "default",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-06-01T09:01:00Z"
   },
   "uid-0005": {
    "name": "beta-10",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-31T09:18:00Z"
   },
   "uid-0006": {
    "name": "beta-9",
    "namespace": "default",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-31T12:58:00Z"
   },
   "uid-0017": {
    "name": "eta.v1",
    "namespace": "default",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-30T08:34:00Z"
   },
   "uid-0023": {
    "name": "zebra",
    "namespace": "default",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-06-01T00:55:00Z"
   },
   "uid-0026": {
    "name": "resume",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-29T20:26:00Z"
   },
   "uid-0027": {
    "name": "résumé",
    "namespace": "default",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-30T04:54:00Z"
   },
   "uid-0029": {
    "name": "emoji-😀",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-30T11:17:00Z"
   },
   "uid-edge-1": {
    "name": "min-zero",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 0,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:40:00Z"
   },
   "uid-edge-12": {
    "name": "no-timestamp",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": null
   },
   "uid-edge-2": {
    "name": "status-zero",
    "namespace": "default",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-06-01T10:39:00Z"
   },
   "uid-edge-3": {
    "name": "max-int",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": 1,
-   "allowed": 1,
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-edge-4": {
    "name": "min-percent",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "50%",
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:37:00Z"
   },
   "uid-edge-5": {
    "name": "max-percent",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": "25%",
-   "allowed": 1,
    "age": "2025-06-01T10:36:00Z"
   },
   "uid-edge-6": {
    "name": "min-empty-string",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:35:00Z"
   },
   "uid-edge-7": {
    "name": "min-numeric-string",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "2",
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:34:00Z"
   },
   "uid-edge-8": {
    "name": "no-budget",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:33:00Z"
   },
   "uid-edge-9": {
    "name": "annotated",
    "namespace": "default",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 2,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:32:00Z"
   },
   "uid-0003": {
    "name": "beta",
    "namespace": "kube-system",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-30T03:48:00Z"
   },
   "uid-0004": {
    "name": "Beta-2",
    "namespace": "kube-system",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-31T03:11:00Z"
   },
   "uid-0015": {
    "name": "X",
    "namespace": "kube-system",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-31T10:32:00Z"
   },
   "uid-0018": {
    "name": "eta-v1",
    "namespace": "kube-system",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-30T05:00:00Z"
   },
   "uid-0001": {
    "name": "Alpha",
    "namespace": "prod",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-30T07:35:00Z"
   },
   "uid-0012": {
    "name": "kube-public",
    "namespace": "prod",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-29T20:23:00Z"
   },
   "uid-0019": {
    "name": "eta v2",
    "namespace": "prod",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-31T21:49:00Z"
   },
   "uid-0020": {
    "name": "cafe",
    "namespace": "prod",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T04:44:00Z"
   },
   "uid-0030": {
    "name": "Ａfullwidth",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T17:15:00Z"
   },
   "uid-tie-00": {
    "name": "tie-a",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-01": {
    "name": "tie-A",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-02": {
    "name": "tie-á",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-03": {
    "name": "tie-à",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-04": {
    "name": "tie-ä",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-05": {
    "name": "tie-b",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-06": {
    "name": "Tie-b",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-07": {
    "name": "tie_b",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-08": {
    "name": "tie b",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-09": {
    "name": "tie-10",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-10": {
    "name": "tie-2",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-11": {
    "name": "tie z",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-12": {
    "name": "tié",
    "namespace": "prod",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-0011": {
    "name": "kube-system",
    "namespace": "team-a",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-30T08:34:00Z"
   },
   "uid-0013": {
    "name": "default",
    "namespace": "team-a",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 5,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-30T14:10:00Z"
   },
   "uid-0022": {
    "name": "Café",
    "namespace": "team-a",
+   "allowed": 0,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 0,
    "age": "2025-05-31T03:08:00Z"
   },
   "uid-0031": {
    "name": "name.with.dots",
    "namespace": "team-a",
+   "allowed": 2,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 2,
    "age": "2025-05-31T23:26:00Z"
   },
   "uid-edge-10": {
    "name": "same-name",
    "namespace": "team-a",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:31:00Z"
   },
   "uid-0009": {
    "name": "item-a",
    "namespace": "team-b",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 10,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-29T19:51:00Z"
   },
   "uid-0010": {
    "name": "item_b",
    "namespace": "team-b",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 3,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-06-01T09:15:00Z"
   },
   "uid-0016": {
    "name": "zeta",
    "namespace": "team-b",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-31T14:23:00Z"
   },
   "uid-0021": {
    "name": "café",
    "namespace": "team-b",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-30T19:07:00Z"
   },
   "uid-edge-11": {
    "name": "same-name",
    "namespace": "team-b",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-06-01T10:30:00Z"
   },
   "uid-0007": {
    "name": "10-item",
    "namespace": "étude",
+   "allowed": 1,
+   "observed": "Unreported",
    "minAvailable": 1,
    "maxUnavailable": "-",
-   "allowed": 1,
    "age": "2025-05-30T02:57:00Z"
   },
   "uid-0025": {
    "name": "Éclair",
    "namespace": "étude",
+   "allowed": 3,
+   "observed": "Unreported",
    "minAvailable": 2,
    "maxUnavailable": "-",
-   "allowed": 3,
    "age": "2025-05-29T20:56:00Z"
   }
  },
@@ -1652,457 +1710,514 @@
   "uid-0008": {
    "name": "9-item",
    "namespace": "Prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T08:49:00Z"
   },
   "uid-0014": {
    "name": "x",
    "namespace": "Prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T16:30:00Z"
   },
   "uid-0024": {
    "name": "éclair",
    "namespace": "Prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T03:43:00Z"
   },
   "uid-0028": {
    "name": "日本語",
    "namespace": "Prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T00:48:00Z"
   },
   "uid-0000": {
    "name": "alpha",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T02:07:00Z"
   },
   "uid-0002": {
    "name": "ALPHA",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T09:01:00Z"
   },
   "uid-0005": {
    "name": "beta-10",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T09:18:00Z"
   },
   "uid-0006": {
    "name": "beta-9",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T12:58:00Z"
   },
   "uid-0017": {
    "name": "eta.v1",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T08:34:00Z"
   },
   "uid-0023": {
    "name": "zebra",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T00:55:00Z"
   },
   "uid-0026": {
    "name": "resume",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-29T20:26:00Z"
   },
   "uid-0027": {
    "name": "résumé",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T04:54:00Z"
   },
   "uid-0029": {
    "name": "emoji-😀",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T11:17:00Z"
   },
   "uid-edge-1": {
    "name": "min-zero",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:40:00Z"
   },
   "uid-edge-12": {
    "name": "no-timestamp",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": ""
   },
   "uid-edge-2": {
    "name": "status-zero",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:39:00Z"
   },
   "uid-edge-3": {
    "name": "max-int",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": "",
-   "allowed": "",
    "age": "2025-06-01T10:38:00Z"
   },
   "uid-edge-4": {
    "name": "min-percent",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "50%",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:37:00Z"
   },
   "uid-edge-5": {
    "name": "max-percent",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": "25%",
-   "allowed": "",
    "age": "2025-06-01T10:36:00Z"
   },
   "uid-edge-6": {
    "name": "min-empty-string",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:35:00Z"
   },
   "uid-edge-7": {
    "name": "min-numeric-string",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "2",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:34:00Z"
   },
   "uid-edge-8": {
    "name": "no-budget",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "-",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:33:00Z"
   },
   "uid-edge-9": {
    "name": "annotated",
    "namespace": "default",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:32:00Z"
   },
   "uid-0003": {
    "name": "beta",
    "namespace": "kube-system",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T03:48:00Z"
   },
   "uid-0004": {
    "name": "Beta-2",
    "namespace": "kube-system",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T03:11:00Z"
   },
   "uid-0015": {
    "name": "X",
    "namespace": "kube-system",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T10:32:00Z"
   },
   "uid-0018": {
    "name": "eta-v1",
    "namespace": "kube-system",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T05:00:00Z"
   },
   "uid-0001": {
    "name": "Alpha",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T07:35:00Z"
   },
   "uid-0012": {
    "name": "kube-public",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-29T20:23:00Z"
   },
   "uid-0019": {
    "name": "eta v2",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T21:49:00Z"
   },
   "uid-0020": {
    "name": "cafe",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T04:44:00Z"
   },
   "uid-0030": {
    "name": "Ａfullwidth",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T17:15:00Z"
   },
   "uid-tie-00": {
    "name": "tie-a",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-01": {
    "name": "tie-A",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-02": {
    "name": "tie-á",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-03": {
    "name": "tie-à",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-04": {
    "name": "tie-ä",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-05": {
    "name": "tie-b",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-06": {
    "name": "Tie-b",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-07": {
    "name": "tie_b",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-08": {
    "name": "tie b",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-09": {
    "name": "tie-10",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-10": {
    "name": "tie-2",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-11": {
    "name": "tie z",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-tie-12": {
    "name": "tié",
    "namespace": "prod",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T10:00:00Z"
   },
   "uid-0011": {
    "name": "kube-system",
    "namespace": "team-a",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T08:34:00Z"
   },
   "uid-0013": {
    "name": "default",
    "namespace": "team-a",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T14:10:00Z"
   },
   "uid-0022": {
    "name": "Café",
    "namespace": "team-a",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T03:08:00Z"
   },
   "uid-0031": {
    "name": "name.with.dots",
    "namespace": "team-a",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T23:26:00Z"
   },
   "uid-edge-10": {
    "name": "same-name",
    "namespace": "team-a",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:31:00Z"
   },
   "uid-0009": {
    "name": "item-a",
    "namespace": "team-b",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-29T19:51:00Z"
   },
   "uid-0010": {
    "name": "item_b",
    "namespace": "team-b",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T09:15:00Z"
   },
   "uid-0016": {
    "name": "zeta",
    "namespace": "team-b",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-31T14:23:00Z"
   },
   "uid-0021": {
    "name": "café",
    "namespace": "team-b",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T19:07:00Z"
   },
   "uid-edge-11": {
    "name": "same-name",
    "namespace": "team-b",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-06-01T10:30:00Z"
   },
   "uid-0007": {
    "name": "10-item",
    "namespace": "étude",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-30T02:57:00Z"
   },
   "uid-0025": {
    "name": "Éclair",
    "namespace": "étude",
+   "allowed": "",
+   "observed": "Unreported",
    "minAvailable": "",
    "maxUnavailable": "-",
-   "allowed": "",
    "age": "2025-05-29T20:56:00Z"
   }
  },
@@ -2110,457 +2225,514 @@
   "uid-0008": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 27.183333333333334
   },
   "uid-0014": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 43.5
   },
   "uid-0024": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 32.28333333333333
   },
   "uid-0028": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 11.2
   },
   "uid-0000": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 2,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 9.883333333333333
   },
   "uid-0002": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 2.9833333333333334
   },
   "uid-0005": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 26.7
   },
   "uid-0006": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 23.033333333333335
   },
   "uid-0017": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 51.43333333333333
   },
   "uid-0023": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 11.083333333333334
   },
   "uid-0026": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 63.56666666666667
   },
   "uid-0027": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 55.1
   },
   "uid-0029": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 48.71666666666667
   },
   "uid-edge-1": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 0,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.3333333333333333
   },
   "uid-edge-12": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": null
   },
   "uid-edge-2": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 1.35
   },
   "uid-edge-3": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": 1,
-   "allowed": 1,
    "age": 1.3666666666666667
   },
   "uid-edge-4": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.3833333333333333
   },
   "uid-edge-5": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.4
   },
   "uid-edge-6": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.4166666666666667
   },
   "uid-edge-7": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.4333333333333333
   },
   "uid-edge-8": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": null,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.45
   },
   "uid-edge-9": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 2,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.4666666666666666
   },
   "uid-0003": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 56.2
   },
   "uid-0004": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 32.81666666666667
   },
   "uid-0015": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 25.466666666666665
   },
   "uid-0018": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 55
   },
   "uid-0001": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 52.416666666666664
   },
   "uid-0012": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 63.61666666666667
   },
   "uid-0019": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 14.183333333333334
   },
   "uid-0020": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 7.266666666666667
   },
   "uid-0030": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 42.75
   },
   "uid-tie-00": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-01": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-02": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-03": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-04": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-05": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-06": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-07": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-08": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-09": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-10": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-11": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-tie-12": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 50
   },
   "uid-0011": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 51.43333333333333
   },
   "uid-0013": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 5,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 45.833333333333336
   },
   "uid-0022": {
    "name": null,
    "namespace": null,
+   "allowed": 0,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 0,
    "age": 32.86666666666667
   },
   "uid-0031": {
    "name": null,
    "namespace": null,
+   "allowed": 2,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 2,
    "age": 12.566666666666666
   },
   "uid-edge-10": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.4833333333333334
   },
   "uid-0009": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 10,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 64.15
   },
   "uid-0010": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 3,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 2.75
   },
   "uid-0016": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 21.616666666666667
   },
   "uid-0021": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 40.88333333333333
   },
   "uid-edge-11": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 1.5
   },
   "uid-0007": {
    "name": null,
    "namespace": null,
+   "allowed": 1,
+   "observed": null,
    "minAvailable": 1,
    "maxUnavailable": null,
-   "allowed": 1,
    "age": 57.05
   },
   "uid-0025": {
    "name": null,
    "namespace": null,
+   "allowed": 3,
+   "observed": null,
    "minAvailable": 2,
    "maxUnavailable": null,
-   "allowed": 3,
    "age": 63.06666666666667
   }
  },
@@ -2573,6 +2745,14 @@
    "asc": ["uid-0028","uid-0008","uid-0024","uid-0014","uid-edge-1","uid-edge-2","uid-edge-9","uid-0002","uid-0000","uid-0023","uid-0006","uid-0005","uid-0029","uid-0017","uid-0027","uid-0026","uid-0015","uid-0004","uid-0018","uid-0003","uid-0020","uid-0019","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0001","uid-0012","uid-edge-10","uid-0031","uid-0022","uid-0013","uid-0011","uid-edge-11","uid-0010","uid-0016","uid-0021","uid-0009","uid-0007","uid-0025"],
    "desc": ["uid-0007","uid-0025","uid-edge-11","uid-0010","uid-0016","uid-0021","uid-0009","uid-edge-10","uid-0031","uid-0022","uid-0013","uid-0011","uid-0020","uid-0019","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0001","uid-0012","uid-0015","uid-0004","uid-0018","uid-0003","uid-edge-1","uid-edge-2","uid-edge-9","uid-0002","uid-0000","uid-0023","uid-0006","uid-0005","uid-0029","uid-0017","uid-0027","uid-0026","uid-0028","uid-0008","uid-0024","uid-0014"]
   },
+  "allowed": {
+   "asc": ["uid-edge-2","uid-0019","uid-0008","uid-0022","uid-0011","uid-0001","uid-0003","uid-edge-1","uid-edge-9","uid-edge-10","uid-edge-11","uid-0020","uid-0028","uid-0005","uid-0004","uid-0021","uid-0013","uid-0029","uid-0007","uid-0026","uid-0012","uid-0002","uid-0023","uid-0031","uid-0015","uid-0024","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0010","uid-0000","uid-0016","uid-0006","uid-0014","uid-0017","uid-0018","uid-0027","uid-0025","uid-0009"],
+   "desc": ["uid-0010","uid-0000","uid-0016","uid-0006","uid-0014","uid-0017","uid-0018","uid-0027","uid-0025","uid-0009","uid-0002","uid-0023","uid-0031","uid-0015","uid-0024","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-edge-1","uid-edge-9","uid-edge-10","uid-edge-11","uid-0020","uid-0028","uid-0005","uid-0004","uid-0021","uid-0013","uid-0029","uid-0007","uid-0026","uid-0012","uid-edge-2","uid-0019","uid-0008","uid-0022","uid-0011","uid-0001","uid-0003"]
+  },
+  "observed": {
+   "asc": ["uid-edge-1","uid-edge-2","uid-edge-9","uid-edge-10","uid-edge-11","uid-0010","uid-0002","uid-0020","uid-0000","uid-0023","uid-0028","uid-0031","uid-0019","uid-0016","uid-0006","uid-0015","uid-0005","uid-0008","uid-0024","uid-0004","uid-0022","uid-0021","uid-0030","uid-0014","uid-0013","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0017","uid-0011","uid-0001","uid-0018","uid-0027","uid-0003","uid-0007","uid-0025","uid-0026","uid-0012","uid-0009"],
+   "desc": ["uid-edge-1","uid-edge-2","uid-edge-9","uid-edge-10","uid-edge-11","uid-0010","uid-0002","uid-0020","uid-0000","uid-0023","uid-0028","uid-0031","uid-0019","uid-0016","uid-0006","uid-0015","uid-0005","uid-0008","uid-0024","uid-0004","uid-0022","uid-0021","uid-0030","uid-0014","uid-0013","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0017","uid-0011","uid-0001","uid-0018","uid-0027","uid-0003","uid-0007","uid-0025","uid-0026","uid-0012","uid-0009"]
+  },
   "minAvailable": {
    "asc": ["uid-edge-1","uid-edge-2","uid-edge-10","uid-edge-11","uid-0028","uid-0016","uid-0008","uid-0022","uid-0021","uid-0029","uid-0001","uid-0018","uid-0007","uid-0012","uid-edge-9","uid-0000","uid-0025","uid-0010","uid-0002","uid-0020","uid-0023","uid-0019","uid-0030","uid-0017","uid-0026","uid-0006","uid-0024","uid-0004","uid-0013","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0011","uid-0031","uid-0015","uid-0005","uid-0014","uid-0027","uid-0003","uid-0009"],
    "desc": ["uid-0031","uid-0015","uid-0005","uid-0014","uid-0027","uid-0003","uid-0009","uid-0006","uid-0024","uid-0004","uid-0013","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0011","uid-0010","uid-0002","uid-0020","uid-0023","uid-0019","uid-0030","uid-0017","uid-0026","uid-edge-9","uid-0000","uid-0025","uid-edge-2","uid-edge-10","uid-edge-11","uid-0028","uid-0016","uid-0008","uid-0022","uid-0021","uid-0029","uid-0001","uid-0018","uid-0007","uid-0012","uid-edge-1"]
@@ -2580,10 +2760,6 @@
   "maxUnavailable": {
    "asc": ["uid-edge-1","uid-edge-2","uid-edge-9","uid-edge-10","uid-edge-11","uid-0010","uid-0002","uid-0020","uid-0000","uid-0023","uid-0028","uid-0031","uid-0019","uid-0016","uid-0006","uid-0015","uid-0005","uid-0008","uid-0024","uid-0004","uid-0022","uid-0021","uid-0030","uid-0014","uid-0013","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0017","uid-0011","uid-0001","uid-0018","uid-0027","uid-0003","uid-0007","uid-0025","uid-0026","uid-0012","uid-0009"],
    "desc": ["uid-edge-1","uid-edge-2","uid-edge-9","uid-edge-10","uid-edge-11","uid-0010","uid-0002","uid-0020","uid-0000","uid-0023","uid-0028","uid-0031","uid-0019","uid-0016","uid-0006","uid-0015","uid-0005","uid-0008","uid-0024","uid-0004","uid-0022","uid-0021","uid-0030","uid-0014","uid-0013","uid-0029","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0017","uid-0011","uid-0001","uid-0018","uid-0027","uid-0003","uid-0007","uid-0025","uid-0026","uid-0012","uid-0009"]
-  },
-  "allowed": {
-   "asc": ["uid-edge-2","uid-0019","uid-0008","uid-0022","uid-0011","uid-0001","uid-0003","uid-edge-1","uid-edge-9","uid-edge-10","uid-edge-11","uid-0020","uid-0028","uid-0005","uid-0004","uid-0021","uid-0013","uid-0029","uid-0007","uid-0026","uid-0012","uid-0002","uid-0023","uid-0031","uid-0015","uid-0024","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0010","uid-0000","uid-0016","uid-0006","uid-0014","uid-0017","uid-0018","uid-0027","uid-0025","uid-0009"],
-   "desc": ["uid-0010","uid-0000","uid-0016","uid-0006","uid-0014","uid-0017","uid-0018","uid-0027","uid-0025","uid-0009","uid-0002","uid-0023","uid-0031","uid-0015","uid-0024","uid-0030","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-edge-1","uid-edge-9","uid-edge-10","uid-edge-11","uid-0020","uid-0028","uid-0005","uid-0004","uid-0021","uid-0013","uid-0029","uid-0007","uid-0026","uid-0012","uid-edge-2","uid-0019","uid-0008","uid-0022","uid-0011","uid-0001","uid-0003"]
   },
   "age": {
    "asc": ["uid-0009","uid-0012","uid-0026","uid-0025","uid-0007","uid-0003","uid-0027","uid-0018","uid-0001","uid-0017","uid-0011","uid-tie-12","uid-tie-08","uid-tie-11","uid-tie-07","uid-tie-09","uid-tie-10","uid-tie-00","uid-tie-01","uid-tie-02","uid-tie-03","uid-tie-04","uid-tie-05","uid-tie-06","uid-0029","uid-0013","uid-0014","uid-0030","uid-0021","uid-0022","uid-0004","uid-0024","uid-0008","uid-0005","uid-0015","uid-0006","uid-0016","uid-0019","uid-0031","uid-0028","uid-0023","uid-0000","uid-0020","uid-0002","uid-0010","uid-edge-11","uid-edge-10","uid-edge-9","uid-edge-2","uid-edge-1"],
@@ -3484,6 +3660,13 @@
   }
  ],
  "uniqueValues": {
+  "allowed": null,
+  "observed": {
+   "values": ["Unreported"],
+   "counts": {
+    "Unreported": 57
+   }
+  },
   "minAvailable": {
    "values": ["-","2","50%"],
    "counts": {
@@ -3498,7 +3681,6 @@
     "-": 55,
     "25%": 1
    }
-  },
-  "allowed": null
+  }
  }
 }

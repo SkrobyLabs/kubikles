@@ -27,7 +27,7 @@ function Footer() {
 }
 
 function FindingAction({ finding }: { finding: Finding }) {
-    const { openAndSend, providerAvailable, isStreaming } = useAIChat();
+    const { openDraft, providerAvailable, isStreaming } = useAIChat();
     if (!providerAvailable) return null;
 
     function explainFinding(f: Finding) {
@@ -47,7 +47,7 @@ Please explain:
 3. Step-by-step instructions to fix it
 4. How to prevent it in the future`;
 
-        openAndSend(prompt);
+        openDraft(prompt);
     }
 
     return (

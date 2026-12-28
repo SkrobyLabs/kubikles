@@ -32,6 +32,8 @@ export interface ResourceLoadState {
     error: Error | null;
     progress: LoadingProgress | null;
     retry: () => void;
+    /** First namespace to finish in the last successful list of this entire scope. */
+    listedAtMs?: number;
 }
 
 interface NamespacedResourceHookReturn<T extends K8sResource> {
@@ -122,7 +124,7 @@ export function createNamespacedResourceHook<T extends K8sResource>(
         const [loadingProgress, setLoadingProgress] = useState<LoadingProgress | null>(null);
         const { namespaces: allNamespaces, lastRefresh, checkConnectionError, reconcileToken, connectionMode, registerPolling } = useK8s();
         const [broadDenied, setBroadDenied] = useState<string | null>(null);
-        const loadedScope = useRef<{ context: string | null; key: string } | null>(null);
+        const loadedScope = useRef<{ context: string | null; key: string; listedAtMs?: number } | null>(null);
         const eventJournal = useRef<any[] | null>(null);
         // Callers usually pass a stable array, so key it by identity; the key itself
         // stays content-based so a fresh-but-equal array does not change the scope.
@@ -232,6 +234,7 @@ export function createNamespacedResourceHook<T extends K8sResource>(
                 running = true;
                 const journal: any[] = [];
                 const completedIds = new Map<string, string>();
+                let listedAtMs: number | undefined;
                 eventJournal.current = journal;
                 partial = new Map();
                 progressByRequest.clear();
@@ -290,6 +293,7 @@ export function createNamespacedResourceHook<T extends K8sResource>(
                                     scopedLatency.set(dataKey, previous === undefined ? duration : previous * 0.75 + duration * 0.25);
                                     if (scopedLatency.size > 64) scopedLatency.delete(scopedLatency.keys().next().value!);
                                 }
+                                listedAtMs ??= Date.now();
                                 completedIds.set(namespace, requestId);
                                 return listed;
                             } finally {
@@ -310,7 +314,7 @@ export function createNamespacedResourceHook<T extends K8sResource>(
                     // Preserve updates/deletions received while the list was in flight.
                     map = applyResourceEvents(map, journal);
                     setSnapshot({ context: dataKey, scopeKey, map });
-                    loadedScope.current = { context: dataKey, key: scopeKey };
+                    loadedScope.current = { context: dataKey, key: scopeKey, listedAtMs };
                     writeResourceSnapshot(cacheKey, map);
                     listRequestIds.current = completedIds;
                     setWatchReadyFor(cacheKey);
@@ -396,8 +400,10 @@ export function createNamespacedResourceHook<T extends K8sResource>(
             (loadedScope.current?.context !== dataKey || loadedScope.current?.key !== scopeKey));
         const visibleLoading = loading || awaitingScope;
         const phase = error ? 'incomplete' : visibleLoading ? (refreshing ? 'refreshing' : 'loading') : 'complete';
+        const listedAtMs = loadedScope.current?.context === dataKey && loadedScope.current.key === scopeKey
+            ? loadedScope.current.listedAtMs : undefined;
         const loadState: ResourceLoadState = useMemo(
-            () => ({ phase, error, progress: loadingProgress, retry: refetch }), [phase, error, loadingProgress, refetch]);
+            () => ({ phase, error, progress: loadingProgress, retry: refetch, listedAtMs }), [phase, error, loadingProgress, refetch, listedAtMs]);
         return useMemo(
             () => ({ loading: visibleLoading, error, loadingProgress, loadState, refetch, [stateName]: data }),
             [visibleLoading, error, loadingProgress, loadState, refetch, data]);

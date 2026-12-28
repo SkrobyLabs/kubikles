@@ -1,7 +1,7 @@
-import { memo, useMemo } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { filterResources, type ReadState } from './readController'
 import type { ResourceSummary } from './types'
-import type { ListMemory } from './navigation'
+import type { ListMemory, ListPosition } from './navigation'
 import { formatAge } from '../utils/formatting'
 import { Icon } from './Icon'
 import { WindowedList } from './WindowedList'
@@ -20,7 +20,40 @@ type Props = {
 
 const rowKey = (item: ResourceSummary) => item.identity.uid || item.identity.namespace + '/' + item.identity.name
 
+function currentPosition(root: HTMLElement | null): ListPosition {
+  const top = root?.querySelector('.companion-toolbar')?.getBoundingClientRect().bottom ?? 0
+  const row = Array.from(root?.querySelectorAll<HTMLElement>('[data-row-key]') ?? [])
+    .find(element => element.getBoundingClientRect().top >= Math.max(0, top))
+  return { scroll: window.scrollY, anchor: row?.dataset.rowKey ?
+    { uid: row.dataset.rowKey, top: row.getBoundingClientRect().top } : undefined }
+}
+
+function ListFreshness({ state }: { state: ReadState }) {
+  const time = state.listUpdatedAt
+  if (state.stale) return <span className="phone-freshness" data-stale>Stale</span>
+  if (!state.complete || !time) return <span className="phone-freshness">
+    {state.phase === 'loading' ? 'Loading…' : state.phase === 'incomplete' ? 'Partial list' : 'Waiting for data'}
+  </span>
+  return <time className="phone-freshness" dateTime={new Date(time).toISOString()} title="This list refreshes every 15 seconds while visible">
+    {state.phase === 'refreshing' ? 'Refreshing…' : 'Updated ' + new Date(time).toLocaleTimeString(undefined, { hourCycle: 'h23' })}
+  </time>
+}
+
 export const ResourceListView = memo(function ResourceListView({ state, onSearch, onRefresh, onUpdates, onOpen, restore, onRestored, problems, onProblems }: Props) {
+  const list = useRef<HTMLElement>(null)
+  const positions = useRef<NonNullable<ListMemory['positions']>>({})
+  const [returnTo, setReturnTo] = useState<ListMemory>()
+  const focusPosition = useRef<ListPosition>()
+  const schedule = useRef<number>()
+  useEffect(() => () => { if (schedule.current !== undefined) cancelAnimationFrame(schedule.current) }, [])
+  const afterRestore = useCallback(() => {
+    if (restore) positions.current = { ...restore.positions }
+    setReturnTo(undefined)
+    onRestored()
+  }, [restore, onRestored])
+  const open = useCallback<Props['onOpen']>((item, memory) => {
+    onOpen(item, { ...memory, positions: { ...positions.current } })
+  }, [onOpen])
   const search = state.search
   const searching = search.trim() !== ''
   const loading = state.phase === 'loading' || state.phase === 'refreshing'
@@ -32,19 +65,38 @@ export const ResourceListView = memo(function ResourceListView({ state, onSearch
   const issues = useMemo(() => filterResources(unhealthy, search), [unhealthy, search])
   const hasHealth = useMemo(() => isPod || problems || state.items.some(item => item.ready || item.status), [isPod, problems, state.items])
   const items = problems ? issues : matches
-  const changeFilter = (next: boolean) => {
-    onUpdates()
-    onProblems(next)
-    window.scrollTo(0, 0)
+  const changeFilter = (next: boolean, query = search, fromInput = false) => {
+    if (search === query && next === problems) return
+    if (schedule.current !== undefined) cancelAnimationFrame(schedule.current)
+    if (!searching) {
+      const actual = currentPosition(list.current)
+      // Focusing a sticky input may move it to clear the phone keyboard.
+      const focused = query !== search && focusPosition.current
+      positions.current[problems ? 'issues' : 'all'] = focused && Math.abs(focused.scroll - actual.scroll) < 96 ? focused : actual
+    }
+    focusPosition.current = undefined
+    const previous = !query.trim() && positions.current[next ? 'issues' : 'all']
+    if (query !== search) onSearch(query)
+    else onUpdates()
+    if (next !== problems) onProblems(next)
+    const position = previous ? { ...previous, search: query, problems: next } : undefined
+    // WebKit scrolls the caret into view at the end of an input event.
+    // Restore the row once that native scroll has finished.
+    if (position && fromInput) schedule.current = requestAnimationFrame(() => setReturnTo(position))
+    else setReturnTo(position)
+    if (!previous) window.scrollTo(0, 0)
   }
+  const memory = restore ?? returnTo
   const completed = state.phase === 'complete' || state.phase === 'incomplete'
-  const canRestore = restore && search === restore.search && (completed || items.some(item => rowKey(item) === restore.anchor?.uid))
-  return <section className="companion-content companion-browser" aria-label="Resources">
+  const canRestore = memory && search === memory.search && (completed || items.some(item => rowKey(item) === memory.anchor?.uid))
+  return <section ref={list} className="companion-content companion-browser" aria-label="Resources">
     <div className="companion-toolbar">
       <label className="companion-search">
         <Icon name="search" size={19} />
         <input type="search" aria-label="Search resources by name" disabled={!state.kind} value={state.search}
-          onChange={event => { onSearch(event.target.value); window.scrollTo(0, 0) }}
+          onFocus={() => { focusPosition.current = currentPosition(list.current) }}
+          onBlur={() => { focusPosition.current = undefined }}
+          onChange={event => changeFilter(problems, event.target.value, true)}
           autoCapitalize="off" autoComplete="off" spellCheck={false} placeholder={'Search ' + (state.kind?.label || 'resources').toLowerCase()} />
       </label>
       <button type="button" onClick={onRefresh} disabled={loading} aria-label="Refresh" title="Refresh" aria-busy={loading}>
@@ -56,6 +108,7 @@ export const ResourceListView = memo(function ResourceListView({ state, onSearch
         {state.phase === 'refreshing' && !searching ? <span className="sr-only" role="status">Updating resources…</span> : null}
         {state.kind?.group ? <small>{state.kind.group}</small> : null}
       </div>
+      {state.kind && <ListFreshness state={state} />}
       {state.kind ? <div className="companion-filters" role="group" aria-label="Filter by health">
         <button type="button" aria-pressed={!problems} onClick={() => changeFilter(false)}>All <span>{matches.length}</span></button>
         {hasHealth ? <button type="button" aria-pressed={problems} data-issues={issues.length > 0}
@@ -81,11 +134,11 @@ export const ResourceListView = memo(function ResourceListView({ state, onSearch
     </div> : null}
     {!state.error && state.kind && completed && !items.length ? <div className="companion-empty">
       <p role="status">{problems ? 'No problems match this filter.' : searching ? 'No names match this filter.' : 'No resources match this scope.'}</p>
-      {searching || problems ? <button type="button" onClick={() => { changeFilter(false); onSearch('') }}>Clear filter</button> : null}
+      {searching || problems ? <button type="button" onClick={() => changeFilter(false, '')}>Clear filter</button> : null}
     </div> : null}
-    <WindowedList className="companion-resource-list" items={items} rowKey={rowKey} estimate={isPod ? 62 : 54}
-      restore={canRestore ? restore : undefined} onRestored={onRestored}
-      render={item => <ResourceRow item={item} namespace={!state.namespace} onOpen={onOpen}
+    <WindowedList className="companion-resource-list" items={items} rowKey={rowKey} estimate={isPod ? 70 : 64}
+      restore={canRestore ? memory : undefined} onRestored={afterRestore}
+      render={item => <ResourceRow item={item} namespace={!state.namespace} onOpen={open}
         age={item.createdAt && !item.createdAt.startsWith('0001-') ? formatAge(item.createdAt) : ''}
         problems={problems} search={search} />} />
   </section>

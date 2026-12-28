@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
 
+import { recordPodAlerts, type AlertGroup, type PodAlert } from '../lib/podAlerts';
+
 type NotificationType = 'info' | 'success' | 'warning' | 'error';
 
 /** A button on a toast. A click runs onClick and closes the toast. */
@@ -33,6 +35,10 @@ export interface AddNotificationParams {
 
 interface NotificationContextValue {
     notifications: Notification[];
+    alerts: AlertGroup[];
+    recordAlerts: (readings: PodAlert[]) => void;
+    readAlerts: (key?: string) => void;
+    dismissAlerts: (key: string) => void;
     addNotification: (params: AddNotificationParams) => number;
     /** Replaces the content of an open toast and restarts its timer. Does nothing when it is closed. */
     updateNotification: (id: number, params: AddNotificationParams) => void;
@@ -45,6 +51,11 @@ let notificationId = 0;
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [alerts, setAlerts] = useState<AlertGroup[]>([]);
+    const recordAlerts = useCallback((items: PodAlert[]) => setAlerts(prev => recordPodAlerts(prev, items)), []);
+    const readAlerts = useCallback((key?: string) => setAlerts(prev => prev.map(g =>
+        g.unread && (!key || g.key === key) ? { ...g, unread: false } : g)), []);
+    const dismissAlerts = useCallback((key: string) => setAlerts(prev => prev.filter(g => g.key !== key)), []);
     const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
     // Ids of the toasts that are open; state updates are asynchronous, so a ref tracks them.
     const open = useRef(new Set<number>());
@@ -80,11 +91,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }, [schedule]);
 
     const contextValue: NotificationContextValue = useMemo(() => ({
-        notifications,
+        notifications, alerts, recordAlerts, readAlerts, dismissAlerts,
         addNotification,
         updateNotification,
         removeNotification,
-    }), [notifications, addNotification, updateNotification, removeNotification]);
+    }), [notifications, alerts, recordAlerts, readAlerts, dismissAlerts, addNotification, updateNotification, removeNotification]);
 
     return (
         <NotificationContext.Provider value={contextValue}>

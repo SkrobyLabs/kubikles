@@ -22,6 +22,7 @@ export function buildIngressClassViewColumns(deps: IngressClassViewColumnDeps): 
                 ? <CheckCircleIcon className="h-5 w-5 text-green-400" />
                 : <span className="text-gray-500">-</span>,
         },
+        { key: 'parameters', label: 'Parameters', render: item => item.cells.parameters },
         { key: 'age', label: 'Age', render: item => formatAge(item.cells.age ?? undefined) },
     ], [{
         key: 'actions',

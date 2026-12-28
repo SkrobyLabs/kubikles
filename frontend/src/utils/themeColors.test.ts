@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexToRgbTriplet, primaryActionColors } from './themeColors';
+import { accentTextColor, hexToRgbTriplet, primaryActionColors } from './themeColors';
 
 describe('theme colors', () => {
     it('converts hex colors to Tailwind channels and rejects malformed overrides', () => {
@@ -7,6 +7,14 @@ describe('theme colors', () => {
         expect(hexToRgbTriplet('007acc')).toBe('0 122 204');
         expect(hexToRgbTriplet('zzzzzz')).toBeNull();
         expect(hexToRgbTriplet('')).toBeNull();
+    });
+
+    it('adjusts Classic Dark labels independently of the button and preserves legible themes', () => {
+        expect(accentTextColor('#007acc', '#252526', '#ccc')).toBe('rgb(82 155 204)');
+        expect(accentTextColor('#244ed0', '#fff', '#192439')).toBe('#244ed0');
+        expect(accentTextColor('#87acff', '#172234', '#e7edf8')).toBe('#87acff');
+        expect(accentTextColor('#f7d28d', '#fff', '#151515')).toBe('rgb(111 97 69)');
+        expect(accentTextColor('currentColor', '#fff', '#333')).toBe('currentColor');
     });
 
     it.each([

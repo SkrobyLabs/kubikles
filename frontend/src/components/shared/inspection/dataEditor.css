@@ -1,0 +1,22 @@
+.data-editor .data-columns {
+    display: grid; grid-template-columns: minmax(192px,28%) minmax(0,1fr); gap: 14px;
+    min-width: 0; color: var(--color-text);
+}
+.data-index { min-width: 0; border-right: 1px solid var(--workspace-rule); padding-right: 12px; }
+.data-keys { margin-top: 8px; max-height: 40vh; overflow: auto; }
+.data-keys > * {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; overflow-wrap: anywhere; text-align: left;
+    width: 100%; border-radius: 6px; padding: 7px; font-size: 12px;
+}
+.data-keys button:hover { background: var(--workspace-hover); }
+.data-keys button[aria-pressed=true] {
+    background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    color: var(--color-primary); box-shadow: inset 3px 0 var(--color-primary);
+}
+.data-keys small { color: var(--workspace-muted); font-size: 11px; }
+@container object (max-width: 52em) {
+    .data-editor .data-columns { display: block; }
+    .data-index { border: 0; padding: 0 0 10px; }
+    .data-keys { display: flex; gap: 4px; max-height: 6rem; }
+    .data-keys > * { white-space: nowrap; width: auto; }
+}

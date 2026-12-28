@@ -101,6 +101,8 @@ func (c *Client) switchToDebugCluster() error {
 	c.metricsClient = nil
 	c.clientPool = nil
 	c.currentContext = DebugClusterContextName
+	c.metricsClusterID = ClusterKey(DebugClusterContextName)
+	c.metricsClientGeneration++
 	c.mu.Unlock()
 
 	log.Printf("[Debug Cluster] Switched to debug cluster (config: %+v)", GetDebugClusterConfig())

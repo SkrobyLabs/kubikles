@@ -56,7 +56,7 @@ describe('cronjobs view columns', () => {
 
     it('keeps the display-only and the optional columns hidden and the legacy ones shown', () => {
         for (const k of ['nextRunAt', 'imageList', 'activeJobs', 'concurrencyPolicy', 'successfulJobsLimit', 'failedJobsLimit', 'image']) expect(col(k).defaultHidden).toBe(true);
-        for (const k of ['name', 'namespace', 'schedule', 'suspend', 'lastRun', 'nextRun', 'age']) expect(col(k).defaultHidden).toBeFalsy();
+        for (const k of ['name', 'namespace', 'schedule', 'timeZone', 'suspend', 'lastRun', 'nextRun', 'age']) expect(col(k).defaultHidden).toBeFalsy();
     });
 
     it('hands the actions the identity and the suspend flag of the row, nothing else', () => {
@@ -108,6 +108,7 @@ describe('the shared Next Run semantics', () => {
     });
 
     it('computes the next run of a schedule, and the text of the cases without one', () => {
+        expect(nextRunOf({ spec: { schedule: '15 19 * * *', timeZone: 'Asia/Bangkok' } }, now)).toEqual({ at: Date.parse('2025-06-01T12:15:00Z'), text: '15m' });
         expect(nextRunOf({ spec: { schedule: '*/5 * * * *' } }, now)).toEqual({ at: Date.parse('2025-06-01T12:05:00Z'), text: '5m' });
         expect(nextRunOf({ spec: { schedule: '0 * * * *', suspend: true } }, now)).toEqual({ at: 0, text: 'Suspended' });
         expect(nextRunOf({ spec: {} }, now)).toEqual({ at: 0, text: 'No schedule' });

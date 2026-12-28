@@ -63,8 +63,16 @@ describe.each(sets)('%s view columns', (type, cols, cells) => {
     });
 
     it('hides the optional and display-only columns by default', () => {
-        for (const k of ['readyText', 'imageList', 'podRefs', 'replicas', 'image']) expect(cols.find(c => c.key === k)!.defaultHidden).toBe(true);
-        for (const k of ['name', 'namespace', 'pods', 'ready', 'age']) expect(cols.find(c => c.key === k)!.defaultHidden).toBeFalsy();
+        const hidden = ['readyText', 'imageList', 'podRefs', 'image'];
+        const visible = ['name', 'namespace', 'pods', 'ready', 'age'];
+        if (type === 'deployments') {
+            visible.push('replicas', 'updatedReplicas', 'availableReplicas');
+            hidden.push('strategy');
+        } else {
+            hidden.push('replicas', 'updateStrategy', 'serviceName', 'volumeClaims');
+        }
+        for (const key of hidden) expect(cols.find(c => c.key === key)!.defaultHidden, key).toBe(true);
+        for (const key of visible) expect(cols.find(c => c.key === key)!.defaultHidden, key).toBeFalsy();
     });
 
     it('draws one coloured square per selected pod with name and status in the tooltip', () => {

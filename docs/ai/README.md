@@ -76,10 +76,12 @@ kubikles/
 │   │   ├── ingressforward.go       # Ingress forwarding types
 │   │   ├── metricsrequests.go      # Prometheus metrics handling
 │   │   ├── listrequests.go         # Cancellable K8s list requests
-│   │   ├── theme.go                # Theme manager types
+│   │   ├── theme.go                # Theme manager and built-in palettes
+│   │   ├── theme_test.go           # Workspace theme selection and persistence
 │   │   └── version.go              # Version info (ldflags: -X kubikles/internal/app.GitCommit)
 │   └── e2ehook/            # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
 │       ├── hook.go                 # The hook; binds E2EBridge (window.go.e2ehook.E2EBridge)
+│       ├── snapshot_darwin.go      # Test-window pointer input, WKWebView snapshot and NSWindow control bounds
 │       └── hook_off.go             # No-op stand-ins for builds without the "e2e" tag
 │
 ├── pkg/
@@ -88,10 +90,11 @@ kubikles/
 │   │   ├── contexts.go         # Context DTOs + kubeconfig CRUD (get/delete/rename/update)
 │   │   ├── identity.go         # Kubikles link identity: server and cluster digests, kube-system uid probes (cached, cancelable), link contexts, FindContextByClusterUID
 │   │   ├── watch.go            # WatchResource + WatchCRD
-│   │   ├── apply.go            # ApplyYAML + kindToResource map
+│   │   ├── bulk.go, bulk_test.go # Bulk permission and identity checks, context-bound writes
+│   │   ├── apply.go, apply_test.go # YAML creation, server dry-run and rejection field paths
 │   │   ├── configmaps.go       # ConfigMaps & Secrets CRUD
 │   │   ├── csi.go              # CSI Drivers & CSI Nodes
-│   │   ├── customresources.go  # CRDs + custom resource CRUD
+│   │   ├── customresources.go, crd_version_test.go # Custom resources and version-specific printer columns
 │   │   ├── daemonsets.go       # DaemonSet operations
 │   │   ├── dependencies.go     # Dependency graph types + GetResourceDependencies/ExpandDependencyNode entry points
 │   │   ├── deps_cache.go       # Request-scoped resourceCache + getters
@@ -100,10 +103,11 @@ kubikles/
 │   │   ├── deps_controllers.go # Workload resolvers (deployment, statefulset, daemonset, replicaset, job, cronjob)
 │   │   ├── deps_resources.go   # Remaining resource resolvers + selector/find helpers
 │   │   ├── deployments.go      # Deployment operations
-│   │   ├── diff.go             # Resource diff/comparison
+│   │   ├── diff.go, diff_test.go # Line-aligned comparisons and masked Secret changes
 │   │   ├── events.go           # Event operations
 │   │   ├── fileops.go          # File operations for K8s resources
-│   │   ├── flowtimeline.go     # Flow timeline for resource events
+│   │   ├── flowtimeline.go     # Timestamped events, restarts and optional error logs
+│   │   ├── diagnostic_sources_test.go # Partial reads and timestamps in multi-pod logs and flow timelines
 │   │   ├── ingresses.go        # Ingress & IngressClass operations
 │   │   ├── jobs.go             # Job & CronJob operations
 │   │   ├── metrics.go          # Metrics-server node/pod metrics
@@ -111,7 +115,8 @@ kubikles/
 │   │   ├── multilog.go         # Multi-resource log streaming
 │   │   ├── namespaces.go       # Namespace operations + resource counts
 │   │   ├── networkpolicies.go  # NetworkPolicies, HPAs, PDBs, Quotas, LimitRanges, Endpoints
-│   │   ├── debugcluster_policy.go  # (debugcluster tag) service accounts, quotas, limit ranges, network policies, HPAs, PDBs and leases of each fake debug namespace
+│   │   ├── debugcluster_test.go    # Simulation sizing against generated workloads, events and supporting objects
+│   │   ├── debugcluster_policy.go  # (debugcluster tag) service accounts, quotas, limit ranges, network policies, HPAs, PDBs, claims and leases of each fake debug namespace
 │   │   ├── debugcluster_network.go # (debugcluster tag) ingresses, endpoints, endpoint slices, roles and role bindings of each fake debug namespace
 │   │   ├── debugcluster_metrics.go # (debugcluster tag) synthetic pod and node metrics when KUBIKLES_DEBUG_METRICS=1
 │   │   ├── nodes.go            # Node operations
@@ -128,7 +133,7 @@ kubikles/
 │   │   ├── table.go            # Server-side Table list (ListTable), RESTClientOf, ResourcePath; shared by secrets list and the store
 │   │   ├── storeread.go        # StoreReader seam, WithStoreRead, StoreList[T], NewClientWithClientset
 │   │   ├── store_clients.go    # KubeClient/DynamicClient/MetadataClient accessors for the store, APIPodNodeSource
-│   │   ├── rbac.go             # RBAC permission checking
+│   │   ├── rbac.go, rbac_review_test.go # RBAC decisions, review attributes and binding explanations
 │   │   ├── rbacresources.go    # Roles, ClusterRoles, Bindings CRUD
 │   │   ├── replicasets.go      # ReplicaSet operations
 │   │   ├── scheduling.go       # PriorityClasses & Leases
@@ -145,11 +150,14 @@ kubikles/
 │   │   └── session_windows.go # Windows conpty
 │   ├── helm/
 │   │   ├── client.go       # Helm operations (//go:build helm)
+│   │   ├── values_validation_test.go # SDK preflight for active and disabled dependency schemas
 │   │   ├── client_stub.go  # CLI client for lite builds (//go:build !helm)
 │   │   ├── types.go        # Pure data types (no build tag)
+│   │   ├── source.go, source_test.go # Cached chart versions and index and OCI read previews
 │   │   ├── oci.go          # OCI registry (//go:build helm)
 │   │   └── repo.go         # Repository management (//go:build helm)
 │   ├── companion/          # Isolated HTTPS service for paired phones, managed certificates and Kubernetes actions
+│   │   └── scope_access.go, scope_access_test.go # Per-scope reviews for pods, logs and eviction
 │   ├── bulk/               # Same-origin GET bulk transport under /_kubikles/v1/ (no Wails imports)
 │   │   ├── handler.go      # NewHandler, call route (allowlisted reads, NDJSON for slices), Chain for the Wails asset middleware
 │   │   ├── allowlist.go    # Read-method allowlist (mirrored by frontend/src/lib/bulk/bulkMethods.ts)
@@ -179,6 +187,7 @@ kubikles/
 │   │   └── watchevents.go  # watcher-status / watcher-error payload types shared by watcher manager and store
 │   ├── rows/               # Windowed list engine over store shards (no internal/app imports); migrated type == registered Spec
 │   │   ├── spec.go         # Spec, Column, Row, Preset, Derived, Overlay, SchemaVersion
+│   │   ├── attention_test.go # Node attention filters
 │   │   ├── registry.go     # Register (validation), Lookup, Types
 │   │   ├── spec_common.go  # Shared metadata columns and common search fields
 │   │   ├── spec_crd.go     # GenericCRDSpec: row spec of any custom resource from its printer columns (JSONPath via client-go, Table cells when present); CRDDescriptor, CRDResolver
@@ -207,6 +216,7 @@ kubikles/
 │   ├── compressedassets/
 │   │   └── handler.go      # Wails middleware + gzip-aware file server (hashed assets immutable, index revalidated)
 │   ├── ai/                 # AI integration
+│   │   ├── provider_check.go, provider_check_test.go # Provider identity and read-only connection tests
 │   │   ├── provider.go     # Provider interface, Request, StreamEvent
 │   │   ├── registry.go     # Provider registry, static (fallback) model list per provider, GetModels with runtime model lists (parallel, 5 s timeout, 1 h cache per provider, InvalidateModels)
 │   │   ├── model_list.go   # ModelLister interface and runtime model sources: Anthropic Models API, OpenAI/DeepSeek GET /models (OpenAI filtered to chat models), Gemini models.list (generateContent only), Bedrock ListInferenceProfiles (Claude profiles), `codex debug models --bundled` (temp CODEX_HOME)
@@ -312,6 +322,7 @@ kubikles/
 │   │   │   └── topology/
 │   │   │       ├── NodeTopology.tsx          # Main topology canvas with React Flow
 │   │   │       ├── TopologyNodeComponent.tsx # Custom React Flow node for K8s nodes
+│   │   │       ├── topology.css             # Card, toolbar and canvas themes
 │   │   │       └── topologyUtils.ts         # Layout and pod grouping utilities
 │   │   ├── config/         # configmaps/, secrets/, hpas/, pdbs/, resourcequotas/,
 │   │   │                   # leases/, limitranges/
@@ -322,8 +333,11 @@ kubikles/
 │   │   │                   # clusterrolebindings/, serviceaccounts/
 │   │   ├── customresources/ # CRDs and custom instances
 │   │   ├── helm/           # Helm releases, repos, OCI
+│   │   │   ├── repos/      # HelmRepoList, HelmRepoAddDialog, sources.css and registry sign-in via oci/
+│   │   │   └── releases/   # WorkloadHealth, ChangeReview, ValueComparison, useChartSources, manifestReview and its tests, helm.css
 │   │   ├── diagnostics/    # Resource comparison, diagnostics, issue detection
-│   │   └── portforwards/   # Port forward management UI
+│   │   │   ├── diagnostics.css # Shared diagnostic controls, timeline lanes and source labels
+│   │   └── portforwards/   # PortForwardList, PortForwardDialog, forwarding.css for shared Pod and Service forwards
 │   ├── components/
 │   │   ├── layout/         # Sidebar.tsx, BottomPanel.tsx, AIPanel.tsx,
 │   │   │                   # ContextTabStrip.tsx (context tab strip, shown with two or more context tabs),
@@ -498,7 +512,7 @@ Derived columns (`Spec.Derived`, `pkg/rows/podindex.go`, `podfeed.go`): the Pods
 
 Pod notifications (`pkg/rows/transitions.go`, `hooks/usePodNotifications.tsx`): a pod view opened with `notifyOn: ["pods"]` (a patchable ViewSpec field; only the pods type accepts it) reports `Transition`s in its notices: a restart of a pod visible in the filtered list (with the containers whose count rose), the disappearance of a visible pod, and every new pod. Initial list contents and rebuilds report nothing (like the hook re-seeding), restarts between two notices merge into one event measured from the first state, a pod that appeared and vanished between notices is never seen, and the pending list is capped. `usePodViewNotifications` feeds them through `eventsToNotifications`, the same function the legacy snapshot diff uses (restarts, then deletions per owner, then redeploys within the 30 second window, throttling and sound), so both paths produce the same messages; with viewStore off the legacy `usePodNotifications` runs unchanged. The topology diagram's node list comes from the node view in view mode (`useAllViewObjects`: refs stream plus the object route over the shared shard, ordered by name) instead of the legacy node hook; the bulk Cordon and Uncordon buttons of the windowed list follow the schedulable state of the selected nodes (`useSelectedNodeCordonState`: selected rows in the loaded window answer from their pinned `unschedulable` cell at once, only selected rows outside it are fetched as objects, debounced and once per uid; both buttons show only when nothing is known); its per-node pods still come from `ListPodsForNode`, which already reads a warm store shard, and its live pod events from the pod watcher (an event stream, not a list hook).
 
-Overlays (`pkg/rows/overlay*.go`, `internal/app/app_overlays.go`): columns fed by a second source keyed by object. `Spec.Overlays` names the source (`podmetrics`, `nodemetrics`, `namespacemetrics`), the columns it feeds and the record key (`ns/name` for pods, the name for nodes and namespaces). The sources are polled by an `OverlayPoller` that reuses the legacy backend calls (`GetPodMetrics`, `GetNodeMetrics`, the Prometheus fallbacks, which pin the pod and node shards when those are already open) and the preferred-source rules of the legacy hooks (`SetMetricsOverlayConfig` carries `metrics.preferredSource` and `kubernetes.metricsPollIntervalMs`); a failed poll keeps the previous samples and reports unavailable, like the hooks. A source is polled only while at least one active view subscribed to it (the hub's demand callback) and the window is visible (`SetWindowVisible`; a hidden window skips ticks and polls once on return). Each poll publishes a snapshot to the `OverlayHub`; the hub diffs it against the previous one and each view re-derives only the overlay's columns of the rows whose record changed (`core.applyOverlay`): a tick re-sorts only while the view is sorted by a volatile column, re-evaluates membership only while a column filter targets one, and re-sorts the index once instead of moving rows one by one when a large share of rows changed. Other columns keep their positions and just get new cells; the row `seq` advances only for rows whose cells changed, so delta windows stay small. `ViewState.overlays` (and the notice) carries each source's availability (`null` until it answered, `false` when metrics are unavailable): this is the `metricsAvailable` state behind the N/A cells. Per row a metrics sample travels as one display-only `metrics` string cell (the record's numbers joined with commas, "" without a sample) beside the sort cells `cpu` and `memory` (committed percentage, -1 without a sample) whose numeric filters read the usage percentage. Golden files carry per-state overlay sections (none, two ticks, unavailable, stale) built from raw backend results through the legacy transform; Go tests prove records, cells, sorts, filters and that incremental application equals a rebuild for every pair of states, and a property test interleaves object churn with ticks of every size.
+Overlays (`pkg/rows/overlay*.go`, `internal/app/app_overlays.go`): columns fed by a second source keyed by object. `Spec.Overlays` names the source (`podmetrics`, `nodemetrics`, `namespacemetrics`), the columns it feeds and the record key (`ns/name` for pods, the name for nodes and namespaces). The `OverlayPoller` and list hooks share `GetLivePodMetrics` and `GetLiveNodeMetrics`. Each response carries its resolved source label. `SetMetricsOverlayConfig` supplies the default live source and interval. A failed fetch can keep prior records while reporting unavailable. A selection or grant change invalidates old publications and clears the affected cells. A source is polled only while at least one active view subscribed to it (the hub's demand callback) and the window is visible (`SetWindowVisible`; a hidden window skips ticks and polls once on return). Each poll publishes a snapshot to the `OverlayHub`; the hub diffs it against the previous one and each view re-derives only the overlay's columns of the rows whose record changed (`core.applyOverlay`): a tick re-sorts only while the view is sorted by a volatile column, re-evaluates membership only while a column filter targets one, and re-sorts the index once instead of moving rows one by one when a large share of rows changed. Other columns keep their positions and just get new cells; the row `seq` advances only for rows whose cells changed, so delta windows stay small. `ViewState.overlays` (and the notice) carries each source's availability (`null` until it answered, `false` when metrics are unavailable): this is the `metricsAvailable` state behind the N/A cells. Per row a metrics sample travels as one display-only `metrics` string cell (the record's numbers joined with commas, "" without a sample) beside the sort cells `cpu` and `memory` (committed percentage, -1 without a sample) whose numeric filters read the usage percentage. Golden files carry per-state overlay sections (none, two ticks, unavailable, stale) built from raw backend results through the legacy transform; Go tests prove records, cells, sorts, filters and that incremental application equals a rebuild for every pair of states, and a property test interleaves object churn with ticks of every size.
 View engine host ladder (`lib/views/viewClientFactory.ts`, setting `performance.viewWorker` auto|off, default auto): the engine for each view runs at level W (a Web Worker built from an inline Blob fetches, parses and applies deltas itself; the main thread keeps a mirror of only the rows near the requested range and applies worker messages once per animation frame), M (worker applies, the main thread fetches and transfers ArrayBuffers) or I (inline, the plain view client). The level comes from the bulk probe caps (`workerBlob && workerFetch` gives W, `workerBlob` only gives M, anything else I) and is fixed when a view opens. Wails bindings and events do not exist inside a worker, so control calls (open, update, facet, selection) are rpc messages the main thread answers, and the single `view-updates` / `ws:reconnected` listener forwards notices as messages. Watchdog: a worker that never acks init within 2s goes straight to I; error, messageerror, 3 missed 2s heartbeats or repeated worker fetch failures step one level down (W to M, M to I) and every view re-opens from its retained spec, range, selection and activity on the new level. A failure that coincides with the page being hidden, offline or just resumed (visibility, online, pageshow) is recorded as forgiven and the views restart on the same level; a counted failure lowers the ceiling and schedules a probe after a cool-down (doubling per failed probe, capped): a throwaway worker is started, and only when it acks is the ceiling lifted one level and the open views moved up. After a few failed probes (a probe whose level fails again before a stable period counts too) automatic probing stops until the Transport tab's retry; forgiveness of failures while hidden is limited per hidden stretch; a stable period resets the backoff. Large `Get*Yaml` / history / log page bodies parse in the worker through `fetchBulkInWorker` when the session is at level W. Refs lists above 10000 lines return as a transferred index buffer plus a string table. The PerformancePanel Transport tab shows the level, the reason and next probe time while degraded, forgiven failures, open views, notice rate, worker decode time, resident rows, watchdog events, and the lists currently on the legacy path with their reason and retry time (with a retry button).
 Clock columns (`Spec.Clocks`, `core.applyClock`): columns whose value moves with the wall clock while the object does not (the duration of a running job, the time until the next run of a cron job) are re-derived on every `TimeTick` (about every 30 seconds) for the rows the source's `Live` function selects, like an overlay tick: the cells always, the position only while the view sorts by them, membership only while a column filter reads them; a view that does not project, sort or filter by a clock column does no clock work and sends no notice. The client counts the displayed text itself (`components/shared/LiveText.tsx`) between ticks.
 
@@ -627,7 +641,7 @@ make build-pgo        # Build with PGO
 
 ### Build Tags
 - `helm` (default): Includes full Helm support. Controlled by `BUILD_TAGS` Makefile variable.
-- `!helm` (lite): Stubs return `ErrHelmNotAvailable`. Build with `make build-lite`.
+- `!helm` (lite) uses the Helm CLI on the host. SDK-only operations such as chart schema preflight return `ErrOperationNotSupported`. Build with `make build-lite`.
 - Pattern follows `debugcluster` / `debugcluster_stub` convention.
 
 ### Generated Dispatcher
@@ -643,7 +657,7 @@ Frontend dist is gzip'd at build time (`scripts/compress-dist.sh`). Desktop mode
 - List/watch handoff by resourceVersion avoids replaying the whole list as ADDED events
 - Protobuf transport to the API server (JSON fallback via env var), managedFields stripped
 - Paged list streaming (`list-page` events) for first paint before the full list returns
-- Metrics lists shared through single-flight short-TTL caches; Prometheus history queries run concurrently with a bound
+- Metrics lists shared through single-flight short-TTL caches; Prometheus and VictoriaMetrics history queries run concurrently with a bound
 - ResourceList: pure sort/filter pipeline, memoised rows, store-backed metric cells, stable column definitions
 - Bounded log store with frame-throttled snapshots; history paging without full log download
 - Frontend build: flow, xterm and monaco are lazy chunks; bundled fonts, optional fonts loaded on demand

@@ -90,13 +90,15 @@ export default function SidebarFooter({
                                 onClick={() => { closeMenu(); run(); }}>
                                 <Icon className="h-4 w-4 shrink-0 text-gray-400" />
                                 <span className="min-w-0">{label}
-                                    {detail && <span className="block truncate text-xs text-gray-400">{detail}</span>}
+                                    {detail && <span className="mt-0.5 block break-words text-xs text-gray-400">{detail}</span>}
                                 </span>
                             </button>
                         ))}
                     </div>
                 )}
             </div>
+            {openDebug && <button type="button" className="flex h-7 w-7 items-center justify-center rounded text-text-muted hover:bg-surface-hover"
+                aria-label="Open debug logs" title="Open debug logs" onClick={openDebug}><BugAntIcon className="h-4 w-4"/></button>}
             <PluginFooter />
         </div>
     );

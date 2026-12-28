@@ -1,9 +1,10 @@
+import { AdmissionDetails } from './inspection/Admission';
 import React from 'react';
 import { PencilSquareIcon, ShareIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
 export default function ValidatingWebhookDetails({ webhook, tabContext = '' }: any) {
@@ -59,26 +60,14 @@ export default function ValidatingWebhookDetails({ webhook, tabContext = '' }: a
         });
     };
 
-    const formatRules = (rules: any) => {
-        if (!rules || rules.length === 0) return 'None';
-        return rules.map((rule: any) => {
-            const ops = (rule.operations || []).join(', ');
-            const resources = (rule.resources || []).join(', ');
-            const apiGroups = (rule.apiGroups || ['']).map((g: any) => g || 'core').join(', ');
-            return `${ops} on ${apiGroups}/${resources}`;
-        }).join('; ');
-    };
-
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="ValidatingWebhook" name={name} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -99,55 +88,8 @@ export default function ValidatingWebhookDetails({ webhook, tabContext = '' }: a
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
-                {/* Webhooks */}
-                <DetailSection title={`Webhooks (${webhooks.length})`}>
-                    {webhooks.length === 0 ? (
-                        <span className="text-gray-500">No webhooks configured</span>
-                    ) : (
-                        <div className="space-y-3">
-                            {webhooks.map((wh: any, idx: number) => (
-                                <div key={idx} className="bg-background-dark rounded border border-border p-3">
-                                    <div className="text-sm font-medium text-gray-200 mb-2">{wh.name}</div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs">
-                                        <div>
-                                            <span className="text-gray-500">Failure Policy:</span>
-                                            <span className={`ml-1 ${wh.failurePolicy === 'Fail' ? 'text-red-400' : 'text-yellow-400'}`}>
-                                                {wh.failurePolicy || 'Fail'}
-                                            </span>
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-500">Side Effects:</span>
-                                            <span className="ml-1 text-gray-300">{wh.sideEffects || 'Unknown'}</span>
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-500">Timeout:</span>
-                                            <span className="ml-1 text-gray-300">{wh.timeoutSeconds || 10}s</span>
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-500">Match Policy:</span>
-                                            <span className="ml-1 text-gray-300">{wh.matchPolicy || 'Equivalent'}</span>
-                                        </div>
-                                    </div>
-                                    {wh.clientConfig && (
-                                        <div className="mt-2 text-xs">
-                                            <span className="text-gray-500">Target:</span>
-                                            <span className="ml-1 text-gray-300 font-mono">
-                                                {wh.clientConfig.service
-                                                    ? `${wh.clientConfig.service.namespace}/${wh.clientConfig.service.name}:${wh.clientConfig.service.port || 443}`
-                                                    : wh.clientConfig.url || 'N/A'}
-                                            </span>
-                                        </div>
-                                    )}
-                                    <div className="mt-2 text-xs">
-                                        <span className="text-gray-500">Rules:</span>
-                                        <span className="ml-1 text-gray-300">{formatRules(wh.rules)}</span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </DetailSection>
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                <AdmissionDetails webhooks={webhooks} stale={!!isStale} />
 
                 {/* Details */}
                 <DetailSection title="Details">

@@ -135,11 +135,13 @@ func metricsFixture() (*countingSource, *metricsfake.Clientset) {
 	src := &countingSource{podList: &v1.PodList{Items: []v1.Pod{pod}}, nodeList: &v1.NodeList{Items: []v1.Node{node}}}
 
 	pm := &metricsv1beta1.PodMetrics{
+		Timestamp:  metav1.Unix(1234, 0),
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p1"},
 		Containers: []metricsv1beta1.ContainerMetrics{{Name: "c", Usage: v1.ResourceList{
 			v1.ResourceCPU: resource.MustParse("250m"), v1.ResourceMemory: resource.MustParse("128Mi")}}},
 	}
 	nm := &metricsv1beta1.NodeMetrics{
+		Timestamp:  metav1.Unix(1235, 0),
 		ObjectMeta: metav1.ObjectMeta{Name: "n1"},
 		Usage:      v1.ResourceList{v1.ResourceCPU: resource.MustParse("1"), v1.ResourceMemory: resource.MustParse("2Gi")},
 	}
@@ -176,7 +178,7 @@ func TestMetricsShareListsBetweenConsumers(t *testing.T) {
 				return
 			}
 			pm := res.Metrics[0]
-			if pm.CPUUsage != 250 || pm.CPURequested != 100 || pm.CPUCommitted != 250 || pm.NodeCPUCapacity != 4000 {
+			if res.Listed != 1 || res.OldestSampleAt != 1234000 || pm.CPUUsage != 250 || pm.CPURequested != 100 || pm.CPUCommitted != 250 || pm.NodeCPUCapacity != 4000 {
 				t.Errorf("unexpected pod metrics %+v", pm)
 			}
 		}()
@@ -188,7 +190,7 @@ func TestMetricsShareListsBetweenConsumers(t *testing.T) {
 				return
 			}
 			nm := res.Metrics[0]
-			if nm.CPUUsage != 1000 || nm.PodCount != 1 || nm.CPURequested != 100 || nm.PodCapacity != 110 {
+			if res.Listed != 1 || res.OldestSampleAt != 1235000 || nm.CPUUsage != 1000 || nm.PodCount != 1 || nm.CPURequested != 100 || nm.PodCapacity != 110 {
 				t.Errorf("unexpected node metrics %+v", nm)
 			}
 		}()
@@ -228,6 +230,16 @@ func TestMetricsRefetchAfterContextSwitchAndTTL(t *testing.T) {
 		t.Fatalf("context switch must refetch, pods listed %d times", src.pods.Load())
 	}
 
+	// Reloading the same alias with a new cluster or client must also
+	// discard samples from the original client within the normal TTL.
+	c.mu.Lock()
+	c.metricsClusterID = "different-cluster"
+	c.metricsClientGeneration++
+	c.mu.Unlock()
+	if _, err := c.GetPodMetrics(); err != nil || src.pods.Load() != 3 {
+		t.Fatalf("reused alias retained an old snapshot: %v", err)
+	}
+
 	c.metricsSnap.mu.Lock()
 	c.metricsSnap.ttl = time.Nanosecond
 	c.metricsSnap.mu.Unlock()
@@ -235,7 +247,7 @@ func TestMetricsRefetchAfterContextSwitchAndTTL(t *testing.T) {
 	if _, err := c.GetPodMetrics(); err != nil {
 		t.Fatal(err)
 	}
-	if src.pods.Load() != 3 {
+	if src.pods.Load() != 4 {
 		t.Fatalf("expired snapshot must refetch, pods listed %d times", src.pods.Load())
 	}
 }

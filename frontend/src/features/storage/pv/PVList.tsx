@@ -1,4 +1,8 @@
 import React, { useMemo, useState, useCallback } from 'react';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { VolumesByPhase } from '~/components/shared/inspection/StoragePanels';
+import { ListPVs } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -114,9 +118,14 @@ export default function PVList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, handleShowDependencies, openBulkDelete]);
 
+    const grouped = useListed(view, pvs, ['*'], () => ListPVs(''));
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Volumes by phase" label="By phase" scope="Cluster">
+                    <VolumesByPhase read={grouped.read} />
+                </InspectionAction>}
                 title="Persistent Volumes"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

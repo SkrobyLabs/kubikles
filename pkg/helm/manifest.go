@@ -7,6 +7,16 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+func withHooks(manifest, hooks string) string {
+	if strings.TrimSpace(hooks) == "" {
+		return manifest
+	}
+	if strings.TrimSpace(manifest) == "" {
+		return hooks
+	}
+	return manifest + "\n---\n" + hooks
+}
+
 // parseManifestResources extracts resource references from a Helm manifest
 func parseManifestResources(manifest, defaultNamespace string) ([]ResourceReference, error) {
 	var resources []ResourceReference

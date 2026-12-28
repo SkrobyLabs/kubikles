@@ -1,5 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { useListed } from '~/components/shared/inspection/related';
+import { InspectionAction } from '~/components/shared/inspection/ObjectLink';
+import { NodeMatrix } from '~/components/shared/inspection/DriverPanels';
+import { ListCSINodes } from 'wailsjs/go/app/App';
 import ResourceList from '~/components/shared/ResourceList';
 import { useStableCallbacks } from '~/hooks/useStableCallbacks';
 import MenuBound from '~/components/shared/MenuBound';
@@ -84,9 +88,14 @@ export default function CSINodeList({ isVisible }: { isVisible: boolean }) {
         }),
         [handleEditYaml, openBulkDelete]);
 
+    const grouped = useListed(view, csiNodes, ['*'], () => ListCSINodes(''));
     return (
         <>
             <ResourceList loadState={loadState}
+                onFilteredUidsChange={grouped.track}
+                customHeaderActions={<InspectionAction title="Driver registrations" label="Matrix" scope="Cluster">
+                    <NodeMatrix read={grouped.read} />
+                </InspectionAction>}
                 title="CSI Nodes"
                 columns={view ? viewColumns : columns}
                 source={view ?? null}

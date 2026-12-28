@@ -1,19 +1,28 @@
 import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { useReviewDeadline } from './ActionReview'
+import { formatWhen } from '../utils/formatting'
 import { useActionFocus } from './useActionFocus'
-import { canCheckOutcome, OncallController, type OncallState } from './oncallController'
+import { canCheckOutcome, OncallController, type OncallState, type ReviewedAction } from './oncallController'
 import type { CompanionAPI } from './api'
 import type { ActionOption, ActionOutcome, ActionPreview, ActionTarget, ResourceIdentity } from './types'
 import type { ViewScope } from './navigation'
 
-export type RetainedResult = { resultRef?: Ref<HTMLElement>; requestId: string; message: string; outcome?: ActionOutcome; identity: ResourceIdentity }
-type Props = { scope: ViewScope; api: CompanionAPI; result?: RetainedResult; onOutcome: (outcome: ActionOutcome) => void; onUnknown: (requestId: string, identity: ResourceIdentity) => void; onBusyChange: (busy: boolean) => void; onRefresh: () => void }
+type RecordedAction = { outcome?: ActionOutcome; review?: ReviewedAction }
+export type RetainedResult = RecordedAction & {
+  resultRef?: Ref<HTMLElement>
+  requestId: string
+  message: string
+  identity: ResourceIdentity
+  earlier?: RecordedAction[]
+}
+type Props = { scope: ViewScope; api: CompanionAPI; result?: RetainedResult; onOutcome: (outcome: ActionOutcome, review?: ReviewedAction) => void; onUnknown: (requestId: string, identity: ResourceIdentity, review?: ReviewedAction) => void; onBusyChange: (busy: boolean) => void; onRefresh: () => void }
 
 export function ResourceActions({ scope, api, result, onOutcome, onUnknown, onBusyChange, onRefresh }: Props) {
   const ports = useRef({ onOutcome, onUnknown, onBusyChange, onRefresh })
   ports.current = { onOutcome, onUnknown, onBusyChange, onRefresh }
   const controller = useMemo(() => new OncallController(api, {
-    onOutcome: outcome => ports.current.onOutcome(outcome),
-    onUnknown: (requestId, identity) => ports.current.onUnknown(requestId, identity),
+    onOutcome: (outcome, review) => ports.current.onOutcome(outcome, review),
+    onUnknown: (requestId, identity, review) => ports.current.onUnknown(requestId, identity, review),
     onBusyChange: busy => ports.current.onBusyChange(busy),
     onRefresh: () => ports.current.onRefresh(),
   }), [api])
@@ -48,10 +57,15 @@ export function ResourceActions({ scope, api, result, onOutcome, onUnknown, onBu
   return <section className="companion-resource-actions" aria-label="On-call actions">
     <h2>On-call actions</h2>
     {result && <section ref={result.resultRef} tabIndex={-1} className="companion-action-result" aria-label="Recent action result">
-      <p role="status">{result.message}</p>
-      <button type="button" disabled={!canCheckOutcome(state.phase)} onClick={() => void controller.recover(result.requestId)}>
+      <ResultRow message={result.message} outcome={result.outcome} review={result.review} />
+      {state.lookupError && <p role="alert" className="companion-warning">{state.lookupError}</p>}
+      <button type="button" disabled={!canCheckOutcome(state.phase)} onClick={() => void controller.recover(result.requestId, result.review)}>
         Check outcome
       </button>
+      {!!result.earlier?.length && <details className="phone-action-history">
+        <summary>Earlier actions ({result.earlier.length})</summary>
+        {result.earlier.map(item => <ResultRow key={item.outcome?.requestId} {...item} />)}
+      </details>}
     </section>}
     {unavailable && <p className="companion-warning" role="status">{state.message}</p>}
     {form && result ? <details key={result.requestId} open={newAction} onToggle={event => setNewAction(event.currentTarget.open)}>
@@ -93,10 +107,11 @@ function ActionForm({ triggerRef, state, action, mode, onAction, onMode, onRepli
     </label>}
     <p>{action.description}</p>
     {action.requiresReplicas && <label>Requested replicas
-      <input type="number" min="0" max="2147483647" step="1" inputMode="numeric"
+      <input aria-label="Requested replicas" type="number" min="0" max="2147483647" step="1" inputMode="numeric"
         value={state.replicas ?? ''} aria-invalid={!disabled && !!state.message} disabled={disabled}
         onChange={event => onReplicas(event.target.value === '' ? undefined : Number(event.target.value))} />
     </label>}
+    {action.requiresReplicas && <small>Current replicas · {action.currentReplicas ?? 'Unknown'}</small>}
     {!disabled && state.message && <p className="companion-error" role="alert">{state.message}</p>}
     <button ref={triggerRef} type="button" onClick={onPreview} disabled={disabled}>Preview {action.label}</button>
   </div>
@@ -104,32 +119,73 @@ function ActionForm({ triggerRef, state, action, mode, onAction, onMode, onRepli
 
 type ReviewProps = { reviewRef: Ref<HTMLElement>; preview: ActionPreview; onCancel: () => void }
 
+function TargetRow({ target }: { target: ActionTarget }) {
+  const { identity } = target
+  return <span className="phone-action-target">
+    <strong>{target.kind} · {identity.name}</strong>
+    <span>{identity.context} · {identity.namespace || 'Cluster scoped'}</span>
+    <span className="phone-target-uid">UID {identity.uid}</span>
+    {target.pending && <small>Pending reconciliation</small>}
+  </span>
+}
+
+const resultLabels = { failed: 'Failed', pending: 'Pending', accepted: 'Accepted', unknown: 'Unknown' }
+function ResultRow({ outcome, review, message }: RecordedAction & { message?: string }) {
+  const target = outcome?.target ?? review?.target
+  const status = outcome?.outcome || 'unknown'
+  return <article className="phone-action-result" data-outcome={status}>
+    <div><strong>{outcome?.label || review?.label || 'Action'}</strong><strong>{resultLabels[status]}</strong></div>
+    {target && <TargetRow target={target} />}
+    {review?.requestedReplicas !== undefined && <p>Replicas {review.currentReplicas ?? '?'} → {review.requestedReplicas}</p>}
+    <p role={message ? 'status' : undefined}>{message || outcome?.message}</p>
+    {outcome?.checkedAt && <small>Checked <time dateTime={outcome.checkedAt}>{formatWhen(outcome.checkedAt)}</time></small>}
+  </article>
+}
+
+function Deadline({ preview, label, expired }: { preview: ActionPreview; label: string; expired: boolean }) {
+  return <div className="phone-review-status" data-blocked={expired}>
+    <strong>{expired ? 'Review expired' : 'Version ' + preview.identity.resourceVersion}</strong>
+    {!expired && <time dateTime={preview.expiresAt}>{label}</time>}
+    {expired && <span role="alert">Cancel and preview again.</span>}
+  </div>
+}
+
 function TargetChoice({ reviewRef, preview, onSelect, onCancel }: ReviewProps & { onSelect: (target: ActionTarget) => void }) {
+  const deadline = useReviewDeadline(preview.expiresAt)
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const choices = preview.targets.filter(({ identity, kind }) =>
+    !term || [identity.name, identity.namespace, identity.uid, identity.context, kind].some(value => value.toLowerCase().includes(term)))
   return <section ref={reviewRef} tabIndex={-1} className="companion-action-confirmation" aria-label="Choose one action target">
     <h2>Choose one target</h2>
-    <p>Choose a single resource to review. This never runs a bulk action.</p>
-    <ul className="companion-container-list">
-      {preview.targets.map(target => <li key={target.identity.uid}>
-        <button type="button" onClick={() => onSelect(target)}>{target.kind}: {target.identity.name}</button>
-        <span>{target.identity.namespace || 'Cluster scoped'} · {target.identity.context}</span>
+    <Deadline preview={preview} {...deadline} />
+    <p>{preview.summary || preview.label} · This review never runs a bulk action.</p>
+    {preview.targets.length > 5 &&
+      <input type="search" aria-label="Find action target" placeholder="Filter targets or UIDs" autoCapitalize="off"
+        spellCheck={false} value={query} onChange={event => setQuery(event.target.value)} />}
+    <ul className="phone-action-targets">
+      {choices.map(target => <li key={target.identity.uid}>
+        <button type="button" disabled={deadline.expired}
+          aria-label={target.kind + ': ' + target.identity.name + ' · ' + (target.identity.namespace || 'Cluster scoped') + ' · ' + target.identity.context + ' · UID ' + target.identity.uid}
+          onClick={() => onSelect(target)}>
+          <TargetRow target={target} />
+        </button>
       </li>)}
     </ul>
+    {!choices.length && <p role="status">No matching targets.</p>}
     <button type="button" onClick={onCancel}>Cancel</button>
   </section>
 }
 
 function ActionConfirmation({ reviewRef, preview, onCancel, onConfirm }: ReviewProps & { onConfirm: () => void }) {
   const target = preview.targets[0]
+  const deadline = useReviewDeadline(preview.expiresAt)
   return <section ref={reviewRef} tabIndex={-1} className="companion-action-confirmation" aria-label={preview.label + ' confirmation'}>
     <h2>Confirm {preview.label}</h2>
+    <Deadline preview={preview} {...deadline} />
     <p>{preview.summary}</p>
-    <dl>
-      <dt>Context</dt><dd>{preview.identity.context}</dd>
-      <dt>Kind</dt><dd>{target.kind}</dd>
-      <dt>Namespace</dt><dd>{target.identity.namespace || 'Cluster scoped'}</dd>
-      <dt>Name</dt><dd>{target.identity.name}</dd>
-      <dt>UID</dt><dd>{target.identity.uid}</dd>
-    </dl>
+    {target.identity.uid !== preview.identity.uid && <p className="phone-action-source">From {preview.identity.resource}/{preview.identity.name} · UID {preview.identity.uid}</p>}
+    <TargetRow target={target} />
     {preview.currentReplicas !== undefined && <dl className="companion-vitals companion-replica-change">
       <div><dt>Current replicas</dt><dd>{preview.currentReplicas}</dd></div>
       <div><dt>Requested replicas</dt><dd>{preview.requestedReplicas}</dd></div>
@@ -137,7 +193,7 @@ function ActionConfirmation({ reviewRef, preview, onCancel, onConfirm }: ReviewP
     {preview.requestedReplicas === 0 && <p className="companion-warning">Scaling to zero stops every replica of this workload.</p>}
     <div className="companion-detail-actions">
       <button type="button" onClick={onCancel}>Cancel</button>
-      <button type="button" className="companion-danger" onClick={onConfirm}>Confirm {preview.label}</button>
+      <button type="button" className="companion-danger" disabled={deadline.expired} onClick={onConfirm}>Confirm {preview.label}</button>
     </div>
   </section>
 }

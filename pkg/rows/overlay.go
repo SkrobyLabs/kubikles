@@ -29,6 +29,7 @@ func (r OverlayRecord) equal(o OverlayRecord) bool {
 
 // OverlaySnapshot is one immutable state of a source.
 type OverlaySnapshot struct {
+	SourceLabel string
 	// Seq numbers the snapshots of one source within a context.
 	Seq uint64
 	// Available is nil until the source has been asked, then whether it could answer (the
@@ -55,6 +56,13 @@ func (s *OverlaySnapshot) AvailableState() *bool {
 	return s.Available
 }
 
+func (s *OverlaySnapshot) info() OverlayInfo {
+	if s == nil {
+		return OverlayInfo{}
+	}
+	return OverlayInfo{Available: s.Available, SourceLabel: s.SourceLabel}
+}
+
 // OverlayUpdate is what subscribers receive when a source publishes.
 type OverlayUpdate struct {
 	Snap *OverlaySnapshot
@@ -69,7 +77,8 @@ type OverlayUpdate struct {
 
 // OverlayInfo is the part of a source a view reports to its client.
 type OverlayInfo struct {
-	Available *bool `json:"available"`
+	SourceLabel string `json:"sourceLabel,omitempty"`
+	Available   *bool  `json:"available"`
 }
 
 type overlayKey struct{ context, name string }
@@ -228,7 +237,7 @@ func (h *OverlayHub) Demanded(contextName, name string) bool {
 // at a time is the caller's contract). It returns false, and delivers nothing, when the snapshot
 // equals the previous one.
 func (h *OverlayHub) Publish(contextName, name string, available *bool, records map[string]OverlayRecord) bool {
-	return h.publish(contextName, name, available, records, nil)
+	return h.publish(contextName, name, available, records, nil, "")
 }
 
 // Generation identifies the hub's state between Resets. A producer reads it before fetching and
@@ -242,10 +251,10 @@ func (h *OverlayHub) Generation() uint64 {
 // PublishAt is Publish that does nothing (and returns false) when the hub was Reset since gen was
 // read.
 func (h *OverlayHub) PublishAt(gen uint64, contextName, name string, available *bool, records map[string]OverlayRecord) bool {
-	return h.publish(contextName, name, available, records, &gen)
+	return h.publish(contextName, name, available, records, &gen, "")
 }
 
-func (h *OverlayHub) publish(contextName, name string, available *bool, records map[string]OverlayRecord, gen *uint64) bool {
+func (h *OverlayHub) publish(contextName, name string, available *bool, records map[string]OverlayRecord, gen *uint64, sourceLabel string) bool {
 	h.pubMu.Lock()
 	defer h.pubMu.Unlock()
 	h.mu.Lock()
@@ -256,7 +265,7 @@ func (h *OverlayHub) publish(contextName, name string, available *bool, records 
 	k := overlayKey{contextName, name}
 	e := h.entry(k)
 	prev := e.snap
-	next := &OverlaySnapshot{Available: available, Records: records}
+	next := &OverlaySnapshot{Available: available, Records: records, SourceLabel: sourceLabel}
 	if next.Records == nil {
 		next.Records = map[string]OverlayRecord{}
 	}
@@ -293,7 +302,7 @@ func diffSnapshots(prev, next *OverlaySnapshot) (up OverlayUpdate, changed bool)
 		return up, true
 	}
 	next.Seq = prev.Seq + 1
-	up.AvailabilityChanged = !sameBoolPtr(prev.Available, next.Available)
+	up.AvailabilityChanged = !sameBoolPtr(prev.Available, next.Available) || prev.SourceLabel != next.SourceLabel
 	for key, rec := range next.Records {
 		if old, ok := prev.Records[key]; !ok || !old.equal(rec) {
 			up.Changed = append(up.Changed, key)
@@ -316,6 +325,18 @@ func sameBoolPtr(a, b *bool) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// InvalidateMetrics rejects in-flight publications and delivers removals
+// to mounted views. Reset alone would leave the old cells visible.
+func (h *OverlayHub) InvalidateMetrics(contextName string) {
+	h.mu.Lock()
+	h.gen++
+	generation := h.gen
+	h.mu.Unlock()
+	for _, name := range []string{OverlayPodMetrics, OverlayNodeMetrics, OverlayNamespaceMetrics} {
+		h.PublishAt(generation, contextName, name, nil, nil)
+	}
 }
 
 // Reset forgets every snapshot (context switch): the next subscriber starts from "unknown".

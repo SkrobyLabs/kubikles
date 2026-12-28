@@ -11,7 +11,12 @@ export type CompanionRoute = {
   uid?: string
 }
 
-export type ListMemory = { search: string; scroll: number; problems?: boolean; anchor?: { uid: string; top: number } }
+export type ListPosition = { scroll: number; anchor?: { uid: string; top: number } }
+export type ListMemory = ListPosition & {
+  search: string
+  problems?: boolean
+  positions?: Partial<Record<'all' | 'issues', ListPosition>>
+}
 export type HistoryMemory = { route: CompanionRoute; list?: ListMemory }
 export type HistoryPort = Pick<History, 'back' | 'pushState' | 'replaceState'>
 

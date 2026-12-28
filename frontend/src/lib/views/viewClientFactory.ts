@@ -1,5 +1,6 @@
 import { bulkFetchBytes, getBulkCaps, peekBulkCaps, peekBulkInfo, setWorkerCallFetcher } from '../bulk/transport';
 import type { BulkCaps } from '../bulk/types';
+import { runBulkProbe } from '../bulk/probe';
 import type { PodTransition, ViewPatch, ViewSpec } from './protocol';
 import type { RowItem } from './rowItem';
 import { createDefaultTransport, getNoticeFeed, type NoticeFeed } from './transport';
@@ -757,7 +758,6 @@ async function defaultGetCaps(): Promise<BulkCaps> {
     if (c.enabled && c.probedAt === 0) {
         // The probe decides what this WebView can do; wait for it briefly rather than guess.
         try {
-            const { runBulkProbe } = await import('../bulk/probe');
             await Promise.race([runBulkProbe(), new Promise(r => setTimeout(r, PROBE_WAIT_MS))]);
         } catch {
             // keep whatever is known

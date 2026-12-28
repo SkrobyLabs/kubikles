@@ -17,8 +17,8 @@ import { defaultViewColumns } from '~/lib/views/viewColumns';
 import { buildSecretViewColumns } from './viewColumns';
 
 const SECRET_INITIAL_SORT = { key: 'age', direction: 'desc' };
-// Keys and Size are hidden by default; the backend reads secret data (for Size) only while that column is shown.
-const SECRET_VIEW_COLUMNS = defaultViewColumns('secrets', ['keys', 'size']);
+// Key count is available without enabling the more expensive Size column.
+const SECRET_VIEW_COLUMNS = defaultViewColumns('secrets', ['size']);
 const NO_DATA: any[] = [];
 
 export default function SecretList({ isVisible }: { isVisible: boolean }) {
@@ -57,15 +57,15 @@ export default function SecretList({ isVisible }: { isVisible: boolean }) {
         { key: 'namespace', label: 'Namespace', render: (item: any) => item.metadata?.namespace, getValue: secretSemantics.namespace.getValue },
         { key: 'type', label: 'Type', render: (item: any) => item.type, getValue: secretSemantics.type.getValue },
         { key: 'age', label: 'Age', render: (item: any) => formatAge(item.metadata?.creationTimestamp), getValue: secretSemantics.age.getValue },
-        // Hidden by default columns
         {
             key: 'keys',
             label: 'Keys',
-            defaultHidden: true,
+            filterType: 'numeric',
             render: (item: any) => {
                 const keys = Object.keys(item.data || {});
-                if (keys.length === 0) return <span className="text-gray-500">-</span>;
-                return <span title={keys.join('\n')}>{keys.length} key{keys.length > 1 ? 's' : ''}</span>;
+                const count = item.dataKeys ?? (item.data ? keys.length : null);
+                if (count == null) return <span className="text-gray-500">-</span>;
+                return <span title={keys.join('\n')}>{count} key{count !== 1 ? 's' : ''}</span>;
             },
             getValue: secretSemantics.keys.getValue,
         },
@@ -74,6 +74,7 @@ export default function SecretList({ isVisible }: { isVisible: boolean }) {
             label: 'Size',
             defaultHidden: true,
             render: (item: any) => {
+                if (!item.data) return <span title="Value sizes unavailable in metadata">—</span>;
                 // Secrets data is base64 encoded, so actual size is ~75% of stored size
                 return formatSecretSize(Object.values(item.data || {}).reduce((sum: any, v: any) => sum + (v?.length || 0), 0) as number);
             },

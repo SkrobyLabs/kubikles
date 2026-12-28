@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
     AdjustmentsHorizontalIcon, ArrowPathIcon, BoltIcon, ChevronRightIcon, CommandLineIcon, DevicePhoneMobileIcon,
-    DocumentCheckIcon, ExclamationTriangleIcon, FolderIcon, LinkIcon, LockClosedIcon, PlusIcon, PuzzlePieceIcon, ShieldCheckIcon, SparklesIcon,
+    DocumentCheckIcon, ExclamationTriangleIcon, FolderIcon, LinkIcon, LockClosedIcon, MagnifyingGlassIcon, PlusIcon, PuzzlePieceIcon, ShieldCheckIcon, SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { ALL_MENU_ITEMS, type MenuItemDef } from '~/constants/menuStructure';
 import AddPluginPanel from './AddPluginPanel';
@@ -13,7 +13,10 @@ import PluginCatalog, { VersionActions } from './PluginCatalog';
 import PluginReviewPanel, { type ReleaseSelection } from './PluginReviewPanel';
 import type { CatalogItem, ManagerState } from './usePluginManager';
 import { usePluginPreferences, usePlugins } from './PluginHost';
-import { disableEffect, permissionInfo, pluginState, versionLabel } from './pluginSettingsModel';
+import {
+    contribution, disableEffect, matchingPlugins, matchesState, permissionInfo,
+    pluginFilters, pluginSource, pluginState, versionLabel,
+} from './pluginSettingsModel';
 import type { PluginStatus } from './runtime';
 import './PluginSettings.css';
 
@@ -21,6 +24,7 @@ const otherIcons = new Map<string, MenuItemDef['icon']>([
     ['ai', SparklesIcon], ['companion', DevicePhoneMobileIcon],
     ['cert-viewer', DocumentCheckIcon], ['helm', ALL_MENU_ITEMS.helmreleases.icon],
     ['pod-files', FolderIcon], ['ingress-forwarding', ALL_MENU_ITEMS.ingressforwards.icon],
+    ['prometheus', ALL_MENU_ITEMS['metrics-overview'].icon], ['victoriametrics', ALL_MENU_ITEMS['metrics-overview'].icon],
 ]);
 
 function moveSwitch(event: KeyboardEvent<HTMLButtonElement>) {
@@ -56,6 +60,11 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
     const effect = disableEffect(id, plugin.local);
     const installed = item?.releases.find(r => r.version === plugin.local?.version && r.revision === plugin.local?.revision);
     const row = useRef<HTMLLIElement>(null);
+    const [reviewImpact, setReviewImpact] = useState(false);
+    const confirm = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        if (reviewImpact) confirm.current?.showModal();
+    }, [reviewImpact]);
     const canToggle = !locked && (enabled || !uiError);
     const canEditGrants = !locked && !uiError;
 
@@ -83,13 +92,18 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
                     <ChevronRightIcon aria-hidden className={`size-3.5 shrink-0 ${expanded ? 'rotate-90' : ''}`} />
                     <Icon aria-hidden className="size-[18px] shrink-0" />
                     <span>{name}
+                        {plugin.local && !plugin.local.version && <span className="plugin-version" aria-hidden>
+                            {pluginSource(plugin)} · {plugin.local.revision.slice(0, 12)}
+                        </span>}
                         {plugin.local?.version && <span className="plugin-version" aria-hidden>
                             {plugin.local.pinned ? 'Pinned · ' : ''}{versionLabel(plugin.local)}
                             {!plugin.local.pinned && item?.updateVersion && ' · Update available'}
                         </span>}
                     </span>
                 </button>
+                <span className="plugin-entry">{contribution(plugin)}</span>
                 <div className="plugin-grants">
+                    {!grants.length && <span className="plugin-no-grants" title="No configurable grants">—</span>}
                     {grants.map(({ key, allowed, label, detail, detailId }) => (
                         <label key={key} title={detail}>
                             <input type="checkbox" checked={allowed === true}
@@ -112,9 +126,31 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
                         aria-label={name} aria-checked={enabled}
                         aria-describedby={uid + '-status ' + uid + '-info'}
                         disabled={!canToggle} aria-disabled={!!saving || !canToggle}
-                        onKeyDown={moveSwitch} onClick={() => save()} />
+                        onKeyDown={moveSwitch} onClick={event => {
+                            if (saving) return;
+                            if (enabled && active && plugin.live && effect) {
+                                // WebKit doesn't focus buttons on a pointer click. Give the
+                                // modal an explicit return target before showing the review.
+                                event.currentTarget.focus({ preventScroll: true });
+                                setReviewImpact(true);
+                            } else void save();
+                        }} />
                 </div>
             </div>
+            {reviewImpact && enabled && active && plugin.live && effect && <dialog className="workspace-dialog plugin-impact" data-escape-scope
+                ref={confirm} onClose={() => setReviewImpact(false)} aria-labelledby={uid + '-question'} aria-describedby={uid + '-effect'}
+                onCancel={event => { event.preventDefault(); event.stopPropagation(); confirm.current?.close(); }}>
+                <header><h2 id={uid + '-question'}>Disable {name}?</h2></header>
+                <div id={uid + '-effect'} className="p-4 text-sm">
+                    <p>{effect}</p>
+                    <p className="mt-2">Settings and grants are kept. You can enable {name} again here.</p>
+                </div>
+                <footer>
+                    <button type="button" onClick={() => confirm.current?.close()}>Cancel</button>
+                    <button type="button" className="workspace-primary" disabled={!!saving || !canToggle}
+                        onClick={() => { confirm.current?.close(); void save(); }}>Disable plugin</button>
+                </footer>
+            </dialog>}
             <div id={uid + '-info'} className="plugin-notes">
                 <span className="sr-only">{plugin.live ? 'Applies immediately.' : 'Applies after restart.'}</span>
                 {plugin.local?.version && <span className="sr-only">{plugin.local.pinned ? 'Pinned to ' : ''}Version {plugin.local.version}</span>}
@@ -123,7 +159,8 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
                     {uiError && plugin.active && ' The backend is still active.'}</p>}
                 {pending && <p className="plugin-warning flex items-center gap-1.5" role="status">
                     <ArrowPathIcon className="size-3.5" aria-hidden />
-                    {enabled ? 'Restart to enable' : 'Restart to disable'}
+                    <span>{enabled ? 'Restart to enable' : 'Restart to disable'}</span>
+                    {!enabled && effect && <span>{effect}</span>}
                 </p>}
                 {failed && <p role="alert" className="plugin-error">{error.message}</p>}
                 {saving === id && <span role="status" className="sr-only">Saving {name}…</span>}
@@ -133,6 +170,7 @@ function PluginRow({ plugin, expanded, toggle, sharedPolicy, onRemoved, item, re
                 {expanded && (plugin.local?.download ? <DownloadActions plugin={plugin} review={review} />
                     : item && <VersionActions plugin={plugin} item={item} review={review} />)}
                 <dl>
+                    <div><dt>Contributes</dt><dd>{contribution(plugin)}</dd></div>
                     <LocalDetails plugin={plugin} />
                     {installed && <div><dt>Release notes</dt><dd>{installed.notes}</dd></div>}
                     {!plugin.local && <div><dt>Source</dt><dd>Built into Kubikles · Updates with the app</dd></div>}
@@ -160,9 +198,9 @@ const groups = [
         includes: (p: PluginStatus) => !!p.local?.version && !p.local.download },
     { title: 'Imported', hint: 'File and Git imports are updated manually', Icon: FolderIcon,
         includes: (p: PluginStatus) => !!p.local && !p.local.version },
-    { title: 'Live', hint: 'Changes apply immediately', Icon: BoltIcon,
+    { title: 'Live', hint: 'Bundled · Changes apply immediately', Icon: BoltIcon,
         includes: (p: PluginStatus) => !p.local && p.live },
-    { title: 'On restart', hint: 'Changes apply next time Kubikles opens', Icon: ArrowPathIcon,
+    { title: 'On restart', hint: 'Bundled · Changes apply next time Kubikles opens', Icon: ArrowPathIcon,
         includes: (p: PluginStatus) => !p.local && !p.live },
 ];
 
@@ -175,6 +213,9 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
 }) {
     const { errors } = usePlugins();
     const { plugins, saving } = usePluginPreferences();
+    const [query, setQuery] = useState('');
+    const [source, setSource] = useState('');
+    const [filter, setFilter] = useState('');
     const [showUpdates, setShowUpdates] = useState(false);
     const [detail, setDetail] = useState<Detail>();
     const [message, setMessage] = useState('');
@@ -194,9 +235,13 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
     const expanded = (id: string) => searching ? !collapsed.includes(id) : open.includes(id);
     const toggle = (id: string) => (searching ? setCollapsed : setOpen)(ids =>
         ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
-    const visible = plugins.filter(p => !searching || matches.includes(p.id))
+    const scoped = query.trim() ? matchingPlugins(plugins, query, catalog) : undefined;
+    const filtered = !searching && !!(scoped || source || filter);
+    const visible = plugins.filter(p => searching ? matches.includes(p.id) :
+        (!scoped || scoped.includes(p.id)) && (!source || pluginSource(p) === source) && matchesState(p, filter))
         .sort((a, b) => a.name.localeCompare(b.name));
-    const discoveries = searching ? catalog.filter(item => matches.includes(item.id)
+    const discoveryIds = searching ? matches : (!filter && (!source || source === 'Catalog')) ? scoped : undefined;
+    const discoveries = discoveryIds ? catalog.filter(item => discoveryIds.includes(item.id)
         && !plugins.some(p => p.id === item.id)) : [];
     const active = plugins.filter(p => pluginState(p).active).length;
     const pending = plugins.filter(p => pluginState(p).pending).length;
@@ -215,7 +260,14 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
         }
     }, [open, searching, plugins]);
 
+    function resetFilters() {
+        setQuery('');
+        setFilter('');
+        setSource('');
+    }
+
     function loaded(id?: string, notice = '') {
+        resetFilters();
         clearSearch?.();
         setDetail(undefined);
         setShowUpdates(false);
@@ -265,7 +317,7 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
                 </div>}
             </header>
             {detail === 'advanced' ? <AdvancedPluginSources onCancel={closeDetail} onInstalled={installed}
-                readOnlyReason={manager?.readOnlyReason} onRescan={() => loaded(undefined, 'Plugins folder rescanned.')} />
+                folder={manager?.folder} readOnlyReason={manager?.readOnlyReason} onRescan={() => loaded(undefined, 'Plugins folder rescanned.')} />
                 : detail === 'add' ? <AddPluginPanel onCancel={closeDetail} onInstalled={installed}
                     items={catalog.filter(item => !!item.latest)} manage={loaded} />
                     : detail && <PluginReviewPanel {...('item' in detail ? { release: detail } : { manual: detail })}
@@ -281,25 +333,50 @@ export default function PluginSettings({ matches, clearSearch, desktop }: {
                 {manager?.problems?.map(problem => <p key={problem} role="alert" className="plugin-feedback plugin-warning">{problem}</p>)}
                 {message && <p role="status" className="plugin-feedback text-text">{message}</p>}
                 <div>
+                    {!searching && <div className="plugin-find">
+                        <label className="plugin-filter">
+                            <MagnifyingGlassIcon className="size-4 shrink-0" aria-hidden />
+                            <input type="search" aria-label="Find plugins" placeholder="Find by task, page or permission…"
+                                value={query} onChange={event => setQuery(event.currentTarget.value)}
+                                data-escape-scope={query ? '' : undefined}
+                                onKeyDown={event => {
+                                    if (event.key === 'Escape' && query) {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        setQuery('');
+                                    }
+                                }} />
+                        </label>
+                        <select aria-label="Plugin source" value={source} onChange={event => setSource(event.currentTarget.value)}>
+                            <option value="">All sources</option>
+                            {['Bundled', 'URL', 'Catalog', 'File', 'Git'].map(value => <option key={value}>{value}</option>)}
+                        </select>
+                        <select aria-label="Plugin status" value={filter} onChange={event => setFilter(event.currentTarget.value)}>
+                            <option value="">All states</option>
+                            {pluginFilters.map(value => <option key={value}>{value}</option>)}
+                        </select>
+                        {filtered ? <>
+                            <button className="plugin-back" type="button" onClick={resetFilters}>Clear filters</button>
+                            <span role="status">{visible.length} installed · {discoveries.length} available</span>
+                        </> : plugins.some(plugin => !plugin.readOnlyReason) && <span className="ml-auto">Changes save automatically</span>}
+                    </div>}
                     {!searching && showUpdates && updates > 0 &&
                         <PluginCatalog items={catalog} updates review={setDetail} manage={loaded} />}
-                    {searching && !!discoveries.length &&
+                    {!!discoveries.length &&
                         <PluginCatalog items={discoveries} search review={setDetail} manage={loaded} />}
                     {!visible.length && !hostErrors.length && !discoveries.length && <p className="py-6 text-sm text-center">
-                        {searching ? 'No matching plugins.' : 'No plugins available.'}
+                        {(searching || filtered) ? 'No matching plugins.' : 'No plugins available.'}
                     </p>}
                     {visible.length > 0 && <>
-                        {!message && <p className="mt-1 mb-3 text-[13px] flex flex-wrap gap-x-3 items-center">
-                            {sharedPolicy && <span className="inline-flex items-center gap-1.5 text-text">
+                        {sharedPolicy && !message && <p className="mt-1 mb-3 text-[13px] flex flex-wrap gap-x-3 items-center">
+                            <span className="inline-flex items-center gap-1.5 text-text">
                                 <LockClosedIcon aria-hidden className="size-4" />{sharedPolicy}
-                            </span>}
-                            {plugins.every(plugin => plugin.readOnlyReason)
-                                ? 'Select a plugin to inspect its settings and permissions.'
-                                : 'Permissions and switches save automatically. Turning off a plugin keeps its settings.'}
+                            </span>
+                            Select a plugin to inspect its settings and permissions.
                         </p>}
                         <div className="plugin-list">
                             <div className="plugin-grid plugin-columns" aria-hidden>
-                                <span>Plugin</span><span>Permissions</span><span>Active now</span><span className="text-center">Enabled</span>
+                                <span>Plugin</span><span className="plugin-entry">Contributes</span><span>Permissions</span><span>Active now</span><span className="text-center">Enabled</span>
                             </div>
                             {groups.map(({ title, hint, Icon, includes }) => {
                                 const rows = visible.filter(includes);

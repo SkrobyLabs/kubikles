@@ -353,8 +353,21 @@ func (c *PodFileTarget) DownloadFiles(ctx context.Context, basePath string, name
 	return nil
 }
 
+// Keep existing files at extraction too, in case a name appeared between
+// refreshing the directory and streaming the archive.
+func extractUpload(directory string, compressed, overwrite bool) []string {
+	flags := "-x"
+	if compressed {
+		flags += "z"
+	}
+	if !overwrite {
+		flags += "k"
+	}
+	return []string{"tar", flags + "f", "-", "-C", directory}
+}
+
 // UploadFile uploads a local file to a pod
-func (c *PodFileTarget) UploadFile(ctx context.Context, localPath, remotePath string, progress ProgressCallback) error {
+func (c *PodFileTarget) UploadFile(ctx context.Context, localPath, remotePath string, overwrite bool, progress ProgressCallback) error {
 	// Open local file
 	localFile, err := os.Open(localPath)
 	if err != nil {
@@ -392,7 +405,7 @@ func (c *PodFileTarget) UploadFile(ctx context.Context, localPath, remotePath st
 
 	// Extract tar in the target directory
 	targetDir := path.Dir(remotePath)
-	cmd := []string{"tar", "xf", "-", "-C", targetDir}
+	cmd := extractUpload(targetDir, false, overwrite)
 
 	// Create progress reader
 	pr := &progressReader{
@@ -422,7 +435,7 @@ func (c *PodFileTarget) UploadFile(ctx context.Context, localPath, remotePath st
 }
 
 // UploadFolder uploads a local folder to a pod as tar
-func (c *PodFileTarget) UploadFolder(ctx context.Context, localPath, remotePath string, progress ProgressCallback) error {
+func (c *PodFileTarget) UploadFolder(ctx context.Context, localPath, remotePath string, overwrite bool, progress ProgressCallback) error {
 	// Create tar.gz of the local folder
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
@@ -439,7 +452,7 @@ func (c *PodFileTarget) UploadFolder(ctx context.Context, localPath, remotePath 
 	gw.Close()
 
 	// Extract in target directory
-	cmd := []string{"tar", "-xzf", "-", "-C", remotePath}
+	cmd := extractUpload(remotePath, true, overwrite)
 
 	pr := &progressReader{
 		reader:    &buf,
@@ -839,4 +852,95 @@ func addToTarWalk(tw *tar.Writer, srcPath, basePath string) error {
 
 	_, err = io.Copy(tw, file)
 	return err
+}
+
+// VerifyIdentity checks the captured client before probing or acting. Mount
+// permissions are read from the actual pod, never inferred from file mode.
+func (c *PodFileTarget) VerifyIdentity(ctx context.Context, uid, filePath string, write, preview bool) error {
+	if !usableUID(uid) || c.clientset == nil || c.namespace == "" || c.pod == "" || c.container == "" {
+		return fmt.Errorf("missing pod identity")
+	}
+	if !path.IsAbs(filePath) || path.Clean(filePath) != filePath || (write && filePath == "/") {
+		return fmt.Errorf("invalid pod path")
+	}
+	pod, err := c.clientset.CoreV1().Pods(c.namespace).Get(ctx, c.pod, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	if string(pod.UID) != uid || pod.DeletionTimestamp != nil {
+		return fmt.Errorf("pod was replaced or is terminating. Reopen Files")
+	}
+	for _, containers := range [][]corev1.Container{pod.Spec.InitContainers, pod.Spec.Containers} {
+		for _, container := range containers {
+			if container.Name == c.container {
+				return verifyMountAccess(pod, container, filePath, write, preview)
+			}
+		}
+	}
+	return fmt.Errorf("container is no longer in this pod")
+}
+
+func verifyMountAccess(pod *corev1.Pod, container corev1.Container, filePath string, write, preview bool) error {
+	if !write && !preview {
+		return nil
+	}
+	readOnly := container.SecurityContext != nil && container.SecurityContext.ReadOnlyRootFilesystem != nil && *container.SecurityContext.ReadOnlyRootFilesystem
+	sensitive := false
+	longest := 0
+	for _, mount := range container.VolumeMounts {
+		base := path.Clean(mount.MountPath)
+		if write && (base == filePath || strings.HasPrefix(base, filePath+"/")) {
+			return fmt.Errorf("cannot change a mount point or its parent")
+		}
+		if len(base) <= longest || (base != "/" && base != filePath && !strings.HasPrefix(filePath, base+"/")) {
+			continue
+		}
+		longest = len(base)
+		readOnly = mount.ReadOnly
+		sensitive = false
+		for _, volume := range pod.Spec.Volumes {
+			if volume.Name != mount.Name {
+				continue
+			}
+			sensitive = volume.Secret != nil || volume.Projected != nil
+			readOnly = readOnly || sensitive || volume.ConfigMap != nil || volume.DownwardAPI != nil ||
+				(volume.PersistentVolumeClaim != nil && volume.PersistentVolumeClaim.ReadOnly)
+		}
+	}
+	if write && readOnly {
+		return fmt.Errorf("read-only filesystem")
+	}
+	if preview && sensitive {
+		return fmt.Errorf("preview unavailable for Secret and projected volumes")
+	}
+	return nil
+}
+
+// Drain excess bytes without retaining them. A container's head command
+// is not guaranteed to implement its byte limit.
+type previewPrefix struct{ data []byte }
+
+func (p *previewPrefix) Write(b []byte) (int, error) {
+	n := min(len(b), 8193-len(p.data))
+	p.data = append(p.data, b[:n]...)
+	return len(b), nil
+}
+
+// PreviewText reads a small prefix only on an explicit user request. Bound
+// both the requested bytes and the duration, including for special files.
+func (c *PodFileTarget) PreviewText(ctx context.Context, filePath string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	var prefix previewPrefix
+	if err := c.execInPodStream(ctx, []string{"head", "-c", "8193", filePath}, nil, &prefix, io.Discard); err != nil {
+		return "", fmt.Errorf("text preview unavailable")
+	}
+	text := string(prefix.data)
+	if strings.IndexByte(text, 0) >= 0 {
+		return "", fmt.Errorf("binary preview unavailable")
+	}
+	if len(text) > 8192 {
+		return strings.ToValidUTF8(text[:8192], "") + "\n… (first 8 KiB)", nil
+	}
+	return strings.ToValidUTF8(text, "�"), nil
 }

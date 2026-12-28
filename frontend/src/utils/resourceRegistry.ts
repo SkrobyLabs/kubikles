@@ -36,6 +36,7 @@ import {
     GetResourceQuotaYaml, UpdateResourceQuotaYaml,
     GetLimitRangeYaml, UpdateLimitRangeYaml,
     GetEndpointsYaml, UpdateEndpointsYaml,
+    GetEndpointSliceYaml, UpdateEndpointSliceYaml,
     GetValidatingWebhookConfigurationYaml, UpdateValidatingWebhookConfigurationYaml,
     GetMutatingWebhookConfigurationYaml, UpdateMutatingWebhookConfigurationYaml,
     GetPriorityClassYaml, UpdatePriorityClassYaml,
@@ -255,6 +256,13 @@ const registry: Record<string, ResourceDefinition> = {
         namespaced: true,
         getYaml: (namespace: string, name: string) => GetLimitRangeYaml(namespace, name),
         updateYaml: (namespace: string, name: string, content: string) => UpdateLimitRangeYaml(namespace, name, content),
+    },
+    endpointslice: {
+        kind: 'EndpointSlice',
+        plural: 'endpointslices',
+        namespaced: true,
+        getYaml: (namespace: string, name: string) => GetEndpointSliceYaml(namespace, name),
+        updateYaml: (namespace: string, name: string, content: string) => UpdateEndpointSliceYaml(namespace, name, content),
     },
     endpoints: {
         kind: 'Endpoints',

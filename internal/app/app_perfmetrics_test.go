@@ -96,3 +96,13 @@ func TestRecordWatcherEventConcurrentWithMetricsReads(t *testing.T) {
 		t.Fatalf("total = %d, want %d", m.Activity.TotalEvents, writers*perWriter)
 	}
 }
+
+func TestPerformanceReflectsGoLimit(t *testing.T) {
+	m := newPerfApp().GetPerformanceMetrics()
+	if want := debugMemoryLimit(); m.Memory.SoftLimit != want {
+		t.Fatalf("reported soft limit %d, want %d", m.Memory.SoftLimit, want)
+	}
+	if m.Memory.Sys < m.Memory.HeapReleased {
+		t.Fatalf("inconsistent memory counters: %+v", m.Memory)
+	}
+}

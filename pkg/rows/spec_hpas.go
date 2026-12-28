@@ -65,6 +65,13 @@ func hpasSpec() *Spec {
 			// A number once the controller reports replicas, the dash before. Select filters see no
 			// value for the numbers (the legacy filter value of a number is empty).
 			{Key: "replicas", Kind: KindString, CellType: "number | string", FilterType: FilterSelect, Cell: hpaReplicas},
+			{Key: "desired", Kind: KindNumber, CellType: "number", FilterType: FilterNumeric,
+				Cell: func(r *Row) interface{} {
+					if h := hpaObj(r); h != nil {
+						return numberCell(int(h.Status.DesiredReplicas))
+					}
+					return nil
+				}},
 			ageColumn(creationAge),
 		},
 		Search: append(commonSearchFields(),

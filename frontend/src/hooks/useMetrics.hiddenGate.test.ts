@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // windowVisibility module runs against a fake document.
 const runner = vi.hoisted(() => ({ slots: [] as any[], index: 0, effects: [] as Array<() => void> }));
 const mocks = vi.hoisted(() => ({
-    podMetrics: vi.fn(), nodeMetrics: vi.fn(), detect: vi.fn(),
+    podMetrics: vi.fn(), nodeMetrics: vi.fn(), revision: 0,
     context: { currentContext: 'ctx' } as any,
     config: {} as Record<string, any>,
 }));
@@ -47,13 +47,10 @@ vi.mock('../context', () => ({
     useK8s: () => mocks.context,
     useConfig: () => ({ getConfig: (key: string) => mocks.config[key] }),
 }));
+vi.mock('./useMetricSources', () => ({ useMetricsRevision: () => mocks.revision }));
 vi.mock('wailsjs/go/app/App', () => ({
-    GetPodMetrics: mocks.podMetrics, GetPodMetricsFromPrometheus: vi.fn(),
-    GetNodeMetrics: mocks.nodeMetrics, GetNodeMetricsFromPrometheus: vi.fn(),
-    DetectPrometheus: mocks.detect,
+    GetLivePodMetrics: mocks.podMetrics, GetLiveNodeMetrics: mocks.nodeMetrics,
 }));
-vi.mock('wailsjs/go/models', () => ({ k8s: {} }));
-
 type Handler = () => void;
 function installDom(visible: boolean) {
     const handlers: Record<string, Set<Handler>> = {};
@@ -87,6 +84,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     mocks.podMetrics.mockResolvedValue({ available: true, metrics: [] });
     mocks.nodeMetrics.mockResolvedValue({ available: true, metrics: [] });
+    mocks.revision = 0;
     mocks.config = { 'kubernetes.metricsPollIntervalMs': 30000, 'metrics.preferredSource': 'k8s' };
 });
 
@@ -157,6 +155,26 @@ describe.each(cases)('$name visibility gate', ({ path, hookName, fn }) => {
         dom.set(true);
         await flush();
         expect(fn()).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects a late poll and clears the previous source on a provider change', async () => {
+        installDom(true);
+        const hook = await load();
+        let finish!: (value: any) => void;
+        fn().mockResolvedValueOnce({ available: true, source: 'prometheus', metrics: [] })
+            .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValueOnce({ available: false, error: 'Permission revoked' });
+        const read = () => render(() => hook(true, true, true));
+        read();
+        await flush();
+        expect(read().source).toBe('prometheus');
+        vi.advanceTimersByTime(30_000);
+        mocks.revision++;
+        expect(read().source).toBe(null);
+        await flush();
+        finish({ available: true, source: 'prometheus', metrics: [] });
+        await flush();
+        expect(read()).toMatchObject({ available: false, source: null, error: 'Permission revoked' });
     });
 
     it('does nothing while the consumer is not ready', async () => {

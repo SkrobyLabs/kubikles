@@ -1,42 +1,71 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useConfig } from '~/context';
-import { useUI } from '~/context';
-import { XMarkIcon, ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import ConfigSidebar from './ConfigSidebar';
+import SidebarLayoutEditor from './fields/SidebarLayoutEditor';
 import ConfigSection from './ConfigSection';
 import { PluginBoundary } from '~/plugins/PluginBoundary';
 import PluginSettings from '~/plugins/PluginSettings';
 import { usePlugins } from '~/plugins/PluginHost';
 import { matchingPlugins } from '~/plugins/pluginSettingsModel';
 import { usePluginManager } from '~/plugins/usePluginManager';
-import { useSettingsPlugins, useSettingsSchema } from '~/plugins/config';
-import { searchFields, getModifiedFields } from '~/config/configSchema';
+import { useSettingsPlugins } from '~/plugins/config';
+import { searchFields } from '~/config/configSchema';
+import SettingsHeader, { type Navigate } from './SettingsHeader';
+import PerformancePreview from './PerformancePreview';
+import AppearancePreview from './AppearancePreview';
+import KubernetesSettings from './KubernetesSettings';
+import AppPreview from './AppPreview';
+import LogPreview from './LogPreview';
+import DebugPreview from './DebugPreview';
+import type { PreferenceSource } from './usePreferences';
 
-export default function ConfigEditorUI({ onSwitchMode }: any) {
-    const { config, setConfig, resetConfig, closeConfigEditor, configEditorTarget } = useConfig();
-    const { openModal, closeModal } = useUI();
+export default function ConfigEditorUI({ source, navigate, path }: { source: PreferenceSource; navigate: Navigate; path?: string }) {
+    const { configEditorTarget } = useConfig();
+    const initial = path?.startsWith('ui.sidebar.') ? 'sidebar' : path?.split('.')[0];
+    const targetRef = useRef(configEditorTarget);
+    const content = useRef<HTMLDivElement>(null);
+    const { schema, values, change, changes } = source;
+    const navigation = { ...schema, sidebar: { _meta: { label: 'Sidebar' } } };
     const active = useSettingsPlugins();
-    const schema = useSettingsSchema();
-    const sections = Object.keys(schema).sort();
     const [activeSection, setActiveSection] = useState(() => {
         const target = configEditorTarget?.section;
-        return target && sections.includes(target) ? target : sections[0];
+        if (initial && Object.prototype.hasOwnProperty.call(navigation, initial)) return initial;
+        return target && Object.prototype.hasOwnProperty.call(navigation, target) ? target : 'app';
     });
-
-    // Follow deep links (openConfigEditor({ section, provider })) while the editor is open
-    useEffect(() => {
-        const target = configEditorTarget?.section;
-        if (target && Object.prototype.hasOwnProperty.call(schema, target)) {
-            setActiveSection(target);
-        }
-    }, [configEditorTarget, schema]);
-    const [saved, setSaved] = useState(false);
+    const [modified, setModified] = useState(0);
     const [searchTerm, setSearchTerm] = useState('');
-    const [showSearch, setShowSearch] = useState(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const clearSearch = useCallback(() => setSearchTerm(''), []);
 
-    // Plugin switches live outside the JSON editor. Include them in the same
-    // search without adding fictitious fields to the configuration schema.
+    useEffect(() => {
+        if (targetRef.current === configEditorTarget) return;
+        targetRef.current = configEditorTarget;
+        const target = configEditorTarget?.section;
+        if (target && Object.prototype.hasOwnProperty.call(navigation, target)) {
+            setActiveSection(target);
+            setSearchTerm('');
+        }
+    }, [configEditorTarget]);
+
+    useEffect(() => {
+        if (!path || !content.current) return;
+        const row = path.startsWith('ui.sidebar.') ? 'ui.sidebar.layout' : path;
+        const container = content.current;
+        const find = () => {
+            const match = [...container.querySelectorAll<HTMLElement>('[data-setting]')].find(el => el.dataset.setting === row);
+            if (!match) return false;
+            match.scrollIntoView({ block: 'center' });
+            match.tabIndex = -1;
+            match.focus({ preventScroll: true });
+            return true;
+        };
+        if (find()) return;
+        const observer = new MutationObserver(() => { if (find()) observer.disconnect(); });
+        observer.observe(container, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [path]);
+
     const { statuses } = usePlugins();
     const pluginManager = usePluginManager(statuses, activeSection === 'plugins' || !!searchTerm.trim());
     const catalog = pluginManager?.manager?.catalog;
@@ -44,6 +73,11 @@ export default function ConfigEditorUI({ onSwitchMode }: any) {
         const term = searchTerm.trim();
         if (!term) return null;
         const found = searchFields(term, schema) ?? {};
+        if (found.ui?.some(key => key.startsWith('sidebar.'))) {
+            found.ui = found.ui.filter(name => !name.startsWith('sidebar.'));
+            if (!found.ui.length) delete found.ui;
+            found.sidebar = ['*'];
+        }
         if (!found.plugins) {
             const matches = matchingPlugins(statuses, term, catalog);
             if (matches.length) found.plugins = matches;
@@ -51,233 +85,89 @@ export default function ConfigEditorUI({ onSwitchMode }: any) {
         return found;
     }, [searchTerm, schema, statuses, catalog]);
 
-    // Auto-save on field change
-    const handleFieldChange = useCallback((path: any, value: any) => {
-        setConfig(path, value);
-        setSaved(true);
-    }, [setConfig]);
-
-    // Clear saved indicator after brief delay
+    const onFieldChange = useCallback((path: string, value: unknown) => {
+        change(path, value);
+        setModified(n => n + 1);
+    }, [change]);
     useEffect(() => {
-        if (saved) {
-            const timer = setTimeout(() => setSaved(false), 1500);
-            return () => clearTimeout(timer);
-        }
-    }, [saved]);
+        if (!modified) return;
+        const timer = setTimeout(() => setModified(0), 1600);
+        return () => clearTimeout(timer);
+    }, [modified]);
 
-    // Cmd+F to open search
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
-                e.preventDefault();
-                setShowSearch(true);
-                requestAnimationFrame(() => searchInputRef.current?.select());
+        const key = (event: KeyboardEvent) => {
+            if (document.querySelector('.preference-reset-dialog[open]')) return;
+            if ((event.metaKey || event.ctrlKey) && event.key === 'f') {
+                event.preventDefault();
+                event.stopPropagation();
+                searchInputRef.current?.select();
             }
-            if (e.key === 'Escape' && showSearch) {
-                // Let an open inline chooser handle Escape before clearing the search.
-                if (e.target instanceof Element && e.target.closest('[data-escape-scope]')) return;
-                // Clear the search before Escape can dismiss the dialog.
-                e.preventDefault();
-                e.stopPropagation();
-                setShowSearch(false);
-                setSearchTerm('');
+            if (event.key === 'Escape' && searchTerm) {
+                if ((event.target instanceof Element && event.target.closest('[data-escape-scope]')) || document.querySelector('.arrange[data-dragging]')) return;
+                event.preventDefault();
+                event.stopPropagation();
+                clearSearch();
             }
         };
+        window.addEventListener('keydown', key, true);
+        return () => window.removeEventListener('keydown', key, true);
+    }, [searchTerm, clearSearch]);
 
-        window.addEventListener('keydown', handleKeyDown, true);
-        return () => window.removeEventListener('keydown', handleKeyDown, true);
-    }, [showSearch]);
-
-    // Auto-select first matching section when search changes
     useEffect(() => {
-        if (searchResults) {
-            const matchingSections = Object.keys(searchResults);
-            if (matchingSections.length > 0 && !matchingSections.includes(activeSection)) {
-                setActiveSection(matchingSections[0]);
-            }
-        }
+        if (!searchResults) return;
+        const matches = Object.keys(searchResults);
+        if (matches.length && !matches.includes(activeSection)) setActiveSection(matches[0]);
     }, [searchResults, activeSection]);
 
     const plugin = active.find(p => p.id === activeSection);
     const Section = plugin?.settings?.Section;
-    const sectionProps = { config, onFieldChange: handleFieldChange, searchResults, editorTarget: configEditorTarget };
+    const sectionProps = { config: values, onFieldChange, searchResults, editorTarget: configEditorTarget, focusPath: path };
     const noMatches = !!searchResults && Object.keys(searchResults).length === 0;
+    const preview = activeSection === 'app' ? <AppPreview/> :
+        activeSection === 'debug' ? <DebugPreview/> :
+        activeSection === 'logs' ? <LogPreview/> :
+        activeSection === 'performance' ? <PerformancePreview/> :
+        activeSection === 'ui' ? <AppearancePreview zoom={values.ui.zoomLevel} editMenu={() => {
+            clearSearch();
+            setActiveSection('sidebar');
+        }}/> : null;
 
-    const handleReset = () => {
-        const modifiedFields = getModifiedFields(config, schema);
-
-        if (modifiedFields.length === 0) {
-            openModal({
-                title: 'No Changes',
-                content: 'All settings are already at their default values.',
-                confirmText: 'OK',
-                confirmStyle: 'primary',
-                onConfirm: closeModal
-            });
-            return;
-        }
-
-        const formatValue = (val: any) => {
-            if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-            return String(val);
-        };
-
-        const content = (
-            <div className="space-y-3">
-                <p>The following settings will be reset to defaults:</p>
-                <ul className={`space-y-1 text-sm ${modifiedFields.length > 10 ? 'max-h-64 overflow-y-auto pr-2' : ''}`}>
-                    {modifiedFields.map(({ path, label, currentValue, defaultValue }) => (
-                        <li key={path} className="flex items-center gap-2">
-                            <span className="text-text">{label}:</span>
-                            <span className="text-red-400 line-through">{formatValue(currentValue)}</span>
-                            <span className="text-gray-500">→</span>
-                            <span className="text-green-400">{formatValue(defaultValue)}</span>
-                        </li>
-                    ))}
-                </ul>
+    return <div className="settings-workspace">
+        <SettingsHeader navigate={navigate} mode="ui">
+            <div className="settings-search">
+                <MagnifyingGlassIcon/>
+                <input ref={searchInputRef} type="text" value={searchTerm} aria-label="Search settings"
+                    placeholder="Search settings  (⌘/Ctrl F)" onChange={e => setSearchTerm(e.target.value)}
+                    autoComplete="off" spellCheck="false" data-form-type="other"/>
+                {searchTerm && <button aria-label="Clear search" onClick={clearSearch}><XMarkIcon/></button>}
             </div>
-        );
-
-        openModal({
-            title: 'Reset to Defaults',
-            content,
-            confirmText: 'Reset',
-            confirmStyle: 'danger',
-            onConfirm: () => {
-                resetConfig();
-                closeModal();
-            }
-        });
-    };
-
-    const clearSearch = () => {
-        setSearchTerm('');
-        setShowSearch(false);
-    };
-
-    return (
-        <div className="h-full flex flex-col bg-background">
-            {/* Header */}
-            <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-2 border-b border-border bg-surface shrink-0">
-                <h2 className="text-sm font-semibold text-text">Settings</h2>
-                <div className="flex flex-wrap items-center gap-3">
-                    {/* Save feedback */}
-                    {saved && (
-                        <span className="text-sm text-green-400">Saved</span>
-                    )}
-
-                    {/* Search */}
-                    {showSearch || activeSection === 'plugins' ? (
-                        <div className="relative">
-                            <MagnifyingGlassIcon className="w-4 h-4 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2" />
-                            <input
-                                ref={searchInputRef}
-                                type="text"
-                                value={searchTerm}
-                                aria-label="Search settings"
-                                onChange={e => {
-                                    setShowSearch(true);
-                                    setSearchTerm(e.target.value);
-                                }}
-                                placeholder="Search settings..."
-                                className="w-48 pl-8 pr-8 py-1 text-sm bg-background border border-border rounded text-text focus:outline-none focus:border-primary"
-                                autoComplete="off"
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck="false"
-                                data-form-type="other"
-                            />
-                            {searchTerm && (
-                                <button
-                                    aria-label="Clear search"
-                                    onClick={clearSearch}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
-                                >
-                                    <XMarkIcon className="w-4 h-4" />
-                                </button>
-                            )}
-                        </div>
-                    ) : (
-                        <button
-                            onClick={() => {
-                                setShowSearch(true);
-                                setTimeout(() => searchInputRef.current?.focus(), 0);
-                            }}
-                            className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
-                            aria-label="Search settings"
-                            title="Search (⌘F)"
-                        >
-                            <MagnifyingGlassIcon className="w-4 h-4" />
-                        </button>
-                    )}
-
-                    {/* Mode Toggle */}
-                    <div className="flex items-center bg-background rounded overflow-hidden text-xs">
-                        <button
-                            className="px-3 py-1.5 bg-primary text-white"
-                        >
-                            UI
-                        </button>
-                        <button
-                            onClick={() => onSwitchMode('flat')}
-                            className="px-3 py-1.5 text-gray-400 hover:text-white transition-colors"
-                        >
-                            Flat
-                        </button>
-                        <button
-                            onClick={() => onSwitchMode('json')}
-                            className="px-3 py-1.5 text-gray-400 hover:text-white transition-colors"
-                        >
-                            JSON
-                        </button>
-                    </div>
-
-                    <div className="w-px h-5 bg-border" />
-
-                    {/* Actions */}
-                    <button
-                        onClick={handleReset}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-                    >
-                        <ArrowPathIcon className="w-4 h-4" />
-                        Reset
-                    </button>
-                    <button
-                        aria-label="Close Settings"
-                        onClick={closeConfigEditor}
-                        className="p-1.5 rounded text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
-                    >
-                        <XMarkIcon className="w-5 h-5" />
-                    </button>
-                </div>
-            </div>
-
-            {/* Content: Sidebar + Section */}
-            <div className="flex-1 flex overflow-hidden">
-                <ConfigSidebar
-                    schema={schema}
-                    activeSection={activeSection}
-                    onSectionChange={setActiveSection}
-                    searchResults={searchResults}
-                />
-                {noMatches && (
-                    <div className="flex-1 text-sm text-text py-8 text-center">
-                        <p role="status">No matching settings.</p>
-                        <button className="mt-2 underline" onClick={clearSearch}>Show all settings</button>
-                    </div>
+        </SettingsHeader>
+        <div className="settings-main">
+            <ConfigSidebar schema={navigation} activeSection={activeSection} onSectionChange={setActiveSection}
+                changes={changes} searchResults={searchResults}/>
+            {noMatches && <div className="flex-1 text-sm text-text py-8 text-center">
+                <p role="status">No matching settings.</p>
+                <button className="inspection-link mt-2" onClick={clearSearch}>Show all settings</button>
+            </div>}
+            <div ref={content} hidden={noMatches} className="preference-content" key={activeSection}>
+                {activeSection === 'kubernetes' ? <KubernetesSettings {...sectionProps} focus={path}/> :
+                activeSection === 'sidebar' ? <SidebarLayoutEditor value={values.ui.sidebar}
+                    onChange={next => onFieldChange('ui.sidebar', next)}/> :
+                activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
+                    <Suspense fallback={<span>Opening settings…</span>}>
+                        <PluginBoundary key={activeSection} name={plugin?.name ?? activeSection}>
+                            <Section {...sectionProps} />
+                        </PluginBoundary>
+                    </Suspense>
+                ) : (
+                    <ConfigSection section={activeSection} sectionSchema={schema[activeSection]} {...sectionProps} preview={preview}/>
                 )}
-                <div hidden={noMatches} className="flex-1 min-w-0 overflow-y-auto p-3 md:p-6" key={activeSection}>
-                    {activeSection === 'plugins' ? <PluginSettings matches={searchResults?.plugins} clearSearch={clearSearch} desktop={pluginManager} /> : Section ? (
-                        <React.Suspense fallback={null}>
-                            <PluginBoundary key={activeSection} name={plugin?.name ?? activeSection}>
-                                <Section {...sectionProps} />
-                            </PluginBoundary>
-                        </React.Suspense>
-                    ) : (
-                        <ConfigSection section={activeSection} {...sectionProps} />
-                    )}
-                </div>
             </div>
         </div>
-    );
+        <div className="settings-foot">
+            <span role="status">{modified ? 'Changes applied' : activeSection === 'plugins' ? 'Plugin settings are managed separately' : 'Visual preferences save automatically'}</span>
+            <span>{changes.length} {changes.length === 1 ? 'override' : 'overrides'}</span>
+        </div>
+    </div>;
 }

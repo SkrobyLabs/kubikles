@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useAnchoredPopup } from './useAnchoredPopup';
 import { createPortal } from 'react-dom';
 import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 
@@ -71,7 +72,8 @@ export default function NotificationSettingsMenu({
     onSoundChange,
     onPreviewSound,
 }: any) {
-    const menuRef = useRef<any>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(isOpen, position, menuRef, { gap: 0 });
 
     // Close on outside click (with delay to avoid catching the opening click)
     useEffect(() => {
@@ -106,11 +108,8 @@ export default function NotificationSettingsMenu({
     return createPortal(
         <div
             ref={menuRef}
-            className="fixed bg-surface border border-border rounded-lg shadow-xl z-[200] w-64 py-2"
-            style={{
-                top: position.y,
-                left: position.x,
-            }}
+            role="group" aria-label="Notification settings"
+            className="fixed overflow-auto overscroll-contain bg-surface border border-border rounded-lg shadow-xl z-[200] w-64 py-2"
         >
             {/* Header */}
             <div className="px-3 pb-2 mb-2 border-b border-border flex items-center gap-2">
@@ -148,7 +147,7 @@ export default function NotificationSettingsMenu({
                     <select
                         value={selectedSound}
                         onChange={(e: any) => onSoundChange(e.target.value)}
-                        className="flex-1 px-2 py-1.5 bg-background border border-border rounded text-sm text-gray-300 focus:outline-none focus:border-primary cursor-pointer"
+                        className="min-w-0 flex-1 pl-2 pr-7 py-1.5 bg-background border border-border rounded text-sm text-text focus:outline-none focus:border-primary cursor-pointer"
                     >
                         {Object.entries(NOTIFICATION_SOUNDS).map(([key, { label }]) => (
                             <option key={key} value={key}>{label}</option>

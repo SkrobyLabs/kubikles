@@ -69,13 +69,15 @@ type ViewState struct {
 	Version uint64 `json:"version"`
 	// Total is the number of rows in the namespace scope, Filtered the number passing search and
 	// column filters.
-	Total     int    `json:"total"`
-	Filtered  int    `json:"filtered"`
-	Phase     string `json:"phase"`
-	Loaded    int    `json:"loaded"`
-	Expected  int    `json:"expected"`
-	Error     string `json:"error,omitempty"`
-	Forbidden bool   `json:"forbidden,omitempty"`
+	Total    int    `json:"total"`
+	Filtered int    `json:"filtered"`
+	Phase    string `json:"phase"`
+	Loaded   int    `json:"loaded"`
+	Expected int    `json:"expected"`
+	// ListedAtMS is the oldest completed list across the current namespace scope.
+	ListedAtMS int64  `json:"listedAtMs,omitempty"`
+	Error      string `json:"error,omitempty"`
+	Forbidden  bool   `json:"forbidden,omitempty"`
 	// Degraded is set when the shard fell back from Table or metadata to full objects.
 	Degraded bool `json:"degraded,omitempty"`
 	// Filterable says which columns currently offer a filter (select columns need at least one
@@ -150,13 +152,14 @@ type SelectionAck struct {
 
 // ViewNotice is the tiny update the notifier sends. It never carries rows.
 type ViewNotice struct {
-	V        string `json:"v"`
-	Version  uint64 `json:"version"`
-	Total    int    `json:"total"`
-	Filtered int    `json:"filtered"`
-	Phase    string `json:"phase"`
-	Loaded   int    `json:"loaded"`
-	Expected int    `json:"expected"`
+	V          string `json:"v"`
+	Version    uint64 `json:"version"`
+	Total      int    `json:"total"`
+	Filtered   int    `json:"filtered"`
+	Phase      string `json:"phase"`
+	Loaded     int    `json:"loaded"`
+	Expected   int    `json:"expected"`
+	ListedAtMS int64  `json:"listedAtMs,omitempty"`
 	// Closed is set when the server closed the view (reason "context", "expired", "client").
 	Closed string `json:"closed,omitempty"`
 	// SelectionStale lists (up to a cap) selected uids that left the scope.
@@ -228,6 +231,7 @@ func overlaySig(m map[string]OverlayInfo) string {
 	var b strings.Builder
 	for _, k := range keys {
 		b.WriteString(k)
+		b.WriteString(m[k].SourceLabel)
 		switch a := m[k].Available; {
 		case a == nil:
 			b.WriteString("=?;")

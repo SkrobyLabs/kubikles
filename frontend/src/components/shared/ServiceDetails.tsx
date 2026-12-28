@@ -1,3 +1,5 @@
+import { ServiceBackends } from './inspection/Backends';
+import { forwardURL, hasListener } from '~/utils/forwardAddress';
 import React, { useState, useMemo, useCallback } from 'react';
 import { LockClosedIcon, SignalIcon, ClipboardDocumentIcon, CheckIcon, PlayIcon, StopIcon, TrashIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon, ShareIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import { useK8s } from '~/context';
@@ -5,7 +7,7 @@ import { usePortForwards } from '~/hooks/usePortForwards';
 import { useUI } from '~/context';
 import { formatAge } from '~/utils/formatting';
 import { BrowserOpenURL } from 'wailsjs/runtime/runtime';
-import { DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
+import { ObjectTitle, DetailRow, DetailSection, LabelsDisplay, AnnotationsDisplay, CopyableLabel } from './DetailComponents';
 import ServicePortForwardDialog from './ServicePortForwardDialog';
 import { LazyYamlEditor as YamlEditor, LazyDependencyGraph as DependencyGraph } from '../lazy';
 
@@ -168,7 +170,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
         e.stopPropagation();
         const status = getConfigStatus(config.id);
         try {
-            if (status === 'running') {
+            if (hasListener(status)) {
                 await stopForward(config.id);
             } else {
                 await startForward(config.id);
@@ -189,7 +191,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
             onConfirm: async () => {
                 try {
                     const status = getConfigStatus(config.id);
-                    if (status === 'running') {
+                    if (hasListener(status)) {
                         await stopForward(config.id);
                     }
                     await deleteConfig(config.id);
@@ -204,12 +206,11 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
     // Handle open in browser
     const handleOpenBrowser = useCallback((e: any, config: any) => {
         e.stopPropagation();
-        const protocol = config.https ? 'https' : 'http';
-        BrowserOpenURL(`${protocol}://localhost:${config.localPort}`);
+        BrowserOpenURL(forwardURL(config));
     }, []);
 
     return (
-        <div className="flex flex-col h-full bg-background">
+        <div className="object-details flex flex-col h-full bg-background">
             {/* Stale Tab Banner */}
             {isStale && (
                 <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/30 border-b border-amber-500/50 text-amber-400 shrink-0">
@@ -221,13 +222,11 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
             )}
 
             {/* Header Bar */}
-            <div className="flex items-center px-4 py-2 border-b border-border bg-surface shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="text-sm font-medium text-gray-400 selectable">
-                        {namespace}/{name}
-                    </div>
+            <div className="object-heading">
+                <div className="object-heading-content">
+                    <ObjectTitle kind="Service" name={name} namespace={namespace} />
                     {/* Action Icons */}
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="object-actions">
                         <button
                             onClick={handleEditYaml}
                             className={`p-1.5 rounded transition-colors ${isStale ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
@@ -248,7 +247,8 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
             </div>
 
             {/* Content Area */}
-            <div className="h-full overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+                {!isStale && <ServiceBackends service={service} />}
                 {/* Service Configuration */}
                 <DetailSection title="Configuration">
                     {/* Type */}
@@ -277,16 +277,16 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                             >
                                                 <SignalIcon className="w-3.5 h-3.5" />
                                                 {port.port}
-                                                {port.name && <span className="opacity-60">({port.name})</span>}
+                                                {port.name && <span className="text-gray-400">({port.name})</span>}
                                             </button>
                                             {config && (
                                                 <div className="flex items-center border-l border-inherit">
                                                     <button
                                                         onClick={(e) => handleToggleForward(e, config)}
-                                                        className={`p-1 hover:bg-white/10 transition-colors ${isRunning ? 'text-red-400' : 'text-green-400'}`}
-                                                        title={isRunning ? 'Stop' : 'Start'}
+                                                        className={`p-1 hover:bg-white/10 transition-colors ${hasListener(pfStatus) ? 'text-red-400' : 'text-green-400'}`}
+                                                        title={hasListener(pfStatus) ? 'Stop' : 'Start'}
                                                     >
-                                                        {isRunning ? (
+                                                        {hasListener(pfStatus) ? (
                                                             <StopIcon className="w-3.5 h-3.5" />
                                                         ) : (
                                                             <PlayIcon className="w-3.5 h-3.5" />
@@ -295,7 +295,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                                     <button
                                                         onClick={(e) => handleOpenBrowser(e, config)}
                                                         className={`p-1 transition-colors ${isRunning ? 'hover:bg-white/10' : 'opacity-40 cursor-not-allowed'}`}
-                                                        title={isRunning ? `Open ${config.https ? 'https' : 'http'}://localhost:${config.localPort}` : 'Start to open in browser'}
+                                                        title={isRunning ? `Open ${forwardURL(config)}` : 'Start to open in browser'}
                                                         disabled={!isRunning}
                                                     >
                                                         <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
@@ -367,7 +367,7 @@ export default function ServiceDetails({ service, tabContext = '' }: any) {
                                 {ports.filter((p: any) => p.nodePort).map((port: any, idx: number) => (
                                     <span key={idx} className="px-2 py-0.5 text-xs rounded bg-gray-500/10 text-gray-300 border border-gray-500/30">
                                         {port.nodePort}
-                                        {port.name && <span className="opacity-60 ml-1">({port.name})</span>}
+                                        {port.name && <span className="text-gray-400 ml-1">({port.name})</span>}
                                     </span>
                                 ))}
                             </div>

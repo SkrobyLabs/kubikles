@@ -8,6 +8,7 @@ import (
 
 // OverlayResult is what one poll of a source produced.
 type OverlayResult struct {
+	SourceLabel string
 	// Available is whether the source could answer (the "metricsAvailable" state).
 	Available bool
 	// Records are the new per-object values; ignored when Keep is set.
@@ -206,7 +207,8 @@ func (p *OverlayPoller) poll(k overlayKey, fetch OverlayFetch, stop <-chan struc
 	if res.Keep {
 		if cur := p.cfg.Hub.Current(k.context, k.name); cur != nil {
 			records = cur.Records
+			res.SourceLabel = cur.SourceLabel
 		}
 	}
-	p.cfg.Hub.PublishAt(gen, k.context, k.name, BoolPtr(res.Available), records)
+	p.cfg.Hub.publish(k.context, k.name, BoolPtr(res.Available), records, &gen, res.SourceLabel)
 }

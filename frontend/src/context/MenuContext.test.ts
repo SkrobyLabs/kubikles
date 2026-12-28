@@ -50,6 +50,17 @@ describe('menu store', () => {
         expect(menuPosition.top).toBeUndefined();
     });
 
+    it.each([0.75, 1.35, 2])('keeps a row menu in the viewport at zoom %s', zoom => {
+        const store = createMenuStore();
+        const target = button({ left: 943, right: 970, top: 650, bottom: 677 });
+        Object.defineProperty(target, 'ownerDocument', { value: { body: { style: { zoom: String(zoom) } } } });
+        store.changeMenu(true, 'pod-1', target);
+        const { menuPosition: menu } = store.getState();
+        expect((menu.left + 192) * zoom).toBeCloseTo(970);
+        expect(menu.bottom! * zoom).toBeCloseTo(150 + 4 * zoom);
+        expect((menu.bottom! + menu.maxHeight) * zoom).toBeLessThan(800);
+    });
+
     it('keeps the previous placement when closing', () => {
         const store = createMenuStore();
         store.changeMenu(true, 'a', button({ left: 700, right: 740, top: 100, bottom: 130 }));
