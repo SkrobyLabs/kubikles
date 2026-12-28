@@ -32,6 +32,7 @@ import (
 
 // App struct
 type App struct {
+	pluginStartup         sync.WaitGroup
 	plugins               *pluginHost
 	ctx                   context.Context
 	k8sClient             *k8s.Client

@@ -7,7 +7,36 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 )
+
+func TestFirstPluginReadWaitsForDesktopStartup(t *testing.T) {
+	app := &App{}
+	app.pluginStartup.Add(1)
+	started := make(chan struct{})
+	result := make(chan []PluginStatus, 1)
+	go func() {
+		close(started)
+		result <- app.GetPlugins()
+	}()
+	<-started
+	select {
+	case got := <-result:
+		t.Fatalf("webview received a list before startup completed: %v", got)
+	case <-time.After(25 * time.Millisecond):
+	}
+
+	app.plugins = &pluginHost{statuses: []PluginStatus{{ID: "ai", Active: true}}}
+	app.pluginStartup.Done()
+	select {
+	case got := <-result:
+		if len(got) != 1 || got[0].ID != "ai" || !got[0].Active {
+			t.Fatalf("first plugin list = %v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("webview did not receive the startup plugin list")
+	}
+}
 
 func TestPluginStartupAndPreferences(t *testing.T) {
 	starts, stops := 0, 0

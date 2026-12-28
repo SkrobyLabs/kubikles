@@ -23,8 +23,10 @@ import (
 // assets holds frontend/dist. Wails also binds the structs in extraBind.
 // onStartup runs after the App starts.
 func RunDesktop(assets embed.FS, extraBind []interface{}, onStartup func(context.Context)) {
-	// Create an instance of the app structure
 	app := NewApp()
+	// Wails starts the webview concurrently with OnStartup. React takes one
+	// snapshot of startup providers, so its first read must see the full host.
+	app.pluginStartup.Add(1)
 
 	// Application menu — only on macOS, where it lives in the system menu bar.
 	// On Windows/Linux a Menu is drawn as a native strip inside the window
@@ -62,6 +64,7 @@ func RunDesktop(assets embed.FS, extraBind []interface{}, onStartup func(context
 		OnStartup: func(ctx context.Context) {
 			app.startup(ctx)
 			app.startPlugins(assets)
+			app.pluginStartup.Done()
 			if onStartup != nil {
 				onStartup(ctx)
 			}

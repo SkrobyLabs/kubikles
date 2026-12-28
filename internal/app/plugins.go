@@ -268,6 +268,7 @@ func (h *pluginHost) isActive(id string) bool {
 // GetPlugins returns the plugins available in this process. Only desktop
 // instances discover local files.
 func (a *App) GetPlugins() []PluginStatus {
+	a.pluginStartup.Wait()
 	h := a.plugins
 	if h == nil {
 		return nil

@@ -45,7 +45,6 @@ document.addEventListener('dblclick', (e) => {
 })
 
 startFontLoading()
-startDefaultBackendVisibilitySync()
 
 const container = document.getElementById('root')
 
@@ -53,6 +52,7 @@ const root = createRoot(container!)
 
 // Resolve startup modules before mounting any feature providers.
 loadPluginRuntime(GetPlugins, pluginCatalog).then(runtime => {
+    startDefaultBackendVisibilitySync()
     root.render(
         <React.StrictMode>
             <ErrorBoundary>
