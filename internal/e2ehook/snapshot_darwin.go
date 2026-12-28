@@ -38,7 +38,18 @@ static void webPointer(double x, double y, int click) {
                     context:nil eventNumber:0 clickCount:type == NSEventTypeMouseMoved ? 0 : 1
                     pressure:type == NSEventTypeLeftMouseDown ? 1.0 : 0.0];
             };
-            [window sendEvent:event(NSEventTypeMouseMoved)];
+            // WebKit registers a tracking area for pointer movement. Send the
+            // local event to its owner without moving the physical cursor.
+            NSEvent *move = event(NSEventTypeMouseMoved);
+            BOOL delivered = NO;
+            for (NSTrackingArea *area in web.trackingAreas) {
+                if (!(area.options & NSTrackingMouseMoved)) continue;
+                if (!(area.options & NSTrackingInVisibleRect) && !NSPointInRect(local, area.rect)) continue;
+                if (![area.owner respondsToSelector:@selector(mouseMoved:)]) continue;
+                [area.owner mouseMoved:move];
+                delivered = YES;
+            }
+            if (!delivered) [window sendEvent:move];
             if (click) {
                 [window sendEvent:event(NSEventTypeLeftMouseDown)];
                 [window sendEvent:event(NSEventTypeLeftMouseUp)];

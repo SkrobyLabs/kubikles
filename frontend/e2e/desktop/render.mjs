@@ -50,8 +50,6 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
         window.renderErrors = [];
         addEventListener('error', event => renderErrors.push(event.message));
         addEventListener('unhandledrejection', event => renderErrors.push(String(event.reason)));
-        window.trustedClicks = 0;
-        addEventListener('click', event => { if (event.isTrusted) trustedClicks++; }, true);
     `);
     const press = (label, selector = 'button') => click(`button(${JSON.stringify(label)}, ${JSON.stringify(selector)})`);
     const check = async (expr, reason) => assert.ok(await evaluate(`return Boolean(${expr})`), reason);
@@ -70,6 +68,7 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
         await until(`document.documentElement.dataset.themeType === '${type}'`);
     };
     const capture = async (name, ...selectors) => {
+        if (!values.offscreen) await until('document.visibilityState === "visible"');
         await wait(170);
         const geometry = await evaluate(`return (${inspect})(${JSON.stringify(selectors)})`);
         const frame = await snapshot(join(dir, name + '.png'));
@@ -103,9 +102,12 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
     await check(`getComputedStyle(q('.resource-body table')).borderCollapse === 'separate' &&
         [...q('tr[data-index]').cells].every(cell => getComputedStyle(cell).borderBottomStyle === 'solid')`,
         'Sticky and scrolling columns must both draw separators');
-    await hover('q(".resource-meter[data-kind=cpu]")');
-    await until('q(".resource-meter-tooltip")');
-    await capture('cpu', '.resource-meter-tooltip');
+    for (const kind of ['cpu', 'memory']) {
+        await hover(`q(".resource-meter[data-kind=${kind}]")`);
+        await until(`q(".resource-meter-tooltip[data-kind=${kind}]")`);
+        await capture(kind, '.resource-meter-tooltip');
+        await check('document.querySelectorAll(".resource-meter-tooltip").length === 1', 'Overlapping meter tooltips');
+    }
     await click('q("td[data-field=name]")');
     await until('button("Back to Nodes") && !q(".resource-meter-tooltip")');
     await capture('node-details', '.inspection-tab');
@@ -257,10 +259,15 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
                 button('Follow · 3s').getBoundingClientRect().top) < 2`, 'Separated log actions');
         }
     }
-    if (!values.offscreen) await check('trustedClicks > 0', 'No trusted AppKit clicks reached WebKit');
+    if (!values.offscreen) {
+        const { click, hover } = shots.at(-1).trusted;
+        assert.ok(click && hover, 'Missing native input checks');
+        console.log(`Verified ${click} trusted clicks and ${hover} trusted hovers`);
+    }
 }
 
 function writeGallery(passed) {
+    const trusted = shots.at(-1)?.trusted;
     // Names and theme IDs are fixed by this scenario. No cluster data goes into markup.
     const items = shots.map(({ name, width, height, zoom, theme, issues }) => `
         <a href="${name}.png">
@@ -280,6 +287,7 @@ function writeGallery(passed) {
         </style><h1>Kubikles · ${passed ? 'Passed' : 'Incomplete'}</h1>
         <p>macOS WKWebView · ${values.offscreen ? 'Hidden window with simulated input' : 'Visible window with AppKit input'} · In-memory cluster ·
         <a href="captures.json">Measurements</a></p>
+        ${trusted ? `<p>Verified on target · ${trusted.click} trusted clicks · ${trusted.hover} trusted hovers</p>` : ''}
         <p>Select a capture for full resolution. Window buttons are measured separately.</p>
         <main>${items}</main></html>`);
 }

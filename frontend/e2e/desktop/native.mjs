@@ -85,6 +85,7 @@ export async function desktop({ offscreen, built }, run) {
         const state = await evaluate('return [document.visibilityState, document.querySelector("h1")?.textContent, document.querySelectorAll("tr[data-index]").length]', 500).catch(() => []);
         throw Error(`Timed out waiting for ${expression} (window, page, rows: ${state}) ${last ?? ''}`);
     };
+    const trusted = { click: 0, hover: 0 };
     const pointer = async (op, expression) => {
         await until(expression);
         const [x, y] = await evaluate(`
@@ -95,6 +96,19 @@ export async function desktop({ offscreen, built }, run) {
             const r = el.getBoundingClientRect();
             const x = r.left + r.width / 2, y = r.top + r.height / 2;
             if (!el.contains(document.elementFromPoint(x, y))) throw Error('Pointer target is obscured');
+            if (!${offscreen}) {
+                // Receiving an AppKit event at the window does not guarantee
+                // delivery to the intended DOM element in the WebKit process.
+                const type = '${op === 'click' ? 'click' : 'mousemove'}';
+                window.testPointerReceived = false;
+                const receive = event => {
+                    if (!event.isTrusted || !event.composedPath().includes(el)) return;
+                    if (Math.abs(event.clientX - x) > 2 || Math.abs(event.clientY - y) > 2) return;
+                    window.testPointerReceived = true;
+                    window.removeEventListener(type, receive, true);
+                };
+                window.addEventListener(type, receive, true);
+            }
             return [x, y];
         `);
         if (offscreen) {
@@ -119,14 +133,20 @@ export async function desktop({ offscreen, built }, run) {
                     target.dispatchEvent(new MouseEvent('click', init));
                 }
             `);
-        } else await post(`/window?op=${op}&x=${x}&y=${y}`);
+        } else {
+            await post(`/window?op=${op}&x=${x}&y=${y}`);
+            await until('window.testPointerReceived', 4000).catch(cause => {
+                throw new Error(`No trusted ${op} on ${expression} at (${x}, ${y})`, { cause });
+            });
+            trusted[op]++;
+        }
     };
     const snapshot = async (file) => {
         const { png, ...frame } = await post('/window?op=snapshot');
         const bytes = Buffer.from(png, 'base64');
         assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
         writeFileSync(file, bytes);
-        return frame;
+        return offscreen ? frame : { ...frame, trusted: { ...trusted } };
     };
     try {
         const executable = prepare(home);
@@ -187,14 +207,9 @@ export async function desktop({ offscreen, built }, run) {
         await evaluate('window.runtime.WindowSetSize(1140, 720); window.runtime.WindowCenter()');
         if (!offscreen) await evaluate('window.runtime.WindowShow()');
         await until('document.visibilityState === "visible" && document.querySelector(\'.workspace-sidebar [aria-haspopup="listbox"]\')?.textContent.includes("offline")');
-        await evaluate(`
-            const button = [...document.querySelectorAll('.workspace-sidebar nav button')].find(el => el.textContent === 'Nodes');
-            button.click();
-            document.querySelector('.workspace-sidebar [aria-haspopup="listbox"]').click();
-        `);
-        const context = `[...document.querySelectorAll('.workspace-sidebar [role=option]')].find(el => el.innerText.trim() === 'debug-cluster')`;
-        await until(context);
-        await pointer('click', context);
+        await pointer('click', `[...document.querySelectorAll('.workspace-sidebar nav button')].find(el => el.textContent === 'Nodes')`);
+        await pointer('click', `document.querySelector('.workspace-sidebar [aria-haspopup="listbox"]')`);
+        await pointer('click', `[...document.querySelectorAll('.workspace-sidebar [role=option]')].find(el => el.innerText.trim() === 'debug-cluster')`);
         await until('(await window.go.app.App.GetCurrentContext()) === "debug-cluster"');
         await until('document.querySelector(".resource-body tr[data-index] td[data-field=name]")?.textContent.includes("debug-node-")', 20000);
         await run({ evaluate, until, snapshot, click: expr => pointer('click', expr), hover: expr => pointer('hover', expr) });

@@ -170,10 +170,10 @@ The [capability inventory](../docs/capabilities.md) maps operator workflows to c
 
 ## Native desktop rendering
 
-- [x] Launch the tagged macOS app in an isolated profile. Confirm populated resource rows, trusted clicks, native window control bounds and webview captures.
+- [x] Launch the tagged macOS app in an isolated profile. Confirm populated resource rows, trusted clicks and hovers, native window control bounds and webview captures.
 - [x] Check navigation, list controls, sticky row borders, filters and inspectors at different widths and zoom levels.
 - [x] Check Settings, dropdowns, search fields, the command palette and dialogs in light and dark themes.
-- [x] Run [repeatable desktop checks](../docs/desktop-rendering.md), review the screenshots and verify the normal build excludes test controls. · The hidden macOS window passed 32 captures with simulated input and an in-memory cluster. Visible-window spot checks confirmed trusted clicks and hover. AppKit measured nine points between the window controls and the menu. Eight sampled table separators were continuous across the measured width. The regular build selected only the inactive test stub.
+- [x] Run [repeatable desktop checks](../docs/desktop-rendering.md), review the screenshots and verify the normal build excludes test controls. · Both macOS runs passed 33 captures on the in-memory cluster. The visible window verified 41 trusted clicks and five trusted hovers on their intended targets. All 87 measured rectangles matched the hidden run with simulated input. The menu cleared the window controls by nine points. All eight sampled table separators were continuous across the measured width. The regular build selected only the inactive test stub.
 
 ## How the implementation differs from the prototype
 
@@ -211,6 +211,7 @@ npm run typecheck
 npm test
 npm run build
 # On macOS with a logged-in desktop session
+npm run test:desktop -- --built
 npm run test:desktop -- --offscreen --built
 npm run test:plugins:e2e -- --workers=2 --timeout=36000
 KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e -- --workers=2 --timeout=36000

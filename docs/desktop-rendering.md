@@ -10,7 +10,7 @@ Use a checkout with the [desktop prerequisites](getting-started.md), Xcode Comma
 npm --prefix frontend run test:desktop
 ```
 
-Keep the test window visible until it exits. The driver sends mouse events directly to that window and checks that WebKit receives trusted clicks. It also uses the bridge to navigate, switch themes, resize the window and change UI zoom. It leaves the system pointer alone.
+Keep the test window visible until it exits. The driver sends AppKit mouse events directly to the test window without moving your pointer. For each click and hover, it checks that WebKit delivered a trusted event to the intended control within two pixels of the requested position. The driver uses the bridge to switch themes, resize the window and change UI zoom. It simulates Escape in the command palette.
 
 For a locked or occluded session, use the hidden window mode.
 
@@ -26,9 +26,10 @@ Both modes rebuild the frontend and compile a tagged test application. To repeat
 
 Open `index.html` in the output folder after a run. Select a thumbnail for the original PNG. The default output directory is `frontend/node_modules/.cache/desktop-render`. To keep runs separate, pass `--output` with an absolute directory or a path relative to `frontend`.
 
-- `captures.json` records the theme, zoom, measured window controls, element bounds, hit tests and sampled border coverage. A failed check exits nonzero. If the window is available, the driver also writes `failure.png`.
+- `captures.json` records the theme, zoom, measured window controls, element bounds, hit tests and sampled border coverage. Visible runs also record cumulative counts of verified clicks and hovers per capture. A failed check exits nonzero. If the window is available, the driver also writes `failure.png`.
 - Check that a list and the inspector each have room to work. Narrow views should offer a way back to the list. Scroll inside the table, menus and dialog bodies to reach overflow.
 - Check that headings and labels are separated, values line up, and no sticky cell covers a separator. The PNG check compares the header and first row separators with neighboring fills on the light Nodes list at 100%, 125% and after horizontal scrolling at 200%. It checks the dark Pods list at 135%.
+- Check the CPU and memory tooltips on Nodes. Moving between meters should replace the previous tooltip. Opening node details should dismiss it.
 - Inspect open filters, namespace selection, row actions, Settings, provider choices and the command palette. Scroll Settings past the provider control to check dismissal. Look for a single clear focus or border treatment, readable selected states and unobscured primary actions.
 - Check the compact ConfigMap editor, RBAC Checker, Issue Detector, Multi-Pod Logs and Scratch Pad with the inspector minimized. Editing, scanning and live log requests are outside this walkthrough.
 
