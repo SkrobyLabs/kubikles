@@ -125,7 +125,7 @@ function MetricsSettings({ context, isVisible }: { context: string; isVisible: b
                     </button>}
                 </div>}
                 {context && !data?.clusterChanged && <>
-                    <section aria-label="Current selections" className="metric-summary divide-y divide-border rounded-lg border border-border bg-surface">
+                    <section aria-label="Current selections" className="metric-summary overflow-hidden rounded-lg border border-border">
                         {summary('Live CPU and memory', 'live', live.sourceLabel || source(manualLive?.endpoint),
                             live.error || (data?.live.manual ? data.live.problem : undefined), manualLive?.check.verifiedAt)}
                         {summary('History', 'history', source(selectedHistory?.endpoint), historyError, selectedHistory?.check.verifiedAt)}

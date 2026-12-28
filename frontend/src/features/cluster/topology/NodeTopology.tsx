@@ -518,19 +518,17 @@ export default function NodeTopology({
     // Imperative tooltip — zero re-renders
     // -----------------------------------------------------------------------
     const tooltipRef = useRef<HTMLDivElement>(null);
-    const ttNameRef = useRef<HTMLDivElement>(null);
+    const ttNameRef = useRef<HTMLElement>(null);
     const ttNsDotRef = useRef<HTMLSpanElement>(null);
     const ttNsRef = useRef<HTMLSpanElement>(null);
-    const ttStatusRef = useRef<HTMLDivElement>(null);
-    const ttResourcesRef = useRef<HTMLDivElement>(null);
+    const ttStatusRef = useRef<HTMLSpanElement>(null);
+    const ttResourcesRef = useRef<HTMLTableSectionElement>(null);
 
     const showPodTooltip = useCallback((e: React.MouseEvent | React.FocusEvent, pod: any) => {
         const tip = tooltipRef.current;
         if (!tip) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         tip.style.display = 'block';
-        tip.style.left = `${rect.left + rect.width / 2}px`;
-        tip.style.top = `${rect.top}px`;
 
         const name = pod.metadata?.name || '';
         const ns = pod.metadata?.namespace || '';
@@ -541,29 +539,21 @@ export default function NodeTopology({
         if (ttNsDotRef.current) ttNsDotRef.current.style.backgroundColor = getNamespaceColor(ns);
         if (ttStatusRef.current) {
             ttStatusRef.current.textContent = status;
-            ttStatusRef.current.style.color = `color-mix(in srgb, ${getPodSquareColor(pod, 'status')} 68%, white)`;
+            ttStatusRef.current.style.setProperty('--pod-status', getPodSquareColor(pod, 'status'));
         }
         if (ttResourcesRef.current) {
             const { cpuMillis, memBytes } = getPodResourceRequests(pod);
             const metric = podMetricsRef.current?.[`${ns}/${name}`];
-            const usage = metric?.cpuUsage != null || metric?.memoryUsage != null
-                ? `${metric.cpuUsage == null ? '—' : formatCpuMillis(metric.cpuUsage)} CPU · ${metric.memoryUsage == null ? '—' : formatMemBytes(metric.memoryUsage)} memory`
-                : 'Not reported';
-            const commitment = metric?.cpuCommitted != null && metric?.memCommitted != null
-                ? `${formatCpuMillis(metric.cpuCommitted)} CPU · ${formatMemBytes(metric.memCommitted)} memory`
-                : 'Using requests only';
-            ttResourcesRef.current.textContent = [
-                `Requested  ${formatCpuMillis(cpuMillis)} CPU · ${formatMemBytes(memBytes)} memory`,
-                `Usage  ${usage}`,
-                `Committed  ${commitment}`,
-            ].join('\n');
+            const [requests, usage, commitment] = ttResourcesRef.current.rows;
+            setReading(requests, cpuMillis, memBytes);
+            setReading(usage, metric?.cpuUsage, metric?.memoryUsage, 'Not reported');
+            setReading(commitment, metric?.cpuCommitted, metric?.memCommitted, 'Using requests only');
         }
         const box = tip.getBoundingClientRect();
         const scale = box.width / (tip.offsetWidth || 1) || 1;
         const above = rect.top >= box.height + 12;
         const x = Math.max(8, Math.min(window.innerWidth - box.width - 8, rect.left + rect.width / 2 - box.width / 2));
         const y = above ? rect.top - box.height - 6 : Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - box.height - 8));
-        tip.style.transform = 'none';
         tip.style.left = `${x / scale}px`;
         tip.style.top = `${y / scale}px`;
     }, []);
@@ -733,21 +723,21 @@ export default function NodeTopology({
             {/* Imperative tooltip — positioned fixed, outside React Flow */}
             <div
                 ref={tooltipRef} role="tooltip" id="topology-pod-tip"
-                className="fixed z-[100] pointer-events-none"
-                style={{ display: 'none', transform: 'translate(-50%, -100%) translateY(-6px)' }}
+                className="topology-pod-tip" style={{ display: 'none' }}
             >
-                <div
-                    className="rounded shadow-lg whitespace-nowrap"
-                    style={{ fontSize: 12, maxWidth: 'min(360px, 90vw)', whiteSpace: 'pre-line', overflowWrap: 'anywhere', padding: '10px 12px', background: '#111827', border: '1px solid #374151' }}
-                >
-                    <div ref={ttNameRef} className="font-medium" style={{ color: 'white' }} />
-                    <div className="flex items-center gap-1" style={{ color: '#9ca3af' }}>
-                        <span ref={ttNsDotRef} className="inline-block rounded-full" style={{ width: 6, height: 6 }} />
-                        <span ref={ttNsRef} />
-                    </div>
-                    <div ref={ttStatusRef} />
-                    <div ref={ttResourcesRef} style={{ color: '#9ca3af' }} />
+                <strong ref={ttNameRef} />
+                <div className="topology-pod-meta">
+                    <span ref={ttNsDotRef} className="topology-dot" />
+                    <span ref={ttNsRef} />
+                    <span ref={ttStatusRef} className="topology-pod-status" />
                 </div>
+                <table>
+                    <thead><tr><th /><th>CPU</th><th>Memory</th></tr></thead>
+                    <tbody ref={ttResourcesRef}>
+                        {['Requested', 'Usage', 'Committed'].map(label =>
+                            <tr key={label}><th scope="row">{label}</th><td /><td /></tr>)}
+                    </tbody>
+                </table>
             </div>
 
             {menuPod && target && <RowActions
@@ -763,4 +753,13 @@ export default function NodeTopology({
             </RowActions>}
         </div>
     );
+}
+
+function setReading(row: HTMLTableRowElement, cpu?: number, memory?: number, missing = '—') {
+    const [, cpuCell, memoryCell] = row.cells;
+    const empty = cpu == null && memory == null;
+    cpuCell.colSpan = empty ? 2 : 1;
+    cpuCell.textContent = empty ? missing : cpu == null ? '—' : formatCpuMillis(cpu);
+    memoryCell.hidden = empty;
+    memoryCell.textContent = memory == null ? '—' : formatMemBytes(memory);
 }

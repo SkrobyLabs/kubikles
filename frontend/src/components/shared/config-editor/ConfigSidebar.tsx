@@ -14,7 +14,12 @@ export default function ConfigSidebar({ schema, activeSection, onSectionChange, 
     const sections = [...new Set([...keys, ...Object.keys(schema)])].filter(key => schema[key] && (!searchResults || searchResults[key]));
     const active = useRef<HTMLButtonElement>(null);
     useEffect(() => {
-        active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const button = active.current;
+        if (!button?.parentElement) return;
+        // Keep the current section in view when the rail becomes a horizontal tab strip.
+        const observer = new ResizeObserver(() => button.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+        observer.observe(button.parentElement);
+        return () => observer.disconnect();
     }, [activeSection]);
     return <nav className="preference-nav" aria-label="Settings sections">
         {!sections.length && <p>No matches</p>}

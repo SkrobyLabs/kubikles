@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowPathIcon, CheckIcon, ChevronDownIcon, EyeIcon } from '@heroicons/react/24/outline';
 import { useK8s, useNotification } from '~/context';
+import { useAnchoredPopup } from './useAnchoredPopup';
 import { POLLING_INTERVALS } from '~/utils/streamingCompatibility';
 
 export default function RefreshControls({ listedAtMs }: { listedAtMs?: number }) {
@@ -13,6 +14,7 @@ export default function RefreshControls({ listedAtMs }: { listedAtMs?: number })
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const menuId = useId();
+    useAnchoredPopup(isOpen, triggerRef, menuRef, { align: 'right' });
     const selected = connectionMode === 'polling' ? String(pollingInterval / 1000) : connectionMode;
     const modeLabel = connectionMode === 'streaming' ? 'Watcher' : connectionMode === 'manual' ? 'Automatic refresh disabled' : `Refresh every ${pollingInterval / 1000} seconds`;
     const date = listedAtMs && listedAtMs > 0 ? new Date(listedAtMs) : null;
@@ -88,7 +90,7 @@ export default function RefreshControls({ listedAtMs }: { listedAtMs?: number })
                 </button>
                 {isOpen && (
                     <div ref={menuRef} id={menuId} role="menu" aria-label="Resource refresh mode"
-                        className="absolute right-0 top-full z-50 mt-1 w-40 rounded-lg border border-border bg-surface py-1 shadow-xl"
+                        className="fixed z-50 w-40 overflow-auto overscroll-contain rounded-lg border border-border bg-surface py-1 shadow-xl"
                         onKeyDown={event => {
                             const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
                             const index = items.indexOf(document.activeElement as HTMLButtonElement);

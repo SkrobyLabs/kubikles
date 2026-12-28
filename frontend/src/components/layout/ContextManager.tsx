@@ -213,7 +213,7 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
             <div className="context-body">
                 <section className="context-choices">
                     <label className="relative block p-3">
-                        <MagnifyingGlassIcon className="absolute left-6 top-6 h-4 w-4 text-gray-500"/>
+                        <MagnifyingGlassIcon className="pointer-events-none absolute left-6 top-6 h-4 w-4 text-gray-500"/>
                         <input className="workspace-filter !pl-9 !w-full !h-10" type="search" autoFocus value={searchQuery}
                             aria-label="Search contexts" placeholder="Context, server or identity" onChange={event => {
                                 setSearchQuery(event.target.value); setRenamingContext(null); setDeletingContext(null);

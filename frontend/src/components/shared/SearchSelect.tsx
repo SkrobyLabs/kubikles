@@ -1,3 +1,4 @@
+import { useAnchoredPopup } from './useAnchoredPopup';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ChevronDownIcon, MagnifyingGlassIcon, PlusCircleIcon } from '@heroicons/react/24/outline';
 
@@ -51,6 +52,8 @@ export default function SearchSelect({
     const inputRef = useRef<HTMLInputElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const list = useRef<HTMLDivElement>(null);
+    const popup = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(isOpen, trigger, popup, { matchWidth: 208, maxHeight: 272, onAnchorHidden: () => setIsOpen(false) });
     const [active, setActive] = useState<unknown>();
 
     // Helper to get the value from an option (for comparison)
@@ -324,12 +327,12 @@ export default function SearchSelect({
             </button>
 
             {isOpen && (
-                <div className="absolute z-50 w-full mt-1 bg-surface border border-border rounded shadow-lg max-h-60 flex flex-col">
+                <div ref={popup} className="fixed z-50 bg-surface border border-border rounded-md shadow-lg flex flex-col overflow-auto overscroll-contain">
                     {(searchable || multiSelect) && (
                     <div className="p-2 border-b border-border sticky top-0 bg-surface">
                         {searchable && (
                         <div className="relative">
-                            <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-2 top-1/2 transform -translate-y-1/2" />
+                            <MagnifyingGlassIcon className="pointer-events-none h-4 w-4 text-gray-400 absolute left-2 top-1/2 transform -translate-y-1/2" />
                             <input
                                 autoCapitalize="off"
                                 ref={inputRef}
@@ -356,7 +359,7 @@ export default function SearchSelect({
                         )}
                     </div>
                     )}
-                    <div className="overflow-y-auto flex-1" ref={list} role="listbox" aria-label={placeholder}
+                    <div className="overflow-y-auto flex-auto min-h-10" ref={list} role="listbox" aria-label={placeholder}
                         aria-multiselectable={multiSelect || undefined}>
                         {nonEmptyFilteredOptions.length > 0 ? (
                             nonEmptyFilteredOptions.map((option, index) => {
@@ -398,7 +401,7 @@ export default function SearchSelect({
                                     {renderOption ? (
                                         renderOption(option, isOptionSelected(option))
                                     ) : (
-                                        <span className="flex-1">{getDisplayLabel(option)}</span>
+                                        <span className="flex-1 min-w-0 break-words">{getDisplayLabel(option)}</span>
                                     )}
                                     {showAddIcon && (
                                         <span title={modifierHint} aria-label={modifierHint} data-testid="search-select-add-icon" className="shrink-0">

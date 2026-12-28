@@ -1,4 +1,4 @@
-.ai-panel { max-width: 75vw; }
+.ai-panel { max-width: 75%; }
 .ai-panel > div:last-child { min-width: 0; }
 .ai-panel button:disabled { opacity: .5; cursor: not-allowed; }
 .ai-panel :is(.text-gray-400,.text-gray-500,.text-gray-600) { color: var(--workspace-muted); }
@@ -25,6 +25,7 @@
 .ai-review-line { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 8px; }
 .ai-review-line button { font-size: 12px; color: var(--workspace-muted); }
 .ai-review .draft-target { max-height: 22vh; overflow: auto; }
-@media (max-width: 740px) {
-    .ai-panel { position: absolute; inset: 0 0 0 auto; max-width: 100%; z-index: 40; box-shadow: -3px 0 9px #0a163022; }
+[data-drawer] .ai-panel {
+    position: absolute; inset: var(--workspace-strip) 0 0 auto; height: auto;
+    max-width: 100%; z-index: 40; box-shadow: -3px 0 9px #0a163022;
 }

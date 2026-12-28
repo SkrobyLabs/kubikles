@@ -76,3 +76,32 @@
     outline-offset: 1px;
     opacity: 1 !important;
 }
+
+.topology-pod-tip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 100;
+    width: min(270px, 95%);
+    padding: 11px 13px;
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 12%);
+}
+.topology-pod-tip strong { font-size: 13px; }
+.topology-pod-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--workspace-ink); }
+.topology-pod-status { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.topology-pod-status::before, .topology-pod-meta .topology-dot {
+    content: ''; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--pod-status);
+}
+.topology-pod-tip table {
+    width: 100%; text-align: right; font-variant-numeric: tabular-nums;
+    margin-top: 9px; border-top: 1px solid var(--workspace-rule);
+}
+.topology-pod-tip :is(th,td) { padding-top: 5px; }
+.topology-pod-tip th { font-weight: 500; color: var(--workspace-muted); }
+.topology-pod-tip th[scope=row] { text-align: left; }

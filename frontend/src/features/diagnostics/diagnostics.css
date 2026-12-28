@@ -4,7 +4,6 @@
 .diagnostic-workspace :is(.text-gray-300,.text-gray-400,.text-gray-500) { color: var(--workspace-muted); }
 .diagnostic-workspace :is(.text-blue-400,.text-blue-300) {color:var(--color-primary)}
 .diagnostic-workspace .workspace-page-head { padding-block:10px; }
-.diagnostic-workspace .workspace-page-head h1 { display:flex; align-items:center; gap:8px; }
 .diagnostic-tools { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 16px; align-items:center; font-size:12px; border-bottom:1px solid var(--color-border); }
 .diagnostic-tools label { display:flex; align-items:center; gap:6px; }
 .diagnostic-notices { max-height:120px; overflow:auto; font-size:12px; padding:5px 16px; background:color-mix(in srgb,#e59f23 9%,var(--color-surface)); border-bottom:1px solid var(--color-border); }

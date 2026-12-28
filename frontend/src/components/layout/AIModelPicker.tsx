@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
+import { useAnchoredPopup } from '~/components/shared/useAnchoredPopup';
 import ProviderStatusDot from '~/components/shared/ProviderStatusDot';
 import type { AIProviderInfo } from '~/components/shared/config-editor/aiProviderUtils';
 import { type AIChatModelOption, buildPickerSections, chatModelLabel, providerLabel, qualifiedChatModel } from './aiChatModel';
@@ -20,6 +21,9 @@ interface Props {
 export default function AIModelPicker({ model, providerId, providers, models, disabled, onSelectModel, onSetUpProvider }: Props) {
     const [open, setOpen] = useState(false);
     const wrapperRef = useRef<HTMLDivElement | null>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const popup = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(open, trigger, popup, { preferAbove: true, maxHeight: 320, matchWidth: 288 });
 
     // Close when a response starts streaming
     useEffect(() => {
@@ -51,7 +55,7 @@ export default function AIModelPicker({ model, providerId, providers, models, di
         <div className="relative min-w-0" ref={wrapperRef}>
             <button
                 type="button"
-                onClick={() => setOpen(prev => !prev)}
+                ref={trigger} onClick={() => setOpen(prev => !prev)}
                 disabled={disabled}
                 className={`flex items-center gap-1 max-w-full px-1.5 py-0.5 rounded border text-[11px] text-gray-300 hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed ${open ? 'border-primary' : 'border-border'}`}
                 title="Provider and model of this chat"
@@ -64,7 +68,7 @@ export default function AIModelPicker({ model, providerId, providers, models, di
             </button>
             {open && (
                 <div
-                    className="absolute left-0 bottom-full mb-1 w-72 max-h-80 overflow-y-auto bg-surface border border-border rounded-lg shadow-lg z-50 py-1"
+                    ref={popup} className="fixed overflow-auto overscroll-contain bg-surface border border-border rounded-lg shadow-lg z-50 py-1"
                     role="listbox"
                 >
                     {sections.configured.length === 0 && (

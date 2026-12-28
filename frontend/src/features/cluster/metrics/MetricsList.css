@@ -46,6 +46,9 @@
 .metric-totals > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--workspace-muted); }
 .metric-totals svg { width: 16px; height: 16px; }
 .metric-totals b { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.metric-breakdown { width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metric-breakdown :is(th, td) + :is(th, td) { padding-inline-start: 12px; }
+.metric-breakdown :is(th, td):last-child { width: 25%; }
 .metric-ranking table { min-width: 490px; }
 .metric-ranking table td { padding-block: 9px; font-size: 13px; }
 .metric-ranking table tr:hover { background: var(--workspace-hover); }

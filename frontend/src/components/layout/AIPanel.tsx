@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import AIPrompt from './AIPrompt';
+import { useAnchoredPopup } from '~/components/shared/useAnchoredPopup';
 import { XMarkIcon, PlusIcon, ClipboardDocumentIcon, CheckIcon, ClockIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useAIChat } from '~/context/AIChatContext';
 import { useK8s } from '~/context';
@@ -42,6 +43,9 @@ export default function AIPanel() {
     const [showHistory, setShowHistory] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
     const historyRef = useRef<HTMLDivElement | null>(null);
+    const historyButton = useRef<HTMLButtonElement>(null);
+    const historyMenu = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(showHistory, historyButton, historyMenu, { align: 'right', maxHeight: 300 });
 
     const defaultWidth = getConfig('ai.panelWidth') || 384;
     const [width, setWidth] = useState(() => {
@@ -89,7 +93,7 @@ export default function AIPanel() {
 
         const onMouseMove = (e: MouseEvent) => {
             if (!isDragging.current) return;
-            const newWidth = window.innerWidth - e.clientX;
+            const newWidth = (window.innerWidth - e.clientX) / (Number(document.body.style.zoom) || 1);
             setWidth(Math.min(Math.max(newWidth, MIN_WIDTH), MAX_WIDTH));
         };
 
@@ -129,8 +133,19 @@ export default function AIPanel() {
                 setShowHistory(false);
             }
         };
+        const escape = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            setShowHistory(false);
+            historyButton.current?.focus();
+        };
+        document.addEventListener('keydown', escape, true);
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('keydown', escape, true);
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
     }, [showHistory]);
 
     const handleCopyConversation = useCallback(() => {
@@ -163,7 +178,7 @@ export default function AIPanel() {
 
     if (providerAvailable === false) {
         return (
-            <div className="ai-panel flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
+            <div className="ai-panel flex h-full" style={{ width, minWidth: `min(${MIN_WIDTH}px, 100%)` }}>
                 {/* Drag handle */}
                 <div
                     className="w-1 cursor-col-resize bg-border hover:bg-primary transition-colors shrink-0"
@@ -201,7 +216,7 @@ export default function AIPanel() {
     }
 
     return (
-        <div className="ai-panel flex h-full" style={{ width, minWidth: MIN_WIDTH }}>
+        <div className="ai-panel flex h-full" style={{ width, minWidth: `min(${MIN_WIDTH}px, 100%)` }}>
             {/* Drag handle */}
             <div
                 className="w-1 cursor-col-resize bg-border hover:bg-primary transition-colors shrink-0"
@@ -235,16 +250,16 @@ export default function AIPanel() {
                         <button
                             onClick={() => setShowHistory(prev => !prev)}
                             className={`p-1 rounded hover:bg-white/10 text-gray-400 hover:text-text ${showHistory ? 'bg-white/10 text-text' : ''}`}
-                            disabled={isStreaming} title="Chat history"
+                            ref={historyButton} aria-expanded={showHistory} disabled={isStreaming} title="Chat history"
                         >
                             <ClockIcon className="h-4 w-4" />
                         </button>
                         {showHistory && (
-                            <div className="absolute right-0 top-full mt-1 w-64 bg-surface border border-border rounded-lg shadow-lg z-50 overflow-hidden">
+                            <div ref={historyMenu} className="fixed w-64 bg-surface border border-border rounded-lg shadow-lg z-50 overflow-auto overscroll-contain">
                                 <div className="px-3 py-2 border-b border-border text-xs font-medium text-gray-400">
                                     Recent conversations
                                 </div>
-                                <div className="max-h-64 overflow-y-auto">
+                                <div>
                                     {conversationHistory.length === 0 ? (
                                         <div className="px-3 py-4 text-xs text-gray-500 text-center">
                                             No conversation history

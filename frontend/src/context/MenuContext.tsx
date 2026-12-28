@@ -47,19 +47,16 @@ export function createMenuStore(): MenuStore {
     const changeMenu: MenuStore['changeMenu'] = (isOpen, menuId, buttonElement, menuWidth = DEFAULT_MENU_WIDTH, estimatedMenuHeight = DEFAULT_MENU_HEIGHT) => {
         let menuPosition = state.menuPosition;
         if (isOpen && buttonElement) {
-            const rect = buttonElement.getBoundingClientRect();
-            const viewportWidth = window.innerWidth;
-            const viewportHeight = window.innerHeight;
+            // Fixed offsets and the menu's CSS width use unscaled units.
+            const box = buttonElement.getBoundingClientRect();
+            const zoom = Number(buttonElement.ownerDocument?.body.style.zoom) || 1;
+            const rect = { left: box.left / zoom, right: box.right / zoom, top: box.top / zoom, bottom: box.bottom / zoom };
+            const viewportWidth = window.innerWidth / zoom;
+            const viewportHeight = window.innerHeight / zoom;
             const margin = 8;
             const gap = 4;
 
-            let left = rect.right - menuWidth;
-            if (left < margin) left = margin;
-            // Flip to the left of the button when the menu would leave the viewport on the right
-            if (left + menuWidth > viewportWidth - margin) {
-                left = rect.left - menuWidth;
-                if (left < margin) left = viewportWidth - menuWidth - margin;
-            }
+            const left = Math.max(margin, Math.min(rect.right - menuWidth, viewportWidth - menuWidth - margin));
 
             const availableBelow = Math.max(0, viewportHeight - rect.bottom - gap - margin);
             const availableAbove = Math.max(0, rect.top - gap - margin);

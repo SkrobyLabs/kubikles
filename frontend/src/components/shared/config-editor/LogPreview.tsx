@@ -34,8 +34,9 @@ export default function LogPreview() {
             }
             const bounds = list.getBoundingClientRect();
             const rect = match.getBoundingClientRect();
-            list.scrollTop += rect.top - bounds.top - (list.clientHeight - rect.height) / 2;
-            list.scrollLeft += rect.left - bounds.left - (list.clientWidth - rect.width) / 2;
+            const zoom = bounds.width / list.offsetWidth || 1;
+            list.scrollTop += (rect.top - bounds.top + rect.height / 2) / zoom - list.clientHeight / 2;
+            list.scrollLeft += (rect.left - bounds.left + rect.width / 2) / zoom - list.clientWidth / 2;
         };
         const observer = new ResizeObserver(align);
         observer.observe(list);
@@ -46,7 +47,7 @@ export default function LogPreview() {
     return <aside className="preference-preview">
         <h4>Sample stream</h4>
         <p>{liveLines.toLocaleString()} lines per live stream · Opens at {position === 'all' ? 'all available lines' : position}</p>
-        <input type="search" className="workspace-filter w-full my-2" aria-label="Search sample logs"
+        <input type="search" className="workspace-filter block my-2" aria-label="Search sample logs"
             value={result.searchInput} onChange={e => e.target.value ? result.setSearchInput(e.target.value) : result.clearSearchInput()}
             onKeyDown={result.handleSearchKeyDown}/>
         <span>{search.useRegex ? 'Regex' : 'Text'} · {search.searchOnEnter ? 'Enter to search' : `After ${search.debounceMs} ms`}</span>

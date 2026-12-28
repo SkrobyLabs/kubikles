@@ -41,7 +41,7 @@ const MetricRow = ({ label, usage, reserved, committed, capacity, formatFn, usag
         <td className="py-2 text-sm text-right text-text">{reserved != null ? formatFn(reserved) : '-'}</td>
         <td className="py-2 text-sm text-right text-text">{committed != null ? formatFn(committed) : '-'}</td>
         <td className="py-2 text-sm text-right text-gray-400">{formatFn(capacity)}</td>
-        <td className="py-2 pl-4 w-48">
+        <td className="py-2">
             <AggregateResourceBar
                 usagePercent={usagePercent}
                 reservedPercent={reservedPercent}
@@ -83,15 +83,15 @@ const ClusterSummaryCard = ({ clusterTotals, loading }: any) => {
                     </div>
                     {/* Detailed breakdown table */}
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[540px]">
+                        <table className="metric-breakdown">
                             <thead>
-                                <tr className="text-xs text-gray-500 uppercase tracking-wider">
+                                <tr className="text-xs text-gray-500">
                                     <th className="text-left pb-2 font-medium">Resource</th>
                                     <th className="text-right pb-2 font-medium text-text">Usage</th>
                                     <th className="text-right pb-2 font-medium text-text">Reserved</th>
                                     <th className="text-right pb-2 font-medium text-text">Committed</th>
                                     <th className="text-right pb-2 font-medium">Allocatable</th>
-                                    <th className="text-left pb-2 pl-4 font-medium">Distribution</th>
+                                    <th className="text-left pb-2 font-medium">Distribution</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -205,7 +205,7 @@ const NodesTable = ({ nodes, onNodeClick, onViewAll }: any) => {
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-xs text-gray-500 uppercase tracking-wider">
+                            <tr className="text-xs text-gray-500">
                                 {nodeColumns.map((col: any) => (
                                     <th
                                         key={col.key}

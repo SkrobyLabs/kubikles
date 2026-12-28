@@ -227,10 +227,13 @@ test('the Mac title bar keeps its controls inset at every zoom with navigation o
     for (const zoom of [1, 0.5, 1.5, 2]) {
         await page.evaluate(detail => window.dispatchEvent(new CustomEvent('zoom:apply', { detail })), zoom);
         await expect.poll(() => page.evaluate(() => Number(document.body.style.zoom))).toBe(zoom);
-        await expect.poll(() => page.locator('.workspace-brand > span').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-        for (const open of [true, false]) {
+        const docked = page.viewportSize()!.width / zoom >= 870;
+        for (const open of [docked, !docked]) {
             await expect(toggle).toHaveAttribute('aria-expanded', String(open));
-            await expect.poll(async () => (await toggle.boundingBox())?.x).toBeGreaterThanOrEqual(77);
+            if (open) {
+                await expect.poll(() => page.locator('.workspace-brand > span').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+            }
+            await expect.poll(async () => (await toggle.boundingBox())?.x).toBeGreaterThanOrEqual(86);
             await toggle.press('Enter');
             await expect(toggle).toBeFocused();
         }

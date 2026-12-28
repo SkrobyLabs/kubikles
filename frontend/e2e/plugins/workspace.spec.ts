@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { launch, nextControl } from './bridge';
+import { expectReachable, sizeWorkspace } from './rendering';
 
 test('inspector keeps the same pod, filter and tab when resizing, expanding and returning', async ({ page }) => {
     await launch(page, 'pods');
@@ -1206,4 +1207,35 @@ test('meter breakdown fits the split view and supports pointer, keyboard and Esc
         const anchor = await cpu.boundingBox(), bubble = await tooltip.boundingBox();
         return !!(anchor && bubble && (anchor.y > bubble.y + bubble.height || bubble.y > anchor.y + anchor.height));
     }).toBe(true);
+    // A full inspector keeps the hidden list mounted. Portal content must not
+    // linger above the details, even when the pointer stays over the meter.
+    await cpu.click();
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(tooltip).toBeHidden();
+    await grid.getByRole('button', { name: 'Back to Nodes' }).click();
+    await cpu.hover();
+    await expect(tooltip).toBeVisible();
+    await row.press('Enter');
+    await expect(grid).toHaveAttribute('data-layout', 'full');
+    await expect(tooltip).toBeHidden();
+});
+
+test('zoomed column filters follow their heading and dropdowns keep their chevrons', async ({ page }) => {
+    await launch(page, 'nodes', 'desktop', nodes);
+    const button = page.getByRole('button', { name: 'Filter by CPU', exact: true });
+    const menu = page.getByRole('group', { name: 'Filter by CPU', exact: true });
+    await expect(button).toBeVisible();
+    for (const [w, h, zoom] of [[1040, 640, 0.8], [920, 610, 1.25]]) {
+        await sizeWorkspace(page, w, h, zoom);
+        await button.click();
+        await expectReachable(menu);
+        await expect.poll(async () => {
+            const anchor = (await button.boundingBox())!;
+            const box = (await menu.boundingBox())!;
+            return Math.abs(box.y - anchor.y - anchor.height - 4);
+        }).toBeLessThan(2);
+        await expect(menu.locator('select').first()).not.toHaveCSS('background-image', 'none');
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+    }
 });

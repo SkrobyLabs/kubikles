@@ -269,7 +269,7 @@ export default function MultiLogViewer({
     return (
         <div className="diagnostic-workspace">
             {/* Header */}
-            <div className="border-b border-border px-4 pb-2">
+            <div className="border-b border-border bg-surface px-4 pb-2">
                 <div className="workspace-page-head !px-0 !border-none">
                     <h1>
                         <DocumentTextIcon className="h-5 w-5 text-green-400" />
@@ -364,7 +364,7 @@ export default function MultiLogViewer({
                     )}
                 </div>
 
-                <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
                         <label className="text-xs text-gray-400">Container:</label>
                         <input
@@ -374,7 +374,7 @@ export default function MultiLogViewer({
                             type="text"
                             value={container}
                             onChange={(e: any) => setContainer(e.target.value)}
-                            className="w-24 px-2 py-1 bg-background border border-border rounded text-xs text-text placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
+                            className="workspace-filter !w-24"
                             placeholder="all"
                             autoComplete="off"
                         />
@@ -409,22 +409,24 @@ export default function MultiLogViewer({
                             />
                         </div>
                     </div>
-                    <button
-                        onClick={() => loadBatch(false)}
-                        disabled={loading || following}
-                        className="px-4 py-1.5 bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed rounded text-sm font-medium text-white flex items-center gap-2 transition-colors"
-                    >
-                        {loading ? (
-                            <ArrowPathIcon className="h-4 w-4 animate-spin" />
-                        ) : (
-                            <MagnifyingGlassIcon className="h-4 w-4" />
-                        )}
-                        Fetch Logs
-                    </button>
-                    <button className="workspace-control" aria-pressed={following} disabled={loading && !following}
-                        onClick={() => setFollowing(value => !value)}>
-                        {following ? 'Pause all' : 'Follow · 3s'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={() => loadBatch(false)}
+                            disabled={loading || following}
+                            className="workspace-control primary disabled:cursor-not-allowed"
+                        >
+                            {loading ? (
+                                <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                            ) : (
+                                <MagnifyingGlassIcon className="h-4 w-4" />
+                            )}
+                            Fetch Logs
+                        </button>
+                        <button className="workspace-control" aria-pressed={following} disabled={loading && !following}
+                            onClick={() => setFollowing(value => !value)}>
+                            {following ? 'Pause all' : 'Follow · 3s'}
+                        </button>
+                    </div>
                     {fetched && <span className="text-xs text-gray-400">
                         {following ? 'Polling every 3s · Latest 10,000 lines' : 'Snapshot'} · {formatTimestamp(lastRead)} UTC
                     </span>}
@@ -480,7 +482,7 @@ export default function MultiLogViewer({
                             {sourceLevels.map(name => <option key={name}>{name}</option>)}
                         </select>
                         <div className="relative">
-                            <MagnifyingGlassIcon className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
+                            <MagnifyingGlassIcon className="pointer-events-none h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                             <input
                                 autoCorrect="off"
                                 autoCapitalize="off"

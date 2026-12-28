@@ -62,7 +62,7 @@ export default function InspectionWorkspace({ children }: { children: React.Reac
             setMode(last => last === 'list' ? 'inspect' : last);
         } else if (prev.activeView !== activeView || prev.currentContext !== currentContext) {
             // Navigation must reveal the destination, even on a small screen.
-            setMode(dock === 'full' ? 'list' : 'inspect');
+            setMode(last => last === 'list' || dock === 'full' ? 'list' : 'inspect');
         }
     }, [activeView, currentContext, inspectionRequest, !!tab, dock]);
 

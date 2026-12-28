@@ -90,7 +90,7 @@ export default function SidebarFooter({
                                 onClick={() => { closeMenu(); run(); }}>
                                 <Icon className="h-4 w-4 shrink-0 text-gray-400" />
                                 <span className="min-w-0">{label}
-                                    {detail && <span className="block truncate text-xs text-gray-400">{detail}</span>}
+                                    {detail && <span className="mt-0.5 block break-words text-xs text-gray-400">{detail}</span>}
                                 </span>
                             </button>
                         ))}

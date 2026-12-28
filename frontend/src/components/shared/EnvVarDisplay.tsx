@@ -655,7 +655,7 @@ export default function EnvVarSection({
 
                 {env.length > 3 && (
                     <div className="relative">
-                        <MagnifyingGlassIcon className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
+                        <MagnifyingGlassIcon className="pointer-events-none w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                         <input
                             type="text"
                             value={searchTerm}

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { launch } from './bridge';
+import { expectReachable, sizeWorkspace } from './rendering';
 
 const desktop = {
     GetVersionInfo: { version: '7d35c2cd', commit: '7d35c2cd40a0b9ba922b4874244cbc6bbcf9852a', isDirty: true },
@@ -744,4 +745,67 @@ test('an explicit standard row preference survives reload and resets to compact'
     await openSettings(page, 'Appearance');
     await dialog.getByRole('button', { name: 'Reset Compact rows' }).click();
     await expect(table).toHaveAttribute('data-compact', 'true');
+});
+
+test('zoomed Settings keeps the current tab visible and its provider picker inside the dialog', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', aiFixtures);
+    const dialog = await openSettings(page, 'AI');
+    const active = dialog.locator('nav [aria-current=page]');
+    const picker = dialog.getByRole('combobox', { name: 'AI provider' });
+    const list = dialog.getByRole('listbox', { name: 'Providers' });
+    await sizeWorkspace(page, 800, 535, 1.25);
+    await expectReachable(active);
+    const search = dialog.getByRole('textbox', { name: 'Search settings' });
+    await expectReachable(search);
+    await expect(search).toHaveCSS('border-top-width', '0px');
+    await picker.click();
+    for (const [w, h, zoom] of [[910, 560, 1.25], [1100, 635, 2], [900, 520, 0.8]]) {
+        await sizeWorkspace(page, w, h, zoom);
+        await expectReachable(list);
+        await expectReachable(picker);
+        await picker.press('End');
+        await expectReachable(list.getByRole('option').last());
+        await picker.press('Home');
+        await expectReachable(list.getByRole('option').first());
+    }
+    await picker.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(picker).toBeFocused();
+
+    // Scrolling the options must not close the picker. Scrolling the whole
+    // preference pane past the button must not leave an orphaned popup.
+    await sizeWorkspace(page, 910, 560, 1.25);
+    await picker.click();
+    await expectReachable(list);
+    const pane = dialog.locator('.preference-content');
+    await pane.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(picker).not.toBeInViewport();
+    await expect(list).toBeHidden();
+    await expect(picker).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('zoomed assistant leaves its model menu, message input and close action reachable', async ({ page }) => {
+    const models = Array.from({ length: 16 }, (_, i) => ({
+        value: 'anthropic-api/model-' + i, label: 'Fixture ' + i, provider: 'anthropic-api',
+    }));
+    await launch(page, 'pods', 'desktop', { ...aiFixtures, GetAIModels: [...models, ...aiFixtures.GetAIModels] });
+    await page.getByRole('button', { name: 'AI Assistant', exact: true }).click();
+    const panel = page.locator('.ai-panel');
+    await expect(panel).toContainText('What are you investigating?');
+    await sizeWorkspace(page, 870, 520, 1.5);
+    const trigger = panel.getByTitle('Provider and model of this chat');
+    await expectReachable(panel.getByTitle('Close', { exact: true }));
+    await expectReachable(panel.getByLabel('Ask about Kubernetes'));
+    await trigger.click();
+    const menu = panel.getByRole('listbox');
+    await expectReachable(menu);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    const history = panel.getByTitle('Chat history');
+    await history.click();
+    await expectReachable(panel.getByText('Recent conversations'));
+    await page.keyboard.press('Escape');
+    await expect(history).toBeFocused();
+    await panel.getByTitle('Close', { exact: true }).click();
+    await expectReachable(page.locator('.resource-query input'));
 });

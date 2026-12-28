@@ -39,7 +39,7 @@
 .arrange-row .arrange-name small { display: block; }
 .arrange-name svg { max-width: 13px; }
 .arrange-arrows { display: flex; }
-.arrange-row select { appearance: auto; width: 25%; max-width: 164px; height: 28px; padding: 2px 4px; font-size: 12px; }
+.arrange-row select { width: 25%; max-width: 164px; height: 28px; padding: 2px 23px 2px 6px; font-size: 12px; background-size: 14px; background-position: right 5px center; text-overflow: ellipsis; }
 .arrange-hidden .arrange-row { padding-inline: 0; }
 @container (max-width: 720px) {
     .arrange-panes { display: flex; flex-direction: column-reverse; gap: 12px; align-items: stretch; }

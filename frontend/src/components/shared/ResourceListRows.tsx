@@ -111,7 +111,7 @@ export const virtuosoComponents = {
     Table: ({ style, context, ...props }: any) => (
         <table
             {...props}
-            className="text-left border-collapse w-full"
+            className="text-left border-separate border-spacing-0 w-full"
             style={{ ...style, tableLayout: 'fixed' as const }}
         />
     ),
@@ -119,7 +119,7 @@ export const virtuosoComponents = {
         <thead {...props} ref={ref} className="bg-surface sticky top-0 z-10" />
     )),
     TableBody: forwardRef<HTMLTableSectionElement>(({ context, ...props }: any, ref) => (
-        <tbody {...props} ref={ref} className="divide-y divide-border" />
+        <tbody {...props} ref={ref} />
     )),
     TableRow,
 };

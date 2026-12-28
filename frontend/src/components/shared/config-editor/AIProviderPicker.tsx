@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { CheckIcon, ChevronDownIcon } from '@heroicons/react/20/solid';
+import { useAnchoredPopup } from '../useAnchoredPopup';
 import ProviderStatusDot from '../ProviderStatusDot';
 import { accessModeLabel, groupProvidersByVendor, vendorLabel, type AIProviderInfo } from './aiProviderUtils';
 
@@ -80,7 +81,7 @@ export default function AIProviderPicker({ label, providers, selected, loading, 
                 </> : <span>{loading ? 'Checking providers…' : 'No providers available'}</span>}
                 <ChevronDownIcon className="ml-auto h-4 w-4 shrink-0" />
             </button>
-            {open && <ProviderOptions id={id} active={highlighted.id} trigger={trigger}>
+            {open && <ProviderOptions id={id} active={highlighted.id} trigger={trigger} close={() => setActive(null)}>
                 {groups.map(group => <div role="group" aria-label={vendorLabel(group.vendor)} key={group.vendor}>
                     <div className="provider-vendor">{vendorLabel(group.vendor)}</div>
                     {group.providers.map(item => (
@@ -99,35 +100,26 @@ export default function AIProviderPicker({ label, providers, selected, loading, 
     </div>;
 }
 
-function ProviderOptions({ id, active, trigger, children }: {
+function ProviderOptions({ id, active, trigger, close, children }: {
     id: string;
     active: string;
     trigger: RefObject<HTMLButtonElement>;
+    close: () => void;
     children: ReactNode;
 }) {
     const popup = useRef<HTMLDivElement>(null);
-    // Keep the menu in the Settings dialog's top layer and within its scroll area.
+    // Stay in the modal's top layer but allow the choices to extend beyond
+    // the scrollable preference pane when the window is short.
     useLayoutEffect(() => {
         const button = trigger.current!;
-        const menu = popup.current!;
-        const area = button.closest('.preference-content');
-        const place = () => {
-            const bounds = area?.getBoundingClientRect();
-            const box = button.getBoundingClientRect();
-            const zoom = Number(document.body.style.zoom) || 1;
-            const below = ((bounds?.bottom ?? window.innerHeight) - box.bottom) / zoom;
-            const above = (box.top - (bounds?.top ?? 0)) / zoom;
-            const flip = below < 280 && above > below;
-            menu.dataset.above = String(flip);
-            menu.style.maxHeight = `${Math.min(480, Math.max(88, (flip ? above : below) - 10))}px`;
-        };
         button.focus({ preventScroll: true });
-        place();
-        const resize = new ResizeObserver(place);
-        resize.observe(button);
-        if (area) resize.observe(area);
-        return () => resize.disconnect();
+        const area = button.closest('.preference-content');
+        if (!area) return;
+        const observer = new ResizeObserver(() => button.scrollIntoView({ block: 'nearest' }));
+        observer.observe(area);
+        return () => observer.disconnect();
     }, [trigger]);
+    useAnchoredPopup(true, trigger, popup, { matchWidth: 260, onAnchorHidden: close });
 
     useLayoutEffect(() => {
         popup.current?.querySelector('[data-highlighted=true]')?.scrollIntoView({ block: 'nearest' });

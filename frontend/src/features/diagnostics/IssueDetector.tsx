@@ -304,7 +304,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
     return (
         <div className="diagnostic-workspace">
             {/* Header */}
-            <div className="border-b border-border px-4 pb-3">
+            <div className="border-b border-border bg-surface px-4 pb-3">
                 <div className="workspace-page-head !px-0 !border-none">
                     <h1>
                         <BugAntIcon className="h-5 w-5 text-amber-400" />
@@ -327,11 +327,11 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                 </div>
 
                 {/* Filters row */}
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs text-gray-400">Namespace:</label>
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <label className="text-xs text-gray-400">Namespace</label>
                         <select
-                            className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            className="workspace-control max-w-full"
                             aria-label="Namespace"
                             value={selectedNamespaces.length === 0 ? '__all__' : selectedNamespaces[0]}
                             onChange={e => {
@@ -348,10 +348,10 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         </select>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs text-gray-400">Category:</label>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <label className="text-xs text-gray-400">Category</label>
                         <select
-                            className="bg-surface border border-border rounded px-2 py-1 text-xs text-text"
+                            className="workspace-control max-w-full"
                             aria-label="Category"
                             value={selectedCategories.length === 0 ? '__all__' : selectedCategories[0]}
                             onChange={e => {
@@ -379,7 +379,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                     <button
                         onClick={handleScan}
                         disabled={scanning}
-                        className="ml-auto px-4 py-1.5 bg-primary hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed rounded text-sm font-medium text-white flex items-center gap-2 transition-colors"
+                        className="workspace-control primary ml-auto disabled:cursor-not-allowed"
                     >
                         {scanning ? (
                             <ArrowPathIcon className="h-4 w-4 animate-spin" />
@@ -494,7 +494,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                                 </div>
 
                                 <div className="relative flex-1 min-w-[200px] max-w-xs">
-                                    <MagnifyingGlassIcon className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
+                                    <MagnifyingGlassIcon className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
                                     <input
                                         type="text"
                                         value={searchFilter}
@@ -648,7 +648,7 @@ export default function IssueDetector({ onClose }: { onClose?: () => void }) {
                         {/* Search */}
                         <div className="px-3 py-2 border-b border-border">
                             <div className="relative">
-                                <MagnifyingGlassIcon className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
+                                <MagnifyingGlassIcon className="pointer-events-none h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" />
                                 <input
                                     type="text"
                                     value={ruleSearch}

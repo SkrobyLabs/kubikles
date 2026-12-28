@@ -337,7 +337,7 @@ export default function FlowTimeline({
     return (
         <div className="diagnostic-workspace">
             {/* Header */}
-            <div className="border-b border-border px-4 pb-2">
+            <div className="border-b border-border bg-surface px-4 pb-2">
                 <div className="workspace-page-head !px-0 !border-none">
                     <h1>
                         <ClockIcon className="h-5 w-5 text-blue-400" />
@@ -477,7 +477,7 @@ export default function FlowTimeline({
 
                         <div className="flex items-center gap-3 flex-wrap">
                             <div className="relative">
-                                <MagnifyingGlassIcon className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                                <MagnifyingGlassIcon className="pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
                                 <input
                                     autoCorrect="off"
                                     autoCapitalize="off"

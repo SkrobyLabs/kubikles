@@ -62,7 +62,7 @@ function ScratchLinks({ insert, onPin }: { insert: (text: string) => void; onPin
             onClick={() => insert([currentContext, currentNamespace && currentNamespace !== '*' ? currentNamespace : 'All namespaces'].join(' / ') + ' ')}>Insert context</button>
         <button className="workspace-control" onClick={() => insert(utcTime(Date.now()) + ' ')}>Timestamp</button>
         {reference?.context === currentContext && reference && <button className="workspace-control" onClick={() => insert(utcTime(reference.at) + ' ')}>Marked time</button>}
-        <select aria-label="Open or pinned resource" className="workspace-control min-w-0 max-w-60" disabled={!options.size}
+        <select aria-label="Open or pinned resource" className="workspace-control min-w-0 flex-[1_1_128px] max-w-60" disabled={!options.size}
             value={selected || ''} onChange={event => setSelection(event.target.value)}>
             {!options.size && <option value="">Open or pin a resource</option>}
             {[...options].map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
@@ -212,7 +212,7 @@ function DraftSurface({ id, spec, session, onPin, persist }: TextEditorProps & {
         <footer className="flex items-center flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs border-t border-border bg-surface">
             <b role="status">{draft.storageFailed ? 'Save failed · Keep this draft open' : persist ? 'Saved locally' :
                 onPin || id !== 'scratchpad' ? 'Temporary · cleared when you leave' : 'Temporary · cleared when the tab closes'}</b>
-            <span>{lines} lines · {content.length} characters</span>
+            <span>{lines} {lines === 1 ? 'line' : 'lines'} · {content.length} {content.length === 1 ? 'character' : 'characters'}</span>
             {copyReason && <span>{copyReason}</span>}
         </footer>
     </section>;

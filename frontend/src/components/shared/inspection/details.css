@@ -130,7 +130,7 @@
 }
 
 .data-field {
-    padding: 6px 8px; background: var(--color-background); color: var(--color-text);
+    padding: 6px 8px; background-color: var(--color-background); color: var(--color-text);
     border: 1px solid var(--color-border); border-radius: 6px; font-size: 12px; min-width: 0;
 }
 .data-field:focus { border-color: var(--color-primary); }
@@ -138,14 +138,11 @@
 @container object (min-width: 890px) {
     .policy-lanes { grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; }
 }
-.access-review { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(340px, 1fr) minmax(260px, 1fr); }
+.access-review { display: grid; gap: 14px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); }
 .access-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; margin: 12px 0; align-items: end; }
 .access-fields label { font-size: 12px; color: var(--workspace-ink); }
 .access-fields .data-field { display: block; width: 100%; margin-top: 3px; }
-.access-review .workspace-segment { flex-wrap: wrap; }
-@container object (max-width: 700px) {
-    .access-review { display: block; }
-}
+.access-review .workspace-segment button { display: inline-flex; align-items: center; gap: 5px; }
 
 .node-condition { min-width: 0; max-width: 100%; color: var(--workspace-ink); overflow-wrap: anywhere; font-size: 12px; }
 .node-condition strong { font-weight: 550; }

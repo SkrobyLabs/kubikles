@@ -19,7 +19,6 @@ export interface ResourceListHeaderProps {
     /** Select-type columns that currently have a usable value list (decides the funnel icon). */
     selectFilterColumns: ReadonlySet<string>;
     openColumnFilter: string | null;
-    columnFilterRef: React.RefObject<HTMLDivElement>;
     onFilterButtonClick: (e: React.MouseEvent<HTMLButtonElement>, columnKey: string) => void;
     selectionState: 'none' | 'some' | 'all';
     onHeaderCheckboxClick: () => void;
@@ -45,7 +44,7 @@ function filterTitle(filter: ColumnFilter | undefined, label: string): string {
 const ResourceListHeader = React.memo(function ResourceListHeader(props: ResourceListHeaderProps) {
     const {
         columns, visibleColumns, columnWidths, sortConfig, onSort, columnFilters, columnFilterTypes, selectFilterColumns,
-        openColumnFilter, columnFilterRef, onFilterButtonClick, selectionState, onHeaderCheckboxClick,
+        openColumnFilter, onFilterButtonClick, selectionState, onHeaderCheckboxClick,
         onChooseColumns,
         onColumnOrderChange, onResizeStart, onResizeDoubleClick,
     } = props;
@@ -153,16 +152,16 @@ const ResourceListHeader = React.memo(function ResourceListHeader(props: Resourc
                                     </button>
                                     {/* Column filter button */}
                                     {showFilterButton && (
-                                        <div className="relative" ref={openColumnFilter === col.key ? columnFilterRef : undefined}>
+                                        <div className="relative">
                                             <button
                                                 onPointerDown={(e) => e.stopPropagation()}
                                                 onClick={(e) => onFilterButtonClick(e, col.key)}
                                                 className={`p-0.5 rounded transition-colors ${
-                                                    activeFilter
+                                                    activeFilter || openColumnFilter === col.key
                                                         ? 'text-primary'
                                                         : 'text-gray-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-gray-400'
                                                 }`}
-                                                aria-label={`Filter by ${col.label}`} title={filterTitle(activeFilter, col.label)}
+                                                aria-expanded={openColumnFilter === col.key} aria-label={`Filter by ${col.label}`} title={filterTitle(activeFilter, col.label)}
                                             >
                                                 <FunnelIcon className="w-3 h-3" />
                                             </button>

@@ -42,11 +42,13 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
         document.addEventListener('focusin', dismiss);
         window.addEventListener('scroll', dismiss, true);
         window.addEventListener('resize', dismiss);
+        window.addEventListener('zoom:changed', dismiss);
         return () => {
             document.removeEventListener('pointerdown', dismiss);
             document.removeEventListener('focusin', dismiss);
             window.removeEventListener('scroll', dismiss, true);
             window.removeEventListener('resize', dismiss);
+            window.removeEventListener('zoom:changed', dismiss);
         };
     }, [isOpen, onOpenChange, anchor]);
 
@@ -83,7 +85,7 @@ export default function RowActions({ name, namespace, isOpen, menuPosition, onOp
         {isOpen && createPortal(
             <div id={id} ref={panel} role="group" aria-label={label}
                 className="w-48 bg-surface-light border border-border rounded-md shadow-lg py-1"
-                style={{ position: 'fixed', ...menuPosition, overflowY: 'auto', zIndex: 99999 }}
+                style={{ position: 'fixed', ...menuPosition, maxWidth: 'calc(100% - 16px)', overflowY: 'auto', zIndex: 99999 }}
                 onKeyDown={navigate} onClick={event => event.stopPropagation()}>
                 {children}
             </div>, document.body)}

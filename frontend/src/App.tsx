@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
     K8sProvider, useK8s,
     UIProvider, useUI,
@@ -116,17 +116,27 @@ function MainLayout() {
 
     const { getConfig, showConfigEditor } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
-    const [navigation, setNavigation] = useState(() => window.matchMedia('(min-width: 870px)').matches);
-    const [compact, setCompact] = useState(!window.matchMedia('(min-width: 870px)').matches);
-    useEffect(() => {
-        const media = window.matchMedia('(min-width: 870px)');
-        const onWidthChange = () => {
+    // Zoom state - persisted to localStorage
+    const [zoomLevel, setZoomLevel] = useState(() => {
+        const saved = localStorage.getItem(ZOOM_STORAGE_KEY);
+        return saved ? parseFloat(saved) : ZOOM_DEFAULT;
+    });
+
+    // CSS zoom scales the controls, but leaves media query widths unchanged.
+    const docked = `(min-width: ${870 * zoomLevel}px)`;
+    const [compact, setCompact] = useState(() => !window.matchMedia(docked).matches);
+    const [navigation, setNavigation] = useState(!compact);
+    useLayoutEffect(() => {
+        const media = window.matchMedia(docked);
+        const update = () => {
+            if (compact === !media.matches) return; // Keep a manual toggle within the same layout.
             setCompact(!media.matches);
             setNavigation(media.matches);
         };
-        media.addEventListener('change', onWidthChange);
-        return () => media.removeEventListener('change', onWidthChange);
-    }, []);
+        update();
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, [docked, compact]);
     useEffect(() => {
         if (!navigation || !compact) return;
         const dismiss = (e: KeyboardEvent) => {
@@ -151,15 +161,10 @@ function MainLayout() {
     const jumpShortcut = mac ? '⌘ K' : 'Ctrl K';
     const [showGenericCreateModal, setShowGenericCreateModal] = useState(false);
 
-    // Zoom state - persisted to localStorage
-    const [zoomLevel, setZoomLevel] = useState(() => {
-        const saved = localStorage.getItem(ZOOM_STORAGE_KEY);
-        return saved ? parseFloat(saved) : ZOOM_DEFAULT;
-    });
-
     // Apply zoom level to document body and emit event for settings sync
-    useEffect(() => {
+    useLayoutEffect(() => {
         document.body.style.zoom = zoomLevel.toString();
+        document.body.style.setProperty('--workspace-zoom', zoomLevel.toString());
         localStorage.setItem(ZOOM_STORAGE_KEY, zoomLevel.toString());
         // Emit custom event for settings panel to sync
         window.dispatchEvent(new CustomEvent('zoom:changed', { detail: zoomLevel }));
@@ -413,8 +418,7 @@ function MainLayout() {
     return (
         <>
             <div className="kubikles-workspace flex h-full bg-background text-text font-sans" data-navigation={navigation ? 'open' : 'closed'}
-                data-native-mac={desktop && mac || undefined}
-                style={{ '--workspace-zoom': zoomLevel } as React.CSSProperties}>
+                data-native-mac={desktop && mac || undefined} data-drawer={compact || undefined}>
                 {compact && navigation && <button type="button" className="workspace-shade" aria-label="Close navigation" onClick={() => setNavigation(false)} />}
                 <Sidebar
                     activeView={activeView}

@@ -19,7 +19,7 @@ export default function SettingsHeader({ mode, navigate, children }: {
             {(Object.keys(labels) as SettingsMode[]).map(key =>
                 <button key={key} aria-pressed={key === mode} onClick={() => navigate(key)}>{labels[key]}</button>)}
         </div>
-        <button className="workspace-control" onClick={() => navigate('reset')}><ArrowPathIcon/>Reset</button>
+        <button className="workspace-control" onClick={() => navigate('reset')}><ArrowPathIcon/><span>Reset</span></button>
         <button className="workspace-control" aria-label="Close Settings" onClick={() => navigate('close')}><XMarkIcon/></button>
     </div>;
 }

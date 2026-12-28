@@ -4,8 +4,9 @@ import ColumnConfigurator, { renderedSample } from './ColumnConfigurator';
 import { ViewColumnsIcon } from '@heroicons/react/24/outline';
 import './resourceTable.css';
 import type { ResourceLoadState } from '~/hooks/useResource';
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useContext, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
+import { useAnchoredPopup } from './useAnchoredPopup';
 import { TableVirtuoso, type TableVirtuosoHandle } from 'react-virtuoso';
 import { MagnifyingGlassIcon, InformationCircleIcon, FunnelIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { EventsOn } from 'wailsjs/runtime/runtime';
@@ -92,14 +93,6 @@ export const bulkResourceLabel = (resourceType: string | null | undefined, title
 
 const computeRowKey = (index: number, item: any): string | number =>
     item?.metadata?.uid ?? (item?.name ? `${item.namespace ?? ''}/${item.name}` : index);
-
-// Position state for the column filter dropdown
-interface ColumnFilterPosition {
-    top: number;
-    left: number;
-    anchorTop?: number;
-    anchorBottom?: number;
-}
 
 // Selection object passed from parent
 interface SelectionState {
@@ -378,11 +371,15 @@ export default function ResourceList({
     const [columnFilterSearch, setColumnFilterSearch] = useState(''); // search within filter dropdown
     const [regexDraft, setRegexDraft] = useState(''); // draft regex pattern (applied on Enter)
     const [numericDraft, setNumericDraft] = useState<{ operator: string; value: string; unit: string }>({ operator: '>', value: '', unit: 'h' }); // draft numeric filter
-    const [columnFilterPos, setColumnFilterPos] = useState<ColumnFilterPosition | null>(null); // { top, left } for fixed-position dropdown
-    const columnFilterRef = useRef<HTMLDivElement>(null); // ref for the filter button wrapper
+    // Virtuoso commits its header separately. Keep the clicked button available
+    // when the portal performs its first layout.
+    const columnFilterRef = useRef<HTMLButtonElement | null>(null);
     const columnFilterDropdownRef = useRef<HTMLDivElement>(null); // ref for the fixed-position dropdown
     const [showSearchHelp, setShowSearchHelp] = useState(false);
     const searchHelpRef = useRef<HTMLDivElement>(null);
+    const helpPopup = useRef<HTMLDivElement>(null);
+    useAnchoredPopup(openColumnFilter, columnFilterRef, columnFilterDropdownRef, { onAnchorHidden: () => setOpenColumnFilter(null) });
+    useAnchoredPopup(showSearchHelp, searchHelpRef, helpPopup, { align: 'right', maxHeight: 380, onAnchorHidden: () => setShowSearchHelp(false) });
 
     // Column reordering state (user-saved order)
     const [columnOrder, setColumnOrder] = useState<string[]>(() => {
@@ -665,29 +662,6 @@ export default function ResourceList({
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
-
-    // Reposition the column filter dropdown after render to prevent viewport overflow
-    useLayoutEffect(() => {
-        if (!openColumnFilter || !columnFilterDropdownRef.current || !columnFilterPos) return;
-        const dropdown = columnFilterDropdownRef.current;
-        const dropdownRect = dropdown.getBoundingClientRect();
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        let { top, left, anchorTop } = columnFilterPos;
-        // Clamp right edge
-        if (left + dropdownRect.width > vw - 8) {
-            left = vw - dropdownRect.width - 8;
-        }
-        if (left < 8) left = 8;
-        // If dropdown overflows bottom, flip above the anchor button
-        if (top + dropdownRect.height > vh - 8 && anchorTop !== undefined) {
-            const flippedTop = anchorTop - dropdownRect.height - 4;
-            top = flippedTop < 8 ? 8 : flippedTop;
-        }
-        if (top !== columnFilterPos.top || left !== columnFilterPos.left) {
-            setColumnFilterPos(prev => prev ? { ...prev, top, left } : prev);
-        }
-    }, [openColumnFilter, columnFilterPos]);
 
     // Determine filter type per column: 'regex' | 'select' | 'numeric' | false
     const columnFilterTypes = useMemo(() => {
@@ -1252,14 +1226,10 @@ export default function ResourceList({
     const handleFilterButtonClick = useCallback((e: React.MouseEvent<HTMLButtonElement>, colKey: string) => {
         e.stopPropagation();
         const opening = openColumnFilter !== colKey;
+        columnFilterRef.current = opening ? e.currentTarget : null;
         setOpenColumnFilter(opening ? colKey : null);
         setColumnFilterSearch('');
         if (opening) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const dropdownWidth = 224; // w-56 = 14rem = 224px
-            const left = Math.max(8, Math.min(rect.left, window.innerWidth - dropdownWidth - 8));
-            // Place below the button initially; useLayoutEffect will correct if it overflows
-            setColumnFilterPos({ top: rect.bottom + 4, left, anchorTop: rect.top, anchorBottom: rect.bottom });
             if (columnFilterTypes[colKey] === 'regex') {
                 setRegexDraft('');
             } else if (columnFilterTypes[colKey] === 'numeric') {
@@ -1270,7 +1240,7 @@ export default function ResourceList({
 
     const headerProps = useMemo(() => ({
         columns, visibleColumns, columnWidths, sortConfig, onSort: handleSort,
-        columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter, columnFilterRef,
+        columnFilters, columnFilterTypes, selectFilterColumns, openColumnFilter,
         onFilterButtonClick: handleFilterButtonClick,
         selectionState: selectionState as 'none' | 'some' | 'all',
         onHeaderCheckboxClick: handleHeaderCheckboxClick,
@@ -1558,7 +1528,7 @@ export default function ResourceList({
                         {/* Search Bar */}
                         <div className="resource-query relative flex items-center gap-1 no-drag">
                             <div className="relative min-w-0 flex-1 rounded-md bg-background">
-                                <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
+                                <MagnifyingGlassIcon className="pointer-events-none h-4 w-4 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2 z-30" />
                                 <SearchHighlightOverlay query={searchInput} />
                                 <input
                                     autoCapitalize="off"
@@ -1603,7 +1573,7 @@ export default function ResourceList({
                                         <InformationCircleIcon className="h-5 w-5" />
                                     </button>
                                     {showSearchHelp && (
-                                        <div className="resource-search-help absolute right-0 top-full mt-1 w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
+                                        <div ref={helpPopup} className="resource-search-help fixed w-80 bg-surface border border-border rounded-md shadow-lg z-50 p-3 text-sm">
                                             <div className="font-medium text-text mb-2">Search Syntax</div>
                                             <div className="space-y-2 text-gray-400">
                                                 <div>
@@ -1839,14 +1809,14 @@ export default function ResourceList({
                 )}
 
                 {/* Column filter dropdown — rendered via portal to escape overflow:hidden ancestors */}
-                {openColumnFilter && columnFilterPos && (() => {
+                {openColumnFilter && (() => {
                     const col = visibleColumns.find((c: any) => c.key === openColumnFilter);
                     if (!col) return null;
                     return createPortal(
                         <div
                             ref={columnFilterDropdownRef}
-                            className="fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56"
-                            style={{ top: columnFilterPos.top, left: columnFilterPos.left }}
+                            className="resource-column-filter fixed bg-surface border border-border rounded-lg shadow-xl z-[9999] w-56 overflow-auto overscroll-contain"
+                            role="group" aria-label={`Filter by ${col.label}`}
                             onClick={(e) => e.stopPropagation()}
                         >
                             {columnFilterTypes[col.key] === 'regex' ? (
@@ -1925,7 +1895,7 @@ export default function ResourceList({
                                     )}
                                     <div className="flex gap-1.5">
                                         <select
-                                            value={numericDraft.operator}
+                                            aria-label="Comparison" value={numericDraft.operator}
                                             onChange={(e: any) => setNumericDraft(d => ({ ...d, operator: e.target.value }))}
                                             className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
                                         >
@@ -1960,7 +1930,7 @@ export default function ResourceList({
                                         />
                                         {col.key === 'age' && (
                                             <select
-                                                value={numericDraft.unit}
+                                                aria-label="Time unit" value={numericDraft.unit}
                                                 onChange={(e: any) => setNumericDraft(d => ({ ...d, unit: e.target.value }))}
                                                 className="px-1.5 py-1.5 bg-background border border-border rounded text-xs focus:outline-none focus:border-primary"
                                             >
