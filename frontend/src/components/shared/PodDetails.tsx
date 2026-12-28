@@ -15,6 +15,7 @@ import { useUI } from '~/context';
 import { usePodActions } from '~/features/workloads/pods/usePodActions';
 import { ListPods } from 'wailsjs/go/app/App';
 import { getPodController, getEffectivePodStatus } from '~/utils/k8s-helpers';
+import { getLogWorkload } from './log-viewer/logTarget';
 import { DeferredLogViewer, ResolvedLogViewerProps } from './log-viewer';
 import Tooltip from './Tooltip';
 import PodInfoTab from './PodInfoTab';
@@ -96,6 +97,7 @@ export default function PodDetails({ pod, tabContext = '' }: any) {
                             siblingPods,
                             podContainerMap,
                             ownerName,
+                            layoutWorkload: getLogWorkload(pod),
                             podCreationTime: pod.metadata?.creationTimestamp,
                             uid: pod.metadata?.uid,
                         };

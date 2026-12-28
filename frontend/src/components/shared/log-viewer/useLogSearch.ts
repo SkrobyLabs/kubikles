@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { stripAnsiCodes } from './logUtils';
+import { matchesLog, type FieldFilter, type ReadLog } from './structuredLogs';
 
 /**
  * Hook for managing log search and filter functionality.
@@ -22,13 +22,13 @@ interface ScanState {
     logs: any;
     firstId: number;
     regexKey: string;
+    read?: ReadLog;
+    fieldFilter?: FieldFilter | null;
+    eligible?: number[];
     scanned: number;
     matches: Set<number>;
     matchList: number[];
 }
-
-// Entries only contain escape codes when the source coloured them, so skip the regex for the common case.
-const searchableText = (content: string) => (content.indexOf('\x1b') === -1 ? content : stripAnsiCodes(content));
 
 /**
  * Hook for managing log search and filter functionality.
@@ -41,11 +41,17 @@ export function useLogSearch({
     logs,
     logCount,
     firstId = 0,
+    read,
+    fieldFilter,
+    isActive = true,
     getConfig,
     getSafeConfig,
-    initialSearch = '',
-    shortcuts = true,
-}: { initialSearch?: string; shortcuts?: boolean; logs: any; logCount?: number; firstId?: number; getConfig: any; getSafeConfig: any }) {
+    initialSearch = '', shortcuts = true,
+}: {
+    logs: any; logCount?: number; firstId?: number; getConfig: any; getSafeConfig: any;
+    initialSearch?: string; shortcuts?: boolean;
+    read?: ReadLog; fieldFilter?: FieldFilter | null; isActive?: boolean;
+}) {
     const [showSearch, setShowSearch] = useState(false);
     const [searchTerm, setSearchTerm] = useState(initialSearch); // The actual search term used for filtering
     const [searchInput, setSearchInput] = useState(initialSearch); // The input field value
@@ -131,33 +137,38 @@ export function useLogSearch({
     // Calculate which lines match and the filtered view with context.
     const model = useMemo(() => {
         if (!logs || count === 0) {
+            scanRef.current = null;
             return { mode: 'empty' as const, rows: NO_ROWS, matchCount: 0, matchIndices: EMPTY_SET };
         }
 
         // No (valid) search: show the entries themselves, nothing derived.
-        if (!searchTerm || !searchRegex) {
+        if (!searchRegex && !fieldFilter) {
+            scanRef.current = null;
             return { mode: 'plain' as const, rows: NO_ROWS, matchCount: 0, matchIndices: EMPTY_SET };
         }
 
-        const regexKey = `${searchRegex.source}/${searchRegex.flags}`;
+        const regexKey = searchRegex?.toString() ?? '';
         let state = scanRef.current;
-        if (!state || state.logs !== logs || state.firstId !== firstId || state.regexKey !== regexKey || state.scanned > count) {
-            state = { logs, firstId, regexKey, scanned: 0, matches: new Set<number>(), matchList: [] };
+        if (!state || state.logs !== logs || state.firstId !== firstId || state.regexKey !== regexKey ||
+            state.scanned > count || state.read !== read || state.fieldFilter !== fieldFilter) {
+            state = { logs, firstId, regexKey, read, fieldFilter, eligible: fieldFilter ? [] : undefined,
+                scanned: 0, matches: new Set<number>(), matchList: [] };
             scanRef.current = state;
         }
-        // Search in stripped content (no ANSI codes); only lines appended since the last pass.
+        // Search within the exact field filter. Context windows must also respect that filter.
+        const { eligible, matches } = state;
         for (let index = state.scanned; index < count; index++) {
-            searchRegex.lastIndex = 0; // Reset regex state
-            if (searchRegex.test(searchableText(logs[index].content))) {
-                state.matches.add(index);
-                state.matchList.push(index);
+            if (fieldFilter && read?.(logs[index]).fields.get(fieldFilter.key) !== fieldFilter.value) continue;
+            eligible?.push(index);
+            if (searchRegex && matchesLog(logs[index], searchRegex, read, isRegex ? undefined : searchTerm)) {
+                matches.add(index);
+                state.matchList.push(eligible ? eligible.length - 1 : index);
             }
         }
         state.scanned = count;
-        const matches = state.matches;
 
-        if (!filterOnly) {
-            return { mode: 'marked' as const, rows: NO_ROWS, matchCount: matches.size, matchIndices: matches };
+        if (!filterOnly || !searchRegex) {
+            return { mode: 'marked' as const, eligible, rows: NO_ROWS, matchCount: matches.size, matchIndices: matches };
         }
 
         // Filter mode: include matching lines with context
@@ -166,7 +177,7 @@ export function useLogSearch({
         let nextFree = 0; // first position not yet covered by an earlier window
         for (const matchIndex of state.matchList) {
             const from = Math.max(nextFree, matchIndex - contextLinesBefore);
-            const to = Math.min(count - 1, matchIndex + contextLinesAfter);
+            const to = Math.min((eligible?.length ?? count) - 1, matchIndex + contextLinesAfter);
             if (to < from) continue;
             if (lastIndex !== -1 && from > lastIndex + 1) {
                 rows.push({
@@ -176,25 +187,27 @@ export function useLogSearch({
                 });
             }
             for (let i = from; i <= to; i++) {
-                rows.push({ entry: logs[i], originalIndex: firstId + i, isMatch: matches.has(i) });
+                const index = eligible?.[i] ?? i;
+                rows.push({ entry: logs[index], originalIndex: firstId + index, isMatch: matches.has(index) });
             }
             lastIndex = to;
             nextFree = to + 1;
         }
         return { mode: 'filtered' as const, rows, matchCount: matches.size, matchIndices: matches };
     // logs is mutated in place by appends, so count is part of the identity.
-    }, [logs, count, firstId, searchTerm, searchRegex, filterOnly, contextLinesBefore, contextLinesAfter]);
+    }, [logs, count, firstId, searchTerm, searchRegex, isRegex, filterOnly, contextLinesBefore, contextLinesAfter, read, fieldFilter]);
 
-    const displayCount = model.mode === 'filtered' ? model.rows.length : model.mode === 'empty' ? 0 : count;
+    const displayCount = model.mode === 'filtered' ? model.rows.length : model.mode === 'empty' ? 0 : model.eligible?.length ?? count;
 
     const getRow = useCallback((index: number): DisplayRow | null => {
         if (index < 0) return null;
         if (model.mode === 'filtered') return model.rows[index] ?? null;
-        if (model.mode === 'empty' || index >= count) return null;
+        if (model.mode === 'empty' || index >= displayCount) return null;
+        index = model.eligible?.[index] ?? index;
         const entry = logs[index];
         if (model.mode === 'marked') return { entry, originalIndex: firstId + index, isMatch: model.matchIndices.has(index) };
         return { entry, originalIndex: firstId + index };
-    }, [model, logs, count, firstId]);
+    }, [model, logs, displayCount, firstId]);
 
     // Legacy shape (entry fields spread onto each row). Built on demand: the viewer uses getRow.
     const displayLogsRef = useRef<{ key: any; value: any[] } | null>(null);
@@ -212,8 +225,9 @@ export function useLogSearch({
 
     // Keyboard shortcuts
     useEffect(() => {
-        if (!shortcuts) return;
+        if (!isActive || !shortcuts) return;
         const handleKeyDown = (e: any) => {
+            if (e.defaultPrevented || e.target?.closest?.('dialog')) return;
             // Cmd+F / Ctrl+F to open search
             if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
                 e.preventDefault();
@@ -227,7 +241,7 @@ export function useLogSearch({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [showSearch, openSearch, closeSearch, shortcuts]);
+    }, [showSearch, openSearch, closeSearch, isActive, shortcuts]);
 
     return {
         showSearch,
@@ -250,7 +264,7 @@ export function useLogSearch({
         searchRegex,
         get displayLogs() { return materializeDisplayLogs(); },
         displayCount,
-        displayIsDerived: model.mode === 'filtered',
+        displayIsDerived: model.mode === 'filtered' || !!fieldFilter,
         getRow,
         matchCount,
         matchIndices,

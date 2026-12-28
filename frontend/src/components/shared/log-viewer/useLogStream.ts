@@ -633,6 +633,7 @@ export function useLogStream({
         logs: snapshot.entries,
         logCount: snapshot.count,
         firstItemIndex: snapshot.firstId,
+        generation: snapshot.generation,
         trimmedCount: snapshot.trimmedTotal,
         // Live view of the buffer for actions that must see unpublished lines (download, copy).
         getEntries,

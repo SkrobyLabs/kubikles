@@ -36,18 +36,19 @@ vi.mock('react', () => {
 });
 
 import { useLogSearch } from './useLogSearch';
+import { createLogReader, type FieldFilter } from './structuredLogs';
 import * as logUtils from './logUtils';
 
 const entry = (content: string) => ({ timestamp: '', content, source: 'stream' });
 
 function mount(initial: any[], firstId = 500) {
-    const state = { logs: initial, count: initial.length, firstId };
+    const state = { logs: initial, count: initial.length, firstId, read: createLogReader({}), fieldFilter: null as FieldFilter | null };
     const getSafeConfig = (_p: string, fallback: any) => fallback;
     let result: any;
     const render = () => {
         for (let i = 0; i < 10; i++) {
             runner.index = 0; runner.effects = [];
-            result = useLogSearch({ logs: state.logs, logCount: state.count, firstId: state.firstId, getConfig: () => undefined, getSafeConfig });
+            result = useLogSearch({ ...state, logCount: state.count, getConfig: () => undefined, getSafeConfig });
             runner.dirty = false;
             runner.effects.forEach(effect => effect());
             if (!runner.dirty) break;
@@ -132,5 +133,33 @@ describe('useLogSearch with an in-place growing buffer', () => {
         expect(view.render().matchCount).toBe(3);
         view.get().setIsRegex(false);
         expect(view.render().matchCount).toBe(1);
+    });
+
+    it('counts a row once for hidden, decoded, raw and nested-path matches', () => {
+        const view = mount([entry('{"message":"a\\u002Bb","details":{"code":"a+b"}}'), entry('{"msg":"a\\u002Bb"}')]);
+        expect(view.search('a+b').matchCount).toBe(2);
+        expect(view.search('details.code').matchCount).toBe(1);
+        expect(view.search('\\u002B').matchCount).toBe(2);
+        view.get().setIsRegex(true);
+        expect(view.search('^a\\+b$').matchCount).toBe(2);
+    });
+
+    it('restricts search context to exact field matches, keeps stable ids and only reads new entries', () => {
+        const view = mount([entry('id=001 msg=before'), entry('id=1 msg=hit'), entry('id=001 msg=hit'), entry('no id')]);
+        view.state.fieldFilter = { key: 'id', value: '001' };
+        view.state.read = vi.fn(view.state.read);
+        expect(view.render().displayCount).toBe(2);
+        expect(view.get().getRow(2)).toBeNull();
+        view.get().setFilterOnly(true);
+        expect(view.search('hit').matchCount).toBe(1);
+        vi.mocked(view.state.read).mockClear();
+        view.append([entry('id=001 msg=after')]);
+        expect(view.state.read).toHaveBeenCalledTimes(1);
+        expect(view.rows().map(row => row.originalIndex)).toEqual([500, 502, 504]);
+        view.state.fieldFilter = { key: 'id', value: '1' };
+        expect(view.render().displayCount).toBe(1);
+        expect(view.get().getRow(0).originalIndex).toBe(501);
+        view.state.fieldFilter = null;
+        expect(view.render().displayCount).toBe(5);
     });
 });

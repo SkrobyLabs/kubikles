@@ -92,6 +92,17 @@ describe('LogBuffer cap and ids', () => {
         expect(buf.trimmedTotal).toBeGreaterThan(0);
     });
 
+    it('retains the sampling generation across appends, trims and prepends only', () => {
+        const buf = new LogBuffer(10);
+        buf.replace([e(0)]);
+        const { generation } = buf.snapshot();
+        buf.append(Array.from({ length: 600 }, (_, i) => e(i)));
+        buf.prepend([e(1)]);
+        expect(buf.snapshot().generation).toBe(generation);
+        buf.replace([e(2)]);
+        expect(buf.snapshot().generation).not.toBe(generation);
+    });
+
     it('snapshot reports count and ids', () => {
         const buf = new LogBuffer(1000);
         buf.replace([e(1), e(2)]);

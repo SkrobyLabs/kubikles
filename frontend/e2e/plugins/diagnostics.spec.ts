@@ -216,3 +216,34 @@ test('merged logs preserve full source identity, explicit levels and exact evide
     await expect(rows).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Download logs', exact: true })).toBeEnabled();
 });
+
+test('structured merged logs keep a filtered line and its exact source through a late arrival', async ({ page }) => {
+    const timestamp = '2026-09-02T11:04:20.123456789Z';
+    const target = { namespace: 'default', podName: 'orders', container: 'worker', timestamp,
+        message: '{"Level":"Information","message":"order received","requestId":"r7"}' };
+    const other = { ...target, container: 'proxy', message: 'level=warn msg="slow response" requestId=r8' };
+    const late = { ...other, timestamp: '2026-09-02T11:04:19.3Z', message: 'connected' };
+    await launch(page, 'multi-log-viewer', 'desktop', { GetMultiPodLogs: { __responses: [[other, target], [late, other, target]] } });
+    await page.getByRole('button', { name: 'Label Selector' }).click();
+    await page.getByPlaceholder('app=nginx').fill('app=orders');
+    await page.getByRole('button', { name: 'Fetch Logs' }).click();
+    const view = page.getByLabel('Log view', { exact: true });
+    await view.selectOption('columns');
+    const row = page.locator('.log-row').filter({ hasText: 'order received' });
+    await row.locator('.log-inspect').click();
+    await page.getByRole('button', { name: 'Filter to requestId value' }).click();
+    await view.selectOption('stacked');
+    await page.getByLabel('Log level', { exact: true }).selectOption('Info');
+    await expect(page.locator('.log-row')).toHaveCount(1);
+    await row.getByRole('button', { name: /Inspect log line at/ }).click();
+    await page.getByRole('button', { name: /Follow · 3s/ }).click();
+    await expect(page.getByText('1 / 3 lines')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause all' }).click();
+    await expect(row).toHaveAttribute('data-focused', 'true');
+    await page.getByRole('button', { name: 'Pin line', exact: true }).click();
+    await page.getByRole('button', { name: 'Pinned evidence' }).click();
+    const evidence = page.getByRole('dialog', { name: 'Pinned evidence' });
+    await expect(evidence).toContainText('worker');
+    await expect(evidence).toContainText(timestamp + ' ' + target.message);
+    await expect(evidence).not.toContainText('slow response');
+});

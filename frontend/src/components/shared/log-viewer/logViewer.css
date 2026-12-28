@@ -15,7 +15,7 @@
 .log-search > .relative { min-width: min(100%,170px); }
 .log-evidence { background: var(--workspace-hover); overflow-wrap: anywhere; }
 .log-excerpt { font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 160px; }
-.log-viewer [data-log-idx] { background: var(--color-background); width: max-content; min-width: 100%; line-height: 1.55; }
+.log-viewer [data-log-mode="raw"] [data-log-idx] { background: var(--color-background); width: max-content; min-width: 100%; line-height: 1.55; }
 .log-viewer [data-log-idx].whitespace-pre-wrap { width: 100%; }
 .log-viewer [data-log-idx]:hover { background: var(--workspace-hover); }
 .log-viewer [data-log-idx][data-focused=true] { background: var(--workspace-tint); }

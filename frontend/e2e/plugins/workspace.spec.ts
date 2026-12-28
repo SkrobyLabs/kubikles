@@ -307,11 +307,11 @@ test('previous logs preserve search and pin exact line and source identity', asy
     await page.getByRole('button', { name: 'Open logs' }).click();
     const logs = page.locator('.log-viewer');
     await expect(logs).toContainText('After retry');
-    await logs.getByRole('button', { name: 'Search output' }).click();
+    await logs.getByRole('button', { name: 'Search logs' }).click();
     const input = logs.locator('.log-search input').first();
     await input.fill('retry');
     await input.press('Enter');
-    await logs.getByRole('button', { name: 'Previous container logs' }).click();
+    await logs.getByRole('button', { name: 'Show previous container logs' }).click();
     await expect(logs).toContainText('previous container');
     await expect(input).toHaveValue('retry');
     await logs.getByRole('button', { name: 'Show timestamps' }).click();

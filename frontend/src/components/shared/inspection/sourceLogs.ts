@@ -15,24 +15,24 @@ export const sourceLevels = ['Error', 'Warning', 'Info', 'Debug', 'Unspecified']
 
 // Only accept explicit levels. A sentence containing "no error" does not
 // identify its own severity. Unknown formats stay available as Unspecified.
-export function sourceLevel(plain: string): typeof sourceLevels[number] {
+export function sourceLevel(plain: string, reportedLevel?: string): typeof sourceLevels[number] {
     const line = plain.trimStart();
-    let level: unknown;
-    if (line.startsWith('{')) {
+    let level: unknown = reportedLevel;
+    if (!reportedLevel && line.startsWith('{')) {
         try {
             const fields = JSON.parse(line);
             level = fields.level ?? fields.severity ?? fields.severityText;
         } catch { return 'Unspecified'; }
-    } else {
+    } else if (!reportedLevel) {
         const head = line.replace(/^\d{4}-\d\d-\d\d[T ][\d:.+-]+Z?\s+/, '');
         level = /^(?:\[)?(fatal|panic|critical|error|warn(?:ing)?|info|debug|trace)(?=$|[\s\]:])/i.exec(head)?.[1]
             ?? /^(?:time(?:stamp)?=\S+\s+)?(?:level|severity)=["']?([a-z]+)["']?(?=\s|$)/i.exec(head)?.[1];
     }
     switch (typeof level === 'string' ? level.toLowerCase() : '') {
-        case 'fatal': case 'panic': case 'critical': case 'error': return 'Error';
+        case 'fatal': case 'panic': case 'critical': case 'err': case 'error': return 'Error';
         case 'warn': case 'warning': return 'Warning';
-        case 'info': return 'Info';
-        case 'debug': case 'trace': return 'Debug';
+        case 'information': case 'info': return 'Info';
+        case 'verbose': case 'debug': case 'trace': return 'Debug';
         default: return 'Unspecified';
     }
 }
@@ -49,7 +49,7 @@ function byTime(a: SourceLine, b: SourceLine) {
 
 // Polls overlap. Remove only as many copies of each line as were seen
 // previously. Identical lines in a single response are legitimate.
-export function mergeLogBatch(previous: SourceLine[], incoming: SourceLine[], limit = Infinity) {
+export function mergeLogBatch<T extends SourceLine>(previous: T[], incoming: T[], limit = Infinity) {
     const seen = new Map<string, number>();
     const key = (line: SourceLine) => JSON.stringify([sourceName(line), line.timestamp, line.message]);
     for (const line of previous) {

@@ -20,6 +20,9 @@
 .timeline-entry .timeline-message { white-space:pre-wrap; overflow-wrap:anywhere; }
 .timeline-entry[aria-current=true] { background:var(--workspace-tint); }
 .log-source { display:flex; gap:4px; width:clamp(155px,29%,315px); flex:none; padding-right:10px; align-items:baseline; color:var(--workspace-ink); }
+.log-line { padding: 4px 8px; align-items: baseline; }
+.log-line:is(:hover, [data-focused=true]) { background: var(--workspace-hover); }
+.log-line.whitespace-pre-wrap > [data-log-content] { min-width: 0; }
 .log-source span { min-width: 0; overflow-wrap: anywhere; }
 .diagnostic-tools button:disabled { opacity: .55; }
 .diagnostic-tools select.workspace-control { min-height: 27px; font-size: 12px; padding-block: 1px; }
@@ -28,9 +31,9 @@
 @media(max-width:920px) {
     .timeline-lane {grid-template-columns:100px repeat(24,minmax(0,1fr)); gap:1px;}
     .timeline-lane > button {font-size:0;}
-    .diagnostic-workspace .log-line {flex-wrap:wrap;}
+    .diagnostic-workspace .log-line.whitespace-pre-wrap {flex-wrap:wrap;}
     .log-source {flex:1; min-width:140px;}
-    .log-line .log-body {width:100%;}
+    .log-line.whitespace-pre-wrap > [data-log-content] {width:100%;}
 }
 
 .manifest-review { flex:1 0 210px; display:flex; flex-direction:column; background:var(--color-surface); }

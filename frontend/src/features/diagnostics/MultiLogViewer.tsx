@@ -8,7 +8,14 @@ import { GetMultiPodLogs, ListPods } from 'wailsjs/go/app/App';
 import { useK8s } from '~/context';
 import SearchSelect from '~/components/shared/SearchSelect';
 import Tooltip from '~/components/shared/Tooltip';
-import { converter, normalizeAnsiCodes, stripAnsiCodes } from '~/components/shared/log-viewer/logUtils';
+import { stripAnsiCodes } from '~/components/shared/log-viewer/logUtils';
+import { LogDisplayControls, LogFieldFilter } from '~/components/shared/log-viewer/LogDisplayControls';
+import { LogGrid } from '~/components/shared/log-viewer/LogGrid';
+import { LogInspector } from '~/components/shared/log-viewer/LogInspector';
+import { LogRow } from '~/components/shared/log-viewer/LogRow';
+import { matchesLog, type LogEntry } from '~/components/shared/log-viewer/structuredLogs';
+import { useLogDisplay } from '~/components/shared/log-viewer/useLogDisplay';
+import { useLogSelection } from '~/components/shared/log-viewer/useLogSelection';
 import {
     MagnifyingGlassIcon,
     ArrowPathIcon,
@@ -41,32 +48,14 @@ function formatTimestamp(timestamp: number) {
     return new Date(timestamp).toISOString().slice(11, 23);
 }
 
-function LogLine({ entry, color, marked, onMark, showPodName = true, showTimestamp = true }: {
-    entry: SourceLine; color?: string; marked: boolean; onMark: (entry: SourceLine) => void;
-    showPodName?: boolean; showTimestamp?: boolean;
-}) {
-    // Convert ANSI codes to HTML for colored output
-    const htmlMessage = useMemo(() => {
-        const normalized = normalizeAnsiCodes(entry.message || '');
-        return converter.toHtml(normalized);
-    }, [entry.message]);
+type MergedLine = SourceLine & LogEntry;
 
-    const at = Date.parse(entry.timestamp || '');
-    return (
-        <div className={`log-line flex items-baseline font-mono text-xs hover:bg-surface-light px-3 py-1 ${marked ? 'bg-surface-light' : ''}`}>
-            {showTimestamp && <button type="button" className="inspection-link mr-3 flex-shrink-0" disabled={!Number.isFinite(at)}
-                title={`Mark log time · ${entry.timestamp || 'No timestamp'}`}
-                aria-label={`Mark log time for ${sourceName(entry)} · ${entry.timestamp || 'No timestamp'}`}
-                aria-pressed={marked} onClick={() => onMark(entry)}>
-                {Number.isFinite(at) ? formatTimestamp(at) : 'No timestamp'}
-            </button>}
-            {showPodName && <span className="log-source" title={sourceName(entry)}>
-                <i style={{ background: color }} />
-                <span>{sourceName(entry)}</span>
-            </span>}
-            <span className="log-body text-text whitespace-pre-wrap break-all" dangerouslySetInnerHTML={{ __html: htmlMessage }} />
-        </div>
-    );
+function observationFor(entry: MergedLine | undefined, context: string): Observation | null {
+    if (!context || !entry?.timestamp || !Number.isFinite(Date.parse(entry.timestamp))) return null;
+    return {
+        context, namespace: entry.namespace, kind: 'Pod', name: entry.podName, container: entry.container,
+        source: 'Multi-Pod Logs', at: Date.parse(entry.timestamp), text: entry.timestamp + ' ' + stripAnsiCodes(entry.content),
+    };
 }
 
 export default function MultiLogViewer({
@@ -102,27 +91,15 @@ export default function MultiLogViewer({
     const [loadingPods, setLoadingPods] = useState(false);
 
     // Display state
-    const [entries, setEntries] = useState<SourceLine[]>([]);
+    const [entries, setEntries] = useState<MergedLine[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [showTimestamps, setShowTimestamps] = useState(true);
     const [showPodNames, setShowPodNames] = useState(true);
     const [filterPod, setFilterPod] = useState('');
     const [level, setLevel] = useState('');
-    const [selection, setSelection] = useState<{ entry: SourceLine; observation: Observation } | null>(null);
-    const focused = selection?.observation;
     const { mark } = useEvidence();
-    const selectTime = (entry: SourceLine) => {
-        if (!currentContext || !entry.timestamp) return;
-        const observation = {
-            context: currentContext, namespace: entry.namespace, kind: 'Pod', name: entry.podName, container: entry.container,
-            source: 'Multi-Pod Logs', at: Date.parse(entry.timestamp), text: entry.timestamp + ' ' + stripAnsiCodes(entry.message || ''),
-        };
-        setSelection({ entry, observation });
-        mark({ ...observation, text: 'Log timestamp' });
-    };
-
+    const region = useRef<HTMLDivElement>(null);
     const [podReadError, setPodReadError] = useState('');
     const [notices, setNotices] = useState<SourceLine[]>([]);
     const [following, setFollowing] = useState(false);
@@ -182,7 +159,8 @@ export default function MultiLogViewer({
             if (id !== sequence.current) return;
             const batch = batches.flat();
             setNotices(batch.filter(line => line.sourceState));
-            setEntries(previous => mergeLogBatch(append ? previous : [], batch, append ? 10000 : Infinity));
+            const lines = batch.filter(line => !line.sourceState).map(line => ({ ...line, content: line.message || '' }));
+            setEntries(previous => mergeLogBatch(append ? previous : [], lines, append ? 10000 : Infinity));
             setFetched(true);
             setLastRead(Date.now());
         } catch (err) {
@@ -199,7 +177,6 @@ export default function MultiLogViewer({
         setEntries([]);
         setNotices([]);
         setFilterPod('');
-        setSelection(null);
         setError(null);
         setFetched(false);
         setLoading(false);
@@ -235,25 +212,46 @@ export default function MultiLogViewer({
         return new Map([...colors].sort(([a], [b]) => a.localeCompare(b)));
     }, [entries]);
 
-    // Filter entries
+    const sources = useMemo(() => ({
+        allPods: true, allContainers: true,
+        qualifyPods: query.selectedNamespaces.length !== 1 || query.selectedNamespaces[0] === '*',
+    }), [query]);
+    const display = useLogDisplay({
+        context: currentContext || '', sources, entries, count: entries.length, firstId: 0,
+        defaultWrap: true, defaultTime: true,
+    });
+    const { view, fieldFilter, selected } = display;
+    const focused = observationFor(selected ? entries[selected.id] : undefined, currentContext);
+    const selectTime = (entry: LogEntry, id: number) => {
+        const observation = observationFor(entries[id], currentContext);
+        if (!observation) return;
+        setFollowing(false);
+        if (selected?.entry !== entry) display.inspect(entry, id);
+        mark({ ...observation, text: 'Log timestamp' });
+    };
+    const regex = useMemo(() => searchQuery
+        ? new RegExp(searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null, [searchQuery]);
+    // Row ids always refer to the unfiltered batch, even across duplicate timestamps.
     const filteredEntries = useMemo(() => {
-        const query = searchQuery.toLowerCase();
-        return entries.filter(entry => {
-            if (filterPod && sourcePod(entry) !== filterPod) return false;
-            if (searchQuery || level) {
-                // Strip ANSI codes before searching so matches work across color boundaries
-                const plainMessage = stripAnsiCodes(entry.message || '');
-                if (!plainMessage.toLowerCase().includes(query)) return false;
-                if (level && sourceLevel(plainMessage) !== level) return false;
-            }
-            return true;
+        const result: { entry: MergedLine; originalIndex: number }[] = [];
+        entries.forEach((entry, originalIndex) => {
+            if (filterPod && sourcePod(entry) !== filterPod) return;
+            if (level && sourceLevel(stripAnsiCodes(entry.content), view.read(entry).fields.get('@level')) !== level) return;
+            if (fieldFilter && view.read(entry).fields.get(fieldFilter.key) !== fieldFilter.value) return;
+            if (regex && !matchesLog(entry, regex, view.read, searchQuery)) return;
+            result.push({ entry, originalIndex });
         });
-    }, [entries, filterPod, searchQuery, level]);
+        return result;
+    }, [entries, filterPod, level, fieldFilter, regex, view.read, searchQuery]);
+    const highlight = useLogSelection(region, view, {
+        displayCount: filteredEntries.length,
+        getRow: i => filteredEntries[i],
+    }, filteredEntries);
 
     // Download logs
     const downloadLogs = useCallback(() => {
-        const content = filteredEntries.map((e: any) => {
-            const ts = Number.isFinite(Date.parse(e.timestamp)) ? new Date(e.timestamp).toISOString() : 'No timestamp';
+        const content = filteredEntries.map(({ entry: e }) => {
+            const ts = e.timestamp && Number.isFinite(Date.parse(e.timestamp)) ? new Date(e.timestamp).toISOString() : 'No timestamp';
             return `${ts} [${sourceName(e)}] ${e.message}`;
         }).join('\n');
 
@@ -475,6 +473,7 @@ export default function MultiLogViewer({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
+                        <LogDisplayControls display={display} />
                         <select className="workspace-control" aria-label="Log level" value={level} onChange={event => setLevel(event.target.value)}
                             title="Levels come from a line prefix or reported field. Other formats are Unspecified.">
                             <option value="">All levels</option>
@@ -498,13 +497,17 @@ export default function MultiLogViewer({
                         <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
                             <input
                                 type="checkbox"
-                                checked={showTimestamps}
-                                onChange={(e: any) => setShowTimestamps(e.target.checked)}
+                                checked={view.showTime}
+                                onChange={() => display.toggleColumn('@time')}
                                 className="rounded bg-surface border-border"
                             />
                             Timestamps
                         </label>
                         <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
+                            <input type="checkbox" checked={view.wrap} onChange={display.toggleWrap} />
+                            Wrap lines
+                        </label>
+                        {view.mode === 'raw' && <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={showPodNames}
@@ -512,7 +515,7 @@ export default function MultiLogViewer({
                                 className="rounded bg-surface border-border"
                             />
                             Pod Names
-                        </label>
+                        </label>}
                         <Tooltip content="Scroll to top">
                             <button
                                 aria-label="Scroll to top" disabled={!filteredEntries.length}
@@ -525,7 +528,7 @@ export default function MultiLogViewer({
                         <Tooltip content="Scroll to bottom">
                             <button
                                 aria-label="Scroll to bottom" disabled={!filteredEntries.length}
-                                onClick={() => virtuosoRef.current?.scrollToIndex({ index: filteredEntries.length - 1 })}
+                                onClick={() => virtuosoRef.current?.scrollToIndex({ index: 'LAST', align: 'end' })}
                                 className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
                             >
                                 <ChevronDoubleDownIcon className="h-4 w-4" />
@@ -548,44 +551,61 @@ export default function MultiLogViewer({
                 <b className="break-all">{[focused.namespace, focused.name, focused.container].filter(Boolean).join('/')}</b>
                 <span className="font-mono truncate flex-1 min-w-24" title={focused.text}>{focused.text}</span>
                 <PinObservation value={focused} label="Pin line" />
-                <button className="inspection-link" onClick={() => setSelection(null)}>Dismiss</button>
+                <button className="inspection-link" onClick={display.close}>Dismiss</button>
             </div>}
 
-            {/* Log Content */}
-            <div className="diagnostic-content bg-background">
-                {loading && !fetched ? (
-                    <div className="flex items-center justify-center h-32">
-                        <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
-                    </div>
-                ) : entries.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <DocumentTextIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>{fetched ? 'No log lines from the available sources' : 'Select pods and fetch logs to view them here'}</p>
-                    </div>
-                ) : filteredEntries.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-32 text-gray-500">
-                        <MagnifyingGlassIcon className="h-12 w-12 mb-2 opacity-50" />
-                        <p>No logs match your filter</p>
-                    </div>
-                ) : (
-                    <Virtuoso
-                        ref={virtuosoRef}
-                        data={filteredEntries}
-                        initialTopMostItemIndex={filteredEntries.length - 1}
-                        followOutput={following ? true : false}
-                        itemContent={(index, entry) => (
-                            <LogLine
-                                entry={entry}
-                                color={podColors.get(sourcePod(entry))}
-                                marked={entry === selection?.entry}
-                                onMark={selectTime}
-                                showPodName={showPodNames}
-                                showTimestamp={showTimestamps}
+            <LogFieldFilter display={display} />
+            <div className="diagnostic-content flex flex-col bg-background">
+                <LogGrid display={display} list={virtuosoRef}>
+                    <div ref={region} data-log-region data-selectable-region tabIndex={-1} className="flex-1 min-h-0 overflow-hidden font-mono text-xs">
+                        {loading && !fetched ? (
+                            <div className="flex items-center justify-center h-32">
+                                <ArrowPathIcon className="h-8 w-8 text-gray-500 animate-spin" />
+                            </div>
+                        ) : entries.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-32 text-gray-500">
+                                <DocumentTextIcon className="h-12 w-12 mb-2 opacity-50" />
+                                <p>{fetched ? 'No log lines from the available sources' : 'Select pods and fetch logs to view them here'}</p>
+                            </div>
+                        ) : filteredEntries.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-32 text-gray-500">
+                                <MagnifyingGlassIcon className="h-12 w-12 mb-2 opacity-50" />
+                                <p>No logs match your filter</p>
+                            </div>
+                        ) : (
+                            <Virtuoso
+                                ref={virtuosoRef}
+                                data={filteredEntries}
+                                initialTopMostItemIndex={filteredEntries.length - 1}
+                                followOutput={following && !selected}
+                                itemsRendered={highlight}
+                                itemContent={(_, { entry, originalIndex }) => {
+                                    const at = Date.parse(entry.timestamp || '');
+                                    const marked = selected?.entry === entry;
+                                    return (
+                                        <LogRow entry={entry} id={originalIndex} view={view} inspect={display.inspect}
+                                            selected={marked} regex={regex} onTime={selectTime}
+                                            snapshotPrefix={view.mode === 'raw' && <>
+                                                {view.showTime && <button type="button" className="inspection-link mr-3 shrink-0"
+                                                    disabled={!Number.isFinite(at)}
+                                                    title={`Mark log time · ${entry.timestamp || 'No timestamp'}`}
+                                                    aria-label={`Mark log time for ${sourceName(entry)} · ${entry.timestamp || 'No timestamp'}`}
+                                                    aria-pressed={marked} onClick={() => selectTime(entry, originalIndex)}>
+                                                    {Number.isFinite(at) ? formatTimestamp(at) : 'No timestamp'}
+                                                </button>}
+                                                {showPodNames && <span className="log-source" title={sourceName(entry)}>
+                                                    <i style={{ background: podColors.get(sourcePod(entry)) }} />
+                                                    <span>{sourceName(entry)}</span>
+                                                </span>}
+                                            </>} />
+                                    );
+                                }}
+                                style={{ height: '100%' }}
                             />
                         )}
-                        style={{ height: '100%' }}
-                    />
-                )}
+                    </div>
+                </LogGrid>
+                <LogInspector display={display} regex={regex} />
             </div>
         </div>
     );

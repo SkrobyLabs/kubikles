@@ -8,7 +8,8 @@
  * - Filter mode with context lines
  * - ANSI color code support
  * - Multi-pod/container selection
- * - Download logs (single container, all pods, or visible)
+ * - Per-context raw, column and stacked layouts for JSON, logfmt and plain text
+ * - Download logs (single container, all pods, or loaded buffer)
  * - Time-based navigation
  *
  * Usage:
