@@ -287,7 +287,7 @@ export const configSchema: Record<string, any> = {
             type: 'boolean',
             label: 'Compact rows',
             description: 'Fit more objects in resource lists. Cells with multiple lines can still grow.',
-            default: false
+            default: true
         },
         resourceMeterMode: {
             type: 'enum',

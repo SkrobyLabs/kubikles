@@ -111,3 +111,15 @@ export const formatChartTime = (timestamp: string | number, duration: string): s
     const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
     return duration === '30d' || duration === 'all' ? day : `${day} ${clock}`;
 };
+
+export interface BuildVersion {
+    commit?: string;
+    version?: string;
+    isDirty?: boolean;
+}
+
+// Packaged builds expose the same revision twice, once abbreviated as "version".
+export function formatBuildVersion(info?: BuildVersion | null) {
+    const revision = info?.commit || info?.version;
+    return revision ? revision + (info?.isDirty ? ' (modified)' : '') : 'Version unavailable';
+}

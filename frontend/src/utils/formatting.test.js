@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatAge, formatBytes, formatCompactUsage, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
+import { formatAge, formatBuildVersion, formatBytes, formatCompactUsage, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
 
 describe('formatAge', () => {
     beforeEach(() => {
@@ -160,5 +160,15 @@ describe('formatWhen', () => {
     it('returns an empty string for a missing or invalid timestamp', () => {
         expect(formatWhen(undefined, now)).toBe('');
         expect(formatWhen('not a date', now)).toBe('');
+    });
+});
+
+describe('Kubikles build label', () => {
+    it('uses the full revision once, with the local edit marker when supplied', () => {
+        const commit = '7d35c2cd40a0b9ba922b4874244cbc6bbcf9852a';
+        expect(formatBuildVersion({ version: commit.slice(0, 8), commit })).toBe(commit);
+        expect(formatBuildVersion({ version: commit.slice(0, 8), commit, isDirty: true })).toBe(commit + ' (modified)');
+        expect(formatBuildVersion({ version: 'dev', commit: '' })).toBe('dev');
+        expect(formatBuildVersion(undefined)).toBe('Version unavailable');
     });
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { launch } from './bridge';
 
 const desktop = {
-    GetVersionInfo: { version: '0.8.3', commit: '7d35c2c' },
+    GetVersionInfo: { version: '7d35c2cd', commit: '7d35c2cd40a0b9ba922b4874244cbc6bbcf9852a', isDirty: true },
     GetCrashLogPath: '/Users/demo/Library/Application Support/Kubikles/crash.log',
     GetIssueRulesDir: '/Users/demo/Library/Application Support/Kubikles/rules',
     ListContexts: ['example', 'other-cluster'],
@@ -24,7 +24,7 @@ test('settings previews startup, native paths and the complete reset before appl
         } });
     });
     const dialog = await openSettings(page);
-    await expect(dialog.getByText(/0.8.3 · 7d35c2c/)).toBeVisible();
+    await expect(dialog.locator('.preference-preview code')).toHaveText(desktop.GetVersionInfo.commit + ' (modified)');
     const crash = dialog.getByRole('group', { name: 'Crash Log Location' });
     await crash.getByText('Copy path').click();
     await expect(crash.getByRole('status')).toHaveText('Path copied');
@@ -191,14 +191,16 @@ const light = {
         text: '#182137', textMuted: '#526178', border: '#d8deea', success: '#146a57', warning: '#885315', error: '#b63535' },
 };
 
-test('appearance applies compact resource rows, both fonts, installed themes and keyboard zoom', async ({ page }) => {
+test('appearance defaults to compact rows and applies standard rows, both fonts, installed themes and keyboard zoom', async ({ page }) => {
     await launch(page, 'pods', 'desktop', { GetCurrentTheme: dark, GetThemes: [dark, light], SetTheme: { __responses: [null] } });
     const row = page.locator('.resource-body tr[data-index] td').first();
     await expect(row).toBeVisible();
     const oldHeight = await row.evaluate(el => el.clientHeight);
     const dialog = await openSettings(page, 'Appearance');
-    await dialog.getByRole('switch', { name: 'Compact rows' }).check();
-    await expect.poll(() => row.evaluate(el => el.clientHeight)).toBeLessThan(oldHeight);
+    const compact = dialog.getByRole('switch', { name: 'Compact rows' });
+    await expect(compact).toBeChecked();
+    await compact.uncheck();
+    await expect.poll(() => row.evaluate(el => el.clientHeight)).toBeGreaterThan(oldHeight);
     const preview = dialog.locator('.preference-preview');
     await preview.getByText('Unknown').click();
     await expect(preview.getByRole('button', { name: /Unknown/ })).toHaveAttribute('aria-pressed', 'true');
@@ -340,7 +342,7 @@ test('all settings finds dotted keys, follows controls and resets exactly one ov
     await dialog.getByLabel('Edit ui.compactRows in JSON').click();
     await expect(dialog.getByRole('button', { name: 'Open Compact rows' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Open Compact rows' }).click();
-    await expect(dialog.getByRole('switch', { name: 'Compact rows' })).toBeChecked();
+    await expect(dialog.getByRole('switch', { name: 'Compact rows' })).not.toBeChecked();
 });
 
 async function settingsDraft(page: Page, extension: string, value?: string) {
@@ -665,4 +667,19 @@ test('CPU and memory appearance previews real meters, persists and restores the 
     await dialog.getByRole('button', { name: 'Reset CPU and memory display' }).click();
     await expect(select).toHaveValue('bar');
     await expect(meters).toHaveText(['19%', '68%']);
+});
+
+test('an explicit standard row preference survives reload and resets to compact', async ({ page }) => {
+    await launch(page, 'pods');
+    const table = page.locator('.resource-body');
+    await expect(table).toHaveAttribute('data-compact', 'true');
+    const dialog = await openSettings(page, 'Appearance');
+    await dialog.getByRole('switch', { name: 'Compact rows' }).uncheck();
+    await expect(table).not.toHaveAttribute('data-compact');
+    await page.reload();
+    await expect(page.locator('.resource-body tr[data-index]').first()).toBeVisible();
+    await expect(table).not.toHaveAttribute('data-compact');
+    await openSettings(page, 'Appearance');
+    await dialog.getByRole('button', { name: 'Reset Compact rows' }).click();
+    await expect(table).toHaveAttribute('data-compact', 'true');
 });

@@ -6,7 +6,7 @@ import { preferences, displaySetting } from './preferences';
 
 const defaults = { ai: aiDefaults };
 const schema = { ...configSchema, ai: aiSchema };
-const rows = preferences({ ui: { compactRows: true }, kubernetes: { apiTimeoutMs: 75000 }, ai: aiDefaults }, defaults, schema);
+const rows = preferences({ ui: { compactRows: false }, kubernetes: { apiTimeoutMs: 75000 }, ai: aiDefaults }, defaults, schema);
 const values = draftValues(rows);
 
 describe('live settings projection', () => {
@@ -42,7 +42,7 @@ describe('live settings projection', () => {
     it('treats missing values as resets with their actual defaults', () => {
         const check = checkSettings('json', '{}', rows);
         expect(check.changes.map(({ path, next }) => [path, next]).sort()).toEqual([
-            ['kubernetes.apiTimeoutMs', 60000], ['ui.compactRows', false],
+            ['kubernetes.apiTimeoutMs', 60000], ['ui.compactRows', true],
         ]);
         const properties = settingsCompletion(rows).properties;
         expect(properties.kubernetes.properties.apiTimeoutMs.minimum).toBe(10000);

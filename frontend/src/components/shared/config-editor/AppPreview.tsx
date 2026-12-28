@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useConfig, useContextTabs, useK8s, useUI } from '~/context';
 import { GetVersionInfo } from 'wailsjs/go/app/App';
 import { inspectorPins, startupTabs } from '~/utils/startup';
+import { formatBuildVersion, type BuildVersion } from '~/utils/formatting';
 import { viewLabel } from '~/lib/links/kinds';
 
 export default function AppPreview() {
@@ -12,9 +13,8 @@ export default function AppPreview() {
     const [version, setVersion] = useState('Reading version…');
     useEffect(() => {
         let disposed = false;
-        GetVersionInfo().then((result: { commit?: string; version?: string; isDirty?: boolean }) => {
-            const info = [result?.version, result?.commit, result?.isDirty ? 'modified' : null].filter(Boolean);
-            if (!disposed) setVersion(info.join(' · ') || 'Version unavailable');
+        GetVersionInfo().then((result: BuildVersion) => {
+            if (!disposed) setVersion(formatBuildVersion(result));
         }).catch(() => { if (!disposed) setVersion('Version unavailable'); });
         return () => { disposed = true; };
     }, []);

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ClipboardSetText, Environment } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { isMacPlatform } from '~/utils/platform';
+import { formatBuildVersion, type BuildVersion } from '~/utils/formatting';
 import appIcon from '~/assets/images/appicon.svg';
 import {
     ChevronDownIcon,
@@ -27,12 +28,6 @@ import SidebarFooter from './SidebarFooter';
 
 const ContextManager = React.lazy(() => import('./ContextManager'));
 const DebugClusterPanel = React.lazy(() => import('./DebugClusterPanel'));
-
-interface VersionInfo {
-    version?: string;
-    commit?: string;
-    isDirty?: boolean;
-}
 
 interface SidebarProps {
     activeView: string;
@@ -66,9 +61,9 @@ export default function Sidebar({
     const isServerMode = isInServerMode();
     const { addNotification } = useNotification();
     // Version info
-    const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
+    const [versionInfo, setVersionInfo] = useState<BuildVersion | null>(null);
     const [isMac, setIsMac] = useState(() => isMacPlatform());
-    const fullVersion = `${versionInfo?.commit || versionInfo?.version || 'dev'}${versionInfo?.isDirty ? ' (modified)' : ''}`;
+    const fullVersion = formatBuildVersion(versionInfo);
     const copyVersion = async () => {
         try {
             const copied = await ClipboardSetText(fullVersion);

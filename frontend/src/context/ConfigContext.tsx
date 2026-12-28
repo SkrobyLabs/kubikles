@@ -128,7 +128,7 @@ const coreDefaults: AppConfig = {
         }
     },
     ui: {
-        compactRows: false,
+        compactRows: true,
         resourceMeterMode: defaultResourceMeterMode,
         // Debounce delay for resource list search (ms)
         searchDebounceMs: 150,
