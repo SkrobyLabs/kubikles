@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useLayoutEffect,
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
 import { app } from 'wailsjs/go/models';
-import { hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
+import { accentTextColor, hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
 
 // Type aliases for clarity
 type Theme = app.Theme;
@@ -86,15 +86,18 @@ const applyThemeColors = (theme: Theme | null): void => {
     // Apply color variables
     root.style.setProperty('--color-background', colors.background || '#101826');
     root.style.setProperty('--color-background-dark', colors.backgroundDark || '#0b1220');
-    root.style.setProperty('--color-surface', colors.surface || '#172234');
+    const surface = colors.surface || '#172234';
+    const text = colors.text || '#e7edf8';
+    root.style.setProperty('--color-surface', surface);
     root.style.setProperty('--color-surface-light', colors.surfaceLight || '#202e43');
     root.style.setProperty('--color-surface-hover', colors.surfaceHover || '#293a54');
     const primary = colors.primary || '#87acff';
     const action = primaryActionColors(primary);
     root.style.setProperty('--color-primary', primary);
+    root.style.setProperty('--color-accent-text', accentTextColor(primary, surface, text));
     root.style.setProperty('--color-on-primary', action.text);
     root.style.setProperty('--color-primary-hover', action.hover);
-    root.style.setProperty('--color-text', colors.text || '#e7edf8');
+    root.style.setProperty('--color-text', text);
     root.style.setProperty('--color-text-muted', colors.textMuted || '#a4b3ca');
     root.style.setProperty('--color-border', colors.border || '#32435c');
     root.style.setProperty('--color-border-rgb', hexToRgbTriplet(colors.border || '#32435c') || '50 67 92');

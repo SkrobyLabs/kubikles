@@ -152,6 +152,7 @@ input[type="number"]::-webkit-inner-spin-button {
   --color-surface-light: #202e43;
   --color-surface-hover: #293a54;
   --color-primary: #87acff;
+  --color-accent-text: var(--color-primary);
   --color-on-primary: #101826;
   --color-primary-hover: #9dbbff;
   --color-text: #e7edf8;
