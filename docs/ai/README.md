@@ -81,6 +81,7 @@ kubikles/
 │   │   └── version.go              # Version info (ldflags: -X kubikles/internal/app.GitCommit)
 │   └── e2ehook/            # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
 │       ├── hook.go                 # The hook; binds E2EBridge (window.go.e2ehook.E2EBridge)
+│       ├── snapshot_darwin.go      # Test-window pointer input, WKWebView snapshot and NSWindow control bounds
 │       └── hook_off.go             # No-op stand-ins for builds without the "e2e" tag
 │
 ├── pkg/

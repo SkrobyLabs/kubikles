@@ -50,6 +50,8 @@ This will:
 - Open the desktop application window
 - Auto-reload on file changes
 
+On macOS, run `npm --prefix frontend run test:desktop` to [check desktop rendering](desktop-rendering.md) in an isolated app with simulated cluster data. The test saves a screenshot gallery and layout measurements.
+
 ## Production Build
 
 Build the application:

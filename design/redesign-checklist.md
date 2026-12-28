@@ -163,10 +163,17 @@ The [capability inventory](../docs/capabilities.md) maps operator workflows to c
 
 ## Release checks
 
-- [x] Run the frontend suite, type checks and production build. · Lint, the repository type check and production build passed. Vitest passed 2,575 tests in 214 files. The build compressed 273 assets. The main bundle measured 445 KB before compression and 136 KB gzipped.
+- [x] Run the frontend suite, type checks and production build. · Lint, the repository type check and production build passed. Vitest passed 2,578 tests in 214 files. The build compressed 273 assets. The main bundle measured 447 KB before compression and 136 KB gzipped.
 - [x] Exercise real application views at laptop, wide and phone widths, in light and dark themes. Test keyboard and touch navigation. · Chromium checked 89 list and inspection states at each of 1024 and 1920 px with no workspace overflow. At 1280 px, 178 light and dark states returned no automated axe WCAG 2.1 A or AA violations. Tested keyboard navigation, touch simulation down to 320 px and rotation. A follow-up at 1440 px checked 39 regions across Classic Dark, Default Dark and Default Light with no automated violations. These checks cannot certify full accessibility.
-- [x] Verify affected backend and browser integration paths. Record any limits. · Go tests passed in all 27 packages with tests, both in the default build and with the race detector and Helm SDK. Go vet passed. The macOS arm64 Wails app and headless server built. Chromium passed all 178 desktop scenarios in development. The compressed production app passed all 178 scenarios in each of Chromium and WebKit. Both engines passed the 13 structured log scenarios. Companion passed 140 browser scenarios across both engines.
+- [x] Verify affected backend and browser integration paths. Record any limits. · Go tests passed in all 27 packages with tests, both in the default build and with the race detector and Helm SDK. Go vet passed. The macOS arm64 Wails app and headless server built. Chromium passed all 185 desktop scenarios in development. The compressed production app passed all 185 scenarios in each of Chromium and WebKit. Both engines passed the 13 structured log scenarios. Companion passed 140 browser scenarios across both engines.
 - [x] Reconcile every view with the capability inventory and record remaining differences. · Matched all 117 IDs, names and proposal links against the inventory and audit. Each workflow has a change in at least one linked source file. The notes below cover the four highest-priority prototype limits and differences in the shipped controls.
+
+## Native desktop rendering
+
+- [x] Launch the tagged macOS app in an isolated profile. Confirm populated resource rows, trusted clicks, native window control bounds and webview captures.
+- [x] Check navigation, list controls, sticky row borders, filters and inspectors at different widths and zoom levels.
+- [x] Check Settings, dropdowns, search fields, the command palette and dialogs in light and dark themes.
+- [x] Run [repeatable desktop checks](../docs/desktop-rendering.md), review the screenshots and verify the normal build excludes test controls. · The hidden macOS window passed 32 captures with simulated input and an in-memory cluster. Visible-window spot checks confirmed trusted clicks and hover. AppKit measured nine points between the window controls and the menu. Eight sampled table separators were continuous across the measured width. The regular build selected only the inactive test stub.
 
 ## How the implementation differs from the prototype
 
@@ -203,6 +210,8 @@ cd frontend
 npm run typecheck
 npm test
 npm run build
+# On macOS with a logged-in desktop session
+npm run test:desktop -- --offscreen --built
 npm run test:plugins:e2e -- --workers=2 --timeout=36000
 KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e -- --workers=2 --timeout=36000
 KUBIKLES_E2E_BUILT=1 npm run test:plugins:e2e -- --workers=2 --timeout=36000 --browser=webkit
