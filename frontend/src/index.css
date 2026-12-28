@@ -260,7 +260,7 @@ input[type="number"]::-webkit-inner-spin-button {
 [data-theme-type="light"] :is(.text-yellow-200,.text-yellow-300,.text-yellow-400,.text-yellow-500,.text-amber-400) { color: #794706; }
 [data-theme-type="light"] :is(.text-blue-300,.text-blue-400,.text-blue-500,.text-indigo-400) { color: #1c46bb; }
 [data-theme-type="light"] .text-orange-400 { color: #a3390d; }
-[data-theme-type="light"] .text-cyan-400 { color: #08607a; }
+[data-theme-type="light"] :is(.text-cyan-400,.text-sky-400) { color: #08607a; }
 [data-theme-type="light"] :is(.text-purple-300,.text-purple-400,.text-purple-500) { color: #6228b6; }
 
 /* Colored backgrounds used as status pills/badges */

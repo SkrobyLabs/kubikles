@@ -112,6 +112,10 @@
     padding: 1px 0;
     line-height: 18px;
 }
+.log-prefix { color: var(--log-hue); }
+[data-theme-type="light"] .log-prefix {
+    color: color-mix(in srgb, var(--log-hue) 36%, var(--color-text));
+}
 .log-inspect {
     display: flex;
     align-items: center;
@@ -178,7 +182,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     margin-right: 6px;
-    color: var(--color-text-muted);
+    color: var(--workspace-muted, var(--color-text-muted));
     user-select: none;
 }
 .log-match {

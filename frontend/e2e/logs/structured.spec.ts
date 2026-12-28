@@ -350,3 +350,39 @@ test('keeps search on the same entries across raw and decoded views, including o
     await expect(page.locator('[data-log-idx]')).toHaveCount(5);
     expect(await page.evaluate(() => window.logsFixture.fetched)).toBe(1);
 });
+
+test('light logs keep source names, Fields and severity readable across layouts', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const root = document.documentElement;
+        root.dataset.themeType = 'light';
+        root.style.setProperty('--color-text', '#192439');
+        root.style.setProperty('--color-background', '#f7f9fc');
+        root.style.setProperty('--color-surface', '#fff');
+    });
+    const contrast = (locator: Locator) => locator.evaluate(el => {
+        // The canvas resolves both rgb() and computed color-mix() values to sRGB.
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const luminance = (color: string) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, n => n / 255)
+                .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const bg = luminance(getComputedStyle(document.documentElement).getPropertyValue('--color-background'));
+        return (bg + 0.05) / (luminance(getComputedStyle(el).color) + 0.05);
+    });
+    await button(page, 'app').click();
+    await page.getByText('All Containers', { exact: true }).click();
+    const name = row(page, 0).locator('.log-prefix');
+    await expect(name).toHaveText('[sidecar]');
+    expect(await contrast(name)).toBeGreaterThanOrEqual(4.5);
+    expect(await contrast(button(page, 'Fields'))).toBeGreaterThanOrEqual(4.5);
+    for (const layout of ['columns', 'stacked']) {
+        await view(page).selectOption(layout);
+        const level = cell(row(page, 0), '@level');
+        await expect(level).toHaveText('Information');
+        expect(await contrast(level)).toBeGreaterThanOrEqual(4.5);
+    }
+});

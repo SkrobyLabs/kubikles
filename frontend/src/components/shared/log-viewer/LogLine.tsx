@@ -1,7 +1,7 @@
 import React from 'react';
 import { converter, normalizeAnsiCodes, stripAnsiCodes, highlightMatchesInHtml, parseLogPrefix } from './logUtils';
 
-// Contrasting colors for pod/container name prefixes (designed for dark backgrounds)
+// Stable source hues. The log stylesheet adjusts them to the active theme.
 const PREFIX_COLORS = [
     '#60a5fa', // blue-400
     '#34d399', // emerald-400
@@ -18,13 +18,13 @@ const PREFIX_COLORS = [
 ];
 
 // Simple hash function to get consistent color index for a name
-const getColorForName = (name: any) => {
+const prefixStyle = (name: string) => {
     let hash = 0;
     for (let i = 0; i < name.length; i++) {
         hash = ((hash << 5) - hash) + name.charCodeAt(i);
         hash = hash & hash; // Convert to 32bit integer
     }
-    return PREFIX_COLORS[Math.abs(hash) % PREFIX_COLORS.length];
+    return { '--log-hue': PREFIX_COLORS[Math.abs(hash) % PREFIX_COLORS.length] } as React.CSSProperties;
 };
 
 // Rendering an entry is a pure function of (entry, parsePrefixes): the converter is not
@@ -134,17 +134,17 @@ export const LogLine = React.memo(function LogLine({
             // Format: [podName/containerName] - color each part differently
             return (
                 <span className="select-none mr-1 shrink-0 font-medium">
-                    [<span style={{ color: getColorForName(prefixInfo.podName) }}>{prefixInfo.podName}</span>
+                    [<span className="log-prefix" style={prefixStyle(prefixInfo.podName)}>{prefixInfo.podName}</span>
                     <span className="text-gray-500">/</span>
-                    <span style={{ color: getColorForName(prefixInfo.containerName) }}>{prefixInfo.containerName}</span>]
+                    <span className="log-prefix" style={prefixStyle(prefixInfo.containerName)}>{prefixInfo.containerName}</span>]
                 </span>
             );
         } else {
             // Format: [name] - single color
             return (
                 <span
-                    className="select-none mr-1 shrink-0 font-medium"
-                    style={{ color: getColorForName(prefixInfo.name) }}
+                    className="log-prefix select-none mr-1 shrink-0 font-medium"
+                    style={prefixStyle(prefixInfo.name)}
                 >
                     [{prefixInfo.name}]
                 </span>
