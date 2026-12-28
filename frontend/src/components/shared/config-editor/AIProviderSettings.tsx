@@ -3,6 +3,7 @@ import { restrictedTools, toolsForProvider, type ProviderBlocks } from '~/plugin
 import { diagnosticText } from '~/utils/diagnosticText';
 import { GetAIProviders, GetAIModels, TestAIProvider, SetVertexConfig, SetAIBedrockConfig } from '~/lib/wailsjs-adapter/go/app/App';
 import { isModified } from '~/config/configSchema';
+import AIProviderPicker from './AIProviderPicker';
 import ConfigField from './fields/ConfigField';
 import ConfigFieldGroup from './ConfigFieldGroup';
 import ApiKeyField from './fields/ApiKeyField';
@@ -12,8 +13,6 @@ import {
     groupProvidersByVendor,
     providerOfModel,
     providerDefaultModel,
-    vendorLabel,
-    accessModeLabel,
 } from './aiProviderUtils';
 
 interface Props {
@@ -182,16 +181,7 @@ export default function AIProviderSettings({ schema, sectionSchema, config, onFi
                 onClick={() => select(providerOfModel(aiModel))}>Show default provider</button>}
         </div>
         <div className="provider-select">
-            <label>{schema.label}
-                <select aria-label="AI provider" value={selected} className="workspace-control" onChange={e => select(e.target.value)}>
-                    {!providers.length && <option value={selected}>{loading ? 'Checking providers…' : 'No providers available'}</option>}
-                    {groupProvidersByVendor(providers).map(group => <optgroup key={group.vendor} label={vendorLabel(group.vendor)}>
-                        {group.providers.map(item => <option key={item.id} value={item.id}>
-                            {vendorLabel(item.vendor)} · {accessModeLabel(item.accessMode)} · {item.available ? 'Configured' : 'Setup needed'}
-                        </option>)}
-                    </optgroup>)}
-                </select>
-            </label>
+            <AIProviderPicker label={schema.label} providers={providers} selected={selected} loading={loading} onSelect={select} />
             <button className="inspection-link" disabled={loading} onClick={() => { renew(n => n + 1); refresh(); }}>Refresh status</button>
         </div>
         {notice && <p role="alert">{notice}</p>}

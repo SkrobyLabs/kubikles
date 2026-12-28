@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { launch } from './bridge';
 
 const desktop = {
@@ -518,6 +518,53 @@ const aiFixtures = {
     StartAISession: { __responses: ['mock-session'] }, SendAIMessage: { __responses: [true] },
 };
 
+async function chooseProvider(panel: Locator, name: RegExp) {
+    await panel.getByRole('combobox', { name: 'AI provider' }).click();
+    await panel.getByRole('option', { name }).click();
+}
+
+test('provider picker distinguishes setup from selection and supports keyboard and pointer input', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', aiFixtures);
+    const panel = await openSettings(page, 'AI');
+    const picker = panel.getByRole('combobox', { name: 'AI provider' });
+    const list = panel.getByRole('listbox', { name: 'Providers' });
+    await expect(picker).toContainText('Claude · API key');
+    await expect(picker.locator('[data-ready=true]')).toHaveCount(1);
+    await picker.press('ArrowDown');
+    await expect(list.getByRole('group')).toHaveCount(3);
+    const ready = list.getByRole('option', { name: 'Claude · API key · Configured' });
+    const setup = list.getByRole('option', { name: 'Claude · Vertex AI · Setup needed' });
+    await expect(ready).toHaveAttribute('aria-selected', 'true');
+    const colors = await list.locator('[data-ready]').evaluateAll(dots =>
+        dots.map(el => getComputedStyle(el).backgroundColor));
+    expect(new Set(colors).size).toBe(2);
+    expect(colors).not.toContain('rgba(0, 0, 0, 0)');
+    await picker.press('ArrowDown');
+    await expect(setup).toHaveAttribute('data-highlighted', 'true');
+    await picker.press('Escape');
+    await expect(picker).toBeFocused();
+    await expect(picker).toContainText('Claude · API key');
+    await picker.press('Enter');
+    await picker.press('End');
+    await picker.press('Enter');
+    await expect(picker).toContainText('Gemini · CLI');
+    await expect(picker).toBeFocused();
+    await picker.press('o');
+    await picker.press('Enter');
+    await expect(picker).toContainText('OpenAI · API key');
+    await picker.press('c');
+    await picker.press('Enter');
+    await expect(picker).toContainText('Claude · API key');
+    await page.setViewportSize({ width: 550, height: 540 });
+    await chooseProvider(panel, /Claude · Vertex AI/);
+    await expect(picker.locator('[data-ready=false]')).toHaveCount(1);
+    await expect(panel.getByLabel('Google Cloud Project', { exact: true })).toBeVisible();
+    await picker.click();
+    await expect(list).toBeInViewport({ ratio: 0.95 });
+    await panel.getByRole('button', { name: 'Refresh status' }).click();
+    await expect(list).toHaveCount(0);
+});
+
 test('AI provider setup tests the selected endpoint and model before changing new chats', async ({ page }) => {
     await launch(page, 'pods', 'desktop', { ...aiFixtures,
         TestAIProvider: { __responses: [
@@ -526,10 +573,9 @@ test('AI provider setup tests the selected endpoint and model before changing ne
         ] },
     });
     const panel = await openSettings(page, 'AI');
-    const select = panel.getByLabel('AI provider', { exact: true });
     await expect(panel.getByText('Environment variable · managed externally')).toBeVisible();
     await expect(panel.getByText('Replace key')).toHaveCount(0);
-    await select.selectOption('openai-api');
+    await chooseProvider(panel, /OpenAI · API key/);
     await expect(panel.getByText('https://api.example.test/v1')).toBeVisible();
     const apply = panel.getByText('Use as default for new chats');
     await expect(apply).toBeDisabled();
@@ -562,13 +608,13 @@ test('AI provider setup tests the selected endpoint and model before changing ne
     await panel.getByText('Clear key').click();
     await panel.getByText('Confirm removal').click();
     await expect(panel.getByText('No key saved')).toBeVisible();
-    await select.selectOption('gemini-cli');
+    await chooseProvider(panel, /Gemini · CLI/);
     await panel.getByLabel('Approval mode').selectOption('plan');
     await panel.getByText('Managed CLI flags').click();
     await expect(panel.locator('details code')).toContainText('--approval-mode');
-    await select.selectOption('anthropic-bedrock');
+    await chooseProvider(panel, /Claude · Amazon Bedrock/);
     await expect(panel.getByLabel('Profile', { exact: true })).toBeVisible();
-    await select.selectOption('anthropic-vertex');
+    await chooseProvider(panel, /Claude · Vertex AI/);
     await expect(panel.getByLabel('Google Cloud Project', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'JSON', exact: true }).click();
     const raw = await settingsDraft(page, 'json');
@@ -585,7 +631,7 @@ test('AI provider restrictions narrow all desktop grants in the actual reviewed 
     await panel.getByLabel('Allow run_command for anthropic-api').uncheck();
     await panel.getByLabel('External MCP tool').fill('mcp__fixture__read');
     await panel.getByText('Add tool', { exact: true }).click();
-    await panel.getByLabel('AI provider', { exact: true }).selectOption('openai-api');
+    await chooseProvider(panel, /OpenAI · API key/);
     await expect(panel.getByLabel('Allow get_events for openai-api')).toBeChecked();
     await panel.getByRole('button', { name: 'Close Settings' }).click();
     await page.getByRole('button', { name: 'AI Assistant', exact: true }).click();

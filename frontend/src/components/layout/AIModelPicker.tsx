@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
+import ProviderStatusDot from '~/components/shared/ProviderStatusDot';
 import type { AIProviderInfo } from '~/components/shared/config-editor/aiProviderUtils';
 import { type AIChatModelOption, buildPickerSections, chatModelLabel, providerLabel, qualifiedChatModel } from './aiChatModel';
 
@@ -43,6 +44,7 @@ export default function AIModelPicker({ model, providerId, providers, models, di
 
     const sections = useMemo(() => buildPickerSections(providers, models), [providers, models]);
     const current = qualifiedChatModel(model, providerId);
+    const currentProvider = providers.find(p => p.id === providerId);
     const label = chatModelLabel(model, providerId, providers, models);
 
     return (
@@ -56,6 +58,7 @@ export default function AIModelPicker({ model, providerId, providers, models, di
                 aria-haspopup="listbox"
                 aria-expanded={open}
             >
+                {currentProvider && <ProviderStatusDot available={currentProvider.available} />}
                 <span className="truncate">{label}</span>
                 <ChevronUpIcon className="h-3 w-3 shrink-0" />
             </button>
@@ -69,7 +72,8 @@ export default function AIModelPicker({ model, providerId, providers, models, di
                     )}
                     {sections.configured.map(group => group.providers.map(({ provider, models: providerModels }) => (
                         <div key={provider.id} className="py-1">
-                            <div className="px-3 py-0.5 text-[10px] uppercase tracking-wide text-gray-500">
+                            <div className="flex items-center gap-2 px-3 py-0.5 text-[10px] uppercase tracking-wide text-gray-500">
+                                <ProviderStatusDot available={provider.available} />
                                 {providerLabel(provider.id, providers)}
                             </div>
                             {providerModels.length === 0 && (
@@ -110,7 +114,8 @@ export default function AIModelPicker({ model, providerId, providers, models, di
                                     className="w-full flex items-center justify-between gap-2 px-3 py-1 pl-7 text-left text-xs text-gray-400 hover:bg-white/5"
                                     title={p.status}
                                 >
-                                    <span className="truncate">{providerLabel(p.id, providers)}</span>
+                                    <ProviderStatusDot available={p.available} />
+                                    <span className="truncate mr-auto">{providerLabel(p.id, providers)}</span>
                                     <span className="text-primary shrink-0">Set up →</span>
                                 </button>
                             ))}
