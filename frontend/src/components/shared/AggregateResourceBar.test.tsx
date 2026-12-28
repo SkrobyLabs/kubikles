@@ -17,7 +17,8 @@ describe('resource list and topology meters', () => {
         expect(html).toContain('aria-label="CPU · Usage shown');
         expect(html).toContain('tabindex="0"');
         expect(html).not.toContain('title=');
-        expect(html).toContain('data-mode="bar"');
+        expect(html).toContain('data-mode="bar-value"');
+        expect(html).toContain('<small>300m</small>');
         expect(html).toContain('Usage: 30% (300m)');
         expect(html).toContain('Reserved: 40% (400m)');
         expect(html).toContain('Committed: 85% (850m)');
@@ -33,7 +34,8 @@ describe('resource list and topology meters', () => {
         const html = renderToStaticMarkup(<AggregateResourceBar type="memory" label="Memory"
             usagePercent={40} reservedPercent={119} committedPercent={130} />);
         expect(html).toContain('data-kind="memory"');
-        expect(html).toContain('Memory · Committed shown');
+        expect(html).toContain('Memory · Committed % · Usage below');
+        expect(html).toContain('<small>—</small>');
         expect(html).toContain('Reserved: 119%');
         expect(html).toContain('<span>130%*</span>');
         expect(html).toContain('width:60%');
@@ -58,6 +60,10 @@ describe('meter appearance', () => {
     );
 
     it('shows current usage even where the normal percentage reports commitment', () => {
+        const bar = display('bar', 2_540_000_000);
+        expect(bar).toContain('Memory · Committed shown');
+        expect(bar).toContain('<span>62%</span>');
+        expect(bar).not.toContain('<small>');
         const value = display('value', 2_540_000_000);
         expect(value).not.toContain('resource-meter-track');
         expect(value).toContain('<span>2.54GB</span>');

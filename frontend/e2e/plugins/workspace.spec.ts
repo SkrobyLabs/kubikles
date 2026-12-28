@@ -758,9 +758,11 @@ test('node readings fit beside the inspector and the list returns to the same ro
     const cpu = row.locator('td[data-field=cpu]').getByRole('img');
     const memory = row.locator('td[data-field=memory]').getByRole('img');
     await expect(cpu).toHaveAccessibleName(/CPU · Usage shown.*Usage: 47%.*Reserved: 60%.*Committed: 61%.*Node allocatable: 3.5 cores/);
-    await expect(cpu).toHaveText('47%');
+    await expect(cpu.locator('small')).toHaveText('1.65c');
+    await expect(cpu.locator(':scope > span')).toHaveText('47%');
     await expect(memory).toHaveAccessibleName(/Memory · Usage shown.*Usage: 7%.*Reserved: 29%.*Committed: 29%.*Node allocatable:/);
-    await expect(memory).toHaveText('7%');
+    await expect(memory.locator('small')).toHaveText('520MB');
+    await expect(memory.locator(':scope > span')).toHaveText('7%');
     const commitment = grid.locator('summary').filter({ hasText: /Committed · CPU .* cores · Memory .* GB/ });
     await commitment.click();
     await expect(grid.getByText('The node list shows usage', { exact: false })).toBeVisible();
@@ -889,6 +891,35 @@ test('namespace picker supports keyboard filtering, matching selection and Escap
     await expect(page.getByRole('button', { name: 'team-a', exact: true })).toBeFocused();
 });
 
+test('topology rows clear two-line meters, wrapped namespaces and expanded pod grids', async ({ page }) => {
+    const workers = ['worker-1', 'worker-2', 'worker-3'];
+    const pods = Array.from({ length: 110 }, (_, i) => {
+        const item = pod('api-' + i);
+        item.metadata.namespace = 'production-namespace-' + i % 5;
+        return item;
+    });
+    await launch(page, 'nodes', 'desktop', {
+        ...nodes,
+        ListNodes: workers.map(name => ({ ...node, metadata: { ...node.metadata, name, uid: name } })),
+        ListPodsForNode: pods,
+        GetLiveNodeMetrics: { ...nodes.GetLiveNodeMetrics, metrics: workers.map(name =>
+            ({ ...nodes.GetLiveNodeMetrics.metrics[0], name, podCount: pods.length })) },
+    });
+    await page.getByTitle('Topology view').click();
+    const cards = page.locator('.topology-card');
+    await expect(cards).toHaveCount(3);
+    await page.getByRole('button', { name: 'Actual size' }).click();
+    const first = cards.first();
+    await expect(first.locator('.resource-meter small')).toHaveText(['1.65c', '520MB']);
+    await expect(first.locator('[data-ns-toggle]')).toHaveCount(5);
+    const gap = () => cards.evaluateAll(els => els[2].getBoundingClientRect().top -
+        Math.max(els[0].getBoundingClientRect().bottom, els[1].getBoundingClientRect().bottom));
+    await expect.poll(gap).toBeGreaterThan(16);
+    await first.getByRole('button', { name: /^\+\d+$/ }).click();
+    await expect(first.locator('[data-pod-uid]')).toHaveCount(pods.length);
+    await expect.poll(gap).toBeGreaterThan(16);
+});
+
 test('topology filters nodes and distinguishes unavailable pods from an empty node', async ({ page }) => {
     await launch(page, 'nodes', 'desktop', {
         ...nodes,
@@ -904,8 +935,8 @@ test('topology filters nodes and distinguishes unavailable pods from an empty no
     await expect(card).toContainText('Ready');
     await expect(card).toContainText('MemoryPressure');
     await expect(card).toContainText('eu-b');
-    await expect(card.locator('.resource-meter[data-kind=cpu]')).toHaveText('47%');
-    await expect(card.locator('.resource-meter[data-kind=memory]')).toHaveText('7%');
+    await expect(card.locator('.resource-meter small')).toHaveText(['1.65c', '520MB']);
+    await expect(card.locator('.resource-meter > span')).toHaveText(['47%', '7%']);
     const reset = page.getByRole('button', { name: 'Actual size' });
     await reset.click();
     await expect(reset).toHaveText('100%');

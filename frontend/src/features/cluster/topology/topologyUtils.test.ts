@@ -105,6 +105,14 @@ it('keeps CPU and memory request maps distinct from live commitment', () => {
 });
 
 describe('topology grid', () => {
+    it('allows a measured card to grow its row without shrinking unmeasured rows', () => {
+        const counts = [20, 110, 2, 3, 4, 5, 6];
+        const estimated = computeGridPositions(counts);
+        const measured = computeGridPositions(counts, [405, 340, 0, 50]);
+        expect(measured[3].y).toBe(405 + 28);
+        expect(measured[6].y - measured[3].y).toBe(estimated[6].y - estimated[3].y);
+    });
+
     it('leaves room for the busiest node in a row at either zoom level', () => {
         const grid = computeGridPositions([1, 100, 0, 1, 3, 5, 8]);
         expect(grid).toHaveLength(7);

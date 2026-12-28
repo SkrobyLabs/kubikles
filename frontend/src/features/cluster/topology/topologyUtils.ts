@@ -35,9 +35,9 @@ export function getZoomLevel(zoom: number): ZoomLevel {
     return 'close';
 }
 
-/** Keep a row stable while zooming. Reserve space for the tallest pod grid
- * plus namespace labels at close zoom. Sparse nodes get smaller gaps. */
-export function computeGridPositions(podCounts: number[]): { x: number; y: number }[] {
+/** Reserve space for both zoom levels before React Flow measures the cards.
+ * Two-line meters, wrapped labels and expanded grids can exceed that estimate. */
+export function computeGridPositions(podCounts: number[], measuredHeights: number[] = []): { x: number; y: number }[] {
     const cols = Math.max(1, Math.ceil(Math.sqrt(podCounts.length)));
     const positions: { x: number; y: number }[] = [];
     let y = 0;
@@ -45,7 +45,7 @@ export function computeGridPositions(podCounts: number[]): { x: number; y: numbe
         const counts = podCounts.slice(row, row + cols);
         counts.forEach((_, col) => positions.push({ x: col * (NODE_WIDTH + 32), y }));
         const max = Math.max(...counts);
-        y += 28 + Math.max(cardHeight(max, 'medium'), cardHeight(max, 'close'));
+        y += 28 + Math.max(cardHeight(max, 'medium'), cardHeight(max, 'close'), ...measuredHeights.slice(row, row + cols));
     }
     return positions;
 }

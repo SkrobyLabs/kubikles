@@ -674,7 +674,7 @@ test('settings captures the first JSON edit while Monaco is still attaching the 
     });
 });
 
-test('CPU and memory appearance previews real meters, persists and restores the percentage view', async ({ page }) => {
+test('CPU and memory appearance persists overrides and resets to bars with usage below', async ({ page }) => {
     const node = { metadata: { name: 'worker', uid: 'worker-uid' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } };
     const reading = {
         name: 'worker', cpuUsage: 721, cpuCapacity: 3800, cpuRequested: 3100, cpuCommitted: 3270,
@@ -686,11 +686,13 @@ test('CPU and memory appearance previews real meters, persists and restores the 
     const meters = page.locator('.resource-body .resource-meter');
     const cpu = meters.first();
     const memory = meters.last();
-    await expect(meters).toHaveText(['19%', '68%']);
+    await expect(meters.locator('small')).toHaveText(['721m', '2.54GB']);
+    await expect(meters.locator(':scope > span')).toHaveText(['19%', '68%']);
     const dialog = await openSettings(page, 'Appearance');
     const select = dialog.getByLabel('CPU and memory display', { exact: true });
     const sample = dialog.getByRole('group', { name: 'Sample resource usage' });
-    await expect(select).toHaveValue('bar');
+    await expect(select).toHaveValue('bar-value');
+    await expect(sample.locator('.resource-meter small')).toHaveText(['721m', '2.54GB']);
     await select.selectOption('value');
     await expect(sample.locator('.resource-meter')).toHaveText(['721m', '2.54GB']);
     await sample.locator('[data-kind=memory]').hover();
@@ -712,9 +714,16 @@ test('CPU and memory appearance previews real meters, persists and restores the 
     await page.reload();
     await expect(cpu).toHaveText('721m');
     await openSettings(page, 'Appearance');
-    await select.selectOption('bar-value');
+    await select.selectOption('bar');
+    await expect(meters.locator('.resource-meter-track')).toHaveCount(2);
+    await expect(meters).toHaveText(['19%', '68%']);
+    await page.reload();
+    await expect(meters).toHaveText(['19%', '68%']);
+    await openSettings(page, 'Appearance');
+    await dialog.getByRole('button', { name: 'Reset CPU and memory display' }).click();
+    await expect(select).toHaveValue('bar-value');
     await expect(meters.locator('small')).toHaveText(['721m', '2.54GB']);
-    await expect(memory.locator(':scope > span')).toHaveText('68%');
+    await expect(meters.locator(':scope > span')).toHaveText(['19%', '68%']);
     await dialog.getByRole('button', { name: 'Close Settings' }).click();
     await page.locator('.resource-body tr[data-index]').first().press('Enter');
     for (const meter of [cpu, memory]) {
@@ -726,10 +735,6 @@ test('CPU and memory appearance previews real meters, persists and restores the 
             return label.top >= track.bottom && Math.abs(label.left + label.width / 2 - track.left - track.width / 2) < 1;
         })).toBe(true);
     }
-    await openSettings(page, 'Appearance');
-    await dialog.getByRole('button', { name: 'Reset CPU and memory display' }).click();
-    await expect(select).toHaveValue('bar');
-    await expect(meters).toHaveText(['19%', '68%']);
 });
 
 test('an explicit standard row preference survives reload and resets to compact', async ({ page }) => {

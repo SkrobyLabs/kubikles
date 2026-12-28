@@ -12,7 +12,7 @@ Use **Metrics → Overview** to see current CPU and memory usage alongside reque
 | Namespaces | Combined pod commitments | Allocatable resources on reporting nodes |
 | Overview, live consumption | Measured usage in cores or bytes | Node rows use allocatable resources. Pod rows use total node capacity. |
 
-In **Settings → Appearance → CPU and memory display**, choose **Bar and percentage** (default), **Current value** or **Bar with value below** for resource lists and node topology. Short values always show measured usage, such as `721m` for millicores, `1.8c` for cores or `2.54GB` for memory in decimal units. In the combined view, the percentage still uses the basis above. The Overview distribution chart keeps its separate usage column.
+Resource lists and node topology default to **Bar with value below**. In **Settings → Appearance → CPU and memory display**, you can also choose **Bar and percentage** or **Current value**. Short values always show measured usage, such as `721m` for millicores, `1.8c` for cores or `2.54GB` for memory in decimal units. The percentage uses the basis above. The Overview distribution chart keeps its separate usage column.
 
 The first band shows usage. A lighter band extends it to the requested amount, and a solid end mark shows any further commitment. Hover over a reading or focus it with the keyboard to see amounts, percentages, the capacity basis and the source when available. Press **Esc** to dismiss the breakdown. An asterisk marks a commitment that exceeds the denominator. The displayed usage on a node can still be low. In **Pods**, sorting CPU or memory ranks commitment. Numeric filters compare measured usage.
 

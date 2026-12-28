@@ -143,20 +143,33 @@ function TopologyCanvas({
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastSyncTimeRef = useRef(0);
 
-    const buildDisplayNodes = useCallback(() => {
-        const nodes = latestRfNodesRef.current;
-        const zl = latestZoomLevelRef.current;
-        return nodes.map((n: any) => {
-            const count = n.data.podsLoaded ? n.data.pods.length : n.data.metrics?.podCount ?? 0;
-            const dragged = draggedPositions.current.get(n.id);
-            return {
-                ...n,
-                position: dragged || n.position,
-                data: { ...n.data, zoomLevel: zl },
-                style: { ...n.style, height: cardHeight(count, zl) },
-            };
+    const positionCards = useCallback((cards: any[]) => {
+        const grid = computeGridPositions(
+            cards.map(n => n.data.podsLoaded ? n.data.pods.length : n.data.metrics?.podCount ?? 36),
+            cards.map(n => n.measured?.height ?? 0),
+        );
+        return cards.map((n, i) => {
+            const position = draggedPositions.current.get(n.id) ?? grid[i];
+            if (n.dragging || (n.position?.x === position.x && n.position.y === position.y)) return n;
+            return { ...n, position };
         });
     }, []);
+
+    const buildDisplayNodes = useCallback((previous: any[]) => {
+        const nodes = latestRfNodesRef.current;
+        const zl = latestZoomLevelRef.current;
+        // Keep measured sizes across refreshes. React Flow only reports changes.
+        const sizes = new Map(previous.map(n => [n.id, n.measured]));
+        return positionCards(nodes.map((n: any) => {
+            const count = n.data.podsLoaded ? n.data.pods.length : n.data.metrics?.podCount ?? 0;
+            return {
+                ...n,
+                measured: sizes.get(n.id),
+                data: { ...n.data, zoomLevel: zl },
+                style: { ...n.style, minHeight: cardHeight(count, zl) },
+            };
+        }));
+    }, [positionCards]);
 
     const flushSync = useCallback(() => {
         syncTimerRef.current = null;
@@ -165,7 +178,7 @@ function TopologyCanvas({
             pendingSync.current = true;
             return;
         }
-        setDisplayNodes(buildDisplayNodes());
+        setDisplayNodes(buildDisplayNodes);
     }, [buildDisplayNodes]);
 
     // Schedule or execute sync whenever rfNodes or zoomLevel change
@@ -198,8 +211,8 @@ function TopologyCanvas({
     // Stable ref for the callback so we don't re-create the viewport handler
     const onVisibleNodesChangeRef = useRef(onVisibleNodesChange);
     onVisibleNodesChangeRef.current = onVisibleNodesChange;
-    const rfNodesForVisRef = useRef(rfNodes);
-    rfNodesForVisRef.current = rfNodes;
+    const rfNodesForVisRef = useRef(displayNodes);
+    rfNodesForVisRef.current = displayNodes;
 
     // Compute visible nodes from viewport bounds.
     // Uses functional state updater to avoid unnecessary re-renders when the set content is unchanged.
@@ -225,7 +238,7 @@ function TopologyCanvas({
         for (const node of currentRfNodes) {
             const pos = draggedPositions.current.get(node.id) || node.position;
             const w = node.style?.width || 280;
-            const h = node.style?.height || 220;
+            const h = node.measured?.height || node.style.minHeight;
             // Check if node rect overlaps viewport rect
             if (pos.x + w >= left && pos.x <= right && pos.y + h >= top_ && pos.y <= bottom) {
                 if (node.data?.nodeName) visible.add(node.data.nodeName);
@@ -251,7 +264,7 @@ function TopologyCanvas({
     });
 
     // Recompute when members or row positions change, not on every metrics tick.
-    const nodeListKey = rfNodes.map((n: any) => `${n.id}:${n.position.y}`).join(',');
+    const nodeListKey = displayNodes.map(n => `${n.id}:${n.position.y}:${n.measured?.height}`).join(',');
     useEffect(() => {
         computeVisibleNodes();
     }, [nodeListKey, computeVisibleNodes]);
@@ -268,7 +281,11 @@ function TopologyCanvas({
 
     // Handle all node changes (position during drag, selection, etc.)
     const handleNodesChange = useCallback((changes: NodeChange[]) => {
-        setDisplayNodes((prev) => applyNodeChanges(changes, prev));
+        const resized = changes.some(change => change.type === 'dimensions');
+        setDisplayNodes(prev => {
+            const next = applyNodeChanges(changes, prev);
+            return resized ? positionCards(next) : next;
+        });
 
         for (const change of changes) {
             if (change.type === 'position') {
@@ -283,12 +300,12 @@ function TopologyCanvas({
                     if (pendingSync.current) {
                         pendingSync.current = false;
                         lastSyncTimeRef.current = Date.now();
-                        setDisplayNodes(buildDisplayNodes());
+                        setDisplayNodes(buildDisplayNodes);
                     }
                 }
             }
         }
-    }, [buildDisplayNodes]);
+    }, [buildDisplayNodes, positionCards]);
 
     return (
         <ReactFlow
@@ -617,11 +634,7 @@ export default function NodeTopology({
     const inspectNode = useCallback((node: any) => showNodeDetailsRef.current(node), []);
     const rfNodes = useMemo(() => {
         if (!nodes || nodes.length === 0) return [];
-        const positions = computeGridPositions(nodes.map(node => {
-            const name = node.metadata?.name;
-            return podsByNode.get(name)?.length ?? metrics[name]?.podCount ?? 36;
-        }));
-        return nodes.map((node: any, i: number) => {
+        return nodes.map((node: any) => {
             const name = node.metadata?.name || '';
             const conditions = node.status?.conditions || [];
             const readyCondition = conditions.find((c: any) => c.type === 'Ready');
@@ -631,12 +644,9 @@ export default function NodeTopology({
             const nodePods = podsByNode.get(name) || [];
             const nodeMetrics = metrics[name] || null;
 
-            const h = cardHeight(nodePods.length, 'medium');
-
             return {
                 id: `node-${name}`,
                 type: 'topologyNode' as const,
-                position: positions[i],
                 data: {
                     nodeName: name,
                     podError: podErrors.get(name),
@@ -661,7 +671,7 @@ export default function NodeTopology({
                     onPodHoverEnd: hidePodTooltip,
                     onNamespaceToggle: handleNamespaceToggle,
                 },
-                style: { width: 280, height: h },
+                style: { width: 280 },
             };
         });
     }, [nodes, podsByNode, podErrors, loadPods, inspectNode, metrics, metricsAvailable, colorMode, resourceMaxesByNode, podMetrics, dimmedNamespaces, openPodDetails, showPodMenu, showPodTooltip, hidePodTooltip, handleNamespaceToggle]);
