@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ResourceMeterModeContext } from '~/config/resourceMeter';
-import { formatCompactUsage } from '~/utils/formatting';
+import { formatMeterValue } from '~/utils/formatting';
 import { MetricSourceContext } from './metrics/MetricSourceContext';
 import MeterTooltip from './metrics/MeterTooltip';
 import './resourceMeter.css';
@@ -39,7 +39,7 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     const preference = useContext(ResourceMeterModeContext);
     // Distribution-only charts in the cluster summary already have an absolute usage column.
     const mode = showPercent && (type === 'cpu' || type === 'memory') ? preference : 'bar';
-    const compact = mode === 'bar' ? null : formatCompactUsage(type === 'cpu' ? 'cpu' : 'memory', usageValue);
+    const compact = mode === 'bar' ? null : formatMeterValue(type === 'cpu' ? 'cpu' : 'memory', usageValue);
 
     // Each band extends the preceding measurement to its own cumulative endpoint.
     const usage = fill(usagePercent);
@@ -54,7 +54,11 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
     const visiblePercent = percent(displayPercent ?? committedPercent ?? usagePercent);
     const basis = !showPercent ? '' : mode === 'value' ? 'Usage shown'
         : showsCommitment ? (mode === 'bar-value' ? 'Committed % · Usage below' : 'Committed shown') : 'Usage shown';
-    const amount = (n?: number) => valid(n) && formatValue ? String(formatValue(n)) : '';
+    const amount = (n?: number) => {
+        if (!valid(n)) return '';
+        if (formatValue) return String(formatValue(n));
+        return type === 'cpu' || type === 'memory' ? formatMeterValue(type, n, 'detail') : String(n);
+    };
     const readings = [{ label: 'Usage', color: 'meter-usage', value: amount(usageValue), share: percent(usagePercent) }];
     if (valid(reservedPercent) || valid(reservedValue)) {
         readings.push({ label: 'Reserved', color: 'meter-request', value: amount(reservedValue), share: percent(reservedPercent) });
@@ -82,7 +86,7 @@ const AggregateResourceBar = memo(function AggregateResourceBar({
 
     return (
         <div className="resource-meter" data-kind={type} data-mode={mode} data-over={over || undefined}
-            role="img" aria-label={description} tabIndex={0}
+            role="img" aria-label={description} tabIndex={0} data-escape-scope={anchor ? true : undefined}
             onMouseEnter={event => {
                 clearTimer();
                 const target = event.currentTarget;

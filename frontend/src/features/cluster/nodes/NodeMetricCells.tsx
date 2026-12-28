@@ -1,6 +1,5 @@
 import React from 'react';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
-import { formatBytes, formatCpu } from '~/utils/formatting';
 import { useStoreValue, type ValueStore } from '~/utils/valueStore';
 import { NODE_RECORD_FIELDS, fromRecord, parseMetricsRecord } from '~/utils/metricsTransform';
 
@@ -35,7 +34,6 @@ export const NodeMetricBars = React.memo(function NodeMetricBars({ m, available,
                 reservedValue={m.cpuRequested}
                 committedValue={m.cpuCommitted}
                 capacityValue={m.cpuCapacity}
-                formatValue={formatCpu}
             />
         );
     }
@@ -52,7 +50,6 @@ export const NodeMetricBars = React.memo(function NodeMetricBars({ m, available,
             reservedValue={m.memRequested}
             committedValue={m.memCommitted}
             capacityValue={m.memCapacity}
-            formatValue={formatBytes}
         />
     );
 });

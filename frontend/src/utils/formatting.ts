@@ -66,14 +66,16 @@ const decimalByteUnits = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
 
 // Use the same decimal memory units as the detailed readings. Three significant
 // digits keep small differences visible (2.54GB), without padding values like 1KB.
-export function formatCompactUsage(kind: 'cpu' | 'memory', value?: number | null): string {
+export function formatMeterValue(kind: 'cpu' | 'memory', value?: number | null, style: 'compact' | 'detail' = 'compact'): string {
     if (value == null || !Number.isFinite(value) || value < 0) return '—';
-    const smallest = kind === 'cpu' ? 'm' : 'B';
+    const space = style === 'detail' ? ' ' : '';
+    const smallest = kind === 'cpu' ? 'm' : space + 'B';
     if (value === 0) return '0' + smallest;
     if (value < 1) return '<1' + smallest;
     if (kind === 'cpu') {
         if (Math.round(value) < 1000) return Math.round(value) + 'm';
-        return Number((value / 1000).toPrecision(3)) + 'c';
+        const cores = Number((value / 1000).toPrecision(3));
+        return cores + (style === 'compact' ? 'c' : cores === 1 ? ' core' : ' cores');
     }
 
     let amount = value;
@@ -83,7 +85,7 @@ export function formatCompactUsage(kind: 'cpu' | 'memory', value?: number | null
         amount /= 1000;
         unit++;
     }
-    return Number(amount.toPrecision(3)) + decimalByteUnits[unit];
+    return Number(amount.toPrecision(3)) + space + decimalByteUnits[unit];
 }
 
 export const formatBytes = (bytes: number | null | undefined): string => {

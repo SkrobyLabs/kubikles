@@ -1190,6 +1190,9 @@ test('meter breakdown fits the split view and supports pointer, keyboard and Esc
     await page.keyboard.press('Tab');
     await memory.focus();
     await expect(tooltip.locator('.meter-heading')).toContainText('Memory');
+    await cpu.hover();
+    await expect(tooltip.locator('.meter-heading').first()).toContainText('CPU');
+    await expect(tooltip).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(tooltip).toBeHidden();
     await expect(memory).toBeFocused();

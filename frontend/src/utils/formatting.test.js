@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatAge, formatBuildVersion, formatBytes, formatCompactUsage, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
+import { formatAge, formatBuildVersion, formatBytes, formatMeterValue, formatChartTime, formatWhen, nextAgeChangeMs } from './formatting';
 
 describe('formatAge', () => {
     beforeEach(() => {
@@ -83,11 +83,19 @@ describe('compact resource usage', () => {
         ['cpu', 999.9, '1c'], ['cpu', 1000, '1c'], ['cpu', 1832, '1.83c'],
         ['cpu', 3800, '3.8c'], ['cpu', 32800, '32.8c'], ['cpu', 197000, '197c'],
     ])('formats %s %s as %s', (kind, value, label) => {
-        expect(formatCompactUsage(kind, value)).toBe(label);
+        expect(formatMeterValue(kind, value)).toBe(label);
+    });
+    it('keeps the same precision when expanding the units in a tooltip', () => {
+        expect(formatMeterValue('cpu', 1000, 'detail')).toBe('1 core');
+        expect(formatMeterValue('cpu', 1832, 'detail')).toBe('1.83 cores');
+        expect(formatMeterValue('cpu', 721, 'detail')).toBe('721m');
+        expect(formatMeterValue('memory', 2_540_000_000, 'detail')).toBe('2.54 GB');
+        expect(formatMeterValue('memory', 999_500, 'detail')).toBe('1 MB');
+        expect(formatMeterValue('memory', 0, 'detail')).toBe('0 B');
     });
     it.each([undefined, null, -1, NaN, Infinity])('leaves missing or invalid readings unreported (%s)', value => {
-        expect(formatCompactUsage('cpu', value)).toBe('—');
-        expect(formatCompactUsage('memory', value)).toBe('—');
+        expect(formatMeterValue('cpu', value)).toBe('—');
+        expect(formatMeterValue('memory', value)).toBe('—');
     });
 });
 

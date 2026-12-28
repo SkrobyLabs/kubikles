@@ -692,6 +692,14 @@ test('CPU and memory appearance previews real meters, persists and restores the 
     await expect(select).toHaveValue('bar');
     await select.selectOption('value');
     await expect(sample.locator('.resource-meter')).toHaveText(['721m', '2.54GB']);
+    await sample.locator('[data-kind=memory]').hover();
+    const previewTip = dialog.getByRole('tooltip');
+    await expect(previewTip).toContainText('Memory');
+    await expect(previewTip).toContainText('2.54 GB');
+    await expect(previewTip).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(previewTip).toHaveCount(0);
     await expect(meters).toHaveText(['721m', '2.54GB']);
     await expect(meters.locator('.resource-meter-track')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Close Settings' }).click();

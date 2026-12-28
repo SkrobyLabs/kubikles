@@ -1,6 +1,5 @@
 import React from 'react';
 import AggregateResourceBar from '~/components/shared/AggregateResourceBar';
-import { formatBytes, formatCpu } from '~/utils/formatting';
 import { useStoreValue, type ValueStore } from '~/utils/valueStore';
 import { NAMESPACE_RECORD_FIELDS, fromRecord, parseMetricsRecord } from '~/utils/metricsTransform';
 
@@ -25,7 +24,6 @@ export const NamespaceMetricBars = React.memo(function NamespaceMetricBars({ m, 
                 usageValue={m.cpuUsage}
                 reservedValue={m.cpuRequested}
                 committedValue={m.cpuCommitted}
-                formatValue={formatCpu}
             />
         );
     }
@@ -40,7 +38,6 @@ export const NamespaceMetricBars = React.memo(function NamespaceMetricBars({ m, 
             usageValue={m.memUsage}
             reservedValue={m.memRequested}
             committedValue={m.memCommitted}
-            formatValue={formatBytes}
         />
     );
 });

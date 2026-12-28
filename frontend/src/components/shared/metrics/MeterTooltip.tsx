@@ -12,22 +12,30 @@ interface Props {
 // Only the open tooltip needs to observe the viewport and its anchor.
 export default function MeterTooltip({ anchor, kind, dismiss, children }: Props) {
     const ref = useRef<HTMLDivElement>(null);
+    // A modal dialog lives above body portals and makes them inert.
+    const dialog = anchor.closest('dialog[open]');
     useLayoutEffect(() => {
         const tip = ref.current!;
         const place = () => {
             const rect = anchor.getBoundingClientRect();
-            if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > window.innerHeight) return dismiss();
-            // The desktop app sets CSS zoom on body. Viewport rectangles are
-            // already scaled, while fixed offsets inside the portal are not.
+            const bounds = dialog?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+            if (!rect.width || !rect.height || rect.bottom < bounds.top || rect.top > bounds.bottom ||
+                rect.right < bounds.left || rect.left > bounds.right) return dismiss();
+
+            // Use the fixed origin in this layer. A dialog can provide its own
+            // containing block, and CSS zoom scales offsets, but not DOMRects.
             const zoom = Number(document.body.style.zoom) || 1;
             const gap = 8;
-            tip.style.maxWidth = `${(window.innerWidth - 2 * gap) / zoom}px`;
-            tip.style.maxHeight = `${(window.innerHeight - 2 * gap) / zoom}px`;
+            tip.style.maxWidth = `${(bounds.width - 2 * gap) / zoom}px`;
+            tip.style.maxHeight = `${(bounds.height - 2 * gap) / zoom}px`;
+            tip.style.left = tip.style.top = '0';
             const box = tip.getBoundingClientRect();
             const left = rect.left + (rect.width - box.width) / 2;
-            const top = rect.top >= box.height + 2 * gap ? rect.top - gap - box.height : rect.bottom + gap;
-            tip.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - box.width - gap)) / zoom}px`;
-            tip.style.top = `${Math.max(gap, Math.min(top, window.innerHeight - box.height - gap)) / zoom}px`;
+            const top = rect.top - bounds.top >= box.height + 2 * gap ? rect.top - gap - box.height : rect.bottom + gap;
+            const x = Math.max(bounds.left + gap, Math.min(left, bounds.right - box.width - gap));
+            const y = Math.max(bounds.top + gap, Math.min(top, bounds.bottom - box.height - gap));
+            tip.style.left = `${(x - box.left) / zoom}px`;
+            tip.style.top = `${(y - box.top) / zoom}px`;
         };
         const escape = (event: KeyboardEvent) => {
             if (event.key !== 'Escape') return;
@@ -40,6 +48,9 @@ export default function MeterTooltip({ anchor, kind, dismiss, children }: Props)
             if (document.activeElement === anchor) place();
             else dismiss();
         };
+        // A hovered meter supersedes a keyboard tooltip without moving focus.
+        window.dispatchEvent(new Event('resource-meter:open'));
+        window.addEventListener('resource-meter:open', dismiss);
         place();
         const observer = new ResizeObserver(place);
         observer.observe(anchor);
@@ -50,16 +61,17 @@ export default function MeterTooltip({ anchor, kind, dismiss, children }: Props)
         window.addEventListener('keydown', escape, true);
         return () => {
             observer.disconnect();
+            window.removeEventListener('resource-meter:open', dismiss);
             window.removeEventListener('resize', place);
             window.removeEventListener('zoom:changed', place);
             window.removeEventListener('scroll', scroll, true);
             window.removeEventListener('keydown', escape, true);
         };
-    }, [anchor, dismiss]);
+    }, [anchor, dialog, dismiss]);
 
     return createPortal(
         <div ref={ref} role="tooltip" className="resource-meter-tooltip" data-kind={kind}>
             {children}
-        </div>, document.body,
+        </div>, dialog ?? document.body,
     );
 }
