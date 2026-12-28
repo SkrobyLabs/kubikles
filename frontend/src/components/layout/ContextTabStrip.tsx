@@ -1,21 +1,21 @@
 import { GetContextDetails, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bars3Icon, CommandLineIcon, FolderIcon, GlobeAltIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { CommandLineIcon, FolderIcon, GlobeAltIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useContextTabs, useK8s, useUI } from '~/context';
 import { isNamespacedView, viewLabel } from '~/lib/links/kinds';
-import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { isMacPlatform } from '~/utils/platform';
+import { NavigationToggle } from './WorkspaceNavigation';
 import { NotificationInbox } from './NotificationInbox';
 import { EvidenceButton } from './Evidence';
 import { contextColor } from '~/utils/contextTabs';
 
 interface Props {
     navigation: boolean;
+    jumpShortcut: string;
     onNavigation: () => void;
     onCommands: () => void;
 }
 
-export default function ContextTabStrip({ navigation, onNavigation, onCommands }: Props) {
+export default function ContextTabStrip({ navigation, onNavigation, onCommands, jumpShortcut }: Props) {
     const { tabs, activeTabId, isMulti, activateTab, closeTab } = useContextTabs();
     const { activeView } = useUI();
     const { currentContext, selectedNamespaces, connectionError, isConnecting, lastRefresh } = useK8s();
@@ -50,20 +50,14 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
     const scope = namespaced ? all ? 'All namespaces' : selectedNamespaces.length === 1
         ? selectedNamespaces[0] : `${selectedNamespaces.length} namespaces` : 'Cluster scope';
     const ScopeIcon = namespaced ? FolderIcon : GlobeAltIcon;
-    const mac = isMacPlatform();
-    const nativeMac = !isInServerMode() && mac;
-    const shortcut = mac ? '⌘ ⇧ P' : 'Ctrl ⇧ P';
 
     useEffect(() => {
         selected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [activeTabId]);
 
     return (
-        <div className="context-strip titlebar-drag" data-native-mac={nativeMac}>
-            <button className="strip-button no-drag" type="button" aria-label="Toggle navigation" title="Toggle navigation"
-                onClick={onNavigation} aria-expanded={navigation} aria-controls="workspace-navigation">
-                <Bars3Icon />
-            </button>
+        <div className="context-strip titlebar-drag">
+            {!navigation && <NavigationToggle expanded={false} toggle={onNavigation} />}
             <div className="context-tabs no-drag" role="tablist" aria-label="Context tabs">
                 {tabs.map((tab, index) => {
                     const active = tab.id === activeTabId;
@@ -114,8 +108,8 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands }
             <NotificationInbox />
             <EvidenceButton />
             <button className="strip-button strip-commands no-drag" type="button" aria-label="Open command palette"
-                onClick={onCommands} title={`Command palette (${shortcut})`}>
-                <CommandLineIcon /> <span>Commands</span> <kbd>{shortcut}</kbd>
+                onClick={onCommands} title={`Command palette (${jumpShortcut})`}>
+                <CommandLineIcon />{!navigation && <><span>Commands</span><kbd>{jumpShortcut}</kbd></>}
             </button>
         </div>
     );

@@ -67,7 +67,9 @@ import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import Logger from '~/utils/Logger';
 import { checkOverrides, connectionSetting } from '~/utils/contextPreferences';
 import { LogMessage, SetConnectionTestTimeouts, SetEventCoalescerFrameInterval, SetExtraKubeconfigPaths, SetK8sAPITimeout } from 'wailsjs/go/app/App';
-import { EventsOn } from 'wailsjs/runtime/runtime';
+import { Environment, EventsOn } from 'wailsjs/runtime/runtime';
+import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { isMacPlatform } from '~/utils/platform';
 import ConfirmModal from '~/components/shared/ConfirmModal';
 import CommandPalette from '~/components/shared/CommandPalette';
 import ConnectionError from '~/components/shared/ConnectionError';
@@ -137,6 +139,16 @@ function MainLayout() {
     }, [navigation, compact]);
     const lastSelectableRegion = useRef<HTMLElement | null>(null);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+    const openCommands = useCallback(() => {
+        if (compact) setNavigation(false);
+        setCommandPaletteOpen(true);
+    }, [compact]);
+    const [mac, setMac] = useState(() => isMacPlatform());
+    const desktop = !isInServerMode();
+    useEffect(() => {
+        if (desktop) Environment().then((env: { platform: string }) => setMac(env.platform === 'darwin')).catch(() => {});
+    }, [desktop]);
+    const jumpShortcut = mac ? '⌘ K' : 'Ctrl K';
     const [showGenericCreateModal, setShowGenericCreateModal] = useState(false);
 
     // Zoom state - persisted to localStorage
@@ -246,10 +258,13 @@ function MainLayout() {
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.target instanceof Element && e.target.closest('dialog.settings-dialog')) return;
-            // Cmd+Shift+P / Ctrl+Shift+P - Command Palette
-            if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+            // Leave terminal and editor key sequences to the focused control.
+            const jump = !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k'
+                && !(e.target instanceof Element && e.target.closest('.xterm,.monaco-editor,textarea,[contenteditable="true"],[aria-modal="true"]'));
+            const commands = e.shiftKey && e.key.toLowerCase() === 'p';
+            if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !e.isComposing && (jump || commands)) {
                 e.preventDefault();
-                setCommandPaletteOpen(true);
+                openCommands();
                 return;
             }
 
@@ -315,7 +330,7 @@ function MainLayout() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab, connectionError, isConnecting]);
+    }, [refreshContextsIfChanged, refreshNamespaces, triggerRefresh, openPerformancePanel, activeTabId, closeTab, connectionError, isConnecting, openCommands]);
 
     // The main list takes Kubikles link requests for this view and context.
     const frozen = useRef(new Map<string, FrozenList>());
@@ -397,7 +412,9 @@ function MainLayout() {
 
     return (
         <>
-            <div className="kubikles-workspace flex h-full bg-background text-text font-sans" data-navigation={navigation ? 'open' : 'closed'}>
+            <div className="kubikles-workspace flex h-full bg-background text-text font-sans" data-navigation={navigation ? 'open' : 'closed'}
+                data-native-mac={desktop && mac || undefined}
+                style={{ '--workspace-zoom': zoomLevel } as React.CSSProperties}>
                 {compact && navigation && <button type="button" className="workspace-shade" aria-label="Close navigation" onClick={() => setNavigation(false)} />}
                 <Sidebar
                     activeView={activeView}
@@ -411,10 +428,13 @@ function MainLayout() {
                     onContextAdd={handleContextAdd}
                     onContextSelectorOpen={refreshContextsIfChanged}
                     contextColor={currentContextColor}
+                    onNavigation={() => setNavigation(false)}
+                    onCommands={openCommands}
+                    jumpShortcut={jumpShortcut}
                 />
                 <main className="flex-1 flex flex-col overflow-hidden">
-                    <ContextTabStrip navigation={navigation} onNavigation={() => setNavigation(!navigation)}
-                        onCommands={() => setCommandPaletteOpen(true)} />
+                    <ContextTabStrip navigation={navigation} onNavigation={() => setNavigation(true)}
+                        onCommands={openCommands} jumpShortcut={jumpShortcut} />
                     {!offline.has(activeView) && isConnecting && !connectionError ? (
                         <div className="flex-1 flex items-center justify-center">
                             <div className="text-center">

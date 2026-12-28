@@ -180,3 +180,69 @@ test('refresh menu changes polling mode with either a pointer or keyboard and ke
     await expect(mode).toHaveAccessibleName('Resource refresh mode: Watcher');
     await expect(page.locator('.inspection-list tbody')).toContainText('example-pod');
 });
+
+test('Jump to opens commands and keeps menu filtering separate, including on a narrow screen', async ({ page }) => {
+    await launch(page, 'pods');
+    const jump = page.getByRole('button', { name: 'Jump to commands and resources' });
+    const dialog = page.getByRole('dialog', { name: 'Command palette' });
+    const input = dialog.getByRole('combobox', { name: 'Search commands and resources' });
+    await expect(jump.locator('kbd')).toHaveText('⌘ K');
+    await jump.press('Enter');
+    await expect(input).toBeFocused();
+    await input.press('Escape');
+    await expect(jump).toBeFocused();
+    for (const key of ['Meta+k', 'Control+k', 'Control+Shift+p']) {
+        await page.keyboard.press(key);
+        await expect(input).toBeFocused();
+        await input.press('Escape');
+        await expect(dialog).toHaveCount(0);
+    }
+    const sidebar = page.locator('#workspace-navigation');
+    const toggle = page.getByRole('button', { name: 'Toggle navigation' });
+    await page.setViewportSize({ width: 680, height: 748 });
+    await expect(sidebar).toBeHidden();
+    await toggle.press('Enter');
+    await expect(sidebar).toBeVisible();
+    const filter = page.getByRole('button', { name: 'Filter menu' });
+    await filter.click();
+    const search = page.getByRole('searchbox', { name: 'Search menu' });
+    await expect(search).toBeFocused();
+    await search.fill('pods');
+    await expect(sidebar.getByText('Pods', { exact: true })).toBeVisible();
+    await expect(sidebar.getByText('Nodes', { exact: true })).toHaveCount(0);
+    await search.press('Escape');
+    await expect(filter).toBeFocused();
+    await expect(sidebar.getByText('Nodes', { exact: true })).toBeVisible();
+    await jump.click();
+    await expect(input).toBeFocused();
+    await expect(sidebar).toBeHidden();
+    await input.press('Escape');
+    await expect(toggle).toBeVisible();
+});
+
+test('the Mac title bar keeps its controls inset at every zoom with navigation open or closed', async ({ page }) => {
+    await launch(page, 'pods');
+    const toggle = page.getByRole('button', { name: 'Toggle navigation' });
+    await expect(page.locator('.kubikles-workspace')).toHaveAttribute('data-native-mac', 'true');
+    for (const zoom of [1, 0.5, 1.5, 2]) {
+        await page.evaluate(detail => window.dispatchEvent(new CustomEvent('zoom:apply', { detail })), zoom);
+        await expect.poll(() => page.evaluate(() => Number(document.body.style.zoom))).toBe(zoom);
+        await expect.poll(() => page.locator('.workspace-brand > span').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        for (const open of [true, false]) {
+            await expect(toggle).toHaveAttribute('aria-expanded', String(open));
+            await expect.poll(async () => (await toggle.boundingBox())?.x).toBeGreaterThanOrEqual(77);
+            await toggle.press('Enter');
+            await expect(toggle).toBeFocused();
+        }
+    }
+});
+
+test('a non-Mac desktop uses the leading edge and advertises Ctrl K', async ({ page }) => {
+    await launch(page, 'pods', 'desktop', { __platform: 'linux' });
+    const toggle = page.getByRole('button', { name: 'Toggle navigation' });
+    await expect(page.locator('.workspace-jump kbd')).toHaveText('Ctrl K');
+    await expect.poll(async () => (await toggle.boundingBox())?.x).toBeLessThan(20);
+    await toggle.click();
+    await expect(page.locator('.strip-commands kbd')).toHaveText('Ctrl K');
+    await expect.poll(async () => (await toggle.boundingBox())?.x).toBeLessThan(20);
+});

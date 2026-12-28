@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { ClipboardSetText, Environment } from 'wailsjs/runtime/runtime';
+import { ClipboardSetText } from 'wailsjs/runtime/runtime';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
-import { isMacPlatform } from '~/utils/platform';
+import { NavigationToggle, WorkspaceJump } from './WorkspaceNavigation';
 import { formatBuildVersion, type BuildVersion } from '~/utils/formatting';
 import appIcon from '~/assets/images/appicon.svg';
 import {
@@ -9,8 +9,6 @@ import {
     ChevronRightIcon,
     PuzzlePieceIcon,
     WrenchScrewdriverIcon,
-    MagnifyingGlassIcon,
-    XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useConfig, useK8s, useNotification } from '~/context';
 import { useMenuLayout } from '~/hooks/useMenuLayout';
@@ -31,6 +29,9 @@ const DebugClusterPanel = React.lazy(() => import('./DebugClusterPanel'));
 
 interface SidebarProps {
     activeView: string;
+    onNavigation: () => void;
+    onCommands: () => void;
+    jumpShortcut: string;
     onViewChange: (viewId: string) => void;
     contexts: string[];
     currentContext: string;
@@ -54,6 +55,9 @@ export default function Sidebar({
     onContextAdd,
     onContextSelectorOpen,
     contextColor = null,
+    onNavigation,
+    onCommands,
+    jumpShortcut,
 }: SidebarProps) {
     const { openConfigEditor, config, setConfig } = useConfig();
     const { openPerformancePanel } = usePerformancePanel();
@@ -62,7 +66,6 @@ export default function Sidebar({
     const { addNotification } = useNotification();
     // Version info
     const [versionInfo, setVersionInfo] = useState<BuildVersion | null>(null);
-    const [isMac, setIsMac] = useState(() => isMacPlatform());
     const fullVersion = formatBuildVersion(versionInfo);
     const copyVersion = async () => {
         try {
@@ -79,7 +82,6 @@ export default function Sidebar({
 
     useEffect(() => {
         GetVersionInfo().then(setVersionInfo).catch(() => {});
-        Environment().then((env: any) => setIsMac(env.platform === 'darwin')).catch(() => {});
         IsDebugClusterEnabled().then((v: boolean) => setDebugClusterEnabled(v)).catch(() => {});
     }, []);
     const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -254,13 +256,12 @@ export default function Sidebar({
             style={contextColor ? { borderLeft: `4px solid ${contextColor}` } : undefined}
             data-context-color={contextColor ?? undefined}
         >
-            {/* Header - pl-20 on macOS for traffic light buttons, pl-4 for server mode or non-macOS */}
-            <div className={`workspace-brand shrink-0 flex items-center ${isServerMode ? 'pl-4' : `${isMac ? 'pl-20' : 'pl-4'} titlebar-drag`}`}>
-                <div className="flex items-center gap-2 font-semibold select-none">
-                    <img src={appIcon} alt="" className="h-6 w-6 rounded-full" />
-                    <span>Kubikles</span>
-                </div>
+            <div className={`workspace-brand ${isServerMode ? '' : 'titlebar-drag'}`}>
+                <NavigationToggle expanded toggle={onNavigation} />
+                <img src={appIcon} alt="" />
+                <span>Kubikles</span>
             </div>
+            <WorkspaceJump openPalette={onCommands} shortcut={jumpShortcut} filter={menuSearch} onFilter={setMenuSearch} />
 
             {/* Context Selector */}
             <div className="px-3 py-2 border-b border-border shrink-0">
@@ -303,40 +304,6 @@ export default function Sidebar({
 
             {/* Navigation */}
             <nav aria-label="Resources and tools" className="flex-1 overflow-y-auto">
-                <div className="sticky top-0 z-10 bg-surface px-3 py-3">
-                    <div className="relative">
-                        <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                        <input
-                            autoComplete="off"
-                            autoCorrect="off"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                            type="search"
-                            value={menuSearch}
-                            onChange={(event) => setMenuSearch(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (event.key === 'Escape') {
-                                    setMenuSearch('');
-                                    event.currentTarget.blur();
-                                }
-                            }}
-                            placeholder="Search menu..."
-                            aria-label="Search menu"
-                            className="w-full rounded-md border border-border bg-surface-light py-1.5 pl-8 pr-8 text-xs text-text placeholder-gray-500 transition-colors focus:border-primary focus:outline-none"
-                        />
-                        {menuSearch && (
-                            <button
-                                type="button"
-                                onClick={() => setMenuSearch('')}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 transition-colors hover:bg-white/10 hover:text-white"
-                                aria-label="Clear menu search"
-                            >
-                                <XMarkIcon className="h-3.5 w-3.5" />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
                 <div className="pb-4">
                     {filteredMenuGroups.map((group) => {
                     if (group.id === 'custom-resources') {

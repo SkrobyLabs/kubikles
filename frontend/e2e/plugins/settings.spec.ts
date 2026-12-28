@@ -208,6 +208,11 @@ test('appearance defaults to compact rows and applies standard rows, both fonts,
     expect(await page.evaluate(() => (window as any).fixtureCalls.SetTheme[0][0])).toEqual('default-light');
     await page.evaluate(theme => (window as any).emitFixture('theme:changed', theme), light);
     await expect(preview).toContainText('Default Light');
+    for (const header of ['.workspace-brand', '.context-strip']) {
+        await expect(page.locator(header)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+        await expect(page.locator(header)).toHaveCSS('color', 'rgb(24, 33, 55)');
+    }
+    await expect(page.locator('.context-tab[aria-selected="true"]')).toHaveCSS('box-shadow', /rgb\(53, 84, 191\)/);
     await dialog.getByLabel('UI Font', { exact: true }).selectOption('system');
     await dialog.getByLabel('Monospace Font', { exact: true }).selectOption('menlo');
     await expect(preview.locator('.preference-terminal')).toHaveCSS('font-family', /Menlo/);
@@ -219,6 +224,9 @@ test('appearance defaults to compact rows and applies standard rows, both fonts,
     await reset.getByText('Reset all settings').click();
     await page.evaluate(theme => (window as any).emitFixture('theme:changed', theme), dark);
     await expect(dialog.getByText('0 overrides')).toBeVisible();
+    for (const header of ['.workspace-brand', '.context-strip']) {
+        await expect(page.locator(header)).toHaveCSS('background-color', 'rgb(16, 24, 38)');
+    }
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kubikles-fonts')!))).toEqual({ ui: 'inter', mono: 'jetbrains' });
     await expect.poll(() => row.evaluate(el => el.clientHeight)).toBe(oldHeight);
 });

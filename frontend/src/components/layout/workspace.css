@@ -1,7 +1,6 @@
-/* Shared desktop and browser workspace. Only the context bar has a fixed
-   palette. Content and controls use the selected theme, including user themes. */
+/* Shared desktop and browser workspace. All surfaces follow the active theme. */
 :root {
-    --workspace-navy: #152844;
+    --workspace-header: var(--color-background);
     --workspace-ink: color-mix(in srgb, var(--color-text) 78%, var(--color-surface));
     --workspace-muted: color-mix(in srgb, var(--color-text) 69%, var(--color-surface));
     --workspace-tint: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
@@ -9,8 +8,15 @@
     --workspace-rule: color-mix(in srgb, var(--color-border) 78%, var(--color-surface));
     --workspace-shadow: 0 1px 2px rgb(9 26 57 / .07);
     --workspace-strip: 46px;
+    --window-inset: 8px;
     --meter-cpu: color-mix(in srgb, var(--color-primary) 83%, var(--color-surface));
     --meter-memory: color-mix(in srgb, #14937f 76%, var(--color-text));
+}
+[data-theme-type="light"] { --workspace-header: var(--color-surface); }
+/* Wails traffic lights stay the same physical size when the webview zooms. */
+.kubikles-workspace[data-native-mac] {
+    --window-inset: calc(80px / var(--workspace-zoom, 1));
+    --workspace-strip: max(46px, 40px / var(--workspace-zoom, 1));
 }
 .kubikles-workspace { font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 .kubikles-workspace :where(button, a, [tabindex="0"]):focus-visible {
@@ -21,19 +27,52 @@
 .bg-primary.text-white, .bg-primary.text-text { color: var(--color-on-primary); }
 .bg-primary.hover\:bg-blue-600:hover { color: white; }
 .kubikles-workspace :where(button:disabled) { cursor: not-allowed; }
-.workspace-sidebar { flex: 0 0 clamp(204px, 15.2vw, 244px); min-width: 0; }
+.workspace-sidebar {
+    flex: 0 0 max(clamp(204px, 15.2vw, 244px), var(--window-inset) + 136px);
+    min-width: 0;
+}
 [data-navigation="closed"] > .workspace-sidebar { display: none; }
 .workspace-brand, .context-strip {
-    background: var(--workspace-navy);
-    color: #f6f9ff;
+    background: var(--workspace-header);
+    color: var(--color-text);
+    border-bottom: 1px solid var(--workspace-rule);
     height: var(--workspace-strip);
     min-height: var(--workspace-strip);
     display: flex;
     align-items: center;
     user-select: none;
 }
-.workspace-brand { font-size: 15px; letter-spacing: -.02em; }
-.workspace-brand img { height: 23px; width: 23px; }
+.workspace-brand { font-size: 15px; font-weight: 600; letter-spacing: -.02em; gap: 6px; padding-left: var(--window-inset); }
+.workspace-brand img { height: 23px; width: 23px; flex: none; }
+.workspace-brand > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.workspace-jump {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 35px;
+    margin: 12px 12px 3px;
+    background: var(--color-background);
+    color: var(--workspace-ink);
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    font-size: 12.5px;
+}
+.workspace-jump button {
+    height: 100%; padding-inline: 8px; display: flex; align-items: center; gap: 7px;
+    color: inherit; border-radius: 6px; white-space: nowrap;
+}
+.workspace-jump-action { flex: 1; min-width: 0; }
+.workspace-jump button:hover { background: var(--workspace-tint); color: var(--color-primary); }
+.workspace-jump:focus-within { border-color: var(--color-primary); }
+.workspace-jump svg { width: 15px; height: 15px; flex: none; }
+.workspace-jump > svg { margin-inline: 8px; }
+.workspace-jump kbd { margin-left: auto; }
+.workspace-jump button:last-child { color: var(--workspace-muted); }
+.workspace-jump button:last-child:hover { color: var(--color-primary); }
+.workspace-jump-action + button { position: relative; }
+.workspace-jump-action + button::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; border-left: 1px solid var(--workspace-rule); }
+.workspace-jump input { min-width: 0; flex: 1; outline: none; background: transparent; color: var(--color-text); }
+.workspace-jump input::-webkit-search-cancel-button { display: none; }
 .workspace-sidebar nav :is(ul, li) { margin-top: 1px; }
 .workspace-sidebar nav li > button {
     font-size: 12.5px;
@@ -57,41 +96,44 @@
     letter-spacing: .07em;
     font-weight: 600;
 }
-.workspace-sidebar nav > .sticky { padding-block: 10px; }
-.workspace-sidebar nav input[type="search"] { background: var(--color-background); font-size: 12px; }
+.workspace-sidebar nav { padding-top: 4px; }
 .workspace-shade {
     position: fixed; inset: 0; z-index: 39;
     background: rgb(6 17 38 / .46);
 }
 .context-strip { padding-inline: 5px 12px; gap: 5px; font-size: 12px; }
-[data-navigation="closed"] .context-strip[data-native-mac="true"] { padding-left: 78px; }
-.context-strip :is(button, [role="tab"]):focus-visible { outline-color: #a8caff; }
-.context-strip svg { width: 17px; height: 17px; flex: none; }
+[data-navigation="closed"] .context-strip { padding-left: var(--window-inset); }
+.context-strip :is(button, [role="tab"]):focus-visible { outline-color: var(--color-primary); }
+.context-strip svg, .nav-toggle svg { width: 17px; height: 17px; flex: none; }
 .strip-button, .context-scope, .context-tab, .context-tabs { display: flex; align-items: center; min-width: 0; }
 .context-tabs { height: 100%; overflow-x: auto; scrollbar-width: thin; }
 .context-tab {
     gap: 9px; min-width: min(128px, 100%); max-width: 280px; height: 100%; padding-inline: 14px;
     flex: 0 0 auto;
-    color: #c1d0e5; font-weight: 500; cursor: pointer;
+    color: var(--workspace-ink); font-weight: 500; cursor: pointer;
 }
 .context-tab[aria-selected="true"] {
-    color: white;
-    background: #213a60;
-    box-shadow: inset 0 -3px #80abff;
+    color: var(--color-text);
+    background: var(--workspace-tint);
+    box-shadow: inset 0 -3px var(--color-primary);
 }
-.context-tab[data-simulation="true"] { background-image: repeating-linear-gradient(-45deg,#d9902421 0 5px, transparent 5px 10px); }
-.context-tab strong { font-size: 10px; color: #ffdd9b; }
-.context-tab-close { color: #b4c6df; padding: 2px; border-radius: 4px; }
+.context-tab[data-simulation="true"] { background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-warning) 13%, transparent) 0 5px, transparent 5px 10px); }
+.context-tab strong { font-size: 10px; color: var(--color-warning); }
+.context-tab-close { color: var(--workspace-muted); padding: 2px; border-radius: 4px; }
 .context-tab-close svg { width: 14px; height: 14px; }
-.context-strip .tab-key-close { color: #ecf2ff; }
+.context-strip .tab-key-close { color: var(--workspace-ink); }
 .context-swatch { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); flex: none; }
-.strip-button { gap: 7px; padding: 6px 8px; color: #ecf2ff; flex: none; border-radius: 5px; }
-.strip-button:hover, .context-tab:hover, .context-tab-close:hover { background-color: #2b456b; color: white; }
-.context-scope { gap: 6px; color: #c0cfe4; padding-inline: 12px; max-width: 25%; }
+.strip-button { gap: 7px; padding: 6px 8px; color: var(--workspace-ink); flex: none; border-radius: 5px; }
+.strip-button.nav-toggle { padding-inline: 6px; }
+.strip-button:hover, .context-tab:hover, .context-tab-close:hover { background-color: var(--color-surface-hover); color: var(--color-text); }
+.context-scope { gap: 6px; color: var(--workspace-ink); padding-inline: 12px; max-width: 25%; }
 .context-scope svg { width: 15px; }
-.context-account { border-left: 1px solid #465b7b; max-width: min(20%, 220px); }
+.context-account { border-left: 1px solid var(--color-border); max-width: min(20%, 220px); }
 @media (max-width: 970px) { .context-account { display: none; } }
-.strip-commands kbd { font: inherit; font-size: 10px; padding: 1px 5px; border: 1px solid #556987; border-radius: 4px; }
+.workspace-jump kbd, .strip-commands kbd {
+    font: inherit; font-size: 10.5px; padding: 1px 5px; border: 1px solid var(--color-border);
+    color: var(--workspace-muted); background: var(--color-surface); border-radius: 4px;
+}
 @media (max-width: 869px) {
     .workspace-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(300px,85%); box-shadow: 8px 0 40px #05112630; }
     .strip-commands kbd { display: none; }

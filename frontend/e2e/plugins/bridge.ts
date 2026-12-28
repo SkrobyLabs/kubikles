@@ -415,7 +415,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
         const signals = new Map<string, Set<(payload: unknown, ...rest: unknown[]) => void>>();
         (window as any).emitFixture = (event: string, payload: unknown, ...rest: unknown[]) => signals.get(event)?.forEach(listener => listener(payload, ...rest));
         const runtime = new Proxy({
-            Environment: async () => ({ platform: 'darwin' }),
+            Environment: async () => ({ platform: fixtures.__platform || 'darwin' }),
             OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
             OnFileDropOff: () => { files.drop = undefined; },
             EventsOnMultiple: (event: string, callback: unknown) => {
