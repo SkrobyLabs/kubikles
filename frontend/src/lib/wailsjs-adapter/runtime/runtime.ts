@@ -192,13 +192,13 @@ export function WindowToggleMaximise() {
 }
 
 export function ClipboardGetText() {
-    const runtime = desktopBridge()?.runtime;
-    return runtime ? runtime.Clipboard.Text() : navigator.clipboard.readText();
+    const bridge = desktopBridge();
+    return bridge?.runtime ? bridge.clipboard.Text() : navigator.clipboard.readText();
 }
 
 export async function ClipboardSetText(text: string): Promise<boolean> {
-    const runtime = desktopBridge()?.runtime;
-    if (runtime) await runtime.Clipboard.SetText(text);
+    const bridge = desktopBridge();
+    if (bridge?.runtime) await bridge.clipboard.SetText(text);
     else await navigator.clipboard.writeText(text);
     return true;
 }

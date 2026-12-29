@@ -56,7 +56,8 @@ function copyWithCommand(text: string): boolean {
  */
 export async function writeClipboardLater(text: Promise<string>): Promise<void> {
     if (!isInServerMode()) {
-        // Wails 3 reports IPC errors but discards the OS clipboard success flag.
+        // The desktop service rejects failures reported by the OS. The Linux
+        // clipboard implementation reports success after dispatching the write.
         await ClipboardSetText(await text);
         return;
     }

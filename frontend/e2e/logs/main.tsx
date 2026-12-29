@@ -48,12 +48,11 @@ const app = {
     })),
 };
 Object.assign(window, {
-    kubikles: { app, runtime: {
+    kubikles: { app, clipboard: { SetText(text: string) { fixture.copied = text; } }, runtime: {
         Events: { OnMultiple(name: string, dispatch: (event: { data: unknown[] }) => void) {
             listeners.set(name, data => dispatch({ data: [data] }));
             return () => listeners.delete(name);
         } },
-        Clipboard: { SetText(text: string) { fixture.copied = text; } },
     } },
     logsFixture: fixture,
 });

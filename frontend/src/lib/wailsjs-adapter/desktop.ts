@@ -4,6 +4,7 @@ export type NativeService = typeof import('../../../bindings/kubikles/internal/a
 
 interface DesktopBridge {
     app: NativeService;
+    clipboard: typeof import('../../../bindings/kubikles/internal/app/desktopclipboard');
     runtime: typeof import('@wailsio/runtime');
 }
 
@@ -30,9 +31,10 @@ export function isDesktopOrigin({ protocol, hostname }: Pick<Location, 'protocol
 
 export async function initializeDesktop() {
     if (!isDesktopOrigin(window.location)) return;
-    const [app, runtime] = await Promise.all([
+    const [app, clipboard, runtime] = await Promise.all([
         import('../../../bindings/kubikles/internal/app/app'),
+        import('../../../bindings/kubikles/internal/app/desktopclipboard'),
         import('@wailsio/runtime'),
     ]);
-    window.kubikles = { app, runtime };
+    window.kubikles = { app, clipboard, runtime };
 }

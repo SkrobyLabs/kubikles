@@ -24,12 +24,12 @@ function nativeWindow() {
             Emit: vi.fn(),
         },
         System: { Environment: async () => ({ OS: 'darwin', Arch: 'arm64', Debug: true }) },
-        Clipboard: { Text: async () => 'clipboard', SetText: vi.fn() },
         Window: { ToggleMaximise: vi.fn() },
     };
-    vi.stubGlobal('window', { kubikles: { runtime } });
+    const clipboard = { Text: async () => 'clipboard', SetText: vi.fn() };
+    vi.stubGlobal('window', { kubikles: { clipboard, runtime } });
     const deliver = (name: string, data: unknown) => listeners.get(name)?.forEach(cb => cb({ data }));
-    return { runtime, deliver };
+    return { runtime, clipboard, deliver };
 }
 
 describe('Wails desktop bridge', () => {
@@ -86,11 +86,13 @@ describe('Wails desktop bridge', () => {
     });
 
     it('maps the v3 system, clipboard and window APIs', async () => {
-        const { runtime } = nativeWindow();
+        const { runtime, clipboard } = nativeWindow();
         expect(await Environment()).toEqual({ platform: 'darwin', arch: 'arm64', buildType: 'debug' });
         expect(await ClipboardGetText()).toBe('clipboard');
         expect(await ClipboardSetText('hello')).toBe(true);
-        expect(runtime.Clipboard.SetText).toHaveBeenCalledWith('hello');
+        expect(clipboard.SetText).toHaveBeenCalledWith('hello');
+        clipboard.SetText.mockRejectedValueOnce(new Error('unavailable'));
+        await expect(ClipboardSetText('hello')).rejects.toThrow('unavailable');
         WindowToggleMaximise();
         expect(runtime.Window.ToggleMaximise).toHaveBeenCalledOnce();
     });

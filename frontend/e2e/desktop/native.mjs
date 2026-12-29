@@ -50,7 +50,7 @@ function prepare(home) {
 
 export async function desktop({ offscreen, built }, run) {
     assert.equal(process.platform, 'darwin', 'Native snapshots currently require macOS');
-    if (!built) execFileSync('npm', ['run', 'build'], { cwd: join(root, 'frontend'), stdio: 'inherit' });
+    if (!built) execFileSync('make', ['frontend-build'], { cwd: root, stdio: 'inherit' });
     const home = mkdtempSync(join(tmpdir(), 'kubikles-ui-'));
     const token = randomBytes(32).toString('hex');
     let child, endpoint, exited, frames, logs = '';
@@ -176,6 +176,13 @@ export async function desktop({ offscreen, built }, run) {
         await until('window.kubikles?.app && window.kubikles.runtime && document.querySelector(".kubikles-workspace") && localStorage.getItem("kubikles_active_view")');
         // Changing origins would give an existing installation a new localStorage.
         assert.equal(await evaluate('return location.origin'), 'wails://wails');
+        assert.equal(await evaluate('return typeof window.kubikles.clipboard.SetText'), 'function');
+        assert.deepEqual(await evaluate(`
+            const { Events } = window.kubikles.runtime;
+            const received = new Promise(resolve => Events.Once('kubikles:e2e', event => resolve(event.data)));
+            await Events.Emit('kubikles:e2e', [['first', 'second']]);
+            return await received;
+        `), [['first', 'second']]);
         assert.equal(await evaluate('return await window.kubikles.app.IsDebugClusterEnabled()'), true);
         assert.equal(await evaluate(`
             const info = await window.kubikles.app.GetBulkInfo();

@@ -43,6 +43,9 @@ func RunDesktop(assets embed.FS) {
 		Assets:      app.desktopAssets(assets),
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	host.RegisterService(application.NewService(&DesktopClipboard{
+		read: host.Clipboard.Text, write: host.Clipboard.SetText,
+	}))
 	// WebKit keys localStorage and IndexedDB by origin. Retain the Wails 2
 	// origin across upgrades. Windows kept its original origin in Wails 3.
 	startURL := "/"

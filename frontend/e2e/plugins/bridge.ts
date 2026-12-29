@@ -414,11 +414,11 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
         const issueListeners = new Set<unknown>();
         const signals = new Map<string, Set<(payload: unknown, ...rest: unknown[]) => void>>();
         (window as any).emitFixture = (event: string, payload: unknown, ...rest: unknown[]) => signals.get(event)?.forEach(listener => listener(payload, ...rest));
+        const clipboard = { async SetText() {}, async Text() { return ''; } };
         const runtime = {
             System: { Environment: async () => ({ OS: fixtures.__platform || 'darwin' }) },
             Window: { ToggleMaximise() {} },
             Browser: { OpenURL() {} },
-            Clipboard: { async SetText() {}, async Text() { return ''; } },
             Events: { OnMultiple(event: string, dispatch: (event: { data: unknown[] }) => void) {
                 const callback = (...data: unknown[]) => dispatch({ data });
                 if (event === 'kubikles:files-dropped') {
@@ -451,7 +451,7 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 return () => issueListeners.delete(callback);
             }, Off() {} },
         };
-        Object.assign(window, { kubikles: { app: App, runtime: mode === 'managed' ? undefined : runtime }, issueListeners });
+        Object.assign(window, { kubikles: { app: App, clipboard, runtime: mode === 'managed' ? undefined : runtime }, issueListeners });
     }, { initial: view, mode, catalog, fixtures });
     await page.goto('/');
 }

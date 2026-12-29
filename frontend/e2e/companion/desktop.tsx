@@ -75,15 +75,15 @@ const app = {
   CancelCompanionInvitation: async (id: string) => { calls.push('cancel-' + id) },
   RevokeCompanionSession: async (id: string) => { calls.push('revoke'); sessions = sessions.filter(s => s.id !== id) },
 }
+const clipboard = { SetText: async () => { calls.push('copy'); if (query.has('clipboardError')) throw Error('clipboard unavailable') } }
 Object.assign(window, {
-  kubikles: { app, runtime: {
+  kubikles: { app, clipboard, runtime: {
     Events: { OnMultiple: (name: string, dispatch: (event: { data: unknown[] }) => void) => {
       const notify = () => dispatch({ data: [] })
       if (name !== 'companion:status-changed') throw new Error('Unexpected listener')
       statusListeners.add(notify)
       return () => statusListeners.delete(notify)
     } },
-    Clipboard: { SetText: async () => { calls.push('copy'); if (query.has('clipboardError')) throw Error('clipboard unavailable') } },
     Browser: { OpenURL: () => { calls.push('preview') } },
   } },
   companionFixture: {
