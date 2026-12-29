@@ -103,14 +103,21 @@ func nativeTools(host *application.App, window *application.WebviewWindow) *desk
 	return &desktopTools{
 		openURL: host.Browser.OpenURL,
 		openFile: func(options fileDialogOptions) (string, error) {
-			dialog := host.Dialog.OpenFile().AttachToWindow(window).SetTitle(options.Title).CanChooseFiles(true).CanChooseDirectories(false)
+			// GTK and Windows use Title. AppKit displays Message in the sheet.
+			dialog := host.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+				Window: window, Title: options.Title, Message: options.Title,
+				CanChooseFiles: true, CanCreateDirectories: true,
+			})
 			for _, filter := range options.Filters {
 				dialog.AddFilter(filter.DisplayName, filter.Pattern)
 			}
 			return dialog.PromptForSingleSelection()
 		},
 		saveFile: func(options fileDialogOptions) (string, error) {
-			dialog := host.Dialog.SaveFile().AttachToWindow(window).SetMessage(options.Title).SetFilename(options.DefaultFilename)
+			dialog := host.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+				Window: window, Title: options.Title, Message: options.Title,
+				Filename: options.DefaultFilename, CanCreateDirectories: true,
+			})
 			for _, filter := range options.Filters {
 				dialog.AddFilter(filter.DisplayName, filter.Pattern)
 			}
