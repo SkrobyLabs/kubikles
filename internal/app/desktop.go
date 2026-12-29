@@ -43,9 +43,15 @@ func RunDesktop(assets embed.FS) {
 		Assets:      app.desktopAssets(assets),
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	// WebKit keys localStorage and IndexedDB by origin. Retain the Wails 2
+	// origin across upgrades. Windows kept its original origin in Wails 3.
+	startURL := "/"
+	if !useFrontendDevServer && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
+		startURL = "wails://wails/"
+	}
 	window := host.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Kubikles",
-		URL:   "/",
+		URL:   startURL,
 		Width: 1024, Height: 768,
 		BackgroundColour: application.NewRGB(30, 30, 30),
 		StartState:       application.WindowStateMaximised,

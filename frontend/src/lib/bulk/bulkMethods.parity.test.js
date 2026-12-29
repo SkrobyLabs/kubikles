@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signatures } from '../wailsjs-adapter/testService';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -6,7 +7,6 @@ import { DENIED_METHODS, EXTRA_BULK_METHODS, FORBIDDEN_PREFIXES, HISTORY_SUFFIXE
 
 const here = dirname(fileURLToPath(import.meta.url));
 const goSource = readFileSync(join(here, '../../../../pkg/bulk/allowlist.go'), 'utf-8');
-const appJs = readFileSync(join(here, '../../../bindings/kubikles/internal/app/app.ts'), 'utf-8');
 
 function goStringList(name) {
     const m = new RegExp(`var ${name} = \\[\\]string\\{([\\s\\S]*?)\\}`).exec(goSource);
@@ -15,7 +15,7 @@ function goStringList(name) {
 }
 
 const desktopOnly = [...goSource.matchAll(/strings\.Contains\(name, "(\w+)"\)/g)].map((m) => m[1]);
-const appMethods = [...appJs.matchAll(/^export function (\w+)\s*\(/gm)].map((m) => m[1]);
+const appMethods = Object.keys(signatures);
 
 describe('bulk method allowlist parity with pkg/bulk/allowlist.go', () => {
     it('declares the same rule data', () => {

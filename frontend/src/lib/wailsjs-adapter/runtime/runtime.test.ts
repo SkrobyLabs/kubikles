@@ -34,7 +34,8 @@ function nativeWindow() {
 
 describe('Wails desktop bridge', () => {
     it('selects the native origins before the runtime loads', () => {
-        expect(isDesktopOrigin(new URL('wails://localhost/'))).toBe(true);
+        expect(isDesktopOrigin(new URL('wails://wails/'))).toBe(true);
+        expect(isDesktopOrigin(new URL('wails://localhost:9245/'))).toBe(true);
         expect(isDesktopOrigin(new URL('http://wails.localhost/'))).toBe(true);
         expect(isDesktopOrigin(new URL('http://localhost:8080/'))).toBe(false);
         expect(isDesktopOrigin(new URL('https://wails.localhost.example/'))).toBe(false);

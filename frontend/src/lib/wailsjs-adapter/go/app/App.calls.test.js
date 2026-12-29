@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { signatures } from '../../testService';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, dirname, relative } from 'path';
 import { fileURLToPath } from 'url';
@@ -8,24 +9,6 @@ import { simple as walk } from 'acorn-walk';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(__dirname, '../../../../..');
 const srcRoot = join(frontendRoot, 'src');
-
-/**
- * Extracts exported function names and their parameter counts from app.ts.
- * Matches patterns like: export function FunctionName(arg1, arg2) {
- */
-function extractFunctionSignatures(content) {
-    const regex = /^export function (\w+)\s*\(([^)]*)\)/gm;
-    const signatures = {};
-    let match;
-    while ((match = regex.exec(content)) !== null) {
-        const name = match[1];
-        const params = match[2].trim();
-        // Count parameters (empty string = 0 params)
-        const paramCount = params ? params.split(',').length : 0;
-        signatures[name] = paramCount;
-    }
-    return signatures;
-}
 
 /**
  * Recursively find all .js, .jsx, .ts, and .tsx files in a directory
@@ -153,10 +136,6 @@ const EXCLUDED_FUNCTIONS = new Set([
 ]);
 
 describe('Wails API Call Validation', () => {
-    // Load function signatures from Wails app.ts
-    const wailsAppPath = join(__dirname, '../../../../../bindings/kubikles/internal/app/app.ts');
-    const wailsContent = readFileSync(wailsAppPath, 'utf-8');
-    const signatures = extractFunctionSignatures(wailsContent);
     const wailsFunctions = new Set(Object.keys(signatures));
 
     it('should call all Wails API functions with correct number of arguments', () => {
@@ -203,8 +182,7 @@ describe('Wails API Call Validation', () => {
         }
     });
 
-    it('should have parsed Wails function signatures', () => {
-        // Sanity check that we're actually parsing signatures
+    it('reads parameter counts from the generated Wails service', () => {
         expect(Object.keys(signatures).length).toBeGreaterThan(100);
 
         // Verify some known functions have expected param counts

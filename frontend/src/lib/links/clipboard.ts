@@ -12,9 +12,8 @@ import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { MAX_CLIPBOARD_CHARS } from './codec';
 import { isMacPlatform } from '~/utils/platform';
 
-// macOS 26 and later can show a system alert when an app reads text that another app copied
-// (the Wails runtime reads through a pbpaste child process). Hover checks start only after a
-// click read worked once, so the alert never comes from a hover.
+// macOS can prompt when an app reads text copied by another app. Enable
+// hover checks only after a click-initiated pasteboard read has worked.
 const HOVER_READS_KEY = 'kubikles_link_hover_reads';
 
 function hoverReadsEnabled(): boolean {
@@ -57,8 +56,7 @@ function copyWithCommand(text: string): boolean {
  */
 export async function writeClipboardLater(text: Promise<string>): Promise<void> {
     if (!isInServerMode()) {
-        // The Wails runtime rejects when the write fails on macOS and Windows. On Linux it reports
-        // no failure, so a failed write there shows as a copy that worked.
+        // Wails 3 reports IPC errors but discards the OS clipboard success flag.
         await ClipboardSetText(await text);
         return;
     }

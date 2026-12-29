@@ -3,17 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /**
  * Tests for the event subscription lifecycle used by useResourceWatcher.
  *
- * The core issue: Wails v2 EventsOff(eventName) removes ALL listeners for that
- * event name, not just a specific callback. When useResourceWatcher's cleanup
- * calls EventsOff("resource-event"), it kills every other watcher's listener too.
- *
- * The fix: use the cancel function returned by EventsOn() for targeted removal.
- *
- * These tests use a minimal event bus that faithfully reproduces the Wails v2
- * EventsOn/EventsOff semantics (matches both desktop and server mode behavior).
+ * EventsOff removes all listeners for a name in both transports. Each watcher
+ * must use the cancellation function returned by EventsOn so other watchers
+ * can continue to receive resource events.
  */
 
-// Minimal event bus matching Wails v2 EventsOn/EventsOff semantics
 function createEventBus() {
     const listeners = new Map(); // eventName -> Set<callback>
 
@@ -24,7 +18,6 @@ function createEventBus() {
         return () => listeners.get(eventName)?.delete(callback);
     }
 
-    // Wails v2 EventsOff: removes ALL listeners for the event name
     function eventsOff(eventName, ...additionalEventNames) {
         [eventName, ...additionalEventNames].forEach(name => listeners.delete(name));
     }
@@ -75,7 +68,7 @@ describe('Event subscription lifecycle', () => {
         });
     });
 
-    describe('EventsOff removes all listeners (documents Wails v2 behavior)', () => {
+    describe('EventsOff removes all listeners', () => {
         it('removes every listener for the given event name', () => {
             const handler1 = vi.fn();
             const handler2 = vi.fn();

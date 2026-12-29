@@ -1,7 +1,9 @@
 // The same UI also runs through the HTTP server. Loading the Wails runtime
 // installs DOM listeners and starts IPC, so only import it in a native window.
+export type NativeService = typeof import('../../../bindings/kubikles/internal/app/app');
+
 interface DesktopBridge {
-    app: typeof import('../../../bindings/kubikles/internal/app/app');
+    app: NativeService;
     runtime: typeof import('@wailsio/runtime');
 }
 
@@ -19,10 +21,10 @@ export function isInServerMode(): boolean {
     return !desktopBridge()?.runtime;
 }
 
-// Wails injects its environment after navigation on macOS. The native origin
-// is already known when the first module runs, including with the Vite proxy.
+// Wails injects its environment after navigation on macOS. Packaged builds
+// keep the existing WebKit origin. The development proxy uses localhost.
 export function isDesktopOrigin({ protocol, hostname }: Pick<Location, 'protocol' | 'hostname'>): boolean {
-    return (protocol === 'wails:' && hostname === 'localhost') ||
+    return (protocol === 'wails:' && (hostname === 'wails' || hostname === 'localhost')) ||
         (protocol === 'http:' && hostname === 'wails.localhost');
 }
 

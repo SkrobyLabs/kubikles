@@ -174,7 +174,16 @@ export async function desktop({ offscreen, built }, run) {
         while (!endpoint && Date.now() - startup < 30000 && child.exitCode === null && !child.signalCode) await wait(50);
         assert.ok(endpoint, 'Missing desktop test hook');
         await until('window.kubikles?.app && window.kubikles.runtime && document.querySelector(".kubikles-workspace") && localStorage.getItem("kubikles_active_view")');
+        // Changing origins would give an existing installation a new localStorage.
+        assert.equal(await evaluate('return location.origin'), 'wails://wails');
         assert.equal(await evaluate('return await window.kubikles.app.IsDebugClusterEnabled()'), true);
+        assert.equal(await evaluate(`
+            const info = await window.kubikles.app.GetBulkInfo();
+            const res = await fetch(info.base + '/probe/ping', {
+                headers: { 'X-Kubikles': '1', 'X-Kubikles-Token': info.token },
+            });
+            return res.ok && (await res.json()).ok;
+        `), true);
         assert.deepEqual((await evaluate('return await window.kubikles.app.ListContexts()')).sort(), ['debug-cluster', 'offline']);
         if (offscreen) {
             // WKWebView suspends animation frames while occluded. Drive only this
