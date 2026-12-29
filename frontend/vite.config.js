@@ -7,7 +7,17 @@ import {visualizer} from 'rollup-plugin-visualizer'
 import path from 'path'
 
 // https://vitejs.dev/config/
+// The Wails proxy dials localhost over IPv4. Use the same interface and
+// port for Vite and HMR even when the WebView has a custom origin.
+const wailsPort = Number(process.env.WAILS_VITE_PORT)
+
 export default defineConfig({
+  server: wailsPort ? {
+    host: '127.0.0.1',
+    port: wailsPort,
+    strictPort: true,
+    hmr: { protocol: 'ws', host: '127.0.0.1', clientPort: wailsPort },
+  } : undefined,
   resolve: {
     alias: {
       // Path alias for cleaner imports (e.g., ~/hooks instead of ../../../hooks)

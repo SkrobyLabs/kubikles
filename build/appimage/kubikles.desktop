@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Kubikles
+Comment=Manage Kubernetes clusters
+Exec=kubikles
+Icon=kubikles
+Terminal=false
+Categories=Development;System;

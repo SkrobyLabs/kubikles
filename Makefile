@@ -3,6 +3,9 @@
 
 .PHONY: help dev run build build-release build-lite build-release-lite build-windows-amd64 build-windows-arm64 build-mac build-mac-arm build-linux-amd64 build-linux-arm64 build-appimage build-all install-wails install-deps setup setup-quick install-frontend nuke-frontend check-rollup install-hooks clean test test-frontend test-watch typecheck lint lint-go lint-fix fmt profile build-pgo cluster-up cluster-down cluster-status cluster-load install-kind appicon analyze-size install-gsa generate
 
+.PHONY: bindings dev-build frontend-build native-icons build-mac-arm-pgo clean-pgo
+.PHONY: build-headless build-headless-linux-amd64 build-headless-linux-arm64 build-headless-all
+
 .DEFAULT_GOAL := help
 
 help:
@@ -15,8 +18,8 @@ help:
 	@echo "  setup              Full setup (system deps, Go, Node, Wails, npm, hooks)"
 	@echo "  setup-quick        Setup without system dependencies"
 	@echo "  install-frontend   Install frontend npm dependencies only (auto-fixes broken rollup)"
-	@echo "  nuke-frontend      Wipe node_modules + package-lock.json and reinstall"
-	@echo "  install-wails      Install Wails CLI tool"
+	@echo "  nuke-frontend      Reinstall frontend dependencies from the lockfile"
+	@echo "  install-wails      Install the matching Wails 3 CLI"
 	@echo "  install-hooks      Install git pre-commit hooks"
 	@echo ""
 	@echo "Development:"
@@ -74,7 +77,8 @@ help:
 	@echo "  install-gsa        Install go-size-analyzer (gsa) tool"
 	@echo ""
 	@echo "Code Generation:"
-	@echo "  generate           Regenerate internal/app/dispatch_gen.go (go generate)"
+	@echo "  bindings           Regenerate Wails 3 TypeScript bindings"
+	@echo "  generate           Regenerate server dispatch, row code and desktop bindings"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  clean              Remove build artifacts"
@@ -87,31 +91,28 @@ else
     DETECTED_OS := $(shell uname -s)
 endif
 
-# Find wails - check PATH first, then common Go bin locations (lazy: only fails when needed)
-WAILS := $(shell command -v wails 2>/dev/null || echo "$(HOME)/go/bin/wails")
+# Pin the generator to the host module and the JavaScript runtime.
+WAILS_VERSION := $(shell awk '$$1 == "github.com/wailsapp/wails/v3" {print $$2}' go.mod | tr -d '\r')
+WAILS3 ?= $(shell command -v wails3 2>/dev/null || echo "$(HOME)/go/bin/wails3")
+PGO_FILE := default.pgo
+BUILD_TAGS := helm
+NATIVE_TARGET = $(shell go env GOOS)/$(shell go env GOARCH)
 
 .PHONY: .require-wails
 .require-wails:
-	@if [ ! -x "$$(command -v wails 2>/dev/null)" ] && [ ! -x "$(HOME)/go/bin/wails" ]; then \
-		echo "Error: wails not found. Run 'make install-wails' or add ~/go/bin to PATH"; \
-		exit 1; \
+	@if [ "$$("$(WAILS3)" version 2>&1 | tr -d '\r')" != "$(WAILS_VERSION)" ]; then \
+		echo "Wails $(WAILS_VERSION) required. Run 'make install-wails' and put the Go bin directory on PATH."; exit 1; \
 	fi
-PGO_FILE := default.pgo
-
-# Build tags: default builds include Helm; "lite" builds exclude it for smaller binaries
-BUILD_TAGS := helm
-# Use webkit2gtk-4.1 API on Linux if 4.0 is not available (Ubuntu 24.04+)
-ifeq ($(DETECTED_OS),Linux)
-  ifeq ($(shell pkg-config --exists webkit2gtk-4.0 2>/dev/null && echo yes),)
-    BUILD_TAGS += webkit2_41
-  endif
-endif
+	@if [ "v$$(node -p "require('./frontend/package.json').dependencies['@wailsio/runtime']")" != "$(WAILS_VERSION)" ]; then \
+		echo "Pin @wailsio/runtime to the Wails version in go.mod."; exit 1; \
+	fi
 
 # Version info from git
 GIT_COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo "")
-GIT_DIRTY := $(shell git diff --quiet 2>/dev/null && echo "false" || echo "true")
+GIT_DIRTY := $(shell git diff --quiet HEAD 2>/dev/null && echo "false" || echo "true")
 VERSION_LDFLAGS := -X kubikles/internal/app.GitCommit=$(GIT_COMMIT) -X kubikles/internal/app.GitDirty=$(GIT_DIRTY)
 BUILD_FLAGS := -trimpath -ldflags "-s -w $(VERSION_LDFLAGS)"
+export WAILS3 VERSION_LDFLAGS PGO_FILE
 
 # Generate app icon PNG from SVG source (Wails generates icon.ico from this)
 # Uses ImageMagick v7 (magick) or v6 (convert) depending on what's installed
@@ -124,6 +125,7 @@ build/appicon.png: build/appicon.svg
 	"$(MAGICK)" -background none $< -resize 1024x1024 $@
 
 frontend/src/assets/images/appicon.svg: build/appicon.svg
+	@mkdir -p $(@D)
 	cp $< $@
 
 # Opaque home-screen icons use the Companion background. Leave more room for Android masks.
@@ -137,18 +139,42 @@ $(COMPANION_ICONS)/icon-maskable.png: build/appicon.png
 appicon: build/appicon.png frontend/src/assets/images/appicon.svg \
 	$(addprefix $(COMPANION_ICONS)/icon-,180.png 192.png 512.png maskable.png)
 
-# Detect and auto-fix broken rollup optional deps (npm bug with optional dependencies)
+# Use the checked-in raster assets on developer machines and CI. "make appicon"
+# is the explicit ImageMagick step for updating them after editing the SVG.
 check-rollup:
-	@if [ -d frontend/node_modules ] && ! node -e "require('./frontend/node_modules/rollup/dist/native.js')" 2>/dev/null; then \
-		echo "Broken rollup optional deps detected — wiping node_modules and package-lock.json..."; \
-		rm -rf frontend/node_modules frontend/package-lock.json; \
+	@if [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ] || \
+		! node -e "require('./frontend/node_modules/rollup/dist/native.js')" 2>/dev/null; then \
+		cd frontend && npm ci; \
 	fi
 
-dev: .require-wails check-rollup
-	$(WAILS) dev -tags "debugcluster $(BUILD_TAGS)"
+# The binding generator loads the root Go package, which embeds frontend/dist.
+# A clean checkout needs an index for this step before the first Vite build.
+frontend/dist/index.html:
+	@mkdir -p $(@D)
+	cp frontend/index.html $@
 
-build: .require-wails check-rollup appicon
-	$(WAILS) build -tags "$(BUILD_TAGS)" -ldflags "$(VERSION_LDFLAGS)"
+bindings: .require-wails frontend/dist/index.html
+	"$(WAILS3)" generate bindings -ts -i -names -noevents -noindex -f '-tags=helm' .
+
+native-icons: .require-wails
+	"$(WAILS3)" generate icons -input build/appicon.png
+
+# Use the committed bindings on every platform. Regenerate them explicitly
+# when changing the Go API. CI checks for drift before packaging.
+frontend-build: check-rollup frontend/src/assets/images/appicon.svg
+	cd frontend && npm run build
+
+dev: .require-wails
+	PATH="$$(dirname "$(WAILS3)"):$$PATH" "$(WAILS3)" dev
+
+dev-build: .require-wails frontend/dist/index.html check-rollup frontend/src/assets/images/appicon.svg
+	bash scripts/build-desktop.sh $(NATIVE_TARGET) kubikles-dev "debugcluster $(BUILD_TAGS) $(EXTRA_TAGS)" dev
+
+build build-release: frontend-build native-icons
+	bash scripts/build-desktop.sh $(NATIVE_TARGET) kubikles "$(BUILD_TAGS) $(EXTRA_TAGS)" release
+
+build-lite build-release-lite: frontend-build native-icons
+	bash scripts/build-desktop.sh $(NATIVE_TARGET) kubikles "$(EXTRA_TAGS)" release
 
 # Keep build, shutdown and launch sequential, including under make -j.
 # Windows must release the executable before building; Unix can keep running it.
@@ -185,39 +211,17 @@ else
 	./build/bin/kubikles
 endif
 
-# Build optimized portable executable for current platform
-build-release: .require-wails appicon
-	$(WAILS) build -tags "$(BUILD_TAGS)" $(BUILD_FLAGS)
+build-windows-amd64 build-windows-arm64: build-windows-%: frontend-build native-icons
+	bash scripts/build-desktop.sh windows/$* Kubikles-$* "$(BUILD_TAGS)" release
 
-# Build WITHOUT Helm for smaller binary (lite variant)
-build-lite: .require-wails appicon
-	$(WAILS) build -ldflags "$(VERSION_LDFLAGS)"
+build-mac: frontend-build native-icons
+	bash scripts/build-desktop.sh darwin/amd64 Kubikles-amd64 "$(BUILD_TAGS)" release
 
-# Build optimized portable WITHOUT Helm (lite variant)
-build-release-lite: .require-wails appicon
-	$(WAILS) build $(BUILD_FLAGS)
+build-mac-arm: frontend-build native-icons
+	bash scripts/build-desktop.sh darwin/arm64 Kubikles-arm64 "$(BUILD_TAGS)" release
 
-# Build portable Windows executables (requires mingw-w64 on non-Windows: brew install mingw-w64)
-build-windows-amd64: .require-wails appicon
-	$(WAILS) build -platform windows/amd64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-amd64.exe
-
-build-windows-arm64: .require-wails appicon
-	$(WAILS) build -platform windows/arm64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-arm64.exe
-
-# Build portable macOS executable
-build-mac: .require-wails appicon
-	$(WAILS) build -platform darwin/amd64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-amd64
-
-# Build portable macOS ARM executable (Apple Silicon)
-build-mac-arm: .require-wails appicon
-	$(WAILS) build -platform darwin/arm64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-arm64
-
-# Build portable Linux executables
-build-linux-amd64: .require-wails appicon
-	$(WAILS) build -platform linux/amd64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-linux-amd64
-
-build-linux-arm64: .require-wails appicon
-	$(WAILS) build -platform linux/arm64 -tags "$(BUILD_TAGS)" $(BUILD_FLAGS) -o Kubikles-linux-arm64
+build-linux-amd64 build-linux-arm64: build-linux-%: frontend-build
+	bash scripts/build-desktop.sh linux/$* Kubikles-linux-$* "$(BUILD_TAGS)" release
 
 # Build portable Linux AppImage (bundles into single executable) - Unix only
 build-appimage:
@@ -227,45 +231,23 @@ else
 	@./scripts/build-appimage.sh
 endif
 
-# Build all platforms (clean+appicon first, then platform builds in parallel)
-build-all: clean appicon
-	$(MAKE) build-windows-amd64 build-windows-arm64 build-mac build-mac-arm build-linux-amd64 build-linux-arm64 -j6
+# Each desktop target shares the same frontend build. Cross builds for
+# macOS and Linux require the corresponding native compiler and SDK.
+build-all: build-windows-amd64 build-windows-arm64 build-mac build-mac-arm build-linux-amd64 build-linux-arm64
 
-# ===========================================
-# Headless Server Builds (no Wails/GUI dependencies)
-# ===========================================
-# These builds create a minimal server-only binary without GUI dependencies.
-# Ideal for running on headless servers or in containers.
-
-# Build headless server for current platform
-build-headless:
-	@echo "Building headless server..."
-	@cd frontend && npm run build 2>&1 | grep -v "WARNING\|nesting\|css-syntax-error\|invalid-@nest" || true
+# Headless server builds (no Wails, GTK or CGO).
+build-headless: frontend-build
 	@mkdir -p build/bin
-	CGO_ENABLED=0 go build -tags "headless $(BUILD_TAGS)" $(BUILD_FLAGS) -o build/bin/kubikles-server
-	@echo "Built build/bin/kubikles-server"
+	CGO_ENABLED=0 go build -tags "headless $(BUILD_TAGS)" $(BUILD_FLAGS) -o build/bin/kubikles-server .
 
-# Build headless for Linux AMD64 (static binary for containers)
-build-headless-linux-amd64:
-	@echo "Building headless server for Linux AMD64..."
-	@cd frontend && npm run build 2>&1 | grep -v "WARNING\|nesting\|css-syntax-error\|invalid-@nest" || true
+build-headless-linux-amd64 build-headless-linux-arm64: build-headless-linux-%: frontend-build
 	@mkdir -p build/bin
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "headless $(BUILD_TAGS)" $(BUILD_FLAGS) -o build/bin/kubikles-server-linux-amd64
-	@echo "Built build/bin/kubikles-server-linux-amd64"
+	CGO_ENABLED=0 GOOS=linux GOARCH=$* go build -tags "headless $(BUILD_TAGS)" $(BUILD_FLAGS) -o build/bin/kubikles-server-linux-$* .
 
-# Build headless for Linux ARM64
-build-headless-linux-arm64:
-	@echo "Building headless server for Linux ARM64..."
-	@cd frontend && npm run build 2>&1 | grep -v "WARNING\|nesting\|css-syntax-error\|invalid-@nest" || true
-	@mkdir -p build/bin
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "headless $(BUILD_TAGS)" $(BUILD_FLAGS) -o build/bin/kubikles-server-linux-arm64
-	@echo "Built build/bin/kubikles-server-linux-arm64"
-
-# Build headless for all Linux platforms
 build-headless-all: build-headless-linux-amd64 build-headless-linux-arm64
 
 install-wails:
-	go install github.com/wailsapp/wails/v2/cmd/wails@latest
+	go install github.com/wailsapp/wails/v3/cmd/wails3@$(WAILS_VERSION)
 
 # Install all dependencies (cross-platform setup script)
 install-deps: setup
@@ -274,11 +256,11 @@ install-deps: setup
 setup:
 ifeq ($(DETECTED_OS),Windows)
 	@echo "On Windows, please ensure you have installed:"
-	@echo "  1. Go: https://go.dev/dl/"
+	@echo "  1. Go 1.26+: https://go.dev/dl/"
 	@echo "  2. Node.js: https://nodejs.org/"
-	@echo "  3. ImageMagick: winget install ImageMagick.ImageMagick (needed for app icon)"
+	@echo "  3. Git Bash, GNU Make and WebView2"
 	@echo "  4. Then run: make install-wails"
-	@echo "  5. Then run: cd frontend && npm install"
+	@echo "  5. Then run: make install-frontend"
 	@echo ""
 	@echo "If npm fails with ExecutionPolicy error, run in Admin PowerShell:"
 	@echo "  Set-ExecutionPolicy RemoteSigned -Scope CurrentUser"
@@ -295,14 +277,8 @@ else
 endif
 
 # Install frontend dependencies only
-install-frontend: check-rollup
-	cd frontend && npm install
-
-# Nuke frontend node_modules and package-lock.json, then reinstall
-nuke-frontend:
-	@echo "Removing frontend/node_modules and frontend/package-lock.json..."
-	rm -rf frontend/node_modules frontend/package-lock.json
-	cd frontend && npm install
+install-frontend nuke-frontend:
+	cd frontend && npm ci
 
 # Install git hooks from tracked .githooks directory
 install-hooks:
@@ -319,7 +295,7 @@ clean:
 test: test-frontend
 
 # Run frontend tests
-test-frontend:
+test-frontend: frontend/src/assets/images/appicon.svg
 	cd frontend && npm test
 
 # Run frontend tests in watch mode
@@ -327,7 +303,7 @@ test-watch:
 	cd frontend && npm run test:watch
 
 # Run TypeScript type checking (zero errors = gate passes)
-typecheck:
+typecheck: frontend/src/assets/images/appicon.svg
 	cd frontend && npm run typecheck
 
 # ===========================================
@@ -351,7 +327,7 @@ fmt:
 	goimports -w .
 
 # Regenerate code (internal/app/dispatch_gen.go for server-mode method dispatch)
-generate:
+generate: bindings
 	go generate ./...
 
 # ===========================================
@@ -365,9 +341,9 @@ generate:
 #   1. App launches with pprof on port 6060
 #   2. Use the app normally for 30-60 seconds (typical operations)
 #   3. Press Ctrl+C to stop and save profile
-profile: .require-wails
+profile: frontend-build native-icons
 	@echo "Building with profiling enabled..."
-	$(WAILS) build -tags "profiling" -skipbindings
+	bash scripts/build-desktop.sh $(NATIVE_TARGET) kubikles "profiling $(BUILD_TAGS)" release
 	@echo ""
 	@echo "=== PGO Profile Collection ==="
 	@echo "1. App will start with pprof enabled on port 6060"
@@ -385,16 +361,16 @@ else
 endif
 
 # Build with PGO optimization (requires profile from 'make profile')
-build-pgo: .require-wails
+build-pgo: frontend-build native-icons
 	@if [ ! -f "$(PGO_FILE)" ]; then \
 		echo "Error: $(PGO_FILE) not found. Run 'make profile' first to generate it."; \
 		exit 1; \
 	fi
 	@echo "Building with PGO optimization from $(PGO_FILE)..."
-	$(WAILS) build $(BUILD_FLAGS) -tags "pgo $(BUILD_TAGS)"
+	bash scripts/build-desktop.sh $(NATIVE_TARGET) kubikles "pgo $(BUILD_TAGS)" pgo
 
 # Build optimized release for Apple Silicon with PGO (macOS only)
-build-mac-arm-pgo: .require-wails
+build-mac-arm-pgo: frontend-build native-icons
 ifeq ($(DETECTED_OS),Windows)
 	@echo "This target is only available on macOS"
 else
@@ -403,7 +379,7 @@ else
 		exit 1; \
 	fi
 	@echo "Building Apple Silicon release with PGO..."
-	GOFLAGS="-pgo=$(PGO_FILE)" $(WAILS) build -platform darwin/arm64 $(BUILD_FLAGS) -o Kubikles-arm64-pgo
+	bash scripts/build-desktop.sh darwin/arm64 Kubikles-arm64-pgo "pgo $(BUILD_TAGS)" pgo
 endif
 
 # Clean PGO profile

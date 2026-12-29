@@ -4,7 +4,7 @@
 # Build: docker build -f Dockerfile.linux-test -t kubikles-linux-test .
 # Run:   docker run --rm --cap-add NET_ADMIN --cap-add NET_RAW kubikles-linux-test
 
-FROM golang:1.24-bookworm AS builder
+FROM golang:1.26-trixie AS builder
 
 WORKDIR /app
 

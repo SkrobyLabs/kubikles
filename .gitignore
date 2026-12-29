@@ -1,5 +1,8 @@
 # Wails build outputs
 build/bin/
+build/Kubikles.AppDir/
+build/*.AppImage
+build/squashfs-root/
 build/darwin/icons.icns
 build/windows/icon.ico
 build/icon-src/icon.svg

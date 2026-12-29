@@ -21,8 +21,8 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # Find the built app - macOS uses .app bundle, others use direct binary
-if [ -d "build/bin/Kubikles.app" ]; then
-    APP_BINARY="build/bin/Kubikles.app/Contents/MacOS/Kubikles"
+if [ -d "build/bin/kubikles.app" ]; then
+    APP_BINARY="build/bin/kubikles.app/Contents/MacOS/kubikles"
 elif [ -f "build/bin/Kubikles" ]; then
     APP_BINARY="build/bin/Kubikles"
 elif [ -f "build/bin/kubikles" ]; then

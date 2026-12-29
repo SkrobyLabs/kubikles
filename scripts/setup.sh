@@ -64,30 +64,22 @@ install_system_deps() {
     case "$PKG_MGR" in
         pacman)
             # Arch-based: CachyOS, Manjaro, EndeavourOS, etc.
-            local pkgs="gtk3 webkit2gtk base-devel imagemagick"
+            local pkgs="gtk4 webkitgtk-6.0 libx11 base-devel imagemagick"
             info "Installing: $pkgs"
             sudo pacman -S --needed --noconfirm $pkgs
             ;;
         apt)
             # Debian/Ubuntu-based
             sudo apt-get update
-            # Check for webkit2gtk-4.1 (Ubuntu 24.04+) vs 4.0 (older)
-            if apt-cache show libwebkit2gtk-4.1-dev &>/dev/null; then
-                info "Using webkit2gtk-4.1 (modern)"
-                sudo apt-get install -y build-essential imagemagick libgtk-3-dev libwebkit2gtk-4.1-dev
-                warn "Note: Build with -tags webkit2_41 flag"
-            else
-                info "Using webkit2gtk-4.0"
-                sudo apt-get install -y build-essential imagemagick libgtk-3-dev libwebkit2gtk-4.0-dev
-            fi
+            sudo apt-get install -y build-essential pkg-config imagemagick libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
             ;;
         dnf)
             # Fedora/RHEL-based
-            sudo dnf install -y gtk3-devel webkit2gtk4.1-devel gcc-c++ ImageMagick
+            sudo dnf install -y gtk4-devel webkitgtk6.0-devel libX11-devel make gcc-c++ ImageMagick
             ;;
         zypper)
             # openSUSE
-            sudo zypper install -y gtk3-devel webkit2gtk3-devel gcc-c++ ImageMagick
+            sudo zypper install -y gtk4-devel webkitgtk-6_0-devel libX11-devel make gcc-c++ ImageMagick
             ;;
         brew)
             # macOS - no system deps needed, but ensure Xcode CLI tools
@@ -102,8 +94,8 @@ install_system_deps() {
             error "Unsupported package manager: $PKG_MGR"
             echo ""
             echo "Please manually install:"
-            echo "  - GTK3 development headers"
-            echo "  - WebKit2GTK development headers (4.0 or 4.1)"
+            echo "  - GTK4 and X11 development headers"
+            echo "  - WebKitGTK 6.0 development headers"
             echo "  - GCC/build tools"
             echo ""
             echo "Then re-run this script."
@@ -195,19 +187,21 @@ install_node() {
 # Setup Go environment
 setup_go_env() {
     local gopath=$(go env GOPATH 2>/dev/null || echo "$HOME/go")
-    local gobin="$gopath/bin"
+    local gobin
+    gobin=$(go env GOBIN)
+    gobin=${gobin:-"$gopath/bin"}
 
-    # Check if GOPATH/bin is in PATH
+    # Prefer the CLI installed by this checkout.
     if [[ ":$PATH:" != *":$gobin:"* ]]; then
-        warn "GOPATH/bin not in PATH"
+        warn "Go bin directory is missing from PATH"
         echo ""
         echo "Add this to your shell profile (~/.bashrc, ~/.zshrc, etc.):"
         echo ""
-        echo "  export PATH=\"\$PATH:$gobin\""
+        echo "  export PATH=\"$gobin:\$PATH\""
         echo ""
 
         # Temporarily add for this session
-        export PATH="$PATH:$gobin"
+        export PATH="$gobin:$PATH"
         info "Added to PATH for this session"
     fi
 }
@@ -216,14 +210,8 @@ setup_go_env() {
 install_wails() {
     setup_go_env
 
-    if has_cmd wails; then
-        local wails_version=$(wails version 2>/dev/null | head -1)
-        success "Wails already installed: $wails_version"
-        return 0
-    fi
-
-    info "Installing Wails CLI..."
-    go install github.com/wailsapp/wails/v2/cmd/wails@latest
+    info "Installing the Wails 3 CLI version pinned by go.mod..."
+    make install-wails
     success "Wails installed"
 }
 
@@ -232,7 +220,7 @@ install_frontend() {
     if [[ -d "frontend" ]]; then
         info "Installing frontend dependencies..."
         cd frontend
-        npm install
+        npm ci
         cd ..
         success "Frontend dependencies installed"
     else
@@ -250,12 +238,12 @@ install_hooks() {
     fi
 }
 
-# Run wails doctor to verify setup
+# Run wails3 doctor to verify setup
 run_doctor() {
     echo ""
-    info "Running 'wails doctor' to verify setup..."
+    info "Running 'wails3 doctor' to verify setup..."
     echo ""
-    wails doctor || true
+    wails3 doctor || true
     echo ""
 }
 
