@@ -9,7 +9,7 @@ import './metricPair.css';
 type RangeProps = { duration: string; onZoomSelect?: (start: number, end: number) => void };
 type Signal = {
     label: string;
-    samples?: Sample[];
+    samples?: Sample[] | null;
     style: 'running' | 'capacity' | 'restarts' | 'receive' | 'transmit' | 'dropped';
     dashed?: boolean;
 };
@@ -124,9 +124,9 @@ function Plot({ label, format, lines, timeline, max, duration, onZoomSelect, dis
 }
 
 type Traffic = {
-    receiveBytes?: Sample[]; transmitBytes?: Sample[];
-    receivePackets?: Sample[]; transmitPackets?: Sample[];
-    receiveDropped?: Sample[]; transmitDropped?: Sample[];
+    receiveBytes?: Sample[] | null; transmitBytes?: Sample[] | null;
+    receivePackets?: Sample[] | null; transmitPackets?: Sample[] | null;
+    receiveDropped?: Sample[] | null; transmitDropped?: Sample[] | null;
 };
 
 function packetRate(value: number) {
@@ -138,7 +138,7 @@ const byteRate = (value: number) => value > 0 && value < 1
     ? `${value < .01 ? '<0.01' : value.toFixed(2)} B/s` : `${formatBytes(value)}/s`;
 const count = (n: number) => String(Math.round(n));
 
-export function NetworkChart({ data, ...props }: RangeProps & { data?: Traffic }) {
+export function NetworkChart({ data, ...props }: RangeProps & { data?: Traffic | null }) {
     const [preferPackets, setPackets] = useState(false);
     const hasBytes = !!(data?.receiveBytes?.length || data?.transmitBytes?.length);
     const hasPackets = !!(data?.receivePackets?.length || data?.transmitPackets?.length ||
@@ -164,7 +164,7 @@ export function NetworkChart({ data, ...props }: RangeProps & { data?: Traffic }
 }
 
 export function CountChart({ label, data, capacity, kind = 'running', ...props }: RangeProps & {
-    label: string; data?: Sample[]; capacity?: Sample[]; kind?: 'running' | 'restarts';
+    label: string; data?: Sample[] | null; capacity?: Sample[] | null; kind?: 'running' | 'restarts';
 }) {
     const signals = useMemo(() => {
         const items: Signal[] = [{ label: capacity?.length ? 'Running' : label,

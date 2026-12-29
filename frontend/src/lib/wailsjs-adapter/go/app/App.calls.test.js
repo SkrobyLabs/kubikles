@@ -10,7 +10,7 @@ const frontendRoot = join(__dirname, '../../../../..');
 const srcRoot = join(frontendRoot, 'src');
 
 /**
- * Extracts exported function names and their parameter counts from App.js.
+ * Extracts exported function names and their parameter counts from app.ts.
  * Matches patterns like: export function FunctionName(arg1, arg2) {
  */
 function extractFunctionSignatures(content) {
@@ -153,8 +153,8 @@ const EXCLUDED_FUNCTIONS = new Set([
 ]);
 
 describe('Wails API Call Validation', () => {
-    // Load function signatures from Wails App.js
-    const wailsAppPath = join(__dirname, '../../../../../wailsjs/go/app/App.js');
+    // Load function signatures from Wails app.ts
+    const wailsAppPath = join(__dirname, '../../../../../bindings/kubikles/internal/app/app.ts');
     const wailsContent = readFileSync(wailsAppPath, 'utf-8');
     const signatures = extractFunctionSignatures(wailsContent);
     const wailsFunctions = new Set(Object.keys(signatures));
@@ -198,7 +198,7 @@ describe('Wails API Call Validation', () => {
 
             expect(violations,
                 `Found ${violations.length} Wails API call(s) with wrong number of arguments:\n\n${report}\n\n` +
-                `Check the function signatures in wailsjs/go/app/App.js and update the calls.`
+                `Check the function signatures in bindings/kubikles/internal/app/app.ts and update the calls.`
             ).toHaveLength(0);
         }
     });

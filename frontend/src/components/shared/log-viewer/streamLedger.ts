@@ -1,3 +1,4 @@
+import { isInServerMode } from '~/lib/wailsjs-adapter/desktop';
 /**
  * Remembers which log streams this page opened, across a reload.
  *
@@ -16,9 +17,8 @@ const MAX_REMEMBERED = 64;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-const isDesktop = () => typeof window !== 'undefined' && typeof (window as any).runtime !== 'undefined';
 const sessionStore = (): Store | null => {
-    try { return isDesktop() ? window.sessionStorage : null; } catch { return null; }
+    try { return isInServerMode() ? null : window.sessionStorage; } catch { return null; }
 };
 
 function read(store: Store): string[] {

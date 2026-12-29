@@ -414,11 +414,17 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
         const issueListeners = new Set<unknown>();
         const signals = new Map<string, Set<(payload: unknown, ...rest: unknown[]) => void>>();
         (window as any).emitFixture = (event: string, payload: unknown, ...rest: unknown[]) => signals.get(event)?.forEach(listener => listener(payload, ...rest));
-        const runtime = new Proxy({
-            Environment: async () => ({ platform: fixtures.__platform || 'darwin' }),
-            OnFileDrop: (callback: typeof files.drop) => { files.drop = callback; },
-            OnFileDropOff: () => { files.drop = undefined; },
-            EventsOnMultiple: (event: string, callback: unknown) => {
+        const runtime = {
+            System: { Environment: async () => ({ OS: fixtures.__platform || 'darwin' }) },
+            Window: { ToggleMaximise() {} },
+            Browser: { OpenURL() {} },
+            Clipboard: { async SetText() {}, async Text() { return ''; } },
+            Events: { OnMultiple(event: string, dispatch: (event: { data: unknown[] }) => void) {
+                const callback = (...data: unknown[]) => dispatch({ data });
+                if (event === 'kubikles:files-dropped') {
+                    files.drop = async (...args) => callback(...args);
+                    return () => { files.drop = undefined; };
+                }
                 if (['watcher-status', 'watcher-error', 'terminal:output', 'ai:response', 'debug:log', 'theme:changed'].includes(event)) {
                     if (!signals.has(event)) signals.set(event, new Set());
                     const set = signals.get(event)!;
@@ -443,11 +449,9 @@ export async function launch(page: Page, view: string, mode: 'desktop' | 'manage
                 }
                 if (event === 'issuedetector:progress') issueListeners.add(callback);
                 return () => issueListeners.delete(callback);
-            },
-        }, {
-            get: (obj, method) => Reflect.get(obj, method) ?? (() => {}),
-        });
-        Object.assign(window, { go: { app: { App } }, runtime: mode === 'managed' ? undefined : runtime, issueListeners });
+            }, Off() {} },
+        };
+        Object.assign(window, { kubikles: { app: App, runtime: mode === 'managed' ? undefined : runtime }, issueListeners });
     }, { initial: view, mode, catalog, fixtures });
     await page.goto('/');
 }

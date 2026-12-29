@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { GetCurrentTheme, GetThemes, SetTheme } from 'wailsjs/go/app/App';
-import { app } from 'wailsjs/go/models';
+import type { app } from 'wailsjs/go/models';
 import { accentTextColor, hexToRgbTriplet, primaryActionColors } from '../utils/themeColors';
 
 // Type aliases for clarity

@@ -6,7 +6,7 @@ import { DENIED_METHODS, EXTRA_BULK_METHODS, FORBIDDEN_PREFIXES, HISTORY_SUFFIXE
 
 const here = dirname(fileURLToPath(import.meta.url));
 const goSource = readFileSync(join(here, '../../../../pkg/bulk/allowlist.go'), 'utf-8');
-const appJs = readFileSync(join(here, '../../../wailsjs/go/app/App.js'), 'utf-8');
+const appJs = readFileSync(join(here, '../../../bindings/kubikles/internal/app/app.ts'), 'utf-8');
 
 function goStringList(name) {
     const m = new RegExp(`var ${name} = \\[\\]string\\{([\\s\\S]*?)\\}`).exec(goSource);

@@ -10,7 +10,7 @@ import {
     CreatePodDirectory,
     DeletePodFile
 } from 'wailsjs/go/app/App';
-import { EventsOn, OnFileDrop, OnFileDropOff } from 'wailsjs/runtime/runtime';
+import { EventsOn, OnFileDrop } from 'wailsjs/runtime/runtime';
 import type { app } from 'wailsjs/go/models';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { usePluginPermission } from '~/plugins/PluginHost';
@@ -238,21 +238,17 @@ export default function PodFileBrowser({
         };
     }, [state, isStale, matchesTarget]);
 
-    // Wails supports one window-wide listener. Only the visible, connected
-    // tab may register, and a drop must land inside its own file browser.
+    // Only the visible, connected tab accepts a drop inside its file browser.
     useEffect(() => {
         setIsDragging(false);
         dragCounterRef.current = 0;
         if (!canDrop) return;
-        OnFileDrop(async (x: number, y: number, paths: string[]) => {
+        return OnFileDrop((x: number, y: number, paths: string[]) => {
             setIsDragging(false);
             dragCounterRef.current = 0;
             if (!dropZoneRef.current?.contains(document.elementFromPoint(x, y))) return;
             if (paths.length) setTransfer({ operation: 'upload', paths });
-        }, false);
-        return () => {
-            OnFileDropOff();
-        };
+        });
     }, [namespace, pod, selectedContainer, uploadDirectory, canDrop]);
 
     // Handle drag events for visual feedback only
@@ -543,6 +539,7 @@ export default function PodFileBrowser({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             ref={dropZoneRef}
+            data-file-drop-target={canDrop ? "" : undefined}
         >
             {/* Container Selection View */}
             {state === 'confirm' && (

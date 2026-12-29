@@ -8,7 +8,7 @@ import {
     RefreshIngressHostnames,
     GetManagedHosts
 } from 'wailsjs/go/app/App';
-import { app } from 'wailsjs/go/models';
+import type { app } from 'wailsjs/go/models';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 
 // Ingress forward event structure
@@ -44,7 +44,7 @@ interface UseIngressForwardReturn {
  * update the local hosts file with ingress hostnames.
  */
 export const useIngressForward = (): UseIngressForwardReturn => {
-    const [state, setState] = useState<app.IngressForwardState>(new app.IngressForwardState({
+    const [state, setState] = useState<app.IngressForwardState>({
         active: false,
         status: 'stopped',
         error: '',
@@ -54,7 +54,7 @@ export const useIngressForward = (): UseIngressForwardReturn => {
         hostnames: [],
         portForwardIds: [],
         hostsFileUpdated: false
-    }));
+    });
     const [detectedController, setDetectedController] = useState<app.IngressController | null>(null);
     const [detectionAttempted, setDetectionAttempted] = useState<boolean>(false);
     const [previewHostnames, setPreviewHostnames] = useState<string[]>([]);

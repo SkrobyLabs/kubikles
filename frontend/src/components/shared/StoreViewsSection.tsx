@@ -18,8 +18,8 @@ const Head = ({ children }: { children: React.ReactNode }) => (
 );
 
 interface Props {
-    metrics: { timestamp?: number; store?: StoreStats; views?: ViewStat[] } | null | undefined;
-    previous?: { timestamp?: number; views?: ViewStat[] } | null;
+    metrics: { timestamp?: number; store?: StoreStats | null; views?: ViewStat[] | null } | null | undefined;
+    previous?: { timestamp?: number; views?: ViewStat[] | null } | null;
 }
 
 /** Shared store shards and open windowed views, from the backend performance metrics. */

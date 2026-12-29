@@ -161,7 +161,7 @@ const editValues = async (page: Page, value: string) => {
 test('preflight follows the exact Helm draft through source changes, collapse, preview and upgrade', async ({ page }) => {
     const upgrade = await openDraft(page);
     await page.evaluate(() => {
-        (window as any).go.app.App.HelmValidateValues = (opts: any) =>
+        (window as any).kubikles.app.HelmValidateValues = (opts: any) =>
             opts.values.replicas === 0 ? [{ path: 'replicas', message: 'must be positive' }] : [];
     });
     const editor = page.locator('.monaco-editor .view-lines').first();
@@ -236,7 +236,7 @@ test('late automatic discovery cannot replace the reviewed manual Helm source', 
     await expect(page.getByLabel('Actions for orders-release')).toBeVisible();
     await page.evaluate(() => {
         const host = window as any;
-        host.go.app.App.SearchChartInSource = (name: string) => {
+        host.kubikles.app.SearchChartInSource = (name: string) => {
             const result = { found: true, source: {
                 repoName: name, repoUrl: 'https://' + name + '.example', chartName: 'orders',
                 versions: [{ version: name === 'slow' ? '9.0.0' : '1.3.0' }],

@@ -80,7 +80,7 @@ describe('kind table parity with the Go deleters', () => {
 
 describe('Wails binding arity of the identity-checked calls', () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const js = readFileSync(join(here, '../../wailsjs/go/app/App.js'), 'utf-8');
+    const js = readFileSync(join(here, '../../bindings/kubikles/internal/app/app.ts'), 'utf-8');
     const arity = (fn: string) => {
         const m = js.match(new RegExp(`export function ${fn}\\(([^)]*)\\)`));
         if (!m) return null;

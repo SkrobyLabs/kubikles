@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { SaveYamlBackup, DeleteObjectWithUID, ApplyBulkTarget } from 'wailsjs/go/app/App';
-import { app, type k8s } from 'wailsjs/go/models';
+import type { app, k8s } from 'wailsjs/go/models';
 import Logger from '../utils/Logger';
 import { sleep } from '../utils/bulkExecutor';
 import { KIND_BY_RESOURCE_TYPE, isReplacedError, selectedUid } from '../utils/checkedDelete';
@@ -348,23 +348,23 @@ export function useBulkActions(config: UseBulkActionsConfig): UseBulkActionsRetu
                 } else {
                     yaml = await (getYamlApi as (n: string) => Promise<string>)(name);
                 }
-                const entry = new app.YamlBackupEntry({
+                const entry: app.YamlBackupEntry = {
                     namespace: namespace || '',
                     name,
                     kind: resourceLabel,
                     yaml
-                });
+                };
                 entries.push(entry);
                 Logger.info('Fetched YAML for backup', { namespace, name }, 'k8s');
             } catch (err: any) {
                 const errorMessage = err instanceof Error ? err.message : String(err);
                 Logger.error('Failed to get YAML for backup', { namespace, name, error: err }, 'k8s');
-                const entry = new app.YamlBackupEntry({
+                const entry: app.YamlBackupEntry = {
                     namespace: namespace || '',
                     name,
                     kind: resourceLabel,
                     yaml: `# Failed to fetch YAML: ${errorMessage}`
-                });
+                };
                 entries.push(entry);
             }
 

@@ -7,7 +7,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(__dirname, '../../../../..');
 
 /**
- * Extracts exported function names and their parameter counts from App.js.
+ * Extracts exported function names and their parameter counts from app.ts.
  * Matches patterns like: export function FunctionName(arg1, arg2) {
  */
 function extractFunctionSignatures(content) {
@@ -48,7 +48,7 @@ function extractFactoryRegistrations(content) {
 }
 
 describe('Resource Hook Factory Registration Validation', () => {
-    const wailsAppPath = join(frontendRoot, 'wailsjs/go/app/App.js');
+    const wailsAppPath = join(frontendRoot, 'bindings/kubikles/internal/app/app.ts');
     const wailsContent = readFileSync(wailsAppPath, 'utf-8');
     const signatures = extractFunctionSignatures(wailsContent);
 

@@ -13,8 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // LocalPluginGitSource records an immutable source without exposing a local
@@ -39,7 +37,6 @@ type gitPluginSnapshot struct {
 }
 
 var gitObjectID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
-var chooseGitPluginFile = runtime.OpenFileDialog
 
 // Read only committed objects through Git plumbing. Ignore inherited repository
 // overrides. Never check out files, apply filters, invoke hooks or fetch objects.
@@ -120,9 +117,9 @@ func (a *App) PreviewLocalPluginFromGit() (*LocalPluginGitReview, error) {
 	if reason := h.local.manager.ReadOnlyReason; reason != "" {
 		return nil, errors.New(reason)
 	}
-	path, err := chooseGitPluginFile(a.ctx, runtime.OpenDialogOptions{
+	path, err := a.openFile(fileDialogOptions{
 		Title:   "Select a plugin in a local Git checkout (uses HEAD)",
-		Filters: []runtime.FileFilter{{DisplayName: "Kubikles plugins", Pattern: "*.json;*.yaml;*.yml;*.wasm"}},
+		Filters: []fileFilter{{DisplayName: "Kubikles plugins", Pattern: "*.json;*.yaml;*.yml;*.wasm"}},
 	})
 	if err != nil || path == "" {
 		return nil, err

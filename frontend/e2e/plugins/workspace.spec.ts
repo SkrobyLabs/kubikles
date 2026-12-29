@@ -683,7 +683,7 @@ test('scale preview shows projected resources and blocks a same-name replacement
     await expect(dialog).toContainText('-400m');
     await expect(dialog).toContainText('orders-scale may override');
     await page.evaluate((next) => {
-        (window as any).go.app.App.GetDeploymentYaml = async () => JSON.stringify(next);
+        (window as any).kubikles.app.GetDeploymentYaml = async () => JSON.stringify(next);
     }, { ...item, metadata: { ...meta('orders'), uid: 'replaced' } });
     await dialog.getByRole('button', { name: 'Scale', exact: true }).click();
     await expect(dialog).toContainText('another object');

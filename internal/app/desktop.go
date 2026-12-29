@@ -3,96 +3,123 @@
 package app
 
 import (
-	"context"
 	"embed"
+	"net/http"
 	"runtime"
 
+	"kubikles/internal/e2ehook"
 	"kubikles/pkg/bulk"
 	"kubikles/pkg/compressedassets"
 	"kubikles/pkg/crashlog"
+	"kubikles/pkg/events"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/menu"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	wailevents "github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// RunDesktop opens the desktop window and returns when the window closes.
-// assets holds frontend/dist. Wails also binds the structs in extraBind.
-// onStartup runs after the App starts.
-func RunDesktop(assets embed.FS, extraBind []interface{}, onStartup func(context.Context)) {
-	app := NewApp()
-	// Wails starts the webview concurrently with OnStartup. React takes one
-	// snapshot of startup providers, so its first read must see the full host.
-	app.pluginStartup.Add(1)
+// Only a development build can opt into Wails' frontend proxy.
+var useFrontendDevServer bool
 
-	// Application menu — only on macOS, where it lives in the system menu bar.
-	// On Windows/Linux a Menu is drawn as a native strip inside the window
-	// (a white bar below the title bar), so leave it nil there.
-	var appMenu *menu.Menu
+func (a *App) desktopAssets(assets embed.FS) application.AssetOptions {
+	static := compressedassets.WailsMiddleware(assets, "frontend/dist")
+	if useFrontendDevServer {
+		// Let Vite serve the page even when a previous production build left
+		// index.html.gz in dist. Bulk requests still belong to this process.
+		static = func(next http.Handler) http.Handler { return next }
+	}
+	return application.AssetOptions{
+		Handler:    application.AssetFileServerFS(assets),
+		Middleware: bulk.Chain(a.newBulkHandler(false, nil), static),
+	}
+}
+
+// RunDesktop initializes the service before Run can load the first webview.
+func RunDesktop(assets embed.FS) {
+	app := NewApp()
+	host := application.New(application.Options{
+		Name:        "Kubikles",
+		Description: "Kubernetes cluster management",
+		Services:    []application.Service{application.NewService(app)},
+		Assets:      app.desktopAssets(assets),
+		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+	})
+	window := host.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: "Kubikles",
+		URL:   "/",
+		Width: 1024, Height: 768,
+		BackgroundColour: application.NewRGB(30, 30, 30),
+		StartState:       application.WindowStateMaximised,
+		EnableFileDrop:   true,
+		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
+	})
+	app.desktop = nativeTools(host, window)
+	host.OnShutdown(func() { app.shutdown(host.Context()) })
+
+	// React takes one snapshot of the startup providers. Publish the complete
+	// catalog before the first service call can read it.
+	app.pluginStartup.Add(1)
+	app.startup(host.Context(), events.EmitterFunc(func(name string, args ...any) {
+		// v3 has one payload. Preserve the argument list, including a single
+		// array argument, for the shared Kubikles event adapter.
+		host.Event.Emit(name, args)
+	}))
+	app.startPlugins(assets)
+	app.pluginStartup.Done()
+
 	if runtime.GOOS == "darwin" {
-		appMenu = menu.NewMenu()
-		appMenu.Append(menu.AppMenu())  // App menu (required for macOS)
-		appMenu.Append(menu.EditMenu()) // Edit menu (standard copy/paste/etc)
-		// A Wails role menu takes no extra items, so links get their own
-		// menu. The items have no accelerator: the frontend owns the key, and
-		// a native accelerator takes the key away from the Monaco editor.
-		linkMenu := appMenu.AddSubmenu("Link")
-		linkMenu.AddText("Copy Kubikles Link", nil, func(*menu.CallbackData) {
-			app.emitEvent("kubikles-link:copy")
-		})
-		linkMenu.AddText("Open Kubikles Link from Clipboard", nil, func(*menu.CallbackData) {
-			app.emitEvent("kubikles-link:open")
-		})
-		appMenu.Append(menu.WindowMenu()) // Window menu (standard minimize/fullscreen/etc)
+		// Keep accelerators in React so the Monaco editor receives the keys.
+		menu := host.Menu.New()
+		menu.AddRole(application.AppMenu)
+		menu.AddRole(application.EditMenu)
+		links := menu.AddSubmenu("Link")
+		links.Add("Copy Kubikles Link").OnClick(func(*application.Context) { app.emitEvent("kubikles-link:copy") })
+		links.Add("Open Kubikles Link from Clipboard").OnClick(func(*application.Context) { app.emitEvent("kubikles-link:open") })
+		menu.AddRole(application.WindowMenu)
+		host.Menu.SetApplicationMenu(menu)
 	}
 
-	// Create application with options
-	err := wails.Run(&options.App{
-		Title:  "Kubikles",
-		Width:  1024,
-		Height: 768,
-		AssetServer: &assetserver.Options{
-			Assets:     assets,
-			Middleware: bulk.Chain(app.newBulkHandler(false, nil), compressedassets.WailsMiddleware(assets, "frontend/dist")),
+	window.OnWindowEvent(wailevents.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		ctx := event.Context()
+		if target := ctx.DropTargetDetails(); target != nil {
+			app.emitEvent("kubikles:files-dropped", target.X, target.Y, ctx.DroppedFiles())
+		}
+	})
+	e2ehook.Register(host, window)
+	if err := host.Run(); err != nil {
+		crashlog.LogFatal("Wails error: %v", err)
+	}
+}
+
+func nativeTools(host *application.App, window *application.WebviewWindow) *desktopTools {
+	return &desktopTools{
+		openURL: host.Browser.OpenURL,
+		openFile: func(options fileDialogOptions) (string, error) {
+			dialog := host.Dialog.OpenFile().AttachToWindow(window).SetTitle(options.Title).CanChooseFiles(true).CanChooseDirectories(false)
+			for _, filter := range options.Filters {
+				dialog.AddFilter(filter.DisplayName, filter.Pattern)
+			}
+			return dialog.PromptForSingleSelection()
 		},
-		BackgroundColour: &options.RGBA{R: 30, G: 30, B: 30, A: 1},
-		WindowStartState: options.Maximised,
-		Menu:             appMenu,
-		OnStartup: func(ctx context.Context) {
-			app.startup(ctx)
-			app.startPlugins(assets)
-			app.pluginStartup.Done()
-			if onStartup != nil {
-				onStartup(ctx)
+		saveFile: func(options fileDialogOptions) (string, error) {
+			dialog := host.Dialog.SaveFile().AttachToWindow(window).SetMessage(options.Title).SetFilename(options.DefaultFilename)
+			for _, filter := range options.Filters {
+				dialog.AddFilter(filter.DisplayName, filter.Pattern)
+			}
+			return dialog.PromptForSingleSelection()
+		},
+		confirm: func(title, message string) bool {
+			// Callbacks may run before Show returns or later on the UI thread.
+			answer := make(chan bool, 1)
+			dialog := host.Dialog.Question().AttachToWindow(window).SetTitle(title).SetMessage(message)
+			dialog.AddButton("Delete").OnClick(func() { answer <- true })
+			dialog.AddButton("Cancel").SetAsDefault().SetAsCancel().OnClick(func() { answer <- false })
+			dialog.Show()
+			select {
+			case ok := <-answer:
+				return ok
+			case <-host.Context().Done():
+				return false
 			}
 		},
-		OnShutdown: app.shutdown,
-		DragAndDrop: &options.DragAndDrop{
-			EnableFileDrop:     true,
-			DisableWebViewDrop: true,
-		},
-		Bind: append([]interface{}{app}, extraBind...),
-		Mac: &mac.Options{
-			TitleBar: mac.TitleBarHiddenInset(),
-			About: &mac.AboutInfo{
-				Title:   "Kubikles",
-				Message: "Kubernetes cluster management",
-			},
-		},
-		Windows: &windows.Options{
-			WebviewIsTransparent:              false,
-			WindowIsTranslucent:               false,
-			DisableWindowIcon:                 false,
-			DisableFramelessWindowDecorations: false,
-			WebviewUserDataPath:               "", // Use default (AppData/Local/kubikles)
-			WebviewBrowserPath:                "", // Use system WebView2
-		},
-	})
-
-	if err != nil {
-		crashlog.LogFatal("Wails error: %v", err)
 	}
 }

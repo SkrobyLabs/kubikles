@@ -15,7 +15,7 @@
     "test:logs:e2e": "playwright test --config playwright.logs.config.ts",
     "test:watch": "vitest",
     "lint": "biome check src",
-    "typecheck": "bash -c 'E=$(tsc --noEmit 2>&1 | grep -v \"wailsjs/go/models.ts\" | grep \"error TS\"); if [ -n \"$E\" ]; then echo \"$E\"; exit 1; fi'"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -28,6 +28,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@types/dagre": "^0.7.53",
     "@types/qrcode": "1.5.5",
+    "@wailsio/runtime": "3.2.0",
     "@xterm/addon-webgl": "^0.19.0",
     "@xyflow/react": "^12.9.3",
     "ansi-to-html": "^0.7.2",

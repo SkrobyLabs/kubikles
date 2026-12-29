@@ -4,11 +4,12 @@ import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import type { app } from 'wailsjs/go/models';
 import type { PluginStatus } from './runtime';
 
-export type CatalogItem = Omit<app.LocalPluginListing, 'convertValues' | 'releases'> & {
-    releases: Omit<app.LocalPluginRelease, 'convertValues'>[];
+export type CatalogItem = Omit<app.LocalPluginListing, 'releases'> & {
+    releases: app.LocalPluginRelease[];
 };
+type Manager = Omit<app.LocalPluginManager, 'catalog'> & { catalog: CatalogItem[] };
 export type ManagerState = {
-    manager?: app.LocalPluginManager;
+    manager?: Manager;
     error: string;
     refresh: () => void;
 };
@@ -17,7 +18,7 @@ export type ManagerState = {
 // A slower response from before a change must never overwrite newer state.
 export function usePluginManager(plugins: PluginStatus[], needed: boolean): ManagerState | undefined {
     const desktop = typeof window !== 'undefined' && !isInServerMode();
-    const [manager, setManager] = useState<app.LocalPluginManager>();
+    const [manager, setManager] = useState<Manager>();
     const [error, setError] = useState('');
     const [attempt, retry] = useState(0);
 
@@ -26,7 +27,10 @@ export function usePluginManager(plugins: PluginStatus[], needed: boolean): Mana
         let current = true;
         GetLocalPluginManager().then((info: app.LocalPluginManager) => {
             if (!current) return;
-            setManager(info);
+            setManager({
+                ...info,
+                catalog: (info.catalog ?? []).map(item => ({ ...item, releases: item.releases ?? [] })),
+            });
             setError('');
         }).catch((err: unknown) => {
             if (!current) return;

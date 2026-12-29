@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Read the Wails-generated App.js file directly to verify function signatures.
+// Read the Wails-generated app.ts file directly to verify function signatures.
 // We can't import via ES modules because Vite aliases wailsjs imports to the adapter.
 // The adapter uses (...args) which has length 0, so we parse the source instead.
 //
@@ -18,7 +18,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // was silently treated as namespace, causing deletes to target the wrong resource.
 
 /**
- * Extracts the number of arguments for a function from the Wails-generated App.js
+ * Extracts the number of arguments for a function from the Wails-generated app.ts
  */
 function getWailsFunctionArity(content, fnName) {
     // Match: export function FnName(arg1, arg2, ...) {
@@ -31,7 +31,7 @@ function getWailsFunctionArity(content, fnName) {
 }
 
 // Read the Wails-generated file once
-const wailsAppPath = join(__dirname, '../../wailsjs/go/app/App.js');
+const wailsAppPath = join(__dirname, '../../bindings/kubikles/internal/app/app.ts');
 const wailsContent = readFileSync(wailsAppPath, 'utf-8');
 
 describe('Wails binding signatures for delete/restart operations', () => {

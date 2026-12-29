@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Extracts exported function names from a JavaScript file.
+ * Extracts exported function names from a TypeScript file.
  * Matches patterns like: export function FunctionName(
  */
 function extractExportedFunctions(content) {
@@ -30,10 +30,10 @@ const ALLOWED_EXTRA_METHODS = {
     // 'ServerOnlyMethod': 'Only available in server mode, no Wails equivalent',
 };
 
-describe('App.js Adapter Sync', () => {
-    it('should contain all methods from Wails-generated App.js', () => {
+describe('app.ts Adapter Sync', () => {
+    it('should contain all methods from Wails-generated app.ts', () => {
         // Read both files
-        const wailsAppPath = join(__dirname, '../../../../../wailsjs/go/app/App.js');
+        const wailsAppPath = join(__dirname, '../../../../../bindings/kubikles/internal/app/app.ts');
         const adapterAppPath = join(__dirname, 'App.ts');
 
         const wailsContent = readFileSync(wailsAppPath, 'utf-8');
@@ -55,7 +55,7 @@ describe('App.js Adapter Sync', () => {
 
     it('should not have extra methods unless explicitly allowed', () => {
         // Read both files
-        const wailsAppPath = join(__dirname, '../../../../../wailsjs/go/app/App.js');
+        const wailsAppPath = join(__dirname, '../../../../../bindings/kubikles/internal/app/app.ts');
         const adapterAppPath = join(__dirname, 'App.ts');
 
         const wailsContent = readFileSync(wailsAppPath, 'utf-8');
@@ -81,8 +81,8 @@ describe('App.js Adapter Sync', () => {
         ).toHaveLength(0);
     });
 
-    it('should have Wails-generated App.js file available', () => {
-        const wailsAppPath = join(__dirname, '../../../../../wailsjs/go/app/App.js');
+    it('should have Wails-generated app.ts file available', () => {
+        const wailsAppPath = join(__dirname, '../../../../../bindings/kubikles/internal/app/app.ts');
 
         expect(() => {
             readFileSync(wailsAppPath, 'utf-8');

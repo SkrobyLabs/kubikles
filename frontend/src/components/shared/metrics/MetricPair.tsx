@@ -11,8 +11,8 @@ import './metricPair.css';
 type Lens = 'Both' | 'CPU' | 'Memory';
 
 interface Props {
-    cpu?: Sample[];
-    memory?: Sample[];
+    cpu?: Sample[] | null;
+    memory?: Sample[] | null;
     markers?: EventMarker[];
     overlays?: Sample[][];
     name: string;

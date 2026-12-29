@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func localGitRepo(t *testing.T) (string, func(...string) string) {
@@ -37,11 +35,8 @@ func localGitRepo(t *testing.T) (string, func(...string) string) {
 	return root, git
 }
 
-func selectGitFile(t *testing.T, file string) {
-	t.Helper()
-	prev := chooseGitPluginFile
-	chooseGitPluginFile = func(context.Context, runtime.OpenDialogOptions) (string, error) { return file, nil }
-	t.Cleanup(func() { chooseGitPluginFile = prev })
+func selectGitFile(a *App, file string) {
+	a.desktop = &desktopTools{openFile: func(fileDialogOptions) (string, error) { return file, nil }}
 }
 
 func TestLocalPluginGitCommittedSnapshot(t *testing.T) {
@@ -63,7 +58,7 @@ func TestLocalPluginGitCommittedSnapshot(t *testing.T) {
 	git("add", ".")
 	git("commit", "-qm", "First plugin")
 	commit := git("rev-parse", "HEAD")
-	selectGitFile(t, file)
+	selectGitFile(a, file)
 	write("uncommitted working copy")
 	// The app may be launched by another tool with Git overrides set.
 	t.Setenv("GIT_DIR", t.TempDir())
@@ -126,7 +121,7 @@ func TestLocalPluginGitCommittedSnapshot(t *testing.T) {
 func TestLocalPluginGitSelectionAndLimits(t *testing.T) {
 	dir, git := localGitRepo(t)
 	a := localTestHost(t, filepath.Join(t.TempDir(), "plugins.json"), "")
-	selectGitFile(t, "")
+	selectGitFile(a, "")
 	if result, err := a.PreviewLocalPluginFromGit(); err != nil || result != nil {
 		t.Fatal("cancel should have no effect")
 	}
@@ -134,7 +129,7 @@ func TestLocalPluginGitSelectionAndLimits(t *testing.T) {
 	if err := os.WriteFile(file, []byte(pluginExample(t, "team-ownership.yaml")), 0600); err != nil {
 		t.Fatal(err)
 	}
-	selectGitFile(t, file)
+	selectGitFile(a, file)
 	if _, err := a.PreviewLocalPluginFromGit(); err == nil {
 		t.Fatal("accepted a repo with no commits")
 	}

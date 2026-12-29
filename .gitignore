@@ -1,13 +1,11 @@
 # Wails build outputs
 build/bin/
-build/darwin/
+build/darwin/icons.icns
 build/windows/icon.ico
 build/icon-src/icon.svg
 build/icon-src/logo.svg
 bin/
-frontend/wailsjs/runtime/
-# Bindings of the desktop test hook: only "e2e" builds make them
-frontend/wailsjs/go/e2ehook/
+frontend/wailsjs/
 
 # Frontend
 frontend/dist/
@@ -31,7 +29,7 @@ Thumbs.db
 # Go
 go.work
 
-kubikles
+/kubikles
 *.test
 CLAUDE.md
 
@@ -47,6 +45,6 @@ default.pgo
 # Size analysis reports
 build/size-report.*
 
-build/windows/
+/kubikles_windows_*.syso
 
 frontend/src/assets/images/appicon.svg

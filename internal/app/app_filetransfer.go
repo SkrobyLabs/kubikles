@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
 )
@@ -142,7 +140,7 @@ func (a *App) savePodFile(scope PodFileScope, remotePath, title, filename string
 	if err := a.requirePodTransfer(podFilesDownload); err != nil {
 		return err
 	}
-	localPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	localPath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: filename, Title: title,
 	})
 	if err != nil {
@@ -208,7 +206,7 @@ func (a *App) ChoosePodUpload() (string, error) {
 	if err := a.requirePodTransfer(podFilesWrite); err != nil {
 		return "", err
 	}
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select file to review"})
+	return a.openFile(fileDialogOptions{Title: "Select file to review"})
 }
 
 func (a *App) PreviewPodText(scope PodFileScope, filePath string) (string, error) {

@@ -60,7 +60,7 @@ func TestBulkStreamingHintAndServerFlag(t *testing.T) {
 	if info := server.GetBulkInfo(); !info.Server || !info.Streaming {
 		t.Fatalf("server mode: %+v", info)
 	}
-	desktop := &App{emitter: events.NewWailsEmitter(nil)}
+	desktop := &App{desktop: &desktopTools{}}
 	if info := desktop.GetBulkInfo(); info.Server {
 		t.Fatalf("desktop mode reported as server: %+v", info)
 	}

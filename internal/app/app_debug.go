@@ -5,15 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
+	"runtime"
 	"time"
 
 	"runtime/debug"
 
 	"kubikles/pkg/crashlog"
 	pkgdebug "kubikles/pkg/debug"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // =============================================================================
@@ -52,10 +50,10 @@ func (a *App) SetDebugEnabledUntil(expiresAt int64) {
 
 // SaveDebugLogs opens a native save dialog and writes JSON debug logs to the selected file
 func (a *App) SaveDebugLogs(jsonContent, defaultFilename string) (bool, error) {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Save Debug Logs",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
 		},
 	})
@@ -101,7 +99,7 @@ func (a *App) OpenCrashLogDir() error {
 
 	// Use native file manager based on OS
 	var cmd *exec.Cmd
-	switch goruntime.GOOS {
+	switch runtime.GOOS {
 	case "darwin":
 		cmd = exec.Command("open", logDir)
 	case "windows":

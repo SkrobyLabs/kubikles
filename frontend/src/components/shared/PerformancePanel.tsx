@@ -337,7 +337,7 @@ function PerformancePanelView({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {backendMetrics.activity.topWatchers.map((watcher: any, i: number) => {
+                                            {backendMetrics.activity.topWatchers?.map((watcher: any, i: number) => {
                                                 const isHot = watcher.eventsPerSec > 1;
                                                 const isWarm = watcher.eventsPerSec > 0.1;
                                                 return (
@@ -439,7 +439,7 @@ function PerformancePanelView({
                                     <div className="text-gray-500 text-sm">No active watchers</div>
                                 ) : (
                                     <ul className="space-y-1 text-xs font-mono">
-                                        {backendMetrics.watchers.watcherKeys.map((key: any, i: number) => (
+                                        {backendMetrics.watchers.watcherKeys?.map((key: any, i: number) => (
                                             <li key={i} className="text-gray-300 py-1 border-b border-border/50 last:border-0">
                                                 {key}
                                             </li>

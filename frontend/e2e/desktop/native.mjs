@@ -29,9 +29,12 @@ function prepare(home) {
     const commit = git('rev-parse', 'HEAD');
     const modified = !!git('status', '--porcelain');
     const ldflags = `-s -w -X kubikles/internal/app.GitCommit=${commit} -X kubikles/internal/app.GitDirty=${modified}`;
-    execFileSync('go', ['build', '-tags', 'desktop production helm e2e debugcluster', '-ldflags', ldflags, '-o', bin, '.'], {
+    execFileSync('go', ['build', '-tags', 'production helm e2e debugcluster', '-ldflags', ldflags, '-o', bin, '.'], {
         cwd: root, stdio: 'inherit',
-        env: { ...process.env, CGO_LDFLAGS: '-framework UniformTypeIdentifiers' },
+        env: {
+            ...process.env, MACOSX_DEPLOYMENT_TARGET: '12.0',
+            CGO_CFLAGS: '-mmacosx-version-min=12.0', CGO_LDFLAGS: '-mmacosx-version-min=12.0',
+        },
     });
     execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', bundle]);
     mkdirSync(join(home, '.kube'));
@@ -76,7 +79,7 @@ export async function desktop({ offscreen, built }, run) {
                 if (value) return value;
                 if (!offscreen && !checkedVisibility && deadline - Date.now() < timeout - 1500) {
                     // An occluded WKWebView pauses requestAnimationFrame and virtual rows.
-                    await evaluate('if (document.hidden) window.runtime.WindowShow()');
+                    await evaluate('if (document.hidden) await window.kubikles.runtime.Window.Show()');
                     checkedVisibility = true;
                 }
             } catch (err) { last = err; } // WebKit can still be starting or reloading.
@@ -170,14 +173,15 @@ export async function desktop({ offscreen, built }, run) {
         const startup = Date.now();
         while (!endpoint && Date.now() - startup < 30000 && child.exitCode === null && !child.signalCode) await wait(50);
         assert.ok(endpoint, 'Missing desktop test hook');
-        await until('window.go?.app?.App && window.runtime && document.querySelector(".kubikles-workspace") && localStorage.getItem("kubikles_active_view")');
-        assert.equal(await evaluate('return await window.go.app.App.IsDebugClusterEnabled()'), true);
-        assert.deepEqual((await evaluate('return await window.go.app.App.ListContexts()')).sort(), ['debug-cluster', 'offline']);
+        await until('window.kubikles?.app && window.kubikles.runtime && document.querySelector(".kubikles-workspace") && localStorage.getItem("kubikles_active_view")');
+        assert.equal(await evaluate('return await window.kubikles.app.IsDebugClusterEnabled()'), true);
+        assert.deepEqual((await evaluate('return await window.kubikles.app.ListContexts()')).sort(), ['debug-cluster', 'offline']);
         if (offscreen) {
             // WKWebView suspends animation frames while occluded. Drive only this
             // disposable test page's clock and visibility to exercise virtual lists.
             await evaluate(`
-                window.runtime.WindowHide();
+                // Ordering the only window out can trigger AppKit termination.
+                await window.kubikles.runtime.Application.Hide();
                 const style = document.createElement('style');
                 style.textContent = '*,::before,::after {transition: none !important}';
                 document.head.append(style);
@@ -202,15 +206,15 @@ export async function desktop({ offscreen, built }, run) {
                 finally { busy = false; }
             }, 40);
         }
-        await evaluate('window.runtime.WindowUnmaximise()');
+        await evaluate('await window.kubikles.runtime.Window.UnMaximise()');
         await wait(450); // AppKit animates unmaximising.
-        await evaluate('window.runtime.WindowSetSize(1140, 720); window.runtime.WindowCenter()');
-        if (!offscreen) await evaluate('window.runtime.WindowShow()');
+        await evaluate('await window.kubikles.runtime.Window.SetSize(1140, 720); await window.kubikles.runtime.Window.Center()');
+        if (!offscreen) await evaluate('await window.kubikles.runtime.Window.Show()');
         await until('document.visibilityState === "visible" && document.querySelector(\'.workspace-sidebar [aria-haspopup="listbox"]\')?.textContent.includes("offline")');
         await pointer('click', `[...document.querySelectorAll('.workspace-sidebar nav button')].find(el => el.textContent === 'Nodes')`);
         await pointer('click', `document.querySelector('.workspace-sidebar [aria-haspopup="listbox"]')`);
         await pointer('click', `[...document.querySelectorAll('.workspace-sidebar [role=option]')].find(el => el.innerText.trim() === 'debug-cluster')`);
-        await until('(await window.go.app.App.GetCurrentContext()) === "debug-cluster"');
+        await until('(await window.kubikles.app.GetCurrentContext()) === "debug-cluster"');
         await until('document.querySelector(".resource-body tr[data-index] td[data-field=name]")?.textContent.includes("debug-node-")', 20000);
         await run({ evaluate, until, snapshot, click: expr => pointer('click', expr), hover: expr => pointer('hover', expr) });
     } catch (err) {
@@ -220,7 +224,7 @@ export async function desktop({ offscreen, built }, run) {
         clearInterval(frames);
         if (child) {
             if (endpoint && child.exitCode === null && !child.signalCode) {
-                await evaluate('setTimeout(() => window.runtime.Quit(), 20)', 500).catch(() => {});
+                await evaluate('setTimeout(() => window.kubikles.runtime.Application.Quit(), 20)', 500).catch(() => {});
                 await Promise.race([exited, wait(1500, undefined, { ref: false })]);
             }
             stop();

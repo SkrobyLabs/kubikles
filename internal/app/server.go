@@ -33,13 +33,13 @@ func RunServer(assets embed.FS, port int, label string) {
 		WithBulk(app.newBulkHandler(true, bulk.NewHostChecker(extraHosts)))
 
 	// Set up the app's event emitter to use the server's WebSocket broadcast
-	app.SetEmitter(events.EmitterFunc(func(name string, data ...interface{}) {
+	emitter := events.EmitterFunc(func(name string, data ...interface{}) {
 		if len(data) > 0 {
 			srv.EmitEvent(name, data[0])
 		} else {
 			srv.EmitEvent(name, nil)
 		}
-	}))
+	})
 
 	// Create context that cancels on interrupt
 	ctx, cancel := context.WithCancel(context.Background())
@@ -55,7 +55,7 @@ func RunServer(assets embed.FS, port int, label string) {
 	}()
 
 	// Initialize app
-	app.startupServerMode(ctx)
+	app.startup(ctx, emitter)
 	app.startPlugins(nil)
 
 	// Register disconnect listeners for session cleanup

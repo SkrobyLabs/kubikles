@@ -26,7 +26,7 @@
     "paths": {
       "~/*": ["./src/*"],
       "wailsjs/go/app/App": ["./src/lib/wailsjs-adapter/go/app/App"],
-      "wailsjs/go/models": ["./wailsjs/go/models"],
+      "wailsjs/go/models": ["./src/lib/wailsjs-adapter/models"],
       "wailsjs/runtime/runtime": ["./src/lib/wailsjs-adapter/runtime/runtime"]
     }
   },
@@ -36,7 +36,6 @@
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "wailsjs"
+    "dist"
   ]
 }
