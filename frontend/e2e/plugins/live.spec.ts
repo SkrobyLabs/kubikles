@@ -976,6 +976,33 @@ test('Pod Files routes desktop drops and progress to the right container and fol
     const second = page.getByRole('region', { name: 'Files in default/second-pod' });
     await second.getByText('logs', { exact: true }).dblclick();
     await expect.poll(() => page.evaluate(() => (window as any).podFiles.lists.at(-1))).toEqual(['default', 'second-pod', 'app', '/logs']);
+    await expect(second).toHaveAttribute('data-file-drop-target', '');
+    // Wails handles WebView2 file drags at the document element, after React.
+    // Simulate that listener so stopping propagation would fail this test.
+    const sendFileEvent = (type: 'dragover' | 'drop') => second.evaluate((el, name) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['test'], 'local.txt'));
+        const box = el.getBoundingClientRect();
+        const event = new DragEvent(name, {
+            bubbles: true, cancelable: true, dataTransfer,
+            clientX: box.left + 16, clientY: box.top + 16,
+        });
+        let received = false;
+        const onFile = () => {
+            received = true;
+            el.classList.toggle('file-drop-target-active', name === 'dragover');
+        };
+        document.documentElement.addEventListener(name, onFile);
+        el.dispatchEvent(event);
+        document.documentElement.removeEventListener(name, onFile);
+        return received;
+    }, type);
+    const hint = second.getByText('Drop files to upload to /logs');
+    await expect(hint).toBeHidden();
+    expect(await sendFileEvent('dragover')).toBe(true);
+    await expect(hint).toBeVisible();
+    expect(await sendFileEvent('drop')).toBe(true);
+    await expect(hint).toBeHidden();
     await second.evaluate(async el => {
         const { drop, progress } = (window as any).podFiles;
         const box = el.getBoundingClientRect();
@@ -1000,6 +1027,7 @@ test('Pod Files on a managed server keeps browsing and hides native transfers', 
     const browser = page.getByRole('region', { name: 'Files in default/example-pod' });
     await browser.getByText('info.txt').click();
     await expect(browser.getByRole('button', { name: 'Upload file' })).toHaveCount(0);
+    await expect(browser).not.toHaveAttribute('data-file-drop-target', '');
     await expect(browser.getByRole('button', { name: 'Download' })).toHaveCount(0);
     await expect(browser.getByRole('button', { name: 'New folder' })).toBeEnabled();
 });

@@ -400,6 +400,9 @@ select.workspace-control, select.data-field {
 .host-session > .session-target { background: color-mix(in srgb, #db902a 11%, var(--color-surface)); }
 
 .pod-files { overflow: auto; font-size: 12px; }
+/* Wails marks the active drop target for both native and DOM drags. */
+.pod-files > .pod-file-drop-hint { visibility: hidden; opacity: 0; }
+.pod-files.file-drop-target-active > .pod-file-drop-hint { visibility: visible; opacity: 1; }
 .pod-files .file-preview, .pod-files .file-history {
     flex: none; background: var(--workspace-hover); border-bottom: 1px solid var(--workspace-rule);
     padding: 6px 12px; color: var(--workspace-ink); overflow: auto; max-height: min(230px, 27vh);

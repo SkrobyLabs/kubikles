@@ -183,6 +183,20 @@ export async function desktop({ offscreen, built }, run) {
             await Events.Emit('kubikles:e2e', [['first', 'second']]);
             return await received;
         `), [['first', 'second']]);
+        // Exercise the WebView-to-Go drop handler before opening any file browser.
+        // No real files are needed and the test never starts a transfer.
+        assert.deepEqual(await evaluate(`
+            const { Events, Window } = window.kubikles.runtime;
+            const target = document.elementFromPoint(120, 100);
+            target.setAttribute('data-file-drop-target', '');
+            try {
+                const received = new Promise(resolve => Events.Once('kubikles:files-dropped', event => resolve(event.data)));
+                Window.HandlePlatformFileDrop(['one.txt', 'two.txt'], 120, 100);
+                return await received;
+            } finally {
+                target.removeAttribute('data-file-drop-target');
+            }
+        `), [120, 100, ['one.txt', 'two.txt']]);
         assert.equal(await evaluate('return await window.kubikles.app.IsDebugClusterEnabled()'), true);
         assert.equal(await evaluate(`
             const info = await window.kubikles.app.GetBulkInfo();
