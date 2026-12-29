@@ -4,6 +4,7 @@ import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { EventsOn } from 'wailsjs/runtime/runtime';
 import { getClientId } from '../lib/wailsjs-adapter/runtime/runtime';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
 import { CheckAIProvider, GetAIProviders, GetAIModels, SetAIBedrockConfig, SetVertexConfig, StartAISession, SendAIMessage, CancelAIRequest, ClearAISession, RestoreAISession, CloseAISession } from 'wailsjs/go/app/App';
 import { usePluginPanels } from '~/plugins/PluginHost';
 import { useK8s } from './K8sContext';
@@ -230,6 +231,16 @@ export const AIChatProvider: React.FC<AIChatProviderProps> = ({ children }) => {
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [conversationHistory, setConversationHistory] = useState<ConversationHistoryItem[]>(() => loadConversationHistory());
+
+    // Refresh the shared history without touching this window's active session.
+    useEffect(() => {
+        if (!desktopBridge()?.windows) return;
+        const sync = (event: StorageEvent) => {
+            if (event.key === HISTORY_STORAGE_KEY || event.key === null) setConversationHistory(loadConversationHistory());
+        };
+        window.addEventListener('storage', sync);
+        return () => window.removeEventListener('storage', sync);
+    }, []);
 
     const streamingMessageRef = useRef<string | null>(null);
     const autoExecutedNavRef = useRef<Set<string>>(new Set<any>());

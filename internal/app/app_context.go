@@ -40,6 +40,9 @@ func (a *App) SwitchContext(name string) error {
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")
 	}
+	if a.inContextWindow(name) {
+		return fmt.Errorf("redock %q before switching to it here", name)
+	}
 	oldContext := a.k8sClient.GetCurrentContext()
 	if err := a.k8sClient.SwitchContext(name); err != nil {
 		return err
@@ -50,7 +53,7 @@ func (a *App) SwitchContext(name string) error {
 	a.CancelConnectionTest()
 
 	// Stop non-KeepAlive port forwards from the departing context
-	if a.portForwardManager != nil {
+	if a.portForwardManager != nil && !a.inContextWindow(oldContext) {
 		debug.LogK8s("SwitchContext: Stopping port forwards for context", map[string]any{"context": oldContext})
 		a.portForwardManager.StopAllForContext(oldContext)
 	}
@@ -88,7 +91,7 @@ func (a *App) TestConnection(timeoutSeconds int) error {
 	if a.connTestCancel != nil {
 		a.connTestCancel()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
+	ctx, cancel := context.WithTimeout(a.lifetime(), time.Duration(timeoutSeconds)*time.Second)
 	a.connTestCancel = cancel
 	a.connTestMutex.Unlock()
 
@@ -164,6 +167,9 @@ func (a *App) CancelLinkProbes() {
 }
 
 func (a *App) DeleteContext(name string) error {
+	if a.inContextWindow(name) {
+		return fmt.Errorf("redock %q before removing it", name)
+	}
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")
 	}
@@ -171,6 +177,9 @@ func (a *App) DeleteContext(name string) error {
 }
 
 func (a *App) RenameContext(oldName, newName string) error {
+	if a.inContextWindow(oldName) || a.inContextWindow(newName) {
+		return fmt.Errorf("redock the context before renaming it")
+	}
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")
 	}
@@ -185,6 +194,9 @@ func (a *App) GetFullContextDetail(name string) (*k8s.FullContextDetail, error) 
 }
 
 func (a *App) UpdateContextDetail(name string, req k8s.ContextUpdateRequest) error {
+	if a.inContextWindow(name) {
+		return fmt.Errorf("redock %q before editing its connection", name)
+	}
 	if a.k8sClient == nil {
 		return fmt.Errorf("k8s client not initialized")
 	}

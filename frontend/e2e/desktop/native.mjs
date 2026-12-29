@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
-function prepare(home) {
+function prepare(home, fixturePort = 1) {
     const bundle = join(home, 'Kubikles UI Test.app');
     const contents = join(bundle, 'Contents');
     const bin = join(contents, 'MacOS', 'KubiklesUITest');
@@ -41,14 +41,14 @@ function prepare(home) {
     // client-go requires a valid file before it can switch to the in-memory context.
     writeFileSync(join(home, '.kube', 'config'), JSON.stringify({
         kind: 'Config', apiVersion: 'v1',
-        clusters: [{ name: 'offline', cluster: { server: 'http://127.0.0.1:1' } }],
+        clusters: [{ name: 'offline', cluster: { server: `http://127.0.0.1:${fixturePort}` } }],
         contexts: [{ name: 'offline', context: { cluster: 'offline', user: 'tester' } }],
         users: [{ name: 'tester', user: {} }], 'current-context': 'offline',
     }));
     return bin;
 }
 
-export async function desktop({ offscreen, built }, run) {
+export async function desktop({ offscreen, built, fixturePort }, run) {
     assert.equal(process.platform, 'darwin', 'Native snapshots currently require macOS');
     if (!built) execFileSync('make', ['frontend-build'], { cwd: root, stdio: 'inherit' });
     const home = mkdtempSync(join(tmpdir(), 'kubikles-ui-'));
@@ -63,29 +63,32 @@ export async function desktop({ offscreen, built }, run) {
         if (!res.ok) throw Error(`${path} failed (${res.status}) ${await res.text()}`);
         return res.json();
     };
-    const evaluate = async (body, timeout = 8000) => {
-        const result = await post(`/eval?timeoutMs=${timeout}`, body, timeout + 1000);
+    const evaluate = async (body, timeout = 8000, target = 'main') => {
+        const result = await post(`/eval?timeoutMs=${timeout}&window=${target}`, body, timeout + 1000);
         if (!result.ok) throw Error(`${result.error}\n${body.slice(0, 240)}`);
         return result.value;
     };
-    const until = async (expression, timeout = 12000) => {
+    let virtualFrames = '';
+    const until = async (expression, timeout = 12000, target = 'main') => {
         const deadline = Date.now() + timeout;
         let last;
         let checkedVisibility = false;
         do {
             if (child.exitCode !== null || child.signalCode) throw Error('The test window closed early');
             try {
-                const value = await evaluate(`return Boolean(${expression})`, 1000);
+                const frame = offscreen && target === 'secondary'
+                    ? `if (!window.testFrame) { ${virtualFrames} } window.testFrame();` : '';
+                const value = await evaluate(`${frame} return Boolean(${expression})`, 1000, target);
                 if (value) return value;
                 if (!offscreen && !checkedVisibility && deadline - Date.now() < timeout - 1500) {
                     // An occluded WKWebView pauses requestAnimationFrame and virtual rows.
-                    await evaluate('if (document.hidden) await window.kubikles.runtime.Window.Show()');
+                    await evaluate('if (document.hidden) await window.kubikles.runtime.Window.Show()', 8000, target);
                     checkedVisibility = true;
                 }
             } catch (err) { last = err; } // WebKit can still be starting or reloading.
             await wait(100);
         } while (Date.now() < deadline);
-        const state = await evaluate('return [document.visibilityState, document.querySelector("h1")?.textContent, document.querySelectorAll("tr[data-index]").length]', 500).catch(() => []);
+        const state = await evaluate('return [document.visibilityState, document.querySelector("h1")?.textContent, document.querySelectorAll("tr[data-index]").length]', 500, target).catch(() => []);
         throw Error(`Timed out waiting for ${expression} (window, page, rows: ${state}) ${last ?? ''}`);
     };
     const trusted = { click: 0, hover: 0 };
@@ -152,7 +155,7 @@ export async function desktop({ offscreen, built }, run) {
         return offscreen ? frame : { ...frame, trusted: { ...trusted } };
     };
     try {
-        const executable = prepare(home);
+        const executable = prepare(home, fixturePort);
         child = spawn(executable, [], {
             cwd: home, stdio: ['ignore', 'pipe', 'pipe'],
             env: {
@@ -209,9 +212,9 @@ export async function desktop({ offscreen, built }, run) {
         if (offscreen) {
             // WKWebView suspends animation frames while occluded. Drive only this
             // disposable test page's clock and visibility to exercise virtual lists.
-            await evaluate(`
-                // Ordering the only window out can trigger AppKit termination.
-                await window.kubikles.runtime.Application.Hide();
+            // Ordering the only window out can trigger AppKit termination.
+            await evaluate('await window.kubikles.runtime.Application.Hide()');
+            virtualFrames = `
                 const style = document.createElement('style');
                 style.textContent = '*,::before,::after {transition: none !important}';
                 document.head.append(style);
@@ -226,7 +229,8 @@ export async function desktop({ offscreen, built }, run) {
                 };
                 Object.defineProperties(document, { hidden: { value: false }, visibilityState: { value: 'visible' } });
                 document.dispatchEvent(new Event('visibilitychange'));
-            `);
+            `;
+            await evaluate(virtualFrames);
             let busy = false;
             frames = setInterval(async () => {
                 if (busy) return;
@@ -246,7 +250,7 @@ export async function desktop({ offscreen, built }, run) {
         await pointer('click', `[...document.querySelectorAll('.workspace-sidebar [role=option]')].find(el => el.innerText.trim() === 'debug-cluster')`);
         await until('(await window.kubikles.app.GetCurrentContext()) === "debug-cluster"');
         await until('document.querySelector(".resource-body tr[data-index] td[data-field=name]")?.textContent.includes("debug-node-")', 20000);
-        await run({ evaluate, until, snapshot, click: expr => pointer('click', expr), hover: expr => pointer('hover', expr) });
+        await run({ home, evaluate, until, snapshot, click: expr => pointer('click', expr), hover: expr => pointer('hover', expr) });
     } catch (err) {
         console.error(logs.slice(-1500));
         throw err;

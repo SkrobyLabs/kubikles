@@ -1,24 +1,34 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useK8s, useK8sActions } from './K8sContext';
+import { useNotification } from './NotificationContext';
+import { desktopBridge, type WindowTab } from '~/lib/wailsjs-adapter/desktop';
+import { EventsOn } from 'wailsjs/runtime/runtime';
 import { readStartup, startupTabs, startupTabsKey, storeStartup } from '~/utils/startup';
 import { useUI } from './UIContext';
 import { contextColor, neighbourAfterClose, type ContextTab } from '../utils/contextTabs';
 
-// Context tabs keep several Kubernetes contexts open at once. Kubikles still has one
-// current context: activating a tab switches to the tab's context and restores its view.
+// Context tabs keep several Kubernetes contexts open at once. Each window has one
+// current context. Activating a docked tab switches to it and restores its view.
 // The active tab follows the current context and the active view, so switches made
 // elsewhere (links, command palette) keep the tabs consistent.
 
 interface ContextTabsValue {
     tabs: ContextTab[];
+    /** Preserve the position of detached tabs for the next launch. */
+    allTabs: ContextTab[];
     activeTabId: string | null;
-    /** True with two or more tabs: the tab strip and the context colours show. */
+    /** True when at least two tabs are docked in this window. */
     isMulti: boolean;
     /** Dropdown selection. `add` opens a new tab. An already open context activates its tab. */
     selectContext: (context: string, add: boolean) => void;
     activateTab: (id: string) => void;
     closeTab: (id: string) => void;
-    /** The colour of a context, or null with one tab. */
+    /** Only set in a window dedicated to a single context. */
+    windowContext?: string;
+    detachedTabs: ContextTab[];
+    openWindow?: (context: string) => void;
+    redock?: (context: string) => void;
+    /** Context colours distinguish both docked tabs and separate windows. */
     colorOf: (context: string | null | undefined) => string | null;
 }
 
@@ -37,24 +47,25 @@ export const useContextTabs = (): ContextTabsValue => {
 
 export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?: boolean }> = ({ children, restore = false }) => {
     const { currentContext, contexts } = useK8s();
-    const [saved] = useState(() => restore ? readStartup(startupTabsKey) : []);
+    const { windows, tab: detached } = desktopBridge() ?? {};
+    const { addNotification } = useNotification();
+    const [saved] = useState(() => !detached && restore ? readStartup(startupTabsKey) : []);
     const { switchContext } = useK8sActions();
     const { activeView, setActiveView } = useUI();
 
     const [state, setStateRaw] = useState<TabsState>({ tabs: [], activeId: null });
     const stateRef = useRef(state);
-    stateRef.current = state;
+    // Multiple native notifications can arrive in one React batch. Resolve
+    // the next operation against the latest transition, even before paint.
     const setState = useCallback((update: (prev: TabsState) => TabsState) => {
-        setStateRaw(prev => {
-            const next = update(prev);
-            stateRef.current = next;
-            return next;
-        });
+        const next = update(stateRef.current);
+        stateRef.current = next;
+        setStateRaw(next);
     }, []);
     const activeViewRef = useRef(activeView);
     activeViewRef.current = activeView;
     const nextIdRef = useRef(1);
-    const newId = () => `ctx-tab-${nextIdRef.current++}`;
+    const newId = useCallback(() => `ctx-tab-${nextIdRef.current++}`, []);
 
     // The active tab follows the current context. A context open in another tab activates that tab.
     useEffect(() => {
@@ -72,9 +83,10 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?
                 tabs: prev.tabs.map(tab => tab.id === prev.activeId ? { ...tab, context: currentContext } : tab),
             };
         });
-    }, [currentContext, contexts, saved, setState]);
+    }, [currentContext, contexts, saved, setState, newId]);
 
     useEffect(() => {
+        if (detached) return;
         if (!restore) {
             storeStartup(startupTabsKey, []);
             return;
@@ -83,7 +95,7 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?
         if (!currentContext || !state.tabs.some(t => t.id === state.activeId && t.context === currentContext)) return;
         storeStartup(startupTabsKey, state.tabs.map(({ context, view }) => ({ context, view })));
         try { localStorage.setItem('kubikles_last_context', currentContext); } catch { /* Local storage unavailable. */ }
-    }, [currentContext, restore, state]);
+    }, [currentContext, restore, state, detached]);
 
     // The active tab follows the active view.
     useEffect(() => {
@@ -94,19 +106,88 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?
         });
     }, [activeView, state.activeId, setState]);
 
-    const activateTab = useCallback((id: string) => {
+    const reportWindowError = useCallback((error: unknown) => {
+        addNotification({ type: 'error', title: 'Context window', message: error instanceof Error ? error.message : String(error) });
+    }, [addNotification]);
+
+    const activate = useCallback(async (tab: ContextTab) => {
         const { tabs, activeId } = stateRef.current;
-        const tab = tabs.find(t => t.id === id);
         const previous = tabs.find(t => t.id === activeId);
-        if (!tab || id === activeId) return;
-        setState(prev => ({ ...prev, activeId: id }));
+        if (tab.id === activeId) return true;
+        setState(prev => ({ ...prev, activeId: tab.id }));
         setActiveView(tab.view);
-        void switchContext(tab.context).then(result => {
-            if (result.ok || stateRef.current.activeId !== id || !previous) return;
+        const result = await switchContext(tab.context);
+        if (!result.ok && previous) {
+            if (stateRef.current.activeId !== tab.id) return false;
             setState(prev => ({ ...prev, activeId: previous.id }));
             setActiveView(previous.view);
-        });
+        }
+        return result.ok;
     }, [setState, setActiveView, switchContext]);
+
+    const opening = useRef(false);
+    const activateTab = useCallback((id: string) => {
+        const tab = stateRef.current.tabs.find(t => t.id === id);
+        if (tab && !tab.detached && !opening.current) void activate(tab);
+    }, [activate]);
+
+    // Native close and explicit redock both return the last view. A reload
+    // of the main webview must also recover windows opened before it mounted.
+    const initialized = !!state.activeId;
+    useEffect(() => {
+        if (!windows || detached || !initialized) return;
+        let live = true;
+        const changed = new Set<string>();
+        const sync = (data: WindowTab, inWindow: boolean, select = false) => {
+            const existing = stateRef.current.tabs.find(t => t.context === data.context);
+            const tab = { ...data, id: existing?.id ?? newId(), detached: inWindow };
+            setState(prev => ({
+                ...prev,
+                tabs: existing ? prev.tabs.map(t => t === existing ? tab : t) : [...prev.tabs, tab],
+            }));
+            if (select) void activate(tab).then(ok => {
+                if (!ok) reportWindowError(`Returned ${tab.context} to the tab strip but could not switch to it.`);
+            });
+        };
+        const opened = EventsOn('context-window:opened', (tab: WindowTab) => {
+            changed.add(tab.context);
+            sync(tab, true);
+        });
+        const closed = EventsOn('context-window:closed', (tab: WindowTab, select: boolean) => {
+            changed.add(tab.context);
+            sync(tab, false, select);
+        });
+        void windows.List().then(tabs => {
+            if (live) for (const tab of tabs ?? []) if (!changed.has(tab.context)) sync(tab, true);
+        }).catch(reportWindowError);
+        return () => { live = false; opened(); closed(); };
+    }, [windows, detached, initialized, newId, activate, setState, reportWindowError]);
+
+    const openWindow = useCallback(async (context: string) => {
+        if (!windows || detached || opening.current) return;
+        const { tabs, activeId } = stateRef.current;
+        const owner = tabs.find(t => t.context === context);
+        const movingActive = owner?.id === activeId;
+        const neighbour = movingActive ? neighbourAfterClose(tabs.filter(t => !t.detached), owner.id) : null;
+        if (movingActive && !neighbour) return;
+        opening.current = true;
+        try {
+            await windows.Open({ context, view: owner?.view ?? activeViewRef.current });
+            if (neighbour && stateRef.current.activeId === owner?.id && !await activate(neighbour)) {
+                // The main client could not leave this context. Undo the move.
+                await windows.Redock(context);
+                reportWindowError(`Could not switch to ${neighbour.context}. Kept ${context} here.`);
+            }
+        } catch (error) {
+            reportWindowError(error);
+        } finally {
+            opening.current = false;
+        }
+    }, [windows, detached, activate, reportWindowError]);
+
+    const redock = useCallback((context: string) => {
+        void windows?.Redock(context).catch(reportWindowError);
+    }, [windows, reportWindowError]);
 
     const addTab = useCallback((context: string) => {
         const previousId = stateRef.current.activeId;
@@ -119,30 +200,34 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?
                 activeId: prev.activeId === tab.id ? previousId : prev.activeId,
             }));
         });
-    }, [setState, switchContext]);
+    }, [setState, switchContext, newId]);
 
     const selectContext = useCallback((context: string, add: boolean) => {
+        if (detached || opening.current) return;
         const owner = stateRef.current.tabs.find(tab => tab.context === context);
-        if (owner) {
+        if (owner?.detached) {
+            void openWindow(context);
+        } else if (owner) {
             activateTab(owner.id);
         } else if (add) {
             addTab(context);
         } else {
             void switchContext(context);
         }
-    }, [activateTab, addTab, switchContext]);
+    }, [activateTab, addTab, switchContext, openWindow, detached]);
 
     const closeTab = useCallback((id: string) => {
         const { tabs, activeId } = stateRef.current;
-        if (tabs.length <= 1) return;
+        const docked = tabs.filter(tab => !tab.detached);
+        if (opening.current || docked.length <= 1) return;
         const index = tabs.findIndex(t => t.id === id);
-        if (index < 0) return;
+        if (index < 0 || tabs[index].detached) return;
         const closing = tabs[index];
         if (id !== activeId) {
             setState(prev => ({ ...prev, tabs: prev.tabs.filter(t => t.id !== id) }));
             return;
         }
-        const neighbour = neighbourAfterClose(tabs, id)!;
+        const neighbour = neighbourAfterClose(docked, id)!;
         setState(prev => ({ tabs: prev.tabs.filter(t => t.id !== id), activeId: neighbour.id }));
         setActiveView(neighbour.view);
         void switchContext(neighbour.context).then(result => {
@@ -157,21 +242,29 @@ export const ContextTabsProvider: React.FC<{ children: React.ReactNode; restore?
         });
     }, [setState, setActiveView, switchContext]);
 
-    const isMulti = state.tabs.length > 1;
+    const tabs = useMemo(() => state.tabs.filter(t => !t.detached || t.id === state.activeId), [state]);
+    const detachedTabs = useMemo(() => state.tabs.filter(t => t.detached), [state.tabs]);
+    const isMulti = tabs.length > 1;
+    const showColors = !!detached || state.tabs.length > 1;
     const colorOf = useCallback(
-        (context: string | null | undefined) => (isMulti && context ? contextColor(context) : null),
-        [isMulti],
+        (context: string | null | undefined) => (showColors && context ? contextColor(context) : null),
+        [showColors],
     );
 
     const value = useMemo<ContextTabsValue>(() => ({
-        tabs: state.tabs,
+        tabs,
+        allTabs: state.tabs,
+        windowContext: detached?.context,
+        detachedTabs,
+        openWindow: windows && !detached ? openWindow : undefined,
+        redock: windows ? redock : undefined,
         activeTabId: state.activeId,
         isMulti,
         selectContext,
         activateTab,
         closeTab,
         colorOf,
-    }), [state, isMulti, selectContext, activateTab, closeTab, colorOf]);
+    }), [tabs, detachedTabs, windows, detached, openWindow, redock, state, isMulti, selectContext, activateTab, closeTab, colorOf]);
 
     return <ContextTabsContext.Provider value={value}>{children}</ContextTabsContext.Provider>;
 };

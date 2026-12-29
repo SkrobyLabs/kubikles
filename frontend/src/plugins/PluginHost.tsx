@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Finding } from '~/hooks/useIssueDetector';
-import { SetPluginEnabled, SetPluginPermission } from 'wailsjs/go/app/App';
+import { GetPlugins, SetPluginEnabled, SetPluginPermission } from 'wailsjs/go/app/App';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
+import { EventsOn } from 'wailsjs/runtime/runtime';
 import { PluginBoundary } from './PluginBoundary';
 import { pluginCatalog } from './catalog';
 import { loadPluginRuntime, type PluginRuntime, type PluginStatus } from './runtime';
@@ -42,6 +44,17 @@ export const usePluginPanels = () => {
 
 export function PluginHost({ runtime, children }: { runtime: PluginRuntime; children: ReactNode }) {
     const [current, setCurrent] = useState(runtime);
+    useEffect(() => {
+        if (!desktopBridge()?.tab) return;
+        let revision = 0;
+        const off = EventsOn('plugins:changed', () => {
+            const latest = ++revision;
+            void loadPluginRuntime(GetPlugins, pluginCatalog, runtime).then(next => {
+                if (latest === revision) setCurrent(next);
+            }).catch(error => console.error('Refreshing window plugins', error));
+        });
+        return () => { revision++; off(); };
+    }, [runtime]);
     const busy = useRef(false);
     const [saving, setSaving] = useState<string | null>(null);
     const [error, setError] = useState<Preferences['error']>(null);

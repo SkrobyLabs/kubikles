@@ -1,4 +1,5 @@
 import StartupContext from '~/components/layout/StartupContext';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
 import { clearResourceSnapshots } from '~/utils/resourceSnapshots';
 import { savedNamespaces } from '~/utils/contextTabs';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -347,6 +348,8 @@ const pruneSelectedNamespaces = (selected: string[], available: string[]): strin
 };
 
 export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?: boolean }> = ({ children, chooseOnLaunch = false }) => {
+    const detached = desktopBridge()?.tab;
+    const showPicker = chooseOnLaunch && !detached;
     const [contexts, setContexts] = useState<string[]>([]);
     const [currentContext, setCurrentContext] = useState<string>('');
     const currentContextRef = useRef<string>(''); // Ref for event handlers to avoid stale closures
@@ -480,13 +483,13 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
 
     // Update context access time (call when switching to a context)
     const updateContextAccessTime = useCallback((ctx: string): void => {
-        if (!ctx) return;
+        if (!ctx || detached) return;
         setContextAccessTimes(prev => {
             const updated = { ...prev, [ctx]: Date.now() };
             localStorage.setItem(CONTEXT_ACCESS_TIMES_KEY, JSON.stringify(updated));
             return updated;
         });
-    }, []);
+    }, [detached]);
 
     // Sorted contexts: by last accessed (descending), then by name
     const sortedContexts = useMemo(() => {
@@ -512,13 +515,13 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
             const sortedList = (list || []).sort((a, b) => a.localeCompare(b));
             setContexts(sortedList);
 
-            if (chooseOnLaunch && !currentContextRef.current && sortedList.length > 0) {
+            if (showPicker && !currentContextRef.current && sortedList.length > 0) {
                 setIsConnecting(false);
                 return;
             }
 
             // Check if there's a saved context preference
-            const savedContext = localStorage.getItem('kubikles_last_context');
+            const savedContext = detached ? null : localStorage.getItem('kubikles_last_context');
             Logger.debug("Context restoration check", {
                 savedContext,
                 currentKubectlContext: curr,
@@ -564,7 +567,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
             setIsConnecting(false);
         }
         // Note: isConnecting will be cleared by the data loading effect after connection test
-    }, [updateContextAccessTime, chooseOnLaunch]);
+    }, [updateContextAccessTime, showPicker, detached]);
 
     // Lightweight refresh that only updates if contexts changed (avoids UI flicker)
     const refreshContextsIfChanged = useCallback(async (): Promise<void> => {
@@ -728,6 +731,9 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
             Logger.info("Switching context...", { from: currentContext, to: newContext }, 'k8s');
 
             if (newContext === currentContext) return { ok: true };
+            if (detached && newContext !== detached.context) {
+                return { ok: false, error: 'Redock this context to switch to another cluster.' };
+            }
             await runContextSwitchTransaction({
                 currentContext,
                 nextContext: newContext,
@@ -745,7 +751,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
                     setSelectedNamespaces(['*']);
                     setCurrentContext(newContext);
                     updateContextAccessTime(newContext);
-                    localStorage.setItem('kubikles_last_context', newContext);
+                    if (!detached) localStorage.setItem('kubikles_last_context', newContext);
                     Logger.debug("Context switched, data loading will follow", { context: newContext }, 'k8s');
                 },
             });
@@ -754,7 +760,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
             Logger.error("Failed to switch context", err, 'k8s');
             return { ok: false, error: String(err?.message ?? err) };
         }
-    }, [currentContext, updateContextAccessTime]);
+    }, [currentContext, updateContextAccessTime, detached]);
 
     // Initial Load
     useEffect(() => {
@@ -833,21 +839,21 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
         };
 
         loadNamespacesAndRestoreState();
-        localStorage.setItem('kubikles_context', currentContext);
+        if (!detached) localStorage.setItem('kubikles_context', currentContext);
 
         // Cleanup: mark this effect as cancelled if context changes
         return () => {
             cancelled = true;
         };
-    }, [currentContext, retryToken, loadNamespaces]);
+    }, [currentContext, retryToken, loadNamespaces, detached]);
 
     // Save namespaces when they change (but not while loading)
     useEffect(() => {
-        if (currentContext && !isLoadingNamespaces) {
+        if (currentContext && readyContext === currentContext && !isLoadingNamespaces) {
             saveContextState(currentContext, selectedNamespaces);
             Logger.debug("Namespaces changed", { context: currentContext, namespaces: selectedNamespaces }, 'k8s');
         }
-    }, [currentContext, selectedNamespaces, isLoadingNamespaces]);
+    }, [currentContext, readyContext, selectedNamespaces, isLoadingNamespaces]);
 
     // Listen for watcher error and status events
     useEffect(() => {
@@ -1178,7 +1184,7 @@ export const K8sProvider: React.FC<{ children: React.ReactNode; chooseOnLaunch?:
         return out as K8sActions;
     }, []);
 
-    if (chooseOnLaunch && !currentContext && contexts.length > 0 && !connectionError) {
+    if (showPicker && !currentContext && contexts.length > 0 && !connectionError) {
         return <StartupContext contexts={contexts} choose={switchContext} />;
     }
 

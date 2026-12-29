@@ -70,7 +70,7 @@ func (a *App) isServerMode() bool {
 }
 
 // GetBulkInfo returns the bulk transport descriptor. The token is generated
-// once per process with crypto/rand and withheld while the transport is
+// once per workspace with crypto/rand and withheld while the transport is
 // disabled (setting bulkTransport=off or env KUBIKLES_DISABLE_BULK=1).
 func (a *App) GetBulkInfo() BulkInfo {
 	info := BulkInfo{
@@ -138,7 +138,7 @@ func (a *App) BulkBenchIPC(objects int) []map[string]interface{} {
 func (a *App) newBulkHandler(compress bool, allowHost func(string) bool) http.Handler {
 	return bulk.NewHandler(bulk.Deps{
 		Caller: NewAppMethodCaller(a),
-		// The token is fixed per process; a disabled transport hides it from
+		// The token is fixed per workspace. A disabled transport hides it from
 		// GetBulkInfo, so clients cannot authenticate.
 		Token:     a.bulk.ensureToken(),
 		AllowHost: allowHost,

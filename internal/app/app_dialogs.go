@@ -16,7 +16,7 @@ import (
 
 // ConfirmDialog shows a confirmation dialog and returns true if the user confirms
 func (a *App) ConfirmDialog(title, message string) bool {
-	return a.desktop != nil && a.desktop.confirm(title, message)
+	return a.desktop != nil && a.desktop.confirm(title, message, "Delete")
 }
 
 func (a *App) SaveLogFile(content string) error {

@@ -5,6 +5,7 @@ const harness = vi.hoisted(() => ({
     stateIndex: 0, refIndex: 0,
 }));
 const api = vi.hoisted(() => ({
+    ListContexts: vi.fn(), GetCurrentContext: vi.fn(),
     SwitchContext: vi.fn(), ListNamespacesForContext: vi.fn(), StartAutoStartPortForwards: vi.fn().mockResolvedValue(undefined), SubscribeResourceWatcher: vi.fn(), UnsubscribeWatcher: vi.fn(),
 }));
 const events = vi.hoisted(() => new Map<string, (event: any) => void>());
@@ -31,11 +32,11 @@ vi.mock('./NotificationContext', () => ({ useNotification: () => ({ addNotificat
 vi.mock('../utils/Logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 import { K8sProvider } from './K8sContext';
 
-function render() {
+function render(chooseOnLaunch = false) {
     harness.stateIndex = 0;
     harness.refIndex = 0;
     harness.effects = [];
-    return (K8sProvider({ children: null }) as any).props.value;
+    return (K8sProvider({ children: null, chooseOnLaunch }) as any).props.value;
 }
 function effectContaining(text: string) {
     return harness.effects.find(effect => effect.toString().includes(text))!();
@@ -118,6 +119,41 @@ describe('namespace selector freshness', () => {
 });
 
 describe('initial namespace loading', () => {
+    it('loads a detached context without the startup picker or the main window’s last context', async () => {
+        vi.stubGlobal('window', { kubikles: { tab: { context: 'cluster-b', view: 'pods' } } });
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => key === 'kubikles_last_context' ? 'cluster-a' :
+                key === 'kubikles_state_cluster-b' ? JSON.stringify({ namespaces: ['default'] }) : null,
+            setItem: vi.fn(),
+        });
+        harness.states[1] = '';
+        harness.refs[0].current = '';
+        api.ListContexts.mockResolvedValue(['cluster-a', 'cluster-b']);
+        api.GetCurrentContext.mockResolvedValue('cluster-b');
+        await render(true).refreshContexts();
+        expect(render(true).currentContext).toBe('cluster-b');
+        expect(render(true).selectedNamespaces).toEqual(['default']);
+        expect(await render(true).switchContext('cluster-a')).toMatchObject({ ok: false });
+        expect(api.SwitchContext).not.toHaveBeenCalled();
+        expect(localStorage.setItem).not.toHaveBeenCalled();
+    });
+
+    it('does not replace a returning tab’s namespace selection before the list loads', async () => {
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => key === 'kubikles_state_cluster-a' ? JSON.stringify({ namespaces: ['default'] }) : null,
+            setItem: vi.fn(),
+        });
+        render();
+        effectContaining('saveContextState');
+        expect(localStorage.setItem).not.toHaveBeenCalled();
+        const cleanup = effectContaining('loadNamespacesAndRestoreState');
+        for (let i = 0; i < 12; i++) await Promise.resolve();
+        expect(render().selectedNamespaces).toEqual(['default']);
+        effectContaining('saveContextState');
+        expect(localStorage.setItem).toHaveBeenCalledWith('kubikles_state_cluster-a', JSON.stringify({ namespaces: ['default'] }));
+        cleanup();
+    });
+
     it('starts the namespace request directly and keeps loading visible until completion', async () => {
         let finish!: (value: any) => void;
         api.ListNamespacesForContext.mockReturnValue(new Promise(resolve => { finish = resolve; }));

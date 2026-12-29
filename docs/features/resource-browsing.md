@@ -3,7 +3,7 @@
 
 ## What it does
 
-Browse one Kubernetes context at a time, or keep several open in context tabs. Resource tabs belong to their context, and a failed switch keeps the previous connection active. An empty namespace selection shows all namespaces available to you. Search, sort and filter the table, inspect YAML, or act on a resource. Supported custom resources also offer maintenance actions with a preview of the targets. See [Operator actions](../operator-actions.md).
+Keep several Kubernetes contexts open in tabs, or compare live clusters side by side in separate desktop windows. Resource tabs belong to their context, and a failed switch keeps the previous connection active. An empty namespace selection shows all namespaces available to you. Search, sort and filter the table, inspect YAML, or act on a resource. Supported custom resources also offer maintenance actions with a preview of the targets. See [Operator actions](../operator-actions.md).
 
 Coverage spans the resource families an operator reaches for daily: workloads
 (pods, deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs),
@@ -19,8 +19,17 @@ endpoints), RBAC, and arbitrary custom resources via their CRDs.
 - Selecting a context that is already open in a context tab activates that tab.
 - Each context tab keeps its view. The namespace selection is kept per context. Activating a tab switches to its context and view.
 - With two or more context tabs, a tab strip above the main area shows each tab's colour dot, context name and view, with a close button. The active context's colour marks the left edge of the sidebar, and each bottom tab has a marker in its context's colour. The colour comes from the context name, so a context always gets the same colour.
-- Closing the active context tab activates its left neighbour, or the right one if there is none. With one context tab, the tab strip and the colours are hidden.
-- Kubikles still has one current context: only the active tab is connected and live. After a restart, Kubikles opens one context tab with the last context and view.
+- Closing the active context tab activates its left neighbour, or the right one if there is none. Each window has one active context with live updates.
+
+### Desktop context windows
+
+1. In the main window, open the context dropdown and click the **Open in new window** arrow beside another context. To move an existing tab, click **Move to new window** on the tab. Keep at least one tab in the main window.
+2. Resize or tile the windows using your desktop controls. Each window has its own resource view, namespace selection and live updates. Selecting a context that already has a window focuses it.
+3. Use **Redock** to bring the context back and select its tab. Closing the extra window with the system close button returns the tab in the background. **Manage contexts** in the main window also offers **Focus window** and **Redock**.
+
+The tab keeps its view and namespace selection. Terminal sessions, log streams and open detail panels stay with their window. Save any edits before closing a window. Redock to switch or edit its connection.
+
+Companion runs once and follows the main window's context. Manage Companion, ingress forwarding, the embedded browser and plugins from the main window. Closing the main window quits the desktop app. With tab restoration enabled, contexts reopen as tabs on the next launch.
 
 ## Why it exists
 

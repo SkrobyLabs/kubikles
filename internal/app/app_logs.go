@@ -150,7 +150,7 @@ func (a *App) StartAllContainersLogStream(namespace, podName string, containerNa
 	debug.LogK8s("StartAllContainersLogStream", map[string]interface{}{"streamID": streamID, "containers": containerNames})
 
 	// Create a cancellable context for this stream
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.lifetime())
 
 	// Store the cancel function
 	a.logStreamsMutex.Lock()
@@ -286,7 +286,7 @@ func (a *App) StartAllPodsLogStream(namespace string, pods []PodContainerPair, a
 		k8sPods[i] = k8s.PodContainerPair{PodName: p.PodName, ContainerNames: p.ContainerNames}
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.lifetime())
 
 	a.logStreamsMutex.Lock()
 	a.logStreams[streamID] = cancel
@@ -342,7 +342,7 @@ func (a *App) StartLogStream(namespace, podName, containerName string, timestamp
 	debug.LogK8s("StartLogStream", map[string]interface{}{"streamID": streamID})
 
 	// Create a cancellable context for this stream
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.lifetime())
 
 	// Store the cancel function
 	a.logStreamsMutex.Lock()

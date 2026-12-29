@@ -1,6 +1,6 @@
 import { GetContextDetails, IsDebugClusterEnabled } from 'wailsjs/go/app/App';
 import React, { useEffect, useRef, useState } from 'react';
-import { CommandLineIcon, FolderIcon, GlobeAltIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownLeftIcon, ArrowTopRightOnSquareIcon, CommandLineIcon, FolderIcon, GlobeAltIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useContextTabs, useK8s, useUI } from '~/context';
 import { isNamespacedView, viewLabel } from '~/lib/links/kinds';
 import { NavigationToggle } from './WorkspaceNavigation';
@@ -16,7 +16,7 @@ interface Props {
 }
 
 export default function ContextTabStrip({ navigation, onNavigation, onCommands, jumpShortcut }: Props) {
-    const { tabs, activeTabId, isMulti, activateTab, closeTab } = useContextTabs();
+    const { tabs, activeTabId, isMulti, activateTab, closeTab, openWindow, windowContext, redock } = useContextTabs();
     const { activeView } = useUI();
     const { currentContext, selectedNamespaces, connectionError, isConnecting, lastRefresh } = useK8s();
     const current = tabs.find(tab => tab.id === activeTabId);
@@ -87,12 +87,23 @@ export default function ContextTabStrip({ navigation, onNavigation, onCommands, 
                             <span className="context-swatch" style={{ backgroundColor: contextColor(tab.context) }} />
                             <span className="truncate">{tab.context}</span>
                             {debug && <strong>Simulation</strong>}
+                            {isMulti && openWindow && <button type="button" className="context-tab-undock"
+                                aria-label={`Move ${tab.context} to a new window`} title="Move to new window"
+                                tabIndex={active ? 0 : -1}
+                                onClick={event => { event.stopPropagation(); openWindow(tab.context); }}>
+                                <ArrowTopRightOnSquareIcon />
+                            </button>}
                             {isMulti && <span aria-hidden="true" className="context-tab-close"
                                 onClick={e => { e.stopPropagation(); closeTab(tab.id); }} title="Close context tab"><XMarkIcon /></span>}
                         </div>
                     );
                 })}
             </div>
+            {redock && windowContext && <button type="button" className="strip-button strip-redock no-drag"
+                aria-label={`Redock ${windowContext} in the main window`} title="Redock in main window"
+                onClick={() => redock(windowContext)}>
+                <ArrowDownLeftIcon /><span>Redock</span>
+            </button>}
             {isMulti && current && <button type="button" key={current.id} className="tab-key-close no-drag"
                 aria-label={`Close ${current.context}`} onClick={() => closeFromKeyboard(current.id)}>Close context</button>}
             <span className="context-scope" title={namespaced && !all ? selectedNamespaces.join(', ') : scope}>

@@ -119,8 +119,12 @@
 }
 .context-tab[data-simulation="true"] { background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-warning) 13%, transparent) 0 5px, transparent 5px 10px); }
 .context-tab strong { font-size: 10px; color: var(--color-warning); }
-.context-tab-close { color: var(--workspace-muted); padding: 2px; border-radius: 4px; }
-.context-tab-close svg { width: 14px; height: 14px; }
+.context-tab-close, .context-tab-undock { color: var(--workspace-muted); padding: 3px; border-radius: 4px; }
+.context-tab-close svg, .context-tab-undock svg { width: 14px; height: 14px; }
+.context-tab-undock { margin-right: -5px; }
+.context-tab-undock:hover, .context-strip .strip-redock:hover { color: var(--color-accent-text); background-color: var(--workspace-tint); }
+.context-strip .strip-redock { color: var(--color-accent-text); font-weight: 500; gap: 4px; }
+@container strip (max-width: 35em) { .strip-redock span { display: none; } }
 .context-strip .tab-key-close { color: var(--workspace-ink); }
 .context-swatch { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); flex: none; }
 .strip-button { gap: 7px; padding: 6px 8px; color: var(--workspace-ink); flex: none; border-radius: 5px; }

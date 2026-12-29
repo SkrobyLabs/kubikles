@@ -719,7 +719,7 @@ export function GetAvailablePort(preferred: number): $CancellablePromise<number>
 
 /**
  * GetBulkInfo returns the bulk transport descriptor. The token is generated
- * once per process with crypto/rand and withheld while the transport is
+ * once per workspace with crypto/rand and withheld while the transport is
  * disabled (setting bulkTransport=off or env KUBIKLES_DISABLE_BULK=1).
  */
 export function GetBulkInfo(): $CancellablePromise<$models.BulkInfo> {

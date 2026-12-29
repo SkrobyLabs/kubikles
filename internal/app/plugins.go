@@ -87,6 +87,9 @@ type pluginHost struct {
 	path    string
 	desktop bool
 	hooks   []pluginHooks
+	// Additional workspaces share the plugin catalog and live permissions.
+	// Only the main application owns the process-lifetime hooks.
+	workspaces map[*App]struct{}
 
 	// Process-lifetime hooks stay fixed. The mutex serializes preference
 	// commits, switches and access to the current live clients.
@@ -275,7 +278,52 @@ func (a *App) GetPlugins() []PluginStatus {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.snapshot()
+	statuses := h.snapshot()
+	if _, detached := h.workspaces[a]; detached {
+		// These contributions control process-wide services or local installs.
+		statuses = slices.DeleteFunc(statuses, func(s PluginStatus) bool {
+			return s.Local != nil || s.ID == companionPlugin.id || s.ID == ingressForwardingID || s.ID == embeddedBrowserPlugin.id
+		})
+		for i := range statuses {
+			if statuses[i].ReadOnlyReason == "" {
+				statuses[i].ReadOnlyReason = "Manage plugins in the main window"
+			}
+		}
+	}
+	return statuses
+}
+
+func (a *App) attachWorkspace(child *App) {
+	h := a.plugins
+	child.plugins = h
+	h.mu.Lock()
+	if h.workspaces == nil {
+		h.workspaces = make(map[*App]struct{})
+	}
+	h.workspaces[child] = struct{}{}
+	child.helmClient = a.helmClient
+	if a.issueDetector != nil {
+		child.startIssueDetector(a.issueDetector.dir, "", nil)
+		h.syncLocalPlugins(a)
+	}
+	h.mu.Unlock()
+	// AI tools and their output belong to the requesting Kubernetes client.
+	if a.aiManager != nil {
+		aiPlugin.start(child, nil)
+	}
+}
+
+func (a *App) detachWorkspace() {
+	h := a.plugins
+	h.mu.Lock()
+	delete(h.workspaces, a)
+	if a.issueDetector != nil {
+		a.issueDetector.cancel()
+	}
+	h.mu.Unlock()
+	if a.aiManager != nil {
+		a.aiManager.CloseAllSessions()
+	}
 }
 
 // Called with h.mu held. Never hand out a mutable permission map.
@@ -325,10 +373,19 @@ func (a *App) changePlugin(id, permission string, value bool) ([]PluginStatus, e
 	}
 	h.mu.Lock()
 	notifyMetrics := false
+	var updated []*App
 	defer func() {
 		h.mu.Unlock()
 		if notifyMetrics {
 			a.notifyMetricsChanged()
+		}
+		// Frontends fetch a fresh catalog in response. Never hold the host
+		// lock while delivering notifications to a webview.
+		for _, child := range updated {
+			if notifyMetrics {
+				child.notifyMetricsChanged()
+			}
+			child.emitEvent("plugins:changed")
 		}
 	}()
 	for i, status := range h.statuses {
@@ -392,10 +449,20 @@ func (a *App) changePlugin(id, permission string, value bool) ([]PluginStatus, e
 			h.applyLive(a, &status)
 		}
 		h.statuses[i] = status
+		notifyMetrics = id == prometheusPlugin.id || id == victoriaMetricsPlugin.id
+		for child := range h.workspaces {
+			child.helmClient = a.helmClient
+			if id == issueDetectorPlugin.id && (child.issueDetector != nil) != status.Active {
+				issueDetectorPlugin.switchLive(child, status.Active)
+			}
+			if notifyMetrics {
+				child.metrics.invalidate()
+			}
+			updated = append(updated, child)
+		}
 		h.syncLocalPlugins(a)
-		if id == prometheusPlugin.id || id == victoriaMetricsPlugin.id {
+		if notifyMetrics {
 			a.metrics.invalidate()
-			notifyMetrics = true
 		}
 		return h.snapshot(), nil
 	}

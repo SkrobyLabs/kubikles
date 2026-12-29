@@ -46,6 +46,8 @@ flowchart TB
 
 The desktop app uses Wails 3 to host the React interface in the operating system’s WebView. The [desktop host](../internal/app/desktop.go) registers the Go services and starts plugins before React reads the provider catalog. The [frontend adapters](../frontend/src/lib/wailsjs-adapter/) load the native runtime and generated bindings only in the desktop window.
 
+Each [additional context window](../internal/app/desktop_contexts.go) owns its Kubernetes client, watches, resource store, streams and bulk transport token. Wails identifies the calling window for binding calls. Resource events go directly to that window. The main window owns the plugin catalog, Companion listener, theme manager and port forwards for the entire process.
+
 Server mode serves the same interface over HTTP and delivers events over WebSocket. Both the desktop binary and the standalone headless server can host the browser interface. The headless server builds without Wails. The desktop binary also provides a separate stdio MCP mode. See [Server mode](server-mode.md) for deployment and access controls.
 
 ## How data flows

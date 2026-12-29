@@ -318,6 +318,11 @@ func (h *pluginHost) syncLocalPlugins(a *App) {
 	if s := a.issueDetector; s != nil && s.ruleSet != revisions.String() {
 		a.startIssueDetector(s.dir, revisions.String(), rules)
 	}
+	for child := range h.workspaces {
+		if s := child.issueDetector; s != nil && s.ruleSet != revisions.String() {
+			child.startIssueDetector(s.dir, revisions.String(), rules)
+		}
+	}
 }
 
 // The UI and HTTP adapters also reject these calls outside the desktop.

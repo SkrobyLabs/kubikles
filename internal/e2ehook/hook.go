@@ -8,7 +8,7 @@
 //
 // The macOS build also supports snapshot, click and hover. Use window points for x and y.
 //
-//	POST /eval            body of an async function
+//	POST /eval            body of an async function (optional ?window=secondary)
 //	                      {"ok":true,"value":...} or {"ok":false,"error":"..."}
 //	POST /window?op=...   hide | show | minimise | unminimise
 package e2ehook
@@ -87,6 +87,19 @@ func Register(host *application.App, window *application.WebviewWindow) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/eval", authed(func(w http.ResponseWriter, r *http.Request) {
+		var target application.Window = window
+		if r.URL.Query().Get("window") == "secondary" {
+			all := host.Window.GetAll()
+			if len(all) != 2 {
+				http.Error(w, "expected one secondary window", http.StatusConflict)
+				return
+			}
+			for _, win := range all {
+				if win != window {
+					target = win
+				}
+			}
+		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -103,7 +116,7 @@ func Register(host *application.App, window *application.WebviewWindow) {
 		id := b.next
 		b.pending[id] = ch
 		b.mu.Unlock()
-		window.ExecJS(fmt.Sprintf(
+		target.ExecJS(fmt.Sprintf(
 			"(async()=>{let r;try{r={ok:true,value:await (async()=>{%s\n})()}}catch(e){r={ok:false,error:String(e)+'\\n'+String(e?.stack||'')}}"+
 				"let s;try{s=JSON.stringify(r)}catch(e){s=JSON.stringify({ok:false,error:'unserialisable result: '+e})}"+
 				"window.kubikles.runtime.Call.ByName(\"kubikles/internal/e2ehook.E2EBridge.Result\",%d,s)})()", body, id))

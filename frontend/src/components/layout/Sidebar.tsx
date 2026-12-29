@@ -5,12 +5,14 @@ import { NavigationToggle, WorkspaceJump } from './WorkspaceNavigation';
 import { formatBuildVersion, type BuildVersion } from '~/utils/formatting';
 import appIcon from '~/assets/images/appicon.svg';
 import {
+    ArrowTopRightOnSquareIcon,
     ChevronDownIcon,
     ChevronRightIcon,
     PuzzlePieceIcon,
     WrenchScrewdriverIcon,
+    WindowIcon,
 } from '@heroicons/react/24/outline';
-import { useConfig, useK8s, useNotification } from '~/context';
+import { useConfig, useContextTabs, useK8s, useNotification } from '~/context';
 import { useMenuLayout } from '~/hooks/useMenuLayout';
 import { usePerformancePanel } from '~/hooks/usePerformancePanel';
 import { useDebugLogs } from '~/hooks/useDebugLogs';
@@ -63,6 +65,7 @@ export default function Sidebar({
     const { openPerformancePanel } = usePerformancePanel();
     const { toggleDebug } = useDebugLogs();
     const isServerMode = isInServerMode();
+    const { windowContext, openWindow, detachedTabs } = useContextTabs();
     const { addNotification } = useNotification();
     // Version info
     const [versionInfo, setVersionInfo] = useState<BuildVersion | null>(null);
@@ -267,21 +270,21 @@ export default function Sidebar({
             <div className="px-3 py-2 border-b border-border shrink-0">
                 <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                        Context
+                        {windowContext ? 'Window context' : 'Context'}
                     </label>
                     <div className="flex items-center gap-1">
                         <LinkBoundary><OpenLinkButton /></LinkBoundary>
-                        <button
+                        {!windowContext && <button
                             onClick={() => setShowContextManager(true)}
                             className="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
                             title="Manage contexts"
                         >
                             <WrenchScrewdriverIcon className="h-3.5 w-3.5" />
-                        </button>
+                        </button>}
                     </div>
                 </div>
                 <div {...contextLinkAttrs(currentContext)}>
-                    <SearchSelect
+                    {windowContext ? <div className="truncate text-sm" title={windowContext}>{windowContext}</div> : <SearchSelect
                         options={contexts}
                         value={currentContext}
                         onChange={handleContextChange}
@@ -291,7 +294,19 @@ export default function Sidebar({
                         optionAttributes={contextOptionAttributes}
                         onModifierSelect={onContextAdd ?? null}
                         modifierHint="Open in a new context tab"
-                    />
+                        renderOption={openWindow ? (name: string, selected, close) => {
+                            const inWindow = detachedTabs.some(tab => tab.context === name);
+                            const Icon = inWindow ? WindowIcon : ArrowTopRightOnSquareIcon;
+                            return <>
+                                <span className="flex-1 min-w-0 break-words">{name}</span>
+                                {!selected && <span className="p-1 -my-1 rounded text-gray-400 hover:text-primary hover:bg-primary/10"
+                                    title={inWindow ? 'Focus window' : 'Open in new window'}
+                                    onClick={event => { event.stopPropagation(); close(); openWindow(name); }}>
+                                    <Icon className="h-4 w-4" />
+                                </span>}
+                            </>;
+                        } : null}
+                    />}
                 </div>
             </div>
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExclamationTriangleIcon, ArrowPathIcon, ClipboardIcon } from '@heroicons/react/24/outline';
-import { useK8s, useUI } from '~/context';
+import { useContextTabs, useK8s, useUI } from '~/context';
 import type { FrozenList } from '~/context/MainListContext';
 import { diagnosticText, failureStage } from '~/utils/diagnosticText';
 import { viewLabel } from '~/lib/links/kinds';
@@ -18,6 +18,7 @@ interface Props {
 export default function ConnectionError({ error, onRetry, isRetrying, snapshot }: Props) {
     const { currentContext, refreshContextsIfChanged, selectedNamespaces } = useK8s();
     const { activeView } = useUI();
+    const { windowContext, redock } = useContextTabs();
     const [manager, setManager] = useState(false);
     const [copy, setCopy] = useState('Copy error');
     const [now, setNow] = useState(Date.now);
@@ -43,7 +44,9 @@ export default function ConnectionError({ error, onRetry, isRetrying, snapshot }
         <div className="inspection-line">
             <ExclamationTriangleIcon className="h-5 w-5 inspection-warning"/>
             <h3>Disconnected · {currentContext || 'No context'}</h3>
-            <button className="workspace-control" onClick={() => setManager(true)}>Switch context</button>
+            {windowContext
+                ? <button className="workspace-control" onClick={() => redock?.(windowContext)}>Redock in main window</button>
+                : <button className="workspace-control" onClick={() => setManager(true)}>Switch context</button>}
             <button className="workspace-control primary" disabled={isRetrying} onClick={() => {
                 setStarted(Date.now()); setAttempt(n => n + 1); onRetry();
             }}><ArrowPathIcon className={`h-4 w-4 ${isRetrying ? 'animate-spin' : ''}`}/>{isRetrying ? 'Retrying…' : 'Retry Connection'}</button>

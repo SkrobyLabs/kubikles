@@ -33,7 +33,7 @@ export default function SearchSelect({
     multiSelect?: boolean;
     getOptionValue?: ((option: any) => string) | null;
     getOptionLabel?: ((option: any) => string) | null;
-    renderOption?: ((option: any, isSelected: boolean) => React.ReactNode) | null;
+    renderOption?: ((option: any, isSelected: boolean, close: () => void) => React.ReactNode) | null;
     disabled?: boolean;
     onOpen?: (() => void | Promise<void>) | null;
     preserveOrder?: boolean;
@@ -399,7 +399,7 @@ export default function SearchSelect({
                                         </span>
                                     )}
                                     {renderOption ? (
-                                        renderOption(option, isOptionSelected(option))
+                                        renderOption(option, isOptionSelected(option), closeAndFocus)
                                     ) : (
                                         <span className="flex-1 min-w-0 break-words">{getDisplayLabel(option)}</span>
                                     )}

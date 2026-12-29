@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -149,6 +150,7 @@ type Client struct {
 	metricsClusterID        string
 	metricsClientGeneration uint64
 	mu                      sync.RWMutex
+	lifetime                context.Context // A detached window can go away before the API deadline.
 	apiTimeout              time.Duration
 	warmupDone              chan struct{} // Closed when connection warmup completes
 	warmupLimit             time.Duration
@@ -241,7 +243,11 @@ func (c *Client) contextWithTimeout() (context.Context, context.CancelFunc) {
 	if timeout == 0 {
 		timeout = DefaultAPITimeout
 	}
-	return context.WithTimeout(context.Background(), timeout)
+	parent := c.lifetime
+	if parent == nil {
+		parent = context.Background()
+	}
+	return context.WithTimeout(parent, timeout)
 }
 
 // NodeMetrics represents CPU/Memory usage for a node
@@ -304,6 +310,28 @@ func NewClient() (*Client, error) {
 // need not contain the context or have a usable current-context.
 func NewClientForContext(name string, extraPaths []string) (*Client, error) {
 	c := &Client{extraKubeconfigPaths: append([]string(nil), extraPaths...)}
+	return c.initializeContext(name)
+}
+
+// NewContextClient uses this client's kubeconfig sources and transport
+// settings, but owns its clientsets, current context, probes and caches.
+// HTTP/1 and connection pooling must be set before the first load.
+func (c *Client) NewContextClient(ctx context.Context, name string) (*Client, error) {
+	c.mu.RLock()
+	client := &Client{
+		lifetime:             ctx,
+		apiTimeout:           c.apiTimeout,
+		checkTimeout:         c.checkTimeout,
+		checkOverrides:       maps.Clone(c.checkOverrides),
+		extraKubeconfigPaths: append([]string(nil), c.extraKubeconfigPaths...),
+		forceHTTP1:           c.forceHTTP1,
+		clientPoolSize:       c.clientPoolSize,
+	}
+	c.mu.RUnlock()
+	return client.initializeContext(name)
+}
+
+func (c *Client) initializeContext(name string) (*Client, error) {
 	if IsDebugClusterContext(name) {
 		if err := c.SwitchContext(name); err != nil {
 			return nil, err

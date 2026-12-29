@@ -9,6 +9,8 @@ import {
     CheckIcon,
     MagnifyingGlassIcon,
     Cog6ToothIcon,
+    ArrowTopRightOnSquareIcon,
+    WindowIcon,
 } from '@heroicons/react/24/outline';
 import { useNotification, useK8s, useUI, useContextTabs } from '~/context';
 import { contextLinkAttrs } from '~/lib/links/capture';
@@ -51,7 +53,7 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
     const { config, setConfig } = useConfig();
 
     const { currentContext, selectedNamespaces, connectionError, isConnecting } = useK8s();
-    const { tabs, closeTab, activateTab, selectContext } = useContextTabs();
+    const { tabs, detachedTabs, closeTab, activateTab, selectContext, openWindow, redock } = useContextTabs();
     const { bottomTabs, activeView } = useUI();
     const [focus, setFocus] = useState(currentContext);
     const [check, setCheck] = useState<{ name: string; result?: Record<string, string> }>();
@@ -160,11 +162,12 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
 
     const preview = filteredContexts.find(item => item.name === focus) || filteredContexts[0];
     const open = tabs.find(tab => tab.context === preview?.name);
+    const detached = detachedTabs.find(tab => tab.context === preview?.name);
     const active = preview?.name === currentContext;
     const pins = bottomTabs.filter(tab => tab.pinned && (!tab.context || tab.context === preview?.name));
     const scope = active ? selectedNamespaces : preview ? savedNamespaces(preview.name) : [];
     const status = active ? isConnecting ? 'Connecting' : connectionError ? 'Disconnected' : 'Current' :
-        open ? 'Open tab' : 'Saved';
+        detached ? 'Separate window' : open ? 'Open tab' : 'Saved';
     function choose(name: string) {
         setFocus(name);
         setDeletingContext(null);
@@ -209,6 +212,13 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
                     </button>
                     {tabs.length > 1 && <button aria-label={`Close ${tab.context} workspace`} onClick={() => closeTab(tab.id)}><XMarkIcon className="h-4 w-4"/></button>}
                 </div>)}
+                {detachedTabs.map(tab => <div key={tab.id} {...contextLinkAttrs(tab.context)}>
+                    <button className="inspection-link" title="Focus window" onClick={() => { selectContext(tab.context, false); onClose(); }}>
+                        <WindowIcon className="h-4 w-4" /> {tab.context} · {viewLabel(tab.view)}
+                    </button>
+                    <button className="inspection-link" aria-label={`Redock ${tab.context} in the main window`}
+                        onClick={() => { redock?.(tab.context); onClose(); }}>Redock</button>
+                </div>)}
             </div>
             <div className="context-body">
                 <section className="context-choices">
@@ -246,23 +256,28 @@ export default function ContextManager({ onClose, onContextsChanged }: ContextMa
                         <dt>Server</dt><dd>{displayEndpoint(preview.server)}</dd>
                         <dt>Identity</dt><dd>{preview.authInfo || 'None configured'}</dd>
                         <dt>Default</dt><dd>{preview.namespace || 'default'}</dd>
-                        <dt>Workspace</dt><dd>{viewLabel(open?.view || activeView)} · {scope.includes('*') ? 'All namespaces' : scope.join(', ')}</dd>
+                        <dt>Workspace</dt><dd>{viewLabel(detached?.view || open?.view || activeView)} · {scope.includes('*') ? 'All namespaces' : scope.join(', ')}</dd>
                         <dt>Pinned</dt><dd>{pins.map(tab => tab.title).join(' · ') || 'No pinned tabs'}</dd>
                     </dl>
                     <div className="inspection-line">
                         <button className="workspace-control primary" onClick={() => { selectContext(preview.name, false); onClose(); }}>
-                            {open ? 'Restore workspace' : 'Switch context'}
+                            {detached ? 'Focus window' : open ? 'Restore workspace' : 'Switch context'}
                         </button>
-                        {!open && <button className="workspace-control" onClick={() => { selectContext(preview.name, true); onClose(); }}>Open in new tab</button>}
+                        {!open && !detached && <button className="workspace-control" onClick={() => { selectContext(preview.name, true); onClose(); }}>Open in new tab</button>}
+                        {detached && <button className="workspace-control" onClick={() => { redock?.(preview.name); onClose(); }}>Redock</button>}
+                        {!detached && openWindow && (!active || tabs.length > 1) && <button className="workspace-control"
+                            onClick={() => { openWindow(preview.name); onClose(); }}>
+                            <ArrowTopRightOnSquareIcon className="h-4 w-4" />{open ? 'Move to new window' : 'Open in new window'}
+                        </button>}
                     </div>
                     <div className="inspection-line">
                         <button className="workspace-control" disabled={!!check && !check.result} onClick={() => probe(preview.name)}>Test connection</button>
-                        <button className="workspace-control" onClick={() => setEditingContext(preview.name)}><Cog6ToothIcon className="h-4 w-4"/>Edit connection</button>
+                        <button className="workspace-control" disabled={!!detached} onClick={() => setEditingContext(preview.name)}><Cog6ToothIcon className="h-4 w-4"/>Edit connection</button>
                     </div>
                     {check?.name === preview.name && <p className={`inspection-message ${check.result?.state === 'failed' ? 'warning' : ''}`} role="status">
                         {check.result ? check.result.stage + ' · ' + check.result.message : 'Testing connection…'}
                     </p>}
-                    {renamingContext === preview.name ? <form className="inspection-line" onSubmit={event => { event.preventDefault(); handleRename(preview.name); }}>
+                    {detached ? <p>Redock to edit this connection.</p> : renamingContext === preview.name ? <form className="inspection-line" onSubmit={event => { event.preventDefault(); handleRename(preview.name); }}>
                         <input aria-label="New context name" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} className="workspace-filter" />
                         <button className="workspace-control" disabled={!renameValue.trim() || actionLoading}><CheckIcon className="h-4 w-4"/>Save name</button>
                         <button type="button" onClick={() => setRenamingContext(null)}>Cancel</button>

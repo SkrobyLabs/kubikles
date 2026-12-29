@@ -1,9 +1,13 @@
 // The same UI also runs through the HTTP server. Loading the Wails runtime
 // installs DOM listeners and starts IPC, so only import it in a native window.
 export type NativeService = typeof import('../../../bindings/kubikles/internal/app/app');
+export type WindowTab = import('../../../bindings/kubikles/internal/app/models').WindowTab;
+type ContextWindows = typeof import('../../../bindings/kubikles/internal/app/contextwindows');
 
 interface DesktopBridge {
     app: NativeService;
+    windows: ContextWindows;
+    tab: WindowTab | null;
     clipboard: typeof import('../../../bindings/kubikles/internal/app/desktopclipboard');
     runtime: typeof import('@wailsio/runtime');
 }
@@ -31,10 +35,21 @@ export function isDesktopOrigin({ protocol, hostname }: Pick<Location, 'protocol
 
 export async function initializeDesktop() {
     if (!isDesktopOrigin(window.location)) return;
-    const [app, clipboard, runtime] = await Promise.all([
+    const [app, windows, clipboard, runtime] = await Promise.all([
         import('../../../bindings/kubikles/internal/app/app'),
+        import('../../../bindings/kubikles/internal/app/contextwindows'),
         import('../../../bindings/kubikles/internal/app/desktopclipboard'),
         import('@wailsio/runtime'),
     ]);
-    window.kubikles = { app, clipboard, runtime };
+    // Resolve ownership before even the first plugin or bulk-info request.
+    // Detached calls must never fall back to the main window's current context.
+    const tab = await windows.Current();
+    const service = tab ? new Proxy({} as NativeService, {
+        get(_, name) {
+            if (typeof name === 'string' && Object.prototype.hasOwnProperty.call(app, name)) {
+                return (...args: unknown[]) => windows.Call(name, args);
+            }
+        },
+    }) : app;
+    window.kubikles = { app: service, windows, tab, clipboard, runtime };
 }

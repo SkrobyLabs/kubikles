@@ -72,6 +72,9 @@ type metricResolver struct {
 	current    *metricSession
 	prefs      map[string]metricPreferences
 	path       string
+	// Detached resolvers have separate query sessions but one writer for
+	// metrics_sources.json. Lock order is detached resolver, then owner.
+	preferenceOwner *metricResolver
 }
 
 type metricSession struct {
@@ -124,6 +127,15 @@ func (a *App) notifyMetricsChanged() {
 }
 
 func (r *metricResolver) load(legacyPath string) error {
+	if owner := r.preferenceOwner; owner != nil {
+		owner.mu.Lock()
+		defer owner.mu.Unlock()
+		if err := owner.load(legacyPath); err != nil {
+			return err
+		}
+		r.prefs = maps.Clone(owner.prefs)
+		return nil
+	}
 	if r.prefs != nil {
 		return nil
 	}
@@ -144,6 +156,15 @@ func (r *metricResolver) load(legacyPath string) error {
 }
 
 func (r *metricResolver) save(name string, p metricPreferences) error {
+	if owner := r.preferenceOwner; owner != nil {
+		owner.mu.Lock()
+		defer owner.mu.Unlock()
+		if err := owner.save(name, p); err != nil {
+			return err
+		}
+		r.prefs[name] = p
+		return nil
+	}
 	next := maps.Clone(r.prefs)
 	next[name] = p
 	if r.path != "" {
@@ -201,7 +222,7 @@ func (a *App) metricSession(name string) (*metricSession, error) {
 			r.prefs[name] = p
 		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.lifetime())
 	s := &metricSession{resolver: r, name: name, identity: identity, client: a.k8sClient, generation: r.generation,
 		ctx: ctx, cancel: cancel, prefs: p, managed: !a.plugins.desktop, discover: map[string]bool{}, query: map[string]bool{}, tested: map[string]verifiedMetricSource{}}
 	for _, status := range a.plugins.statuses {

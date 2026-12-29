@@ -1,4 +1,5 @@
 import { splitPluginConfig, useSettingsPlugins } from '~/plugins/config';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
 import React, { useRef, createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import { SetRequestCancellationEnabled, SetForceHTTP1, SetClientPoolSize, SetBulkTransport, SetLegacyEventDedupe } from 'wailsjs/go/app/App';
 import { refreshBulkInfo } from '../lib/bulk/transport';
@@ -333,27 +334,42 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Preserve disabled settings separately, including across resets and raw editor saves.
     const dormant = useRef<Record<string, unknown>>({});
 
-    // Load config from localStorage on mount
-    const [config, setConfigState] = useState<AppConfig>(() => {
+    const readConfig = useCallback((): AppConfig => {
         try {
             const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
-            if (saved) {
-                const { visible: parsed, hidden } = splitPluginConfig(JSON.parse(saved), active);
-                dormant.current = hidden;
-
-                return deepMerge(defaultConfig, recoverConfig(parsed));
-            }
+            const { visible, hidden } = splitPluginConfig(saved ? JSON.parse(saved) : {}, active);
+            dormant.current = hidden;
+            if (saved) return deepMerge(defaultConfig, recoverConfig(visible));
         } catch (e: any) {
             console.error('Failed to load config from localStorage:', e);
         }
         return defaultConfig;
-    });
+    }, [active, defaultConfig]);
+    const [config, setConfigState] = useState<AppConfig>(readConfig);
 
     const [showConfigEditor, setShowConfigEditor] = useState<boolean>(false);
     const [configEditorTarget, setConfigEditorTarget] = useState<ConfigEditorTarget | null>(null);
 
+    // Each window has its own React tree but they share one settings document.
+    // Keep the other windows current without echoing writes or normalising
+    // settings for plugins that only run in the main window.
+    const fromStorage = useRef<AppConfig | null>(desktopBridge()?.tab ? config : null);
+    useEffect(() => {
+        if (!desktopBridge()?.windows) return;
+        const sync = (event: StorageEvent) => {
+            if (event.key !== CONFIG_STORAGE_KEY && event.key !== null) return;
+            const next = readConfig();
+            fromStorage.current = next;
+            setConfigState(next);
+        };
+        window.addEventListener('storage', sync);
+        return () => window.removeEventListener('storage', sync);
+    }, [readConfig]);
+
     // Persist config to localStorage (only save values that differ from defaults)
     useEffect(() => {
+        if (config === fromStorage.current) return;
+        fromStorage.current = null;
         try {
             const diff = { ...getDiff(config, defaultConfig), ...dormant.current };
             if (Object.keys(diff).length > 0) {

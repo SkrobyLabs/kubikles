@@ -937,6 +937,15 @@ export interface WatcherEventStats {
 }
 
 /**
+ * WindowTab is the state that travels with a context tab. Namespace selection
+ * is already saved by context. Credentials and resource contents stay out of it.
+ */
+export interface WindowTab {
+    "context": string;
+    "view": string;
+}
+
+/**
  * YamlBackupEntry represents a single resource's YAML for backup
  */
 export interface YamlBackupEntry {

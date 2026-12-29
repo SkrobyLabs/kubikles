@@ -26,6 +26,7 @@ type requestEntry struct {
 // ListRequestManager manages cancellable list requests with sequence tracking
 // to prevent race conditions when old requests complete after new ones start
 type ListRequestManager struct {
+	lifetime context.Context
 	mu       sync.RWMutex
 	requests map[string]*requestEntry
 
@@ -65,6 +66,7 @@ const DefaultListRequestTimeout = 60 * time.Second
 // NewListRequestManager creates a new list request manager
 func NewListRequestManager() *ListRequestManager {
 	m := &ListRequestManager{
+		lifetime: context.Background(),
 		requests: make(map[string]*requestEntry),
 		outcomes: make(map[string]storedListOutcome),
 	}
@@ -102,7 +104,7 @@ func (m *ListRequestManager) StartRequest(requestId string) (context.Context, in
 	}
 
 	// Create new cancellable context with timeout
-	ctx, cancel := context.WithTimeout(context.Background(), DefaultListRequestTimeout)
+	ctx, cancel := context.WithTimeout(m.lifetime, DefaultListRequestTimeout)
 	seq := m.sequence.Add(1)
 	m.requests[requestId] = &requestEntry{
 		cancel:   cancel,

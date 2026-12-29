@@ -27,7 +27,7 @@ func TestDesktopDialogCancellation(t *testing.T) {
 			}
 			return "", nil
 		},
-		confirm: func(title, message string) bool { return false },
+		confirm: func(title, message, action string) bool { return false },
 	}}
 	if err := app.SavePodLogs("log", "pod.log"); err != nil {
 		t.Fatalf("cancelled file save returned %v", err)

@@ -88,7 +88,7 @@ func (m *ResourceWatcherManager) SubscribeFrom(resourceType, namespace, resource
 	}
 
 	// Create new watcher
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(m.ctx)
 	watcher := &ResourceWatcher{
 		Key:          key,
 		ResourceType: resourceType,
@@ -141,7 +141,7 @@ func (m *ResourceWatcherManager) SubscribeCRDFrom(group, version, resource, name
 	}
 
 	// Create new watcher
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(m.ctx)
 	watcher := &ResourceWatcher{
 		Key:          key,
 		ResourceType: resource,
@@ -274,7 +274,7 @@ func (m *ResourceWatcherManager) RestartAll() {
 		watcher.ResourceVersion = ""
 		watcher.mu.Unlock()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(m.ctx)
 		watcher.Cancel = cancel
 
 		if watcher.IsCRD {

@@ -5,6 +5,8 @@ export interface ContextTab {
     context: string;
     /** The tab's main view. The active tab follows UIContext.activeView. */
     view: string;
+    /** Keep a detached tab's position while it lives in another native window. */
+    detached?: boolean;
 }
 
 /**

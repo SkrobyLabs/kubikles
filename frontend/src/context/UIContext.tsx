@@ -2,6 +2,7 @@ import { usePluginPages } from '~/plugins/pages';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { readStartup, startupPins, startupPinsKey, storeStartup, inspectorPins } from '~/utils/startup';
 import { useK8s } from './K8sContext';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
 import { deriveTabLink, type TabLinkTarget } from '../lib/links/tabLink';
 
 // Bottom panel tab interface
@@ -132,11 +133,12 @@ export const UIProvider: React.FC<{ children: React.ReactNode; restorePins?: boo
     const { currentContext, contexts, connectionError } = useK8s();
 
     const { available, isActive } = usePluginPages();
-    const [requestedView, setActiveView] = useState<string>(() => localStorage.getItem('kubikles_active_view') || 'pods');
+    const detached = desktopBridge()?.tab;
+    const [requestedView, setActiveView] = useState<string>(() => detached?.view || localStorage.getItem('kubikles_active_view') || 'pods');
     const activeView = available(requestedView) ? requestedView : 'pods';
     const [bottomTabs, setBottomTabs] = useState<BottomTab[]>([]);
     const [activeTabId, setActiveTabId] = useState<string | null>(null);
-    const [savedPins] = useState(() => restorePins ? readStartup(startupPinsKey) : []);
+    const [savedPins] = useState(() => !detached && restorePins ? readStartup(startupPinsKey) : []);
     const [hydrated, setHydrated] = useState(false);
     useEffect(() => {
         if (!currentContext || hydrated) return;
@@ -149,9 +151,10 @@ export const UIProvider: React.FC<{ children: React.ReactNode; restorePins?: boo
     }, [currentContext, contexts, hydrated, savedPins]);
 
     useEffect(() => {
+        if (detached) return;
         if (!restorePins) storeStartup(startupPinsKey, []);
         else if (hydrated && contexts.length) storeStartup(startupPinsKey, inspectorPins(bottomTabs, contexts));
-    }, [bottomTabs, contexts, hydrated, restorePins]);
+    }, [bottomTabs, contexts, hydrated, restorePins, detached]);
     const [inspectionRequest, requestInspection] = useState(0);
     const [pendingSearch, setPendingSearch] = useState<string | null>(null);
     const [modal, setModal] = useState<ModalConfig | null>(null);
@@ -302,10 +305,16 @@ export const UIProvider: React.FC<{ children: React.ReactNode; restorePins?: boo
         }
     }, [requestedView, activeView, isActive, modal, bottomTabs, activeTabId, currentContext]);
 
-    // Persistence for activeView - save globally (not per-context)
+    // Only the main window owns the startup view. A detached view travels
+    // back with its context, including when closed by the window manager.
+    const hasDraft = !!detached && bottomTabs.some(tab => tab.hasDraft);
     useEffect(() => {
-        localStorage.setItem('kubikles_active_view', activeView);
-    }, [activeView]);
+        if (detached) {
+            void desktopBridge()?.windows.UpdateView(activeView, hasDraft).catch(error => console.error('Saving window view', error));
+        } else {
+            localStorage.setItem('kubikles_active_view', activeView);
+        }
+    }, [activeView, detached, hasDraft]);
 
     // Tab Management (all callbacks memoized to prevent re-renders)
     const openTab = useCallback((input: BottomTab): void => {

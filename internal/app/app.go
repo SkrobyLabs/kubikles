@@ -102,7 +102,10 @@ func NewApp() *App {
 		fmt.Printf("Error initializing K8s client: %v\n", err)
 		// Continue - UI will show the error via GetK8sInitError()
 	}
+	return newWorkspace(client, err)
+}
 
+func newWorkspace(client *k8s.Client, err error) *App {
 	// Setup prometheus config path
 	configDir, _ := os.UserConfigDir()
 	appDir := filepath.Join(configDir, "kubikles")
@@ -124,23 +127,35 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context, emitter events.Emitter) {
 	crashlog.Log("App startup initiated")
 
+	debug.Init(emitter)
+	a.startWorkspace(ctx, emitter)
+	a.portForwardManager = NewPortForwardManager(a)
+	configDir, _ := os.UserConfigDir()
+	a.themeManager = NewThemeManager(a, filepath.Join(configDir, "kubikles"))
+
+	if a.k8sInitError != nil {
+		crashlog.LogError("K8s client initialization failed: %v", a.k8sInitError)
+	} else {
+		crashlog.Log("K8s client initialized successfully")
+	}
+	crashlog.Log("App startup complete")
+}
+
+// Each desktop window owns the state that follows its Kubernetes client.
+// Process-wide services and listeners are started only by startup/startPlugins.
+func (a *App) startWorkspace(ctx context.Context, emitter events.Emitter) {
 	a.ctx = ctx
 	a.setLinkProbeBase(ctx)
 	a.emitter = emitter
-	// Initialize structured debug logger
-	debug.Init(a.emitter)
+	a.listRequestManager.lifetime = ctx
+	a.metricsRequestManager.lifetime = ctx
 
 	a.watcherManager = NewResourceWatcherManager(ctx, a)
 	a.initStore()
-	a.portForwardManager = NewPortForwardManager(a)
 	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond) // 60fps frame batching
 	a.hookViewForeground()
 	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond) // 60fps log batching
 	a.loadPrometheusConfigs()
-	// Initialize theme manager
-	configDir, _ := os.UserConfigDir()
-	appDir := filepath.Join(configDir, "kubikles")
-	a.themeManager = NewThemeManager(a, appDir)
 	// Initialize event tracking
 	a.eventStats = make(map[string]*WatcherEventStats)
 	a.eventWindowStart = time.Now().UnixMilli()
@@ -149,15 +164,14 @@ func (a *App) startup(ctx context.Context, emitter events.Emitter) {
 		a.terminalManager.SetContext(ctx)
 		a.terminalManager.SetEmitter(a.emitter)
 	}
+}
 
-	// Log K8s client status
-	if a.k8sInitError != nil {
-		crashlog.LogError("K8s client initialization failed: %v", a.k8sInitError)
-	} else {
-		crashlog.Log("K8s client initialized successfully")
+// Some callers (e.g. the CLI) use individual methods without starting a UI.
+func (a *App) lifetime() context.Context {
+	if a.ctx != nil {
+		return a.ctx
 	}
-
-	crashlog.Log("App startup complete")
+	return context.Background()
 }
 
 // setLinkProbeBase derives the Kubikles link probes from the app context, so
@@ -243,7 +257,6 @@ func (a *App) openBrowserURL(url string) {
 
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
-	a.metrics.invalidate()
 	debug.LogWails("App shutdown initiated", nil)
 	if a.plugins != nil {
 		a.plugins.stopLive(a)
@@ -252,14 +265,6 @@ func (a *App) shutdown(ctx context.Context) {
 				hook.stop(ctx)
 			}
 		}
-	}
-
-	// Stop Kubikles link probes
-	a.CancelLinkProbes()
-
-	// Flush any pending coalesced events
-	if a.eventCoalescer != nil {
-		a.eventCoalescer.FlushNow()
 	}
 
 	// Clean up ingress forwarding (removes hosts file entries)
@@ -277,6 +282,19 @@ func (a *App) shutdown(ctx context.Context) {
 		a.portForwardManager.StopAll()
 	}
 
+	a.closeWorkspace()
+	debug.LogWails("App shutdown complete", nil)
+}
+
+func (a *App) closeWorkspace() {
+	a.metrics.invalidate()
+	a.CancelLinkProbes()
+	a.CancelConnectionTest()
+	a.stopAllLogStreams()
+	if a.eventCoalescer != nil {
+		a.eventCoalescer.FlushNow()
+	}
+
 	// Stop all watchers
 	if a.watcherManager != nil {
 		a.watcherManager.StopAll()
@@ -292,8 +310,6 @@ func (a *App) shutdown(ctx context.Context) {
 	if err := a.stopBrowser(); err != nil {
 		crashlog.LogError("Embedded Browser cleanup: %v", err)
 	}
-
-	debug.LogWails("App shutdown complete", nil)
 }
 
 // AI: see app_ai.go

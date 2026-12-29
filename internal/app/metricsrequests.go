@@ -26,6 +26,7 @@ type metricsRequestEntry struct {
 
 // MetricsRequestManager manages cancellable metrics requests with timeout
 type MetricsRequestManager struct {
+	lifetime context.Context
 	mu       sync.RWMutex
 	requests map[string]*metricsRequestEntry
 
@@ -42,6 +43,7 @@ type MetricsRequestManager struct {
 // NewMetricsRequestManager creates a new request manager
 func NewMetricsRequestManager() *MetricsRequestManager {
 	return &MetricsRequestManager{
+		lifetime: context.Background(),
 		requests: make(map[string]*metricsRequestEntry),
 	}
 }
@@ -60,7 +62,7 @@ func (m *MetricsRequestManager) StartRequest(requestId string) (context.Context,
 	}
 
 	// Create new cancellable context with timeout
-	ctx, cancel := context.WithTimeout(context.Background(), DefaultMetricsRequestTimeout)
+	ctx, cancel := context.WithTimeout(m.lifetime, DefaultMetricsRequestTimeout)
 	seq := m.sequence.Add(1)
 	m.requests[requestId] = &metricsRequestEntry{
 		cancel:   cancel,

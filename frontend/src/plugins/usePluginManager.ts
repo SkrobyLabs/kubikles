@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GetLocalPluginManager } from 'wailsjs/go/app/App';
 import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
+import { desktopBridge } from '~/lib/wailsjs-adapter/desktop';
 import type { app } from 'wailsjs/go/models';
 import type { PluginStatus } from './runtime';
 
@@ -17,7 +18,7 @@ export type ManagerState = {
 // Keep Settings search and the plugin manager on the same desktop snapshot.
 // A slower response from before a change must never overwrite newer state.
 export function usePluginManager(plugins: PluginStatus[], needed: boolean): ManagerState | undefined {
-    const desktop = typeof window !== 'undefined' && !isInServerMode();
+    const desktop = typeof window !== 'undefined' && !isInServerMode() && !desktopBridge()?.tab;
     const [manager, setManager] = useState<Manager>();
     const [error, setError] = useState('');
     const [attempt, retry] = useState(0);

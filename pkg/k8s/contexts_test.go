@@ -99,6 +99,27 @@ func TestExtraKubeconfigContextIsUsableForAllClientBuilders(t *testing.T) {
 		t.Fatalf("contexts %v do not include extra context", contexts)
 	}
 
+	client.SetForceHTTP1(true)
+	client.SetClientPoolSize(1)
+	lifetime, closeWindow := context.WithCancel(t.Context())
+	defer closeWindow()
+	other, err := client.NewContextClient(lifetime, "extra")
+	if err != nil {
+		t.Fatalf("create independent client for extra context: %v", err)
+	}
+	if other.GetCurrentContext() != "extra" || client.GetCurrentContext() != "primary" || other.clientset == client.clientset {
+		t.Fatal("the two clients must have independent contexts and clientsets")
+	}
+	if !other.forceHTTP1 || len(other.clientPool) != 1 {
+		t.Fatal("the additional client did not inherit transport settings on its first load")
+	}
+	request, cancel := other.contextWithTimeout()
+	defer cancel()
+	closeWindow()
+	if request.Err() != context.Canceled {
+		t.Fatal("the additional client's API requests outlived its window")
+	}
+
 	if err := client.SwitchContext("extra"); err != nil {
 		t.Fatalf("switch to extra context: %v", err)
 	}
