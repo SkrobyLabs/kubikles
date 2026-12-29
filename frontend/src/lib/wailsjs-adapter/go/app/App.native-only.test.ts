@@ -15,7 +15,7 @@ const methods = [
 describe('native-only adapter methods', () => {
     it('rejects server mode without making an HTTP call', async () => {
         const fetch = vi.fn();
-        vi.stubGlobal('window', { go: undefined });
+        vi.stubGlobal('window', {});
         vi.stubGlobal('fetch', fetch);
         const modulePath = './App.ts?server-native-only';
         const app = await import(/* @vite-ignore */ modulePath);
@@ -33,7 +33,7 @@ describe('native-only adapter methods', () => {
             calls.set(method, call);
             return [method, call];
         }));
-        vi.stubGlobal('window', { go: { app: { App: bindings } } });
+        vi.stubGlobal('window', { kubikles: { app: bindings, runtime: {} } });
         const modulePath = './App.ts?desktop-native-only';
         const app = await import(/* @vite-ignore */ modulePath);
         await app.SetPluginEnabled('ai', false);

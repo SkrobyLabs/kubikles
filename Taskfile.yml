@@ -1,0 +1,22 @@
+version: '3'
+
+# Keep a single implementation of release and dev builds for Make and Wails.
+tasks:
+  build:
+    cmds:
+      - make {{if eq .DEV "true"}}dev-build{{else}}build{{end}}
+    env:
+      EXTRA_TAGS: '{{.EXTRA_TAGS | default ""}}'
+
+  package:
+    cmds:
+      - task: build
+
+  common:dev:frontend:
+    dir: frontend
+    cmds:
+      - npm run dev
+
+  run:
+    cmds:
+      - ./build/bin/kubikles-dev{{if eq OS "windows"}}.exe{{end}}

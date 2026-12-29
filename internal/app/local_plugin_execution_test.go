@@ -20,9 +20,9 @@ func TestLocalPluginGitExecutable(t *testing.T) {
 	}
 	git("add", ".")
 	git("commit", "-qm", "Ship resource-name WebAssembly tool")
-	selectGitFile(t, file)
 	path := filepath.Join(t.TempDir(), "plugins.json")
 	a := localTestHost(t, path, "")
+	selectGitFile(a, file)
 	review, err := a.PreviewLocalPluginFromGit()
 	if err != nil {
 		t.Fatal(err)

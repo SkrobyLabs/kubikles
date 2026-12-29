@@ -1,66 +1,45 @@
-# Linux Support
+# Linux support
 
-Kubikles runs on Linux but requires GTK3 and WebKit2GTK runtime libraries.
+The Wails 3 desktop uses GTK4 and WebKitGTK 6.0. Install the packages that match your distribution. The CGO-free server built with `make build-headless` runs without either library.
 
-## Runtime Dependencies
-
-Linux binaries are dynamically linked to GTK3 and WebKit2GTK. Install them for your distribution:
+## Desktop runtime
 
 ```bash
-# Arch / CachyOS / Manjaro
-sudo pacman -S gtk3 webkit2gtk
+# Debian 13 or Ubuntu 24.04 and later
+sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libx11-6
 
-# Debian / Ubuntu (< 24.04)
-sudo apt install libgtk-3-0 libwebkit2gtk-4.0-37
-
-# Ubuntu 24.04+
-sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0
+# Arch, CachyOS or Manjaro
+sudo pacman -S gtk4 webkitgtk-6.0 libx11
 
 # Fedora
-sudo dnf install gtk3 webkit2gtk4.1
-
-# openSUSE
-sudo zypper install gtk3 webkit2gtk3
+sudo dnf install gtk4 webkitgtk6.0 libX11
 ```
 
-## Development Setup
+## Build from source
 
-For development, you also need the development headers:
+Install the [Go and Node toolchains](getting-started.md). Run `make setup` for the full setup or install the build packages yourself.
 
 ```bash
-# Arch / CachyOS / Manjaro
-sudo pacman -S gtk3 webkit2gtk base-devel imagemagick go nodejs npm
+# Debian or Ubuntu
+sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
 
-# Debian / Ubuntu (< 24.04)
-sudo apt install build-essential imagemagick libgtk-3-dev libwebkit2gtk-4.0-dev golang nodejs npm
-
-# Ubuntu 24.04+
-sudo apt install build-essential imagemagick libgtk-3-dev libwebkit2gtk-4.1-dev golang nodejs npm
-# Note: Build with -tags webkit2_41
+# Arch
+sudo pacman -S base-devel gtk4 webkitgtk-6.0 libx11
 
 # Fedora
-sudo dnf install gtk3-devel webkit2gtk4.1-devel gcc-c++ ImageMagick golang nodejs npm
+sudo dnf install make gcc-c++ gtk4-devel webkitgtk6.0-devel libX11-devel
+
+# From the repository root
+make install-wails
+make build
 ```
 
-Or simply run `make setup` which handles this automatically.
+For a container build with the target libraries installed, use the Dockerfile below. Docker selects its native architecture by default. To cross-build, add `--platform linux/amd64` or `--platform linux/arm64` on a builder with the corresponding platform support.
+
+```bash
+docker build -f Dockerfile.linux-build --target binary --output type=local,dest=build/bin .
+```
 
 ## AppImage
 
-The AppImage format creates a portable single-file executable:
-
-```bash
-make build-appimage
-./build/Kubikles-x86_64.AppImage
-```
-
-Note: AppImage still requires GTK3/WebKit2GTK on the target system (these cannot be fully statically linked due to their deep system integration).
-
-## Why Not Static Linking?
-
-GTK and WebKit cannot be practically statically linked - they have deep dependencies on system libraries, fonts, themes, and D-Bus. This is a limitation of all GTK-based applications, not specific to Kubikles.
-
-For truly portable distribution, consider:
-- **AppImage** - bundles the app, users install system deps
-- **Flatpak** - sandboxed with runtime dependencies
-- **Snap** - Ubuntu-native packaging
-- **Docker** - containerized with X11 forwarding
+On a Linux host with the build dependencies, run `make build-appimage`. The script downloads appimagetool on first use and produces `build/Kubikles-x86_64.AppImage` or `build/Kubikles-aarch64.AppImage`. The target machine still needs the desktop runtime packages above.

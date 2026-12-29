@@ -252,7 +252,7 @@ test('refuses a mismatched checksum, retries and fits the complete review in a n
     const panel = page.getByRole('region', { name: 'Plugins', exact: true });
     const review = panel.getByRole('region', { name: 'Review plugin' });
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         // Read the handler behind the bridge proxy before replacing it.
         const preview = Object.getOwnPropertyDescriptor(app, 'PreviewLocalPluginRelease')!.value;
         Object.assign(window, { restorePreview: () => { app.PreviewLocalPluginRelease = preview; } });
@@ -280,7 +280,7 @@ test('refuses a mismatched checksum, retries and fits the complete review in a n
 test('recovers a catalog load failure without hiding installed controls or bypassing policy', async ({ page }) => {
     await launch(page, 'pods');
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         const get = Object.getOwnPropertyDescriptor(app, 'GetLocalPluginManager')!.value;
         app.GetLocalPluginManager = () => { throw new Error('Storage offline'); };
         Object.assign(window, { retryCatalog: () => {
@@ -308,7 +308,7 @@ test('recovers a catalog load failure without hiding installed controls or bypas
 test('keeps a damaged release inactive until its record is explicitly cleared', async ({ page }) => {
     await launch(page, 'pods');
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         const get = Object.getOwnPropertyDescriptor(app, 'GetLocalPluginManager')!.value;
         let missing = true;
         app.GetLocalPluginManager = () => {
@@ -399,7 +399,7 @@ test('recovers from a cancelled or failed Git selection and keeps the review on 
     const { panel, review, chooseNotes, row, add } = await localManager(page);
     const git = panel.getByRole('button', { name: /Local Git checkout/ });
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         let cancelled = false;
         app.PreviewLocalPluginFromGit = () => {
             if (cancelled) throw new Error('Choose a regular file tracked in HEAD.');
@@ -428,7 +428,7 @@ test('wraps long Git metadata in a narrow pane and prevents a second install whi
     const { panel, review } = await localManager(page);
     const git = panel.getByRole('button', { name: /Local Git checkout/ });
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         const plugin = {
             id: 'local:tool', name: 'Name tool', description: 'Format text.',
             live: true, apiVersion: 1, active: false, enabled: false, readOnlyReason: '',
@@ -976,6 +976,33 @@ test('Pod Files routes desktop drops and progress to the right container and fol
     const second = page.getByRole('region', { name: 'Files in default/second-pod' });
     await second.getByText('logs', { exact: true }).dblclick();
     await expect.poll(() => page.evaluate(() => (window as any).podFiles.lists.at(-1))).toEqual(['default', 'second-pod', 'app', '/logs']);
+    await expect(second).toHaveAttribute('data-file-drop-target', '');
+    // Wails handles WebView2 file drags at the document element, after React.
+    // Simulate that listener so stopping propagation would fail this test.
+    const sendFileEvent = (type: 'dragover' | 'drop') => second.evaluate((el, name) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['test'], 'local.txt'));
+        const box = el.getBoundingClientRect();
+        const event = new DragEvent(name, {
+            bubbles: true, cancelable: true, dataTransfer,
+            clientX: box.left + 16, clientY: box.top + 16,
+        });
+        let received = false;
+        const onFile = () => {
+            received = true;
+            el.classList.toggle('file-drop-target-active', name === 'dragover');
+        };
+        document.documentElement.addEventListener(name, onFile);
+        el.dispatchEvent(event);
+        document.documentElement.removeEventListener(name, onFile);
+        return received;
+    }, type);
+    const hint = second.getByText('Drop files to upload to /logs');
+    await expect(hint).toBeHidden();
+    expect(await sendFileEvent('dragover')).toBe(true);
+    await expect(hint).toBeVisible();
+    expect(await sendFileEvent('drop')).toBe(true);
+    await expect(hint).toBeHidden();
     await second.evaluate(async el => {
         const { drop, progress } = (window as any).podFiles;
         const box = el.getBoundingClientRect();
@@ -1000,6 +1027,7 @@ test('Pod Files on a managed server keeps browsing and hides native transfers', 
     const browser = page.getByRole('region', { name: 'Files in default/example-pod' });
     await browser.getByText('info.txt').click();
     await expect(browser.getByRole('button', { name: 'Upload file' })).toHaveCount(0);
+    await expect(browser).not.toHaveAttribute('data-file-drop-target', '');
     await expect(browser.getByRole('button', { name: 'Download' })).toHaveCount(0);
     await expect(browser.getByRole('button', { name: 'New folder' })).toBeEnabled();
 });
@@ -1299,7 +1327,7 @@ test('previews the entire plugin folder, preserves focus on Back and rejects a s
     const preview = panel.getByRole('button', { name: 'Preview rescan' });
     const scan = panel.getByRole('region', { name: 'Review folder rescan' });
     await page.evaluate(() => {
-        const app = (window as any).go.app.App;
+        const app = (window as any).kubikles.app;
         const plugin = (name: string, digit: string, active: boolean) => ({
             id: 'local:' + name, name, active, enabled: active, permissions: { 'storage.draft': active },
             local: { file: name + '.json', id: name, kind: 'text-editor', revision: digit.repeat(64) },

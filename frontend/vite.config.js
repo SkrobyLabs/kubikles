@@ -7,7 +7,17 @@ import {visualizer} from 'rollup-plugin-visualizer'
 import path from 'path'
 
 // https://vitejs.dev/config/
+// The Wails proxy dials localhost over IPv4. Use the same interface and
+// port for Vite and HMR even when the WebView has a custom origin.
+const wailsPort = Number(process.env.WAILS_VITE_PORT)
+
 export default defineConfig({
+  server: wailsPort ? {
+    host: '127.0.0.1',
+    port: wailsPort,
+    strictPort: true,
+    hmr: { protocol: 'ws', host: '127.0.0.1', clientPort: wailsPort },
+  } : undefined,
   resolve: {
     alias: {
       // Path alias for cleaner imports (e.g., ~/hooks instead of ../../../hooks)
@@ -15,17 +25,8 @@ export default defineConfig({
       // Redirect wailsjs imports to our adapters for dual-mode support
       // The adapters detect runtime mode and route to Wails bindings or HTTP API
       'wailsjs/go/app/App': path.resolve(__dirname, 'src/lib/wailsjs-adapter/go/app/App.ts'),
-      'wailsjs/go/models': path.resolve(__dirname, 'wailsjs/go/models.ts'),
+      'wailsjs/go/models': path.resolve(__dirname, 'src/lib/wailsjs-adapter/models.ts'),
       'wailsjs/runtime/runtime': path.resolve(__dirname, 'src/lib/wailsjs-adapter/runtime/runtime.ts'),
-      // Also handle relative imports that may occur
-      '../wailsjs/go/app/App': path.resolve(__dirname, 'src/lib/wailsjs-adapter/go/app/App.ts'),
-      '../../wailsjs/go/app/App': path.resolve(__dirname, 'src/lib/wailsjs-adapter/go/app/App.ts'),
-      '../../../wailsjs/go/app/App': path.resolve(__dirname, 'src/lib/wailsjs-adapter/go/app/App.ts'),
-      '../../../../wailsjs/go/app/App': path.resolve(__dirname, 'src/lib/wailsjs-adapter/go/app/App.ts'),
-      '../wailsjs/runtime/runtime': path.resolve(__dirname, 'src/lib/wailsjs-adapter/runtime/runtime.ts'),
-      '../../wailsjs/runtime/runtime': path.resolve(__dirname, 'src/lib/wailsjs-adapter/runtime/runtime.ts'),
-      '../../../wailsjs/runtime/runtime': path.resolve(__dirname, 'src/lib/wailsjs-adapter/runtime/runtime.ts'),
-      '../../../../wailsjs/runtime/runtime': path.resolve(__dirname, 'src/lib/wailsjs-adapter/runtime/runtime.ts'),
     },
   },
   test: {

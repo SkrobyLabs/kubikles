@@ -55,8 +55,8 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
     const check = async (expr, reason) => assert.ok(await evaluate(`return Boolean(${expr})`), reason);
     const resize = async (w, h, zoom = 1) => {
         await evaluate(`
-            window.runtime.WindowSetSize(${w}, ${h});
-            window.runtime.WindowCenter();
+            await window.kubikles.runtime.Window.SetSize(${w}, ${h});
+            await window.kubikles.runtime.Window.Center();
             window.dispatchEvent(new CustomEvent('zoom:apply', { detail: ${zoom} }));
         `);
         await until(`Math.abs(innerWidth - ${w}) < 2 && Math.abs(innerHeight - ${h}) < 2 &&
@@ -64,7 +64,7 @@ async function exercise({ evaluate, until, click, hover, snapshot }) {
         await wait(values.offscreen ? 120 : 300); // AppKit resizing and the visible sidebar transition.
     };
     const theme = async type => {
-        await evaluate(`await window.go.app.App.SetTheme('default-${type}')`);
+        await evaluate(`await window.kubikles.app.SetTheme('default-${type}')`);
         await until(`document.documentElement.dataset.themeType === '${type}'`);
     };
     const capture = async (name, ...selectors) => {

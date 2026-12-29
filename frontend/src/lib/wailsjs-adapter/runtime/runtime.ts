@@ -1,40 +1,18 @@
-// @ts-nocheck
-// Wails Runtime Adapter - handles events and window functions for both desktop and server modes
-// SYNC: This file mirrors wailsjs/runtime/runtime.js from Wails v2
-// See: https://github.com/wailsapp/wails/blob/master/v2/internal/frontend/runtime/runtime.js
-//
-// ACTIVELY USED functions (keep implementations current):
-//   - EventsOn, EventsOff, EventsOnMultiple, EventsOnce, EventsOffAll
-//   - BrowserOpenURL
-//   - Environment
-//   - isInServerMode
-//   - OnFileDrop, OnFileDropOff
-//   - WindowToggleMaximise
-//
-// UNUSED functions (stubs for API compatibility - no-ops in server mode):
-//   - Log*, Window* (except WindowToggleMaximise), Screen*, Clipboard*, Quit, Hide, Show, etc.
+import { desktopBridge, isInServerMode } from '../desktop';
 
-// =============================================================================
-// MODE DETECTION
-// =============================================================================
-
-const isServerMode = () => typeof window.runtime === 'undefined';
-
-// Export helper for mode detection
-export function isInServerMode() {
-    return isServerMode();
-}
+export { isInServerMode };
+type Listener = (...args: any[]) => void;
 
 // =============================================================================
 // WEBSOCKET CONNECTION (Server Mode Only)
 // =============================================================================
 
-let ws = null;
+let ws: WebSocket | null = null;
 let wsConnecting = false;
-let wsReconnectTimer = null;
+let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let hasConnectedBefore = false; // true after the first successful open
-let currentClientId = null; // Server-assigned client ID for session tracking
-const eventListeners = new Map(); // eventName -> Set of callbacks
+let currentClientId: string | null = null; // Server-assigned client ID for session tracking
+const eventListeners = new Map<string, Set<Listener>>();
 
 // Get the current WebSocket client ID (server mode only, used for session ownership)
 export function getClientId() {
@@ -42,7 +20,7 @@ export function getClientId() {
 }
 
 function connectWebSocket() {
-    if (!isServerMode()) return;
+    if (!isInServerMode()) return;
     if (ws?.readyState === WebSocket.OPEN || ws?.readyState === WebSocket.CONNECTING || wsConnecting) return;
 
     wsConnecting = true;
@@ -114,7 +92,7 @@ function connectWebSocket() {
 }
 
 // Initialize WebSocket on module load in server mode
-if (typeof window !== 'undefined' && isServerMode()) {
+if (typeof window !== 'undefined' && isInServerMode()) {
     connectWebSocket();
 }
 
@@ -122,15 +100,16 @@ if (typeof window !== 'undefined' && isServerMode()) {
 // EVENT FUNCTIONS (Actively Used)
 // =============================================================================
 
-export function EventsOnMultiple(eventName, callback, maxCallbacks) {
-    if (isServerMode()) {
+export function EventsOnMultiple(eventName: string, callback: Listener, maxCallbacks: number) {
+    const runtime = desktopBridge()?.runtime;
+    if (!runtime) {
         if (!eventListeners.has(eventName)) {
             eventListeners.set(eventName, new Set());
         }
         const actualCallback = (maxCallbacks > 0)
             ? (() => {
                 let remaining = maxCallbacks;
-                return (data) => {
+                return (data: unknown) => {
                     if (remaining <= 0) return;
                     remaining--;
                     callback(data);
@@ -140,49 +119,51 @@ export function EventsOnMultiple(eventName, callback, maxCallbacks) {
                 };
             })()
             : callback;
-        eventListeners.get(eventName).add(actualCallback);
+        eventListeners.get(eventName)!.add(actualCallback);
         connectWebSocket();
         // Return cleanup that only removes this specific callback
-        return () => eventListeners.get(eventName)?.delete(actualCallback);
+        return () => { eventListeners.get(eventName)?.delete(actualCallback); };
     }
-    return window.runtime.EventsOnMultiple(eventName, callback, maxCallbacks);
+    // The desktop host always sends the complete argument list as data.
+    // A single list argument must reach the listener as one value.
+    return runtime.Events.OnMultiple(eventName, event => callback(...(event.data ?? [])), maxCallbacks);
 }
 
-export function EventsOn(eventName, callback) {
+export function EventsOn(eventName: string, callback: Listener) {
     return EventsOnMultiple(eventName, callback, -1);
 }
 
-export function EventsOff(eventName, ...additionalEventNames) {
-    if (isServerMode()) {
+export function EventsOff(eventName: string, ...additionalEventNames: string[]) {
+    if (isInServerMode()) {
         [eventName, ...additionalEventNames].forEach(name => eventListeners.delete(name));
         return;
     }
-    return window.runtime.EventsOff(eventName, ...additionalEventNames);
+    desktopBridge()?.runtime.Events.Off(eventName, ...additionalEventNames);
 }
 
 export function EventsOffAll() {
-    if (isServerMode()) {
+    if (isInServerMode()) {
         eventListeners.clear();
         return;
     }
-    return window.runtime.EventsOffAll();
+    desktopBridge()?.runtime.Events.OffAll();
 }
 
 // Test-only: dispatch an event locally to all registered listeners (server mode only).
 // Mirrors the ws.onmessage dispatch path for unit testing event subscription lifecycle.
-export function _testDispatchEvent(eventName, data) {
+export function _testDispatchEvent(eventName: string, data: unknown) {
     const listeners = eventListeners.get(eventName);
     if (listeners) {
         listeners.forEach(cb => { try { cb(data); } catch (_) {} });
     }
 }
 
-export function EventsOnce(eventName, callback) {
+export function EventsOnce(eventName: string, callback: Listener) {
     return EventsOnMultiple(eventName, callback, 1);
 }
 
-export function EventsEmit(eventName, ...args) {
-    if (isServerMode()) {
+export function EventsEmit(eventName: string, ...args: unknown[]) {
+    if (isInServerMode()) {
         fetch('/api/emit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -190,186 +171,41 @@ export function EventsEmit(eventName, ...args) {
         }).catch(err => console.error('[EventsEmit] Error:', err));
         return;
     }
-    return window.runtime.EventsEmit(eventName, ...args);
+    return desktopBridge()?.runtime.Events.Emit(eventName, args);
 }
 
-// =============================================================================
-// BROWSER FUNCTIONS (Actively Used)
-// =============================================================================
-
-export function BrowserOpenURL(url) {
-    if (isServerMode()) {
-        window.open(url, '_blank');
-        return;
-    }
-    window.runtime.BrowserOpenURL(url);
+export function BrowserOpenURL(url: string) {
+    const runtime = desktopBridge()?.runtime;
+    if (runtime) return runtime.Browser.OpenURL(url);
+    window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-export function Environment() {
-    if (isServerMode()) {
-        return Promise.resolve({
-            buildType: 'server',
-            platform: navigator.platform,
-            arch: 'unknown',
-        });
-    }
-    return window.runtime.Environment();
+export async function Environment() {
+    const runtime = desktopBridge()?.runtime;
+    if (!runtime) return { buildType: 'server', platform: navigator.platform, arch: 'unknown' };
+    const env = await runtime.System.Environment();
+    return { buildType: env.Debug ? 'debug' : 'production', platform: env.OS, arch: env.Arch };
 }
-
-// =============================================================================
-// FILE DROP (Actively Used)
-// =============================================================================
-
-export function OnFileDrop(callback, useDropTarget) {
-    if (isServerMode()) {
-        const handler = (e) => {
-            e.preventDefault();
-            if (e.dataTransfer?.files?.length) {
-                const paths = Array.from(e.dataTransfer.files).map(f => f.name);
-                callback(e.clientX, e.clientY, paths);
-            }
-        };
-        document.addEventListener('drop', handler);
-        document.addEventListener('dragover', (e) => e.preventDefault());
-        return () => document.removeEventListener('drop', handler);
-    }
-    return window.runtime.OnFileDrop(callback, useDropTarget);
-}
-
-export function OnFileDropOff() {
-    if (isServerMode()) return;
-    return window.runtime.OnFileDropOff();
-}
-
-// =============================================================================
-// WINDOW FUNCTIONS (Only WindowToggleMaximise is used)
-// =============================================================================
 
 export function WindowToggleMaximise() {
-    if (isServerMode()) return;
-    window.runtime.WindowToggleMaximise();
-}
-
-// --- Unused Window Functions (stubs for API compatibility) ---
-
-export function WindowReload() {
-    if (isServerMode()) { window.location.reload(); return; }
-    window.runtime.WindowReload();
-}
-
-export function WindowReloadApp() {
-    if (isServerMode()) { window.location.reload(); return; }
-    window.runtime.WindowReloadApp();
-}
-
-export function WindowSetTitle(title) {
-    if (isServerMode()) { document.title = title; return; }
-    window.runtime.WindowSetTitle(title);
-}
-
-export function WindowFullscreen() {
-    if (isServerMode()) { document.documentElement.requestFullscreen?.(); return; }
-    window.runtime.WindowFullscreen();
-}
-
-export function WindowUnfullscreen() {
-    if (isServerMode()) { document.exitFullscreen?.(); return; }
-    window.runtime.WindowUnfullscreen();
-}
-
-export function WindowIsFullscreen() {
-    if (isServerMode()) return !!document.fullscreenElement;
-    return window.runtime.WindowIsFullscreen();
-}
-
-export function WindowGetSize() {
-    if (isServerMode()) return { w: window.innerWidth, h: window.innerHeight };
-    return window.runtime.WindowGetSize();
-}
-
-export function WindowGetPosition() {
-    if (isServerMode()) return { x: 0, y: 0 };
-    return window.runtime.WindowGetPosition();
-}
-
-export function WindowIsMaximised() {
-    if (isServerMode()) return false;
-    return window.runtime.WindowIsMaximised();
-}
-
-export function WindowIsMinimised() {
-    if (isServerMode()) return false;
-    return window.runtime.WindowIsMinimised();
-}
-
-export function WindowIsNormal() {
-    if (isServerMode()) return true;
-    return window.runtime.WindowIsNormal();
-}
-
-// No-op stubs (server mode ignores these)
-export function WindowSetAlwaysOnTop(b) { if (!isServerMode()) window.runtime.WindowSetAlwaysOnTop(b); }
-export function WindowSetSystemDefaultTheme() { if (!isServerMode()) window.runtime.WindowSetSystemDefaultTheme(); }
-export function WindowSetLightTheme() { if (!isServerMode()) window.runtime.WindowSetLightTheme(); }
-export function WindowSetDarkTheme() { if (!isServerMode()) window.runtime.WindowSetDarkTheme(); }
-export function WindowCenter() { if (!isServerMode()) window.runtime.WindowCenter(); }
-export function WindowSetSize(w, h) { if (!isServerMode()) window.runtime.WindowSetSize(w, h); }
-export function WindowSetMaxSize(w, h) { if (!isServerMode()) window.runtime.WindowSetMaxSize(w, h); }
-export function WindowSetMinSize(w, h) { if (!isServerMode()) window.runtime.WindowSetMinSize(w, h); }
-export function WindowSetPosition(x, y) { if (!isServerMode()) window.runtime.WindowSetPosition(x, y); }
-export function WindowHide() { if (!isServerMode()) window.runtime.WindowHide(); }
-export function WindowShow() { if (!isServerMode()) window.runtime.WindowShow(); }
-export function WindowMaximise() { if (!isServerMode()) window.runtime.WindowMaximise(); }
-export function WindowUnmaximise() { if (!isServerMode()) window.runtime.WindowUnmaximise(); }
-export function WindowMinimise() { if (!isServerMode()) window.runtime.WindowMinimise(); }
-export function WindowUnminimise() { if (!isServerMode()) window.runtime.WindowUnminimise(); }
-export function WindowSetBackgroundColour(R, G, B, A) { if (!isServerMode()) window.runtime.WindowSetBackgroundColour(R, G, B, A); }
-
-// =============================================================================
-// LOGGING FUNCTIONS (Unused - stubs for API compatibility)
-// =============================================================================
-
-export function LogPrint(message) { if (isServerMode()) console.log(message); else window.runtime.LogPrint(message); }
-export function LogTrace(message) { if (isServerMode()) console.trace(message); else window.runtime.LogTrace(message); }
-export function LogDebug(message) { if (isServerMode()) console.debug(message); else window.runtime.LogDebug(message); }
-export function LogInfo(message) { if (isServerMode()) console.info(message); else window.runtime.LogInfo(message); }
-export function LogWarning(message) { if (isServerMode()) console.warn(message); else window.runtime.LogWarning(message); }
-export function LogError(message) { if (isServerMode()) console.error(message); else window.runtime.LogError(message); }
-export function LogFatal(message) { if (isServerMode()) console.error('[FATAL]', message); else window.runtime.LogFatal(message); }
-
-// =============================================================================
-// OTHER FUNCTIONS (Unused - stubs for API compatibility)
-// =============================================================================
-
-export function ScreenGetAll() {
-    if (isServerMode()) return [];
-    return window.runtime.ScreenGetAll();
+    return desktopBridge()?.runtime?.Window.ToggleMaximise();
 }
 
 export function ClipboardGetText() {
-    if (isServerMode()) return navigator.clipboard.readText();
-    return window.runtime.ClipboardGetText();
+    const bridge = desktopBridge();
+    return bridge?.runtime ? bridge.clipboard.Text() : navigator.clipboard.readText();
 }
 
-export function ClipboardSetText(text) {
-    if (isServerMode()) return navigator.clipboard.writeText(text);
-    return window.runtime.ClipboardSetText(text);
+export async function ClipboardSetText(text: string): Promise<boolean> {
+    const bridge = desktopBridge();
+    if (bridge?.runtime) await bridge.clipboard.SetText(text);
+    else await navigator.clipboard.writeText(text);
+    return true;
 }
 
-export function CanResolveFilePaths() {
-    if (isServerMode()) return false;
-    return window.runtime.CanResolveFilePaths();
+// v3 delivers local paths only for elements marked data-file-drop-target.
+// The active file browser also checks that the drop landed inside its panel.
+export function OnFileDrop(callback: (x: number, y: number, paths: string[]) => void) {
+    if (isInServerMode()) return () => {};
+    return EventsOn('kubikles:files-dropped', callback);
 }
-
-export function ResolveFilePaths(files) {
-    if (isServerMode()) return Promise.resolve([]);
-    return window.runtime.ResolveFilePaths(files);
-}
-
-export function Quit() {
-    if (isServerMode()) { window.close(); return; }
-    window.runtime.Quit();
-}
-
-export function Hide() { if (!isServerMode()) window.runtime.Hide(); }
-export function Show() { if (!isServerMode()) window.runtime.Show(); }

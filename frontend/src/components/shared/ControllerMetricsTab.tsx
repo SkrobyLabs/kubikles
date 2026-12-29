@@ -16,7 +16,7 @@ interface MetricPoint {
 
 // Resolve a metric time-series to its latest scalar value for the chart's
 // request/limit reference lines (mirrors the previous in-chart derivation).
-const lastMetricValue = (series?: MetricPoint[]): number | null =>
+const lastMetricValue = (series?: MetricPoint[] | null): number | null =>
     series && series.length > 0 ? series[series.length - 1]?.value ?? null : null;
 
 interface ControllerMetricsTabProps {

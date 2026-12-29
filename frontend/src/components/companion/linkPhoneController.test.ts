@@ -63,6 +63,24 @@ describe('LinkPhoneController', () => {
         expect(controller.snapshot().invitation).toBeUndefined();
     });
 
+    it('offers recovery on clipboard refusal or rejection without exposing pairing data', async () => {
+        const writeText = vi.fn().mockResolvedValueOnce(false)
+            .mockRejectedValueOnce(new Error('failed to write #pair=secret'))
+            .mockResolvedValueOnce(undefined);
+        const controller = new LinkPhoneController(fakeAPI(), { writeText }, () => Date.parse('2026-01-01T00:00:00Z'));
+        controller.open();
+        await controller.createInvitation();
+        for (let i = 0; i < 2; i++) {
+            await controller.copyInvitation();
+            expect(controller.snapshot().invitationCopied).toBe(false);
+            expect(controller.snapshot().error).toBe('Could not copy the invitation. Scan the code or try again.');
+        }
+        await controller.copyInvitation();
+        expect(controller.snapshot().invitationCopied).toBe(true);
+        expect(controller.snapshot().error).toBeUndefined();
+        controller.close();
+    });
+
     it('clears an old invitation before replacement and ignores a late closed response', async () => {
         let resolveInvitation: (value: any) => void = () => {};
         const api = fakeAPI({ createInvitation: vi.fn(() => new Promise<any>(resolve => { resolveInvitation = resolve; })) });

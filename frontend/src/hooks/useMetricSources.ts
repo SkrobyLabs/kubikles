@@ -50,7 +50,7 @@ export function useMetricSources(enabled = true) {
     }, [refresh, key]);
     const current = state?.key === key ? state : undefined;
     const data = current?.data;
-    const source = data?.sources.find(item => item.id === data.history.sourceID);
+    const source = data?.sources?.find(item => item.id === data.history.sourceID);
     return {
         data, refresh, loading: !!key && !current, error: current?.error,
         history: !data?.history.problem ? source : undefined,

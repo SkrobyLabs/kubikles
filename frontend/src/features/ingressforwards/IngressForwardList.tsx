@@ -103,7 +103,7 @@ export default function IngressForwardList() {
             {legacy.isActive && <div className="flex flex-wrap items-center gap-3 rounded border border-border bg-surface p-3 text-sm">
                 <div className="min-w-0 flex-1">
                     <p>Legacy forward in <strong>{legacy.state.context}</strong>. Stop it before starting a wildcard forward.</p>
-                    {legacy.state.hostnames?.length > 0 && <details className="text-xs mt-1">
+                    {!!legacy.state.hostnames?.length && <details className="text-xs mt-1">
                         <summary className="inspection-link cursor-pointer">Managed hosts file entries · {legacy.state.hostnames.length}</summary>
                         {legacy.state.hostnames.map(host => <div key={host}><code>{host}</code> · remove on stop</div>)}
                     </details>}

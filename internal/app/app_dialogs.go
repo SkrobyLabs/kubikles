@@ -7,10 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // =============================================================================
@@ -19,26 +16,14 @@ import (
 
 // ConfirmDialog shows a confirmation dialog and returns true if the user confirms
 func (a *App) ConfirmDialog(title, message string) bool {
-	result, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
-		Type:          runtime.QuestionDialog,
-		Title:         title,
-		Message:       message,
-		Buttons:       []string{"Delete", "Cancel"},
-		DefaultButton: "Cancel",
-		CancelButton:  "Cancel",
-	})
-	if err != nil {
-		debug.LogUI("ConfirmDialog error", map[string]interface{}{"error": err.Error()})
-		return false
-	}
-	return result == "Delete"
+	return a.desktop != nil && a.desktop.confirm(title, message)
 }
 
 func (a *App) SaveLogFile(content string) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: "kubikles-debug-logs.txt",
 		Title:           "Save Debug Logs",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{
 				DisplayName: "Text Files (*.txt)",
 				Pattern:     "*.txt",
@@ -58,10 +43,10 @@ func (a *App) SaveLogFile(content string) error {
 }
 
 func (a *App) SavePodLogs(content string, defaultFilename string) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Save Pod Logs",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{
 				DisplayName: "Log Files (*.log)",
 				Pattern:     "*.log",
@@ -90,7 +75,7 @@ func (a *App) SaveDataEntryValue(entry k8s.DataEntry, defaultFilename string) er
 		filename = sanitizeDataEntryFilename(entry.Key)
 	}
 
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: filename,
 		Title:           "Save Value",
 	})
@@ -141,10 +126,10 @@ type PodLogEntry struct {
 
 // SaveLogsBundle saves multiple pod logs as a zip file
 func (a *App) SaveLogsBundle(entries []PodLogEntry, defaultFilename string) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Save Logs Bundle",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{
 				DisplayName: "Zip Files (*.zip)",
 				Pattern:     "*.zip",
@@ -196,10 +181,10 @@ type YamlBackupEntry struct {
 
 // SaveYamlBackup saves multiple resource YAMLs as a zip file with native dialog
 func (a *App) SaveYamlBackup(entries []YamlBackupEntry, defaultFilename string) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filePath, err := a.saveFile(fileDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Save YAML Backup",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{
 				DisplayName: "Zip Files (*.zip)",
 				Pattern:     "*.zip",

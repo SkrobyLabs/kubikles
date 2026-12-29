@@ -1,3 +1,4 @@
+import { isInServerMode } from '~/lib/wailsjs-adapter/desktop';
 import { SetWindowVisible } from 'wailsjs/go/app/App';
 import { getWindowVisibleSnapshot, subscribeWindowVisibility } from './windowVisibility';
 
@@ -72,7 +73,7 @@ export function startBackendVisibilitySync(deps: BackendVisibilityDeps): () => v
 
 /** True when running inside the Wails desktop shell. */
 export function isDesktopRuntime(): boolean {
-    return typeof window !== 'undefined' && typeof (window as any).go !== 'undefined';
+    return !isInServerMode();
 }
 
 export function startDefaultBackendVisibilitySync(): () => void {

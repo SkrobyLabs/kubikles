@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"kubikles/pkg/events"
 	"kubikles/pkg/ingressnet"
 	"kubikles/pkg/ingressproxy"
 
@@ -202,7 +201,7 @@ func NewIngressProfileManager(app *App) *IngressProfileManager {
 }
 
 func nativeIngressProfileSupport(app *App) (bool, string) {
-	if _, desktop := app.emitter.(*events.WailsEmitter); !desktop {
+	if app.isServerMode() {
 		return false, "Native ingress profiles require the desktop app on this computer"
 	}
 	return ingressnet.Supported()

@@ -499,15 +499,17 @@ export class LinkPhoneController {
         const invitation = this.state.invitation;
         if (!invitation) return;
         const generation = this.generation;
+        let copied: boolean;
         try {
-            const copied = await this.clipboard.writeText(invitation.url);
-            if (generation !== this.generation || this.state.invitation !== invitation) return;
-            if (copied === false) throw new Error('Could not copy the invitation. Scan the code or try again.');
-            this.state.invitationCopied = true;
-            this.state.error = undefined;
-        } catch (error) {
-            if (generation === this.generation && this.state.invitation === invitation) this.setError(error);
+            copied = (await this.clipboard.writeText(invitation.url)) !== false;
+        } catch {
+            // Wails 3 rejects failed IPC calls. Keep transport details and the
+            // invitation URL out of the recovery message.
+            copied = false;
         }
+        if (generation !== this.generation || this.state.invitation !== invitation) return;
+        this.state.invitationCopied = copied;
+        this.state.error = copied ? undefined : 'Could not copy the invitation. Scan the code or try again.';
         this.notify();
     }
 

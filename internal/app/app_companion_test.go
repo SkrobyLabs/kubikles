@@ -21,8 +21,6 @@ import (
 	"testing/fstest"
 
 	"kubikles/pkg/companion"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func TestCompanionManagementMethodsAreAbsentFromServerDispatcher(t *testing.T) {
@@ -206,11 +204,10 @@ func TestManagedEnableWhileActiveDoesNotMutateTrust(t *testing.T) {
 
 func TestSelectCompanionTLSFile(t *testing.T) {
 	app := companionTestApp()
-	original := openCompanionTLSFileDialog
-	defer func() { openCompanionTLSFileDialog = original }()
-	var prompts []runtime.OpenDialogOptions
+	app.desktop = &desktopTools{}
+	var prompts []fileDialogOptions
 	path := "C:\\TLS Files\\my cert.pem"
-	openCompanionTLSFileDialog = func(_ context.Context, options runtime.OpenDialogOptions) (string, error) {
+	app.desktop.openFile = func(options fileDialogOptions) (string, error) {
 		prompts = append(prompts, options)
 		return path, nil
 	}
@@ -238,19 +235,18 @@ func TestCompanionTrustExportCancelWriteFailureAndPrivateDestination(t *testing.
 	if _, err := app.PrepareCompanionTrust("192.168.1.2"); err != nil {
 		t.Fatal(err)
 	}
-	original := saveCompanionTrustFileDialog
-	defer func() { saveCompanionTrustFileDialog = original }()
-	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	app.desktop = &desktopTools{}
+	app.desktop.saveFile = func(fileDialogOptions) (string, error) { return "", nil }
 	if err := app.ExportCompanionTrust("cer"); err != nil {
 		t.Fatalf("cancel = %v", err)
 	}
-	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.desktop.saveFile = func(fileDialogOptions) (string, error) {
 		return t.TempDir() + "/missing/export.cer", nil
 	}
 	if err := app.ExportCompanionTrust("cer"); err == nil {
 		t.Fatal("write failure succeeded")
 	}
-	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.desktop.saveFile = func(fileDialogOptions) (string, error) {
 		return filepath.Join(trustDir, "export.cer"), nil
 	}
 	if err := app.ExportCompanionTrust("cer"); err == nil {
@@ -265,7 +261,7 @@ func TestCompanionTrustExportCancelWriteFailureAndPrivateDestination(t *testing.
 	if err := os.Symlink(trustDir, alias); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	saveCompanionTrustFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.desktop.saveFile = func(fileDialogOptions) (string, error) {
 		return filepath.Join(alias, "root-key.pem"), nil
 	}
 	if err := app.ExportCompanionTrust("cer"); err == nil {

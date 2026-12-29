@@ -10,9 +10,8 @@ import {
     CreatePodDirectory,
     DeletePodFile
 } from 'wailsjs/go/app/App';
-import { EventsOn, OnFileDrop, OnFileDropOff } from 'wailsjs/runtime/runtime';
+import { EventsOn, OnFileDrop, isInServerMode } from 'wailsjs/runtime/runtime';
 import type { app } from 'wailsjs/go/models';
-import { isInServerMode } from '~/lib/wailsjs-adapter/runtime/runtime';
 import { usePluginPermission } from '~/plugins/PluginHost';
 import type { PodFilesProps } from '~/plugins/runtime';
 import { useK8s } from '~/context';
@@ -37,6 +36,12 @@ import {
     ExclamationTriangleIcon,
     HomeIcon
 } from '@heroicons/react/24/outline';
+
+// Prevent browser navigation on a file drop. Let the event bubble to the
+// Wails document listener so WebView2 can resolve the local paths.
+function preventFileNavigation(event: React.DragEvent) {
+    if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+}
 
 // Format bytes to human readable
 function formatBytes(bytes: any) {
@@ -138,13 +143,10 @@ export default function PodFileBrowser({
     const [selectedFiles, setSelectedFiles] = useState(new Set<any>());
     const [progress, setProgress] = useState<any>(null);
     const [helper, setHelper] = useState('');
-    const [isDragging, setIsDragging] = useState(false);
     const [showNewFolderInput, setShowNewFolderInput] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
     const dropZoneRef = useRef<HTMLDivElement>(null);
     const newFolderInputRef = useRef<any>(null);
-    const dragCounterRef = useRef(0);
-    const dragLeaveTimeoutRef = useRef<any>(null);
 
     const [fallback, setFallback] = useState(false);
     const [transfer, setTransfer] = useState<Transfer | null>(null);
@@ -238,93 +240,14 @@ export default function PodFileBrowser({
         };
     }, [state, isStale, matchesTarget]);
 
-    // Wails supports one window-wide listener. Only the visible, connected
-    // tab may register, and a drop must land inside its own file browser.
+    // Only the visible, connected tab accepts a drop inside its file browser.
     useEffect(() => {
-        setIsDragging(false);
-        dragCounterRef.current = 0;
         if (!canDrop) return;
-        OnFileDrop(async (x: number, y: number, paths: string[]) => {
-            setIsDragging(false);
-            dragCounterRef.current = 0;
+        return OnFileDrop((x: number, y: number, paths: string[]) => {
             if (!dropZoneRef.current?.contains(document.elementFromPoint(x, y))) return;
             if (paths.length) setTransfer({ operation: 'upload', paths });
-        }, false);
-        return () => {
-            OnFileDropOff();
-        };
+        });
     }, [namespace, pod, selectedContainer, uploadDirectory, canDrop]);
-
-    // Handle drag events for visual feedback only
-    // These don't interfere with Wails native drop handling
-    // Use debounced approach to prevent window glitching from rapid event firing
-    const handleDragEnter = useCallback((e: any) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        // Clear any pending hide timeout
-        if (dragLeaveTimeoutRef.current) {
-            clearTimeout(dragLeaveTimeoutRef.current);
-            dragLeaveTimeoutRef.current = null;
-        }
-
-        dragCounterRef.current++;
-        if (canDrop && !isDragging) {
-            setIsDragging(true);
-        }
-    }, [canDrop, isDragging]);
-
-    const handleDragOver = useCallback((e: any) => {
-        e.preventDefault();
-        e.stopPropagation();
-        // Keep the drag indicator alive
-        if (dragLeaveTimeoutRef.current) {
-            clearTimeout(dragLeaveTimeoutRef.current);
-            dragLeaveTimeoutRef.current = null;
-        }
-    }, []);
-
-    const handleDragLeave = useCallback((e: any) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dragCounterRef.current--;
-
-        // Debounce the drag leave - wait a bit before hiding
-        // This prevents flickering when crossing element boundaries
-        if (dragCounterRef.current <= 0) {
-            dragCounterRef.current = 0;
-            if (dragLeaveTimeoutRef.current) {
-                clearTimeout(dragLeaveTimeoutRef.current);
-            }
-            dragLeaveTimeoutRef.current = setTimeout(() => {
-                setIsDragging(false);
-                dragLeaveTimeoutRef.current = null;
-            }, 50);
-        }
-    }, []);
-
-    const handleDrop = useCallback((e: any) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (dragLeaveTimeoutRef.current) {
-            clearTimeout(dragLeaveTimeoutRef.current);
-            dragLeaveTimeoutRef.current = null;
-        }
-
-        dragCounterRef.current = 0;
-        setIsDragging(false);
-        // Wails OnFileDrop handles the actual file processing
-    }, []);
-
-    // Cleanup timeout on unmount
-    useEffect(() => {
-        return () => {
-            if (dragLeaveTimeoutRef.current) {
-                clearTimeout(dragLeaveTimeoutRef.current);
-            }
-        };
-    }, []);
 
     // Navigation
     const navigateTo = (path: any) => {
@@ -538,11 +461,10 @@ export default function PodFileBrowser({
             className="pod-files flex flex-col h-full bg-background relative"
             role="region"
             aria-label={`Files in ${namespace}/${pod}`}
-            onDragEnter={handleDragEnter}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+            onDragOver={preventFileNavigation}
+            onDrop={preventFileNavigation}
             ref={dropZoneRef}
+            data-file-drop-target={canDrop ? "" : undefined}
         >
             {/* Container Selection View */}
             {state === 'confirm' && (
@@ -904,16 +826,12 @@ export default function PodFileBrowser({
                 {preview?.path === singlePath && canDownload && !isStale && <pre>{preview.text}</pre>}
             </div>}
             {canDrop && (
-            <div
-                className={`absolute inset-0 bg-primary/10 border-2 border-dashed border-primary rounded-lg flex items-center justify-center z-10 pointer-events-none transition-opacity duration-150 ${
-                    isDragging ? 'opacity-100' : 'opacity-0 invisible'
-                }`}
-            >
-                <div className="text-center">
-                    <ArrowUpTrayIcon className="h-12 w-12 text-primary mx-auto mb-2" />
-                    <span className="text-primary font-medium">Drop files to upload to {currentPath}</span>
+                <div className="pod-file-drop-hint absolute inset-0 bg-primary/10 border-2 border-dashed border-primary rounded-lg flex items-center justify-center z-10 pointer-events-none transition-opacity duration-150">
+                    <div className="text-center">
+                        <ArrowUpTrayIcon className="h-12 w-12 text-primary mx-auto mb-2" />
+                        <span className="text-primary font-medium">Drop files to upload to {currentPath}</span>
+                    </div>
                 </div>
-            </div>
             )}
 
             {/* Progress bar */}

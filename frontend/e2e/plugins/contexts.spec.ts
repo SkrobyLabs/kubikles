@@ -101,7 +101,7 @@ test('pod inbox groups repeats, retains readiness and marks the observation on E
     await expect(page.locator('.inspection-list tbody')).toContainText('api');
     await page.getByTitle(/Enable pod notifications/).click();
     for (const next of [row(1), row(2), row(2, true)]) {
-        await page.evaluate(pod => { (window as any).go.app.App.ListPods = () => [pod]; }, next);
+        await page.evaluate(pod => { (window as any).kubikles.app.ListPods = () => [pod]; }, next);
         await page.keyboard.press('Control+r');
         if (!next.status.containerStatuses[0].ready) {
             await expect(page.getByText('api in default restarted — server (' + next.status.containerStatuses[0].restartCount + ')', { exact: true })).toBeVisible();

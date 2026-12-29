@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"kubikles/internal/app"
-	"kubikles/internal/e2ehook"
 	"kubikles/pkg/crashlog"
 )
 
@@ -101,6 +100,6 @@ func main() {
 	if *serverMode {
 		app.RunServer(assets, *serverPort, "Server Mode")
 	} else {
-		app.RunDesktop(assets, e2ehook.Bindings(), e2ehook.Start)
+		app.RunDesktop(assets)
 	}
 }

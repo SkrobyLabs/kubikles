@@ -111,7 +111,7 @@ test('closing a node shell while the helper is starting still cleans up only the
     const panel = page.locator('.host-session');
     await page.evaluate(() => {
         const host = window as any;
-        host.go.app.App.CreateNodeDebugPod = () => new Promise(resolve => { host.createdHelper = resolve; });
+        host.kubikles.app.CreateNodeDebugPod = () => new Promise(resolve => { host.createdHelper = resolve; });
     });
     await panel.getByText('Review host access').click();
     await panel.getByText('Create helper and connect').click();

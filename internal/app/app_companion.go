@@ -12,8 +12,6 @@ import (
 
 	"kubikles/pkg/companion"
 	"kubikles/pkg/crashlog"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 var companionPlugin = bundledPlugin{
@@ -71,9 +69,6 @@ func (a *App) shutdownCompanion(ctx context.Context) {
 		crashlog.LogError("Companion shutdown failed: %v", err)
 	}
 }
-
-var saveCompanionTrustFileDialog = runtime.SaveFileDialog
-var openCompanionTLSFileDialog = runtime.OpenFileDialog
 
 // CompanionConfig contains only local TLS paths and listener configuration.
 // It is retained in memory for the lifetime of the desktop process.
@@ -228,18 +223,18 @@ func (a *App) SelectCompanionTLSFile(field string) (string, error) {
 	if service.Status().Enabled {
 		return "", errors.New("stop companion before changing the certificate")
 	}
-	var filter runtime.FileFilter
+	var filter fileFilter
 	switch field {
 	case "certificatePath":
-		filter = runtime.FileFilter{DisplayName: "TLS certificate", Pattern: "*.pem;*.crt;*.cer"}
+		filter = fileFilter{DisplayName: "TLS certificate", Pattern: "*.pem;*.crt;*.cer"}
 	case "privateKeyPath":
-		filter = runtime.FileFilter{DisplayName: "TLS private key", Pattern: "*.pem;*.key"}
+		filter = fileFilter{DisplayName: "TLS private key", Pattern: "*.pem;*.key"}
 	default:
 		return "", errors.New("choose a certificate or private key")
 	}
-	return openCompanionTLSFileDialog(a.ctx, runtime.OpenDialogOptions{
+	return a.openFile(fileDialogOptions{
 		Title:   "Choose " + filter.DisplayName,
-		Filters: []runtime.FileFilter{filter, {DisplayName: "All files", Pattern: "*.*"}},
+		Filters: []fileFilter{filter, {DisplayName: "All files", Pattern: "*.*"}},
 	})
 }
 
@@ -264,7 +259,7 @@ func (a *App) ExportCompanionTrust(format string) error {
 	if format == "mobileconfig" {
 		filename, filter = "kubikles-companion-root.mobileconfig", "*.mobileconfig"
 	}
-	destination, err := saveCompanionTrustFileDialog(a.ctx, runtime.SaveDialogOptions{DefaultFilename: filename, Title: "Save Kubikles Companion Trust", Filters: []runtime.FileFilter{{DisplayName: "Trust file", Pattern: filter}}})
+	destination, err := a.saveFile(fileDialogOptions{DefaultFilename: filename, Title: "Save Kubikles Companion Trust", Filters: []fileFilter{{DisplayName: "Trust file", Pattern: filter}}})
 	if err != nil || destination == "" {
 		return err
 	}

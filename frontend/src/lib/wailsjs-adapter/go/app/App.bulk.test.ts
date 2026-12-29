@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The adapter routes bulk-eligible reads through the fetch route and leaves
 // every other method on the binding / HTTP API path. Wails bindings are faked
-// on window.go; fetch is faked globally.
+// on the desktop bridge; fetch is faked globally.
 
 const binding = {
     GetBulkInfo: vi.fn(),
@@ -28,7 +28,7 @@ beforeEach(() => {
     binding.GetPodYaml.mockResolvedValue('binding yaml');
     binding.DeletePod.mockResolvedValue(undefined);
     binding.SetForceHTTP1.mockResolvedValue(undefined);
-    (globalThis as any).window = { go: { app: { App: binding } } };
+    (globalThis as any).window = { kubikles: { app: binding, runtime: {} } };
     fetchMock = vi.fn();
     (globalThis as any).fetch = fetchMock;
     storage = {};

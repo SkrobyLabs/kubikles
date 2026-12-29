@@ -13,7 +13,6 @@ import (
 	"kubikles/pkg/bulk"
 	"kubikles/pkg/crashlog"
 	"kubikles/pkg/debug"
-	"kubikles/pkg/events"
 )
 
 // bulkProtocolVersion is bumped when the /_kubikles/v1 wire format changes.
@@ -67,8 +66,7 @@ func (b *bulkState) enabled() bool {
 }
 
 func (a *App) isServerMode() bool {
-	_, wails := a.emitter.(*events.WailsEmitter)
-	return !wails
+	return a.desktop == nil
 }
 
 // GetBulkInfo returns the bulk transport descriptor. The token is generated

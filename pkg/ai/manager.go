@@ -132,19 +132,7 @@ func parseModel(compound string) (providerID, modelName string) {
 	return "", compound
 }
 
-// SetContext sets the Wails app context for event emission.
-// This creates a WailsEmitter for desktop mode.
-func (m *Manager) SetContext(ctx context.Context) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.ctx = ctx
-	// Default to WailsEmitter if no custom emitter is set
-	if m.emitter == nil {
-		m.emitter = events.NewWailsEmitter(ctx)
-	}
-}
-
-// SetEmitter sets a custom event emitter and context (used for server mode).
+// SetEmitter sets the event transport and its lifecycle context.
 func (m *Manager) SetEmitter(emitter events.Emitter, ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

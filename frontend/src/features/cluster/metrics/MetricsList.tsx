@@ -81,8 +81,8 @@ function MetricsSettings({ context, isVisible }: { context: string; isVisible: b
         setProblem('');
         requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'nearest' }));
     }
-    const manualLive = data?.sources.find(s => s.id === data.live.sourceID && data.live.manual);
-    const selectedHistory = history ?? data?.sources.find(s => s.id === data.history.sourceID);
+    const manualLive = data?.sources?.find(s => s.id === data.live.sourceID && data.live.manual);
+    const selectedHistory = history ?? data?.sources?.find(s => s.id === data.history.sourceID);
     const source = (endpoint?: Endpoint) => endpoint ? metricSourceLabel(endpoint) : undefined;
     const summary = (title: string, purpose: 'live' | 'history', value?: string, warning?: string, at?: number) => {
         const manual = data?.[purpose].manual;
@@ -142,8 +142,8 @@ function MetricsSettings({ context, isVisible }: { context: string; isVisible: b
                         </div>}
                         <div className="divide-y divide-border rounded-lg border border-border bg-surface">
                             {loading && <p role="status" className="p-4 text-gray-400">Checking Service access and sample freshness…</p>}
-                            {data && data.sources.length === 0 && <p className="p-4 text-gray-400">No matching Services found. Review discovery permissions or enter a Service manually.</p>}
-                            {data?.sources.map(item => <ServiceResult key={JSON.stringify([data.context, data.generation, item.id, item.check.verifiedAt])} source={item} data={data}
+                            {data && !data.sources?.length && <p className="p-4 text-gray-400">No matching Services found. Review discovery permissions or enter a Service manually.</p>}
+                            {data?.sources?.map(item => <ServiceResult key={JSON.stringify([data.context, data.generation, item.id, item.check.verifiedAt])} source={item} data={data}
                                 busy={busy} select={select} edit={backends.some(b => b === item.endpoint.backend) ? edit : undefined}
                                 openUI={endpoint => void run(() => openPrometheus(context, endpoint))} />)}
                         </div>

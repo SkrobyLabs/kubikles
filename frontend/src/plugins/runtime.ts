@@ -5,8 +5,7 @@ import type { Finding } from '~/hooks/useIssueDetector';
 import type { LinkIntent } from '~/lib/links/openers';
 import { localDefinition } from './manifest';
 
-export type PluginStatus = Omit<app.PluginStatus, 'convertValues' | 'local'> & {
-    local?: Omit<app.LocalPluginInfo, 'convertValues'>;
+export type PluginStatus = app.PluginStatus & {
     uiError?: string;
 };
 

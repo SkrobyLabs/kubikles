@@ -7,8 +7,6 @@ import (
 
 	"kubikles/pkg/debug"
 	"kubikles/pkg/k8s"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // =============================================================================
@@ -221,7 +219,7 @@ func (a *App) SetExtraKubeconfigPaths(paths []string) {
 
 // SelectKubeconfigFile opens a native file dialog for selecting a kubeconfig file.
 func (a *App) SelectKubeconfigFile() (string, error) {
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+	return a.openFile(fileDialogOptions{
 		Title: "Select Kubeconfig File",
 	})
 }

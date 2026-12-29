@@ -22,8 +22,6 @@ import (
 	"kubikles/pkg/server"
 	"kubikles/pkg/store"
 	"kubikles/pkg/terminal"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // =============================================================================
@@ -81,6 +79,7 @@ type App struct {
 	connTestCancel context.CancelFunc
 	// Event emission (unified for desktop and server modes)
 	emitter events.Emitter
+	desktop *desktopTools
 	// Embedded browser session
 	embeddedBrowser embeddedBrowserState
 	// Bulk read transport (token, setting, probe report)
@@ -121,15 +120,13 @@ func NewApp() *App {
 	}
 }
 
-// startup is called when the app starts. The context is saved
-// so we can call the runtime methods
-func (a *App) startup(ctx context.Context) {
+// startup wires the selected transport before any services can publish events.
+func (a *App) startup(ctx context.Context, emitter events.Emitter) {
 	crashlog.Log("App startup initiated")
 
 	a.ctx = ctx
 	a.setLinkProbeBase(ctx)
-	// Set up Wails emitter for desktop mode
-	a.emitter = events.NewWailsEmitter(ctx)
+	a.emitter = emitter
 	// Initialize structured debug logger
 	debug.Init(a.emitter)
 
@@ -169,53 +166,6 @@ func (a *App) setLinkProbeBase(ctx context.Context) {
 	if a.k8sClient != nil {
 		a.k8sClient.SetLinkProbeBase(ctx)
 	}
-}
-
-// SetEmitter sets the event emitter (used for server mode)
-func (a *App) SetEmitter(emitter events.Emitter) {
-	a.emitter = emitter
-}
-
-// startupServerMode initializes the app for server mode (no Wails context).
-// The emitter must be set via SetEmitter before calling this.
-func (a *App) startupServerMode(ctx context.Context) {
-	crashlog.Log("App startup initiated (server mode)")
-
-	a.ctx = ctx
-	a.setLinkProbeBase(ctx)
-	// Initialize structured debug logger (emitter set via SetEmitter before this call)
-	if a.emitter != nil {
-		debug.Init(a.emitter)
-	}
-	a.watcherManager = NewResourceWatcherManager(ctx, a)
-	a.initStore()
-	a.portForwardManager = NewPortForwardManager(a)
-	a.eventCoalescer = NewEventCoalescer(a, 16*time.Millisecond)
-	a.hookViewForeground()
-	a.logCoalescer = NewLogCoalescer(a, 16*time.Millisecond)
-	a.loadPrometheusConfigs()
-
-	// Initialize theme manager
-	configDir, _ := os.UserConfigDir()
-	appDir := filepath.Join(configDir, "kubikles")
-	a.themeManager = NewThemeManager(a, appDir)
-	// Initialize event tracking
-	a.eventStats = make(map[string]*WatcherEventStats)
-	a.eventWindowStart = time.Now().UnixMilli()
-
-	// Set emitter on terminal manager
-	if a.terminalManager != nil {
-		a.terminalManager.SetContext(ctx)
-		a.terminalManager.SetEmitter(a.emitter)
-	}
-
-	if a.k8sInitError != nil {
-		crashlog.LogError("K8s client initialization failed: %v", a.k8sInitError)
-	} else {
-		crashlog.Log("K8s client initialized successfully")
-	}
-
-	crashlog.Log("App startup complete (server mode)")
 }
 
 // getDisconnectListeners returns components that need to clean up when a WebSocket client disconnects.
@@ -284,9 +234,10 @@ func (a *App) SetWindowVisible(visible bool) {
 // openBrowserURL opens a URL in the system browser (desktop mode only).
 // In server mode, this is a no-op - the frontend handles URLs.
 func (a *App) openBrowserURL(url string) {
-	// Only works with WailsEmitter (desktop mode)
-	if wailsEmitter, ok := a.emitter.(*events.WailsEmitter); ok && wailsEmitter != nil {
-		runtime.BrowserOpenURL(a.ctx, url)
+	if a.desktop != nil {
+		if err := a.desktop.openURL(url); err != nil {
+			crashlog.LogError("Opening browser: %v", err)
+		}
 	}
 }
 
@@ -303,7 +254,7 @@ func (a *App) shutdown(ctx context.Context) {
 		}
 	}
 
-	// Stop Kubikles link probes (the Wails context is never canceled)
+	// Stop Kubikles link probes
 	a.CancelLinkProbes()
 
 	// Flush any pending coalesced events

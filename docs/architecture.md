@@ -44,7 +44,9 @@ flowchart TB
 
 ## Run modes
 
-The desktop window calls the backend through Wails. Server mode serves the interface over HTTP and delivers events over WebSocket. Both the desktop-capable binary and the dedicated headless build can host that browser interface. The desktop-capable binary also provides a separate stdio MCP mode. See [Server mode](server-mode.md) for deployment and access controls.
+The desktop app uses Wails 3 to host the React interface in the operating system’s WebView. The [desktop host](../internal/app/desktop.go) registers the Go services and starts plugins before React reads the provider catalog. The [frontend adapters](../frontend/src/lib/wailsjs-adapter/) load the native runtime and generated bindings only in the desktop window.
+
+Server mode serves the same interface over HTTP and delivers events over WebSocket. Both the desktop binary and the standalone headless server can host the browser interface. The headless server builds without Wails. The desktop binary also provides a separate stdio MCP mode. See [Server mode](server-mode.md) for deployment and access controls.
 
 ## How data flows
 

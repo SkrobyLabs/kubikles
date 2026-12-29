@@ -11,7 +11,7 @@ function samples(points: Sample[] | null | undefined) {
 }
 
 /** A timestamp is an observation, not an array index. Never turn a gap into a zero. */
-export function alignedReadings(cpu?: Sample[], memory?: Sample[]): Reading[] {
+export function alignedReadings(cpu?: Sample[] | null, memory?: Sample[] | null): Reading[] {
     const left = samples(cpu);
     const right = samples(memory);
     return [...new Set([...left.keys(), ...right.keys()])].sort((a, b) => a - b)
@@ -41,7 +41,7 @@ export function closestReading(times: Reading[], target: number): number {
 }
 
 /** Use the same ordering, duplicate and invalid-value rules for plots and pins. */
-export function orderedSamples(series?: Sample[]): Sample[] {
+export function orderedSamples(series?: Sample[] | null): Sample[] {
     return Array.from(samples(series), ([timestamp, value]) => ({ timestamp, value }))
         .sort((a, b) => a.timestamp - b.timestamp);
 }

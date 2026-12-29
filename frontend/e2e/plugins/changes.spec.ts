@@ -84,7 +84,7 @@ test('unverified access is opt-in and backup cancellation locks the confirmation
     await expect(page.locator('.inspection-list tbody tr')).toHaveCount(2);
     await page.evaluate(() => {
         const w = window as any;
-        w.go.app.App.GetConfigMapYaml = () => new Promise(resolve => { w.finishRead = () => resolve('kind: ConfigMap'); });
+        w.kubikles.app.GetConfigMapYaml = () => new Promise(resolve => { w.finishRead = () => resolve('kind: ConfigMap'); });
     });
     await page.locator('.inspection-list thead input[type=checkbox]').check();
     await page.getByTitle('Delete selected resources').click();

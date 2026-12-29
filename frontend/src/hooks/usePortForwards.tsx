@@ -1,3 +1,4 @@
+import { isInServerMode } from '~/lib/wailsjs-adapter/desktop';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
     GetPortForwardConfigs,
@@ -9,8 +10,8 @@ import {
     StopPortForward,
     GetAvailablePort
 } from 'wailsjs/go/app/App';
-import { app } from 'wailsjs/go/models';
-import { EventsOn, EventsOff } from 'wailsjs/runtime/runtime';
+import type { app } from 'wailsjs/go/models';
+import { EventsOn } from 'wailsjs/runtime/runtime';
 
 // Port forward event types
 type PortForwardEventType = 'config_added' | 'config_updated' | 'config_removed' | 'started' | 'reconnecting' | 'error' | 'stopped';
@@ -27,8 +28,8 @@ interface PortForwardEvent {
 // Subscriber callback type
 type PortForwardSubscriber = (event: PortForwardEvent) => void;
 
-// Global event listener - only one instance to avoid Wails EventsOff issues
-let globalEventHandler: ((event: PortForwardEvent) => void) | null = null;
+// Share one subscription and release only our listener when the last view closes.
+let cancelPortForwards: (() => void) | null = null;
 const subscribers = new Set<PortForwardSubscriber>();
 
 // Return type of the hook
@@ -130,12 +131,12 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
                         } else {
                             const cfg = currentConfigs.find((c: any) => c.id === event.configId);
                             if (cfg && event.status) {
-                                const activeForward = new app.ActivePortForward({
+                                const activeForward: app.ActivePortForward = {
                                     config: cfg,
                                     status: event.status,
                                     error: event.error || '',
                                     startedAt: new Date().toISOString()
-                                });
+                                };
                                 return [...prev, activeForward];
                             }
                         }
@@ -152,7 +153,7 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
 
     // Subscribe to global event system
     useEffect(() => {
-        if (!(window as any).runtime || !isVisible) return;
+        if (isInServerMode() || !isVisible) return;
 
         // Create wrapper that calls through ref (avoids stale closure)
         const subscriber: PortForwardSubscriber = (event: PortForwardEvent) => {
@@ -164,8 +165,8 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
         subscribers.add(subscriber);
 
         // Set up global handler if not already done
-        if (!globalEventHandler) {
-            globalEventHandler = (event: PortForwardEvent) => {
+        if (!cancelPortForwards) {
+            cancelPortForwards = EventsOn('port-forward-event', (event: PortForwardEvent) => {
                 console.log('Port forward event:', event);
                 subscribers.forEach((sub: any) => {
                     try {
@@ -174,21 +175,20 @@ export const usePortForwards = (contextFilter: string = '', isVisible: boolean =
                         console.error('Error in port forward subscriber:', err);
                     }
                 });
-            };
-            EventsOn('port-forward-event', globalEventHandler);
+            });
         }
 
         return () => {
             // Always remove subscriber, even if other cleanup fails
             subscribers.delete(subscriber);
             // Only remove global handler when no more subscribers
-            if (subscribers.size === 0 && globalEventHandler) {
+            if (subscribers.size === 0 && cancelPortForwards) {
                 try {
-                    EventsOff('port-forward-event');
+                    cancelPortForwards();
                 } catch (err: any) {
                     console.error('Error removing port-forward-event listener:', err);
                 }
-                globalEventHandler = null;
+                cancelPortForwards = null;
             }
         };
     }, [isVisible]);

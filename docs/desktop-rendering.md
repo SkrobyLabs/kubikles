@@ -4,7 +4,7 @@ Use the macOS desktop test to check the real Wails window, Go bridge, plugins, e
 
 ## Run on macOS
 
-Install the [desktop prerequisites](getting-started.md), Xcode Command Line Tools and frontend dependencies. From the repository root, run `make appicon` once on a fresh checkout to prepare the frontend icon for either test mode.
+Install the [desktop prerequisites](getting-started.md), Xcode Command Line Tools and frontend dependencies. Run either mode from the repository root. The test uses `make frontend-build` to prepare the frontend icon and compressed assets on a fresh checkout.
 
 ```sh
 npm --prefix frontend run test:desktop
@@ -20,7 +20,7 @@ npm --prefix frontend run test:desktop -- --offscreen
 
 This still needs an active macOS login session. The test hides the window, supplies animation frames and visibility events, disables transitions and uses simulated DOM pointer events. WebKit still lays out and paints the app. Use a visible run to check native input and transitions.
 
-Both modes rebuild the frontend and compile a tagged test application. To repeat a check using the current compressed frontend assets, add `--built`. Let `npm run build` finish before compiling Go code that embeds `frontend/dist`. Avoid concurrent builds in this checkout.
+Both modes rebuild the frontend and compile a tagged test application. To repeat a check using the current compressed frontend assets, add `--built`. Let `make frontend-build` finish before compiling Go code that embeds `frontend/dist`. Avoid concurrent builds in this checkout.
 
 ## Review the result
 

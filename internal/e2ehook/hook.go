@@ -14,7 +14,6 @@
 package e2ehook
 
 import (
-	"context"
 	"crypto/subtle"
 	"fmt"
 	"io"
@@ -27,7 +26,7 @@ import (
 
 	"kubikles/pkg/crashlog"
 
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // E2EBridge is bound next to App so the webview can hand an /eval result back.
@@ -50,9 +49,6 @@ func (b *E2EBridge) Result(id int, payload string) {
 	}
 }
 
-// Bindings returns the structs to bind next to App.
-func Bindings() []interface{} { return []interface{}{e2eBridge} }
-
 // minE2ETokenLen is the shortest accepted token.
 const minE2ETokenLen = 32
 
@@ -60,8 +56,8 @@ const minE2ETokenLen = 32
 var snapshot func() ([]byte, error)
 var pointer func(x, y float64, click bool)
 
-// Start starts the hook when its environment variables are set.
-func Start(ctx context.Context) {
+// Register binds the test service only when its environment variables are set.
+func Register(host *application.App, window *application.WebviewWindow) {
 	port, token := os.Getenv("KUBIKLES_E2E_PORT"), os.Getenv("KUBIKLES_E2E_TOKEN")
 	if port == "" || token == "" {
 		return
@@ -78,6 +74,7 @@ func Start(ctx context.Context) {
 		crashlog.Log("e2e hook: %v", err)
 		return
 	}
+	host.RegisterService(application.NewService(e2eBridge))
 	authed := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			got := r.Header.Get("X-E2E-Token")
@@ -106,10 +103,10 @@ func Start(ctx context.Context) {
 		id := b.next
 		b.pending[id] = ch
 		b.mu.Unlock()
-		wailsruntime.WindowExecJS(ctx, fmt.Sprintf(
+		window.ExecJS(fmt.Sprintf(
 			"(async()=>{let r;try{r={ok:true,value:await (async()=>{%s\n})()}}catch(e){r={ok:false,error:String(e)+'\\n'+String(e?.stack||'')}}"+
 				"let s;try{s=JSON.stringify(r)}catch(e){s=JSON.stringify({ok:false,error:'unserialisable result: '+e})}"+
-				"window.go.e2ehook.E2EBridge.Result(%d,s)})()", body, id))
+				"window.kubikles.runtime.Call.ByName(\"kubikles/internal/e2ehook.E2EBridge.Result\",%d,s)})()", body, id))
 		w.Header().Set("Content-Type", "application/json")
 		select {
 		case payload := <-ch:
@@ -152,13 +149,13 @@ func Start(ctx context.Context) {
 			_, _ = w.Write(data)
 			return
 		case "hide":
-			wailsruntime.WindowHide(ctx)
+			window.Hide()
 		case "show":
-			wailsruntime.WindowShow(ctx)
+			window.Show()
 		case "minimise":
-			wailsruntime.WindowMinimise(ctx)
+			window.Minimise()
 		case "unminimise":
-			wailsruntime.WindowUnminimise(ctx)
+			window.UnMinimise()
 		default:
 			http.Error(w, "unknown op", http.StatusBadRequest)
 			return
@@ -167,5 +164,6 @@ func Start(ctx context.Context) {
 	}))
 	crashlog.Log("e2e hook listening on %s", ln.Addr())
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	host.OnShutdown(func() { _ = srv.Close() })
 	go func() { _ = srv.Serve(ln) }()
 }

@@ -12,8 +12,7 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: "1.24"
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
 
 jobs:
   test:
@@ -24,7 +23,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -36,10 +35,20 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y imagemagick libgtk-3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
 
       - name: Install frontend dependencies
         run: cd frontend && npm ci
+
+      - name: Check Wails bindings
+        run: |
+          make install-wails
+          make bindings
+          if [ -n "$(git status --porcelain -- frontend/bindings)" ]; then
+            git status --short -- frontend/bindings
+            echo "Regenerate and commit the TypeScript bindings with make bindings."
+            exit 1
+          fi
 
       - name: Test
         run: make test
@@ -47,18 +56,29 @@ jobs:
       - name: TypeScript typecheck
         run: make typecheck
 
-      - name: Build frontend (for go vet embed)
-        run: make appicon && cd frontend && npx vite build
+      - name: Build compressed frontend
+        run: make frontend-build
 
       - name: Go vet
-        run: go vet -tags "helm webkit2_41" ./...
+        run: go vet -tags helm ./...
 
       # Same tags and the same GTK/WebKit dev packages as vet above, so the
       # desktop package compiles and links on the runner (the frontend build
       # above provides the embedded assets). -race needs CGO, which the Linux
       # runner has by default. -count=1 bypasses the test cache.
       - name: Go test
-        run: go test -tags "helm webkit2_41" -race -count=1 -timeout 15m ./...
+        run: go test -tags helm -race -count=1 -timeout 15m ./...
+
+      - name: Check standalone headless build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go list -tags "headless helm" -deps . > "$RUNNER_TEMP/deps"
+          if grep -F github.com/wailsapp/wails/ "$RUNNER_TEMP/deps"; then
+            echo "Unexpected desktop dependencies in the headless server"
+            exit 1
+          fi
+          go build -tags "headless helm" -o "$RUNNER_TEMP/kubikles-server" .
 
   build-linux:
     needs: test
@@ -69,7 +89,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -81,10 +101,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y imagemagick libgtk-3-dev libwebkit2gtk-4.1-dev
-
-      - name: Install Wails
-        run: make install-wails
+          sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
 
       - name: Install frontend dependencies
         run: cd frontend && npm ci
@@ -112,7 +129,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -135,9 +152,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: |
-          make build-windows-amd64
-          make build-windows-arm64
+        run: make build-windows-amd64 build-windows-arm64
 
       - name: Zip binaries
         if: inputs.publish
@@ -169,7 +184,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -184,24 +199,17 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && npm ci
 
-      - name: Build arm64
-        run: |
-          make build-mac-arm
-          mv build/bin/kubikles.app build/bin/Kubikles-arm64.app
-
-      - name: Build amd64
-        run: |
-          make build-mac
-          mv build/bin/kubikles.app build/bin/Kubikles-amd64.app
+      - name: Build and verify both macOS bundles
+        run: make build-mac-arm build-mac
 
       - name: Zip apps
         if: inputs.publish
         run: |
           cat > build/bin/README.txt <<'EOF'
-          Kubikles for macOS (unsigned build)
+          Kubikles for macOS (ad hoc signature)
           ====================================
 
-          This build is not code-signed. macOS will block it by default.
+          This build has an ad hoc signature. macOS may block it because it is not notarized.
 
           Before opening the app, run this in Terminal:
 

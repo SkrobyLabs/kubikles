@@ -21,7 +21,7 @@ export interface ShardStat {
 }
 
 export interface StoreStats {
-    shards: ShardStat[];
+    shards: ShardStat[] | null;
     entries: number;
     estimatedBytes: number;
     maxBytes: number;
@@ -51,8 +51,8 @@ export interface ViewRate {
 
 /** Per-view rates from two readings of the cumulative counters. A view absent from the earlier reading has no rate yet. */
 export function computeViewRates(
-    previous: { timestamp?: number; views?: ViewStat[] } | null | undefined,
-    current: { timestamp?: number; views?: ViewStat[] } | null | undefined,
+    previous: { timestamp?: number; views?: ViewStat[] | null } | null | undefined,
+    current: { timestamp?: number; views?: ViewStat[] | null } | null | undefined,
 ): Map<string, ViewRate> {
     const out = new Map<string, ViewRate>();
     if (!previous || !current || !previous.views || !current.views) return out;
