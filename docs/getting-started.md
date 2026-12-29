@@ -2,65 +2,49 @@
 
 ## Prerequisites
 
-- **Go** 1.24+ ([download](https://golang.org/dl/))
-- **Node.js** 18+ ([download](https://nodejs.org/))
-- **Wails CLI** v2
-
-Install Wails:
-```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
-```
-
-Verify installation:
-```bash
-wails version
-```
+Install [Go 1.26 or later](https://go.dev/dl/), [Node.js](https://nodejs.org/) with npm (CI uses Node 22), Git, GNU Make and Bash. Use Git Bash or MSYS on Windows. The desktop app uses WebView2 on Windows, WebKit on macOS 12 or later and [GTK4 with WebKitGTK 6.0 on Linux](linux.md). macOS builds require the Xcode command line tools.
 
 ## Installation
 
-1. **Clone the repository**
-   ```bash
-   git clone <repo-url>
-   cd kubikles
-   ```
+From the repository root, install the Wails 3 CLI version pinned in `go.mod` and the locked JavaScript dependencies.
 
-2. **Install frontend dependencies**
-   ```bash
-   cd frontend
-   npm install
-   cd ..
-   ```
+```bash
+make install-wails
+export PATH="$(go env GOPATH)/bin:$PATH"
+wails3 version
+make install-frontend
+```
+
+If you use a custom `GOBIN`, add that directory to your path instead. The Go host, `wails3` CLI and `@wailsio/runtime` dependency must have matching versions.
+
+If you use `make lint` or the optional pre-commit hook, check `golangci-lint version`. The linter must be compiled with a Go version at least as new as the project's. For the existing v1 configuration, you can build a local copy with the module's toolchain.
+
+```bash
+GOTOOLCHAIN="$(go env GOVERSION)" GOBIN="$PWD/bin" go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+export PATH="$PWD/bin:$PATH"
+```
 
 ## Development
-
-Run in development mode with hot-reload:
 
 ```bash
 make dev
 ```
 
-Or using Wails directly:
-```bash
-wails dev
-```
+This runs `wails3 dev`. Vite reloads UI changes and the Wails watcher rebuilds the backend on Go edits. The development build includes Helm and the simulated debug cluster. To change the default frontend port, run `WAILS_VITE_PORT=9250 make dev`.
 
-This will:
-- Start the Go backend
-- Start the Vite dev server with hot-reload
-- Open the desktop application window
-- Auto-reload on file changes
+After changing the Go service or its models, run `make generate` and commit the updated bindings and server dispatcher with your change. For TypeScript bindings alone, run `make bindings`. Keep imports behind the adapters in `frontend/src/lib/wailsjs-adapter/` so the same UI works in server mode.
 
 On macOS, follow the [desktop rendering guide](desktop-rendering.md) to run an isolated app with simulated cluster data. The test saves a screenshot gallery and layout measurements.
 
 ## Production Build
 
-Build the application:
+Build the application for the current platform with Helm included.
 
 ```bash
 make build
 ```
 
-The compiled binary will be in `build/bin/`.
+Find the app in `build/bin/`. Run `make build-lite` to omit Helm. Run `make build-headless` for a standalone server with the same UI and no native toolkit requirement. See [build targets](../build/README.md) and the [migration and verification plan](wails-v3-migration.md).
 
 ## Project Structure
 
@@ -75,23 +59,9 @@ kubikles/
 │   │   ├── components/  # Shared UI components
 │   │   ├── hooks/       # Data fetching hooks
 │   │   └── context/     # State management
-│   └── wailsjs/         # Auto-generated Wails bindings
+│   └── bindings/        # Generated Wails 3 TypeScript bindings
 └── build/               # Build configuration
 ```
-
-## Troubleshooting
-
-**Wails command not found**
-Add Go bin to your PATH:
-```bash
-export PATH=$PATH:$(go env GOPATH)/bin
-```
-
-**Node modules missing**
-Run `npm install` in the `frontend/` directory.
-
-**Port conflicts**
-Wails dev mode uses dynamic ports. Ensure no conflicting processes.
 
 ## Next Steps
 

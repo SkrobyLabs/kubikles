@@ -1,35 +1,21 @@
-# Build Directory
+# Wails 3 builds
 
-The build directory is used to house all the build files and assets for your application. 
+Start with [getting started](../docs/getting-started.md). Run commands from the repository root. The Makefile is shared by CI and the root Taskfile. `wails3 build` and `wails3 package` use the same native build as `make build`. `build/config.yml` controls the Wails development watcher.
 
-The structure is:
+| Command | Output in `build/bin/` |
+| --- | --- |
+| `make build` or `make build-release` | `kubikles.app`, `kubikles.exe` or `kubikles` for the host OS |
+| `make build-lite` or `make build-release-lite` | Same name, with Helm omitted |
+| `make build-mac-arm build-mac` | `Kubikles-arm64.app` and `Kubikles-amd64.app` |
+| `make build-windows-amd64 build-windows-arm64` | `Kubikles-amd64.exe` and `Kubikles-arm64.exe` |
+| `make build-linux-amd64` or `make build-linux-arm64` | `Kubikles-linux-<arch>` |
+| `make build-headless` | `kubikles-server` |
+| `make build-headless-all` | `kubikles-server-linux-<arch>` for amd64 and arm64 |
 
-* bin - Output directory
-* darwin - macOS specific files
-* windows - Windows specific files
+Build macOS bundles on macOS. The build script applies and verifies an ad hoc signature. Distribution with Developer ID signing and notarization requires a separate release step. Windows builds use CGO-free Go cross-compilation and include the manifest, version information and icon in a temporary resource object. [Linux builds](../docs/linux.md) require a compiler and GTK4 development libraries for the target architecture.
 
-## Mac
+## Maintained assets
 
-The `darwin` directory holds files specific to Mac builds.
-These may be customised and used as part of the build. To return these files to the default state, simply delete them
-and
-build with `wails build`.
-
-The directory contains the following files:
-
-- `Info.plist` - the main plist file used for Mac builds. It is used when building using `wails build`.
-- `Info.dev.plist` - same as the main plist file but used when building using `wails dev`.
-
-## Windows
-
-The `windows` directory contains the manifest and rc files used when building with `wails build`.
-These may be customised for your application. To return these files to the default state, simply delete them and
-build with `wails build`.
-
-- `icon.ico` - The icon used for the application. This is used when building using `wails build`. If you wish to
-  use a different icon, simply replace this file with your own. If it is missing, a new `icon.ico` file
-  will be created using the `appicon.png` file in the build directory.
-- `installer/*` - The files used to create the Windows installer. These are used when building using `wails build`.
-- `info.json` - Application details used for Windows builds. The data here will be used by the Windows installer,
-  as well as the application itself (right click the exe -> properties -> details)
-- `wails.exe.manifest` - The main application manifest file.
+- Edit `build/appicon.svg` and run `make appicon` with ImageMagick to update the tracked desktop PNG and Companion icons. The Wails CLI converts the PNG to ICNS and ICO files during packaging.
+- Keep the application identifier and version in `config.yml`, `darwin/Info.plist` and `windows/` consistent. The macOS executable inside every bundle is named `kubikles`.
+- Commit the output of `make bindings` after changing Go methods or models. Browser and headless builds consume the checked-in TypeScript interfaces. The native runtime is loaded only in a Wails WebView.

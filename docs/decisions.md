@@ -13,7 +13,7 @@ from the code and existing docs; the intent is the *why*, not the *how*.
   producing a single compact binary.
 - **Consequence** — Much smaller footprint and a native feel, and the Go backend
   can also run headless. The cost is dependence on platform webview libraries
-  (e.g. WebKit2GTK on Linux) and the absence of a uniform bundled browser.
+  (e.g. WebKitGTK on Linux) and the absence of a uniform bundled browser.
 
 ## 2. Share cluster operations across desktop and browser clients
 

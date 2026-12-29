@@ -12,8 +12,8 @@ Lightweight, high-performance desktop Kubernetes client. Go+React via Wails fram
 **DO** store: file paths, purposes, patterns, and structural information.
 
 ## Tech Stack
-- **Desktop**: Wails v2
-- **Backend**: Go 1.24+, client-go
+- **Desktop**: Wails 3
+- **Backend**: Go 1.26+, client-go
 - **Frontend**: React 18, Vite, TailwindCSS
 - **Editor**: Monaco | **Terminal**: xterm.js | **Graphs**: React Flow + dagre
 
@@ -25,7 +25,7 @@ skill, which loads it) to locate code.
 
 ## Adding New K8s Resource
 1. Backend: `pkg/k8s/client.go` (List/Get/Update/Delete) + `internal/app/app_[domain].go` (expose + watcher)
-2. Generate: `wails generate module`
+2. Generate: `make generate`
 3. Hook: `frontend/src/hooks/use[Resource].tsx`
 4. Feature: `frontend/src/features/{category}/{resource}/`
 5. Register: `frontend/src/utils/resourceRegistry.ts`
@@ -36,9 +36,9 @@ skill, which loads it) to locate code.
 make dev          # Development with hot-reload
 make build        # Current platform (BUILD_TAGS=helm)
 make build-lite   # Current platform without Helm
-make build-all    # All platforms (parallel)
+make build-all    # All desktop targets (requires the target compilers and SDKs)
 make test         # Frontend tests
-make generate     # Regenerate internal/app/dispatch_gen.go
+make generate     # Regenerate Wails 3 bindings, server dispatcher and row schemas
 make analyze-size # Binary size analysis
 ```
 

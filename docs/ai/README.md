@@ -14,8 +14,8 @@ Quick-access reference for AI assistants. This document eliminates the need to r
 
 | Layer | Tech |
 |-------|------|
-| Desktop | Wails v2 |
-| Backend | Go 1.24+, client-go |
+| Desktop | Wails 3 |
+| Backend | Go 1.26+, client-go |
 | Frontend | React 18, TypeScript, Vite, TailwindCSS |
 | Editor | Monaco |
 | Terminal | xterm.js (WebGL) |
@@ -39,6 +39,9 @@ kubikles/
 │   │   ├── app.go                  # App struct & lifecycle
 │   │   ├── plugins.go, plugins_test.go # Bundled plugin catalog, permissions, live switches and startup hooks
 │   │   ├── desktop.go              # RunDesktop: Wails window, menus, asset and bulk middleware (//go:build !headless)
+│   │   ├── desktop_dev.go          # Enables the Vite proxy in development builds
+│   │   ├── desktop_clipboard.go    # Desktop-only clipboard service that checks native success flags
+│   │   ├── desktop_tools.go        # Native dialog and browser callbacks, absent in server mode
 │   │   ├── server.go               # RunServer: HTTP/WebSocket server mode
 │   │   ├── app_*.go                # Domain-specific Wails bindings, one file per domain:
 │   │   ├── app_companion.go       # Native phone listener lifecycle, trust setup and session controls
@@ -80,7 +83,7 @@ kubikles/
 │   │   ├── theme_test.go           # Workspace theme selection and persistence
 │   │   └── version.go              # Version info (ldflags: -X kubikles/internal/app.GitCommit)
 │   └── e2ehook/            # Desktop test hook ("e2e" build tag): token-guarded loopback /eval and /window, off unless KUBIKLES_E2E_PORT and KUBIKLES_E2E_TOKEN are set
-│       ├── hook.go                 # The hook; binds E2EBridge (window.go.e2ehook.E2EBridge)
+│       ├── hook.go                 # Registers the test-only E2EBridge service
 │       ├── snapshot_darwin.go      # Test-window pointer input, WKWebView snapshot and NSWindow control bounds
 │       └── hook_off.go             # No-op stand-ins for builds without the "e2e" tag
 │
@@ -441,7 +444,10 @@ kubikles/
 Batches K8s watch events within frame windows (16ms by default, backing off adaptively under load). Deduplicates rapid updates (latest wins per resource). DELETE emits immediately. Flushed batches go through an ordered asynchronous delivery queue, so a slow bridge never blocks watch loops; when the queue is full, events keep coalescing in the pending map instead of piling up. While the window is hidden (`SetWindowVisible`, reported by `frontend/src/utils/backendVisibility.ts`) both the event and log coalescers flush at a slow cadence and flush everything on return. In server mode the frontend does not report visibility, since one hidden tab must not slow updates for other viewers. Terminal output has its own coalescer (`pkg/terminal/outputcoalescer.go`).
 
 ### 2. Wails Communication
-**Bindings** (sync): Go methods auto-exposed to JS
+`make generate` produces the HTTP dispatcher and Wails 3 TypeScript bindings in `frontend/bindings/`. Import application methods through the `wailsjs/go/app/App` alias. The adapter routes calls to the desktop service, bulk handler or HTTP API. Keep the named exports in sync when changing the Go service.
+
+`frontend/src/entry.ts` initializes `window.kubikles` only in the native WebView before loading React. Use `wailsjs/runtime/runtime` for window controls, events and clipboard access. Native clipboard calls use a separate desktop service so the UI learns about failures reported by the OS. The browser uses its own clipboard API.
+
 ```go
 // Go (internal/app/app_pods.go)
 func (a *App) ListPods(namespace string) ([]v1.Pod, error)
@@ -452,14 +458,16 @@ import { ListPods } from 'wailsjs/go/app/App';
 const pods = await ListPods('default');
 ```
 
-**Events** (async): Real-time updates
+Use the shared event adapter for native and browser events. Unsubscribe the individual listener on cleanup.
+
 ```go
 // Go emits
-runtime.EventsEmit(a.ctx, "pod-event", event)
+a.emitEvent("pod-event", event)
 ```
 ```js
 // JS listens
-window.runtime.EventsOn("pod-event", callback)
+import { EventsOn } from 'wailsjs/runtime/runtime';
+const unsubscribe = EventsOn('pod-event', callback);
 ```
 
 ### 3. Resource Watcher Pattern
@@ -574,7 +582,7 @@ export const useResource = (currentContext, selectedNamespaces, isVisible) => {
     setItems(data);
 
     StartResourceWatcher(namespace);
-    window.runtime.EventsOn("resource-event", handleEvent);
+    return EventsOn("resource-event", handleEvent);
   }, [currentContext, selectedNamespaces, isVisible]);
 
   return { items, loading, error };
@@ -592,7 +600,7 @@ Each resource type (`features/[category]/[resource]/`):
 
 1. **Backend** (`pkg/k8s/client.go`): Add List/Get/Update/Delete methods
 2. **Expose** (`internal/app/app_[domain].go`): Wrap client methods, add watcher (use existing domain file or create new)
-3. **Generate**: `wails generate module`
+3. **Generate**: `make generate`
 4. **Types** (`types/k8s.ts`): Add K8s resource type definition if needed
 5. **Hook** (`hooks/use[Resource].tsx`): Copy pattern from existing, add explicit types
 6. **Feature** (`features/[category]/[resource]/`): List + Actions
