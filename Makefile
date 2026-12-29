@@ -93,7 +93,7 @@ endif
 
 # Pin the generator to the host module and the JavaScript runtime.
 WAILS_VERSION := $(shell awk '$$1 == "github.com/wailsapp/wails/v3" {print $$2}' go.mod | tr -d '\r')
-WAILS3 ?= $(shell command -v wails3 2>/dev/null || echo "$(HOME)/go/bin/wails3")
+WAILS3 ?= $(shell PATH="$$PATH:$$PWD/bin" command -v wails3 2>/dev/null || echo "$(HOME)/go/bin/wails3")
 PGO_FILE := default.pgo
 BUILD_TAGS := helm
 NATIVE_TARGET = $(shell go env GOOS)/$(shell go env GOARCH)

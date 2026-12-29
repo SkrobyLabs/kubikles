@@ -15,7 +15,7 @@ wails3 version
 make install-frontend
 ```
 
-If you use a custom `GOBIN`, add that directory to your path instead. The Go host, `wails3` CLI and `@wailsio/runtime` dependency must have matching versions.
+If you use a custom `GOBIN`, add that directory to your path. For a worktree-local install, run `GOBIN="$PWD/bin" make install-wails`. Make looks for `wails3` on your path first, then in the checkout's `bin/` directory. Use `make dev WAILS3="$PWD/bin/wails3"` to select the local copy explicitly. The Go host, CLI and `@wailsio/runtime` dependency must have matching versions.
 
 If you use `make lint` or the optional pre-commit hook, check `golangci-lint version`. The linter must be compiled with a Go version at least as new as the project's. For the existing v1 configuration, you can build a local copy with the module's toolchain.
 
